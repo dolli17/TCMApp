@@ -59,7 +59,7 @@ export function BeitragsartenPflege({
   jahr: number;
 }) {
   const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
-  // Im Blatt steht die Meldung unter dem Abschnitt, den sie betrifft.
+  // Im Blatt steht die Meldung in dem Abschnitt, den sie betrifft, über dem Knopf: Darunter läge sie oft außerhalb des Bilds.
   const [wo, setWo] = useState<Abschnitt>("stamm");
   const [form, setForm] = useState(LEER);
   const [preis, setPreis] = useState("");
@@ -199,6 +199,7 @@ export function BeitragsartenPflege({
               />
             </label>
           </div>
+          {blattMeldung("stamm")}
           <button
             type="button"
             className="knopf haupt block gross"
@@ -216,7 +217,6 @@ export function BeitragsartenPflege({
               grund={neu && form.code.trim() === "" ? "Erst einen Code eingeben." : form.name.trim() === "" ? "Erst einen Namen eingeben." : null}
             />
           )}
-          {blattMeldung("stamm")}
 
           {/* Ein eigener Teil des Blatts: „Änderungen speichern“ schickt den Preis nicht mit (VerwerfenFrage). */}
           {form.id && (
@@ -245,6 +245,7 @@ export function BeitragsartenPflege({
                   />
                 </label>
               </div>
+              {blattMeldung("preis")}
               <button
                 type="button"
                 className="knopf leise block"
@@ -260,7 +261,6 @@ export function BeitragsartenPflege({
               >
                 <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesetzt…">Preis setzen</KnopfInhalt>
               </button>
-              {blattMeldung("preis")}
             </section>
           )}
 
@@ -271,10 +271,12 @@ export function BeitragsartenPflege({
               meldung={meldung}
               onGeaendert={(ja) => { setStaffelGeaendert(ja); setMeldung(null); }}
               onSpeichern={(staffel) => speichern("staffel", () => beitragsstaffelSetzen(bearbeitet.id, staffel))}
-            />
+            >
+              {blattMeldung("staffel")}
+            </StaffelEditor>
           )}
-          {blattMeldung("staffel")}
 
+          {blattMeldung("aktiv")}
           {bearbeitet && (
             <div className="liste-gruppe">
               <Listenzeile
@@ -286,7 +288,6 @@ export function BeitragsartenPflege({
               />
             </div>
           )}
-          {blattMeldung("aktiv")}
         </FensterKnopf>
       )}
     </section>

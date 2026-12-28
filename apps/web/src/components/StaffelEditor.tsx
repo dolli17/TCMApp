@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import type { Meldung } from "@/components/Rueckmeldung";
@@ -17,7 +17,7 @@ const inhalt = (zeilen: Eingabe[]) => JSON.stringify(zeilen.map((z) => [z.von, z
  * „Anteil im Eintrittsjahr“ einer Beitragsart (TCM-134). Die Liste geht als
  * Ganzes an beitragsstaffel_setzen; ohne Zeile gilt der volle Beitrag.
  */
-export function StaffelEditor({ staffel, laeuft, meldung, onGeaendert, onSpeichern }: {
+export function StaffelEditor({ staffel, laeuft, meldung, onGeaendert, onSpeichern, children }: {
   staffel: StaffelZeile[];
   /** Das ganze Blatt speichert gemeinsam: Solange etwas läuft, ruht es überall (useAbschluss). */
   laeuft: boolean;
@@ -25,6 +25,8 @@ export function StaffelEditor({ staffel, laeuft, meldung, onGeaendert, onSpeiche
   /** Ob hier etwas Ungespeichertes steht. */
   onGeaendert: (ja: boolean) => void;
   onSpeichern: (staffel: StaffelZeile[]) => void;
+  /** Was über den Knöpfen steht. */
+  children: ReactNode;
 }) {
   const [zeilen, setZeilen] = useState<Eingabe[]>(() => alsEingaben(staffel));
   const [fehler, setFehler] = useState<string | null>(null);
@@ -101,6 +103,7 @@ export function StaffelEditor({ staffel, laeuft, meldung, onGeaendert, onSpeiche
         </div>
       ))}
       {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
+      {children}
       <div className="staffel-knoepfe">
         <button type="button" className="knopf leise" disabled={zeilen.length >= 12} onClick={hinzufuegen}>
           Zeile hinzufügen

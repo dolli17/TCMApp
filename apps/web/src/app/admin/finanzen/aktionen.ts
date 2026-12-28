@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  forderungAkteLesen, translateDbError, type Enums, type ForderungAkte, type Json, type StaffelZeile,
+  forderungAkteLesen, translateDbError, VERBINDUNGSFEHLER_TEXT,
+  type Enums, type ForderungAkte, type Json, type StaffelZeile,
 } from "@tcm/core";
 import type { Ergebnis } from "@/components/Rueckmeldung";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -33,6 +34,10 @@ function frisch() {
 export async function finanzenNeuLaden() {
   frisch();
 }
+
+/** Ohne Code kam die Absage nicht von der Datenbank, sondern von unterwegs (502, Zeit abgelaufen): Gebucht sein kann es trotzdem. */
+const absage = (error: { code?: string; message: string }): AktionsErgebnis =>
+  ({ ok: false, meldung: error.code ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
 
 function anzahl(n: number, eins: string, mehr: string): string {
   return `${n} ${n === 1 ? eins : mehr}`;
@@ -70,7 +75,7 @@ export async function beitragsartSpeichern(
     p_daten: angaben as Json,
   });
 
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
 
   frisch();
   return { ok: true, meldung: id ? "Beitragsart gespeichert." : "Beitragsart angelegt." };
@@ -202,7 +207,7 @@ export async function forderungAnlegen(daten: {
     p_angaben: angaben,
   });
 
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
 
   frisch();
   return { ok: true, meldung: "Die Forderung ist angelegt." };
@@ -226,7 +231,7 @@ export async function zahlungErfassen(id: string, weg: HandWeg, notiz?: string):
     p_weg: weg,
     p_notiz: notiz?.trim() ? notiz.trim() : undefined,
   });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   frisch();
   return { ok: true, meldung: "Die Forderung ist als bezahlt vermerkt." };
 }
@@ -235,7 +240,7 @@ export async function zahlungErfassen(id: string, weg: HandWeg, notiz?: string):
 export async function forderungErlassen(id: string, grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("forderung_erlassen", { p_forderung: id, p_grund: grund });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   frisch();
   return { ok: true, meldung: "Die Forderung ist erlassen." };
 }
@@ -254,7 +259,7 @@ export async function zahlungZuruecknehmen(
     p_forderung: id, p_grund: grund, p_zahlung: zahlung ?? undefined,
   });
   frisch();
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   return { ok: true, meldung: erlass ? "Erlass zurückgenommen." : "Zahlung zurückgenommen." };
 }
 
@@ -262,7 +267,7 @@ export async function zahlungZuruecknehmen(
 export async function forderungStornieren(id: string, grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("forderung_stornieren", { p_forderung: id, p_grund: grund });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   frisch();
   return { ok: true, meldung: "Die Forderung ist storniert." };
 }
@@ -283,13 +288,13 @@ export async function rueckgabeAufloesen(
     p_folge: folge,
     p_weg: folge === "bezahlt" ? weg : undefined,
   });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   frisch();
   return {
     ok: true,
     meldung:
       folge === "erneut"
-        ? "Geklärt: Der Betrag geht in den nächsten Einzug."
+        ? "Geklärt. Alles, was von der Lastschrift noch offen ist, geht in den nächsten Einzug."
         : folge === "bezahlt"
           ? "Geklärt: als bezahlt vermerkt."
           : "Geklärt: storniert.",
@@ -304,7 +309,7 @@ export async function rueckgabeAufloesen(
 export async function zahlungenErfassen(ids: string[], weg: HandWeg): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("zahlungen_erfassen", { p_forderungen: ids, p_weg: weg });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   frisch();
   const n = data ?? ids.length;
   return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} als bezahlt vermerkt.`, mehr: true };
@@ -314,7 +319,7 @@ export async function zahlungenErfassen(ids: string[], weg: HandWeg): Promise<Ak
 export async function forderungenErlassen(ids: string[], grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("forderungen_erlassen", { p_forderungen: ids, p_grund: grund });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   frisch();
   const n = data ?? ids.length;
   return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} erlassen.`, mehr: true };

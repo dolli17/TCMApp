@@ -12,10 +12,11 @@ import {
   forderungAkteLaden, forderungenErlassen, forderungErlassen, forderungStornieren, rueckgabeAufloesen,
   zahlungenErfassen, zahlungErfassen, zahlungZuruecknehmen, type HandWeg,
 } from "@/app/admin/finanzen/aktionen";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
 import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { mitNeuemStand } from "@/lib/finanzen";
+import { mitNeuemStand, neuLaden } from "@/lib/finanzen";
 import { STAENDE } from "@/lib/forderungen";
 
 /** Rückläufer und offene Posten zuerst (Board Finanzen). */
@@ -302,20 +303,24 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   const [zuletzt, setZuletzt] = useState<{ akte: ForderungAkte | null; akteFehler: string | null }>({ akte: null, akteFehler: null });
   const [gewaehlterWeg, setWeg] = useState<Weg>(ersterWeg(geladen.stand));
   const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
-  const [grund, setGrund] = useState("");
+  const [eingabe, setEingabe] = useState({ zu: "", text: "" });
   // Tabelle und Akte sind mit der Antwort schon neu. Bis der Haken stand, zeigt das Detail noch die alten.
   const { f, akte, akteFehler, weg } = useGehalten({ f: geladen, ...zuletzt, weg: gewaehlterWeg }, meldung);
   // Die Akte ist jünger als die Tabelle: Was hier steht und geht, folgt ihr.
   const jetzt = akte?.stand ?? f.stand;
   const s = stand(jetzt);
+  // Der Grund gehört zu dieser einen Buchung, nicht zur nächsten.
+  const grund = eingabe.zu === jetzt ? eingabe.text : "";
+  const setGrund = (text: string) => setEingabe({ zu: jetzt, text });
 
-  useEffect(() => {
-    // In der einspaltigen Ansicht steht das Detail vor der langen Tabelle.
-    if (detail.current && getComputedStyle(detail.current).position === "static") {
-      detail.current.focus({ preventScroll: true });
-      detail.current.scrollIntoView({ block: "start" });
-    }
-  }, [f.id, f.stand]);
+  function herholen(nurEinspaltig = false) {
+    const d = detail.current;
+    if (!d) return;
+    const einspaltig = getComputedStyle(d).position === "static"; // dort steht es vor der langen Tabelle
+    if (einspaltig || !nurEinspaltig) d.focus({ preventScroll: true });
+    if (einspaltig) d.scrollIntoView({ block: "start" });
+  }
+  useEffect(() => herholen(true), [f.id]);
 
   const akteLaden = (): Promise<AkteAntwort> =>
     forderungAkteLaden(geladen.id).catch(() => ({ ok: false, meldung: VERBINDUNGSFEHLER_TEXT }));
@@ -325,6 +330,13 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
     setZuletzt(e.ok ? { akte: e.akte, akteFehler: null } : { akte: null, akteFehler: e.meldung });
     // „weiter“ und „erneut“ gibt es nur beim passenden Stand.
     if (e.ok) setWeg((w) => (w === "weiter" || w === "erneut" ? ersterWeg(e.akte.stand) : w));
+  }
+
+  /** Auf einen Klick hin. Mit dem alten Stand geht auch der Knopf; wer inzwischen woanders schreibt, bleibt dort. */
+  function wechseln(e: AkteAntwort) {
+    const bleibt = e.ok ? akte?.stand === e.akte.stand : akteFehler !== null, fokus = document.activeElement;
+    if (!bleibt && (fokus === document.body || detail.current?.contains(fokus))) herholen();
+    akteZeigen(e);
   }
 
   useEffect(() => {
@@ -349,15 +361,12 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
     abschicken(async () => {
       const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
       neu = await akteLaden();
-      return { ...e, meldung: `${f.person}, ${formatCents(f.betrag_cent)}: ${e.meldung}`, mehr };
-    }, () => {
-      akteZeigen(neu);
-      setGrund(""); // gehört zu dieser Buchung, nicht zur nächsten
-      detail.current?.focus({ preventScroll: true });
-    }, (fehler) => {
-      akteZeigen(neu);
-      if (neu.ok && neu.akte.stand !== jetzt) setGrund("");
-      setMeldung(fehler);
+      return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
+    }, () => wechseln(neu), (fehler) => {
+      wechseln(neu);
+      if (neu.ok) return setMeldung(fehler);
+      setMeldung(null);
+      return toast(fehler); // fällt auch die Tabelle aus, ist das Detail gleich weg
     });
   }
 
@@ -383,7 +392,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
       </p>
 
       {akteFehler ? (
-        <div className="hinweis fehler" role="alert">{akteFehler}</div>
+        <Fehlerzustand kompakt text={akteFehler} nachladen={async () => { await neuLaden(); wechseln(await akteLaden()); }} />
       ) : (
         <ol className="fz-verlauf" aria-label="Verlauf" aria-busy={akte === null}>
           {(akte?.verlauf ?? []).map((v, i) => {
@@ -439,7 +448,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
         )}
 
         {handgriff({ stand: jetzt }) && (
-          <fieldset className={`fz-weiter ${jetzt === "ruecklaeufer" || jetzt === "zur_klaerung" ? "rot" : ""}`}>
+          <fieldset className={`fz-weiter ${jetzt === "ruecklaeufer" || jetzt === "zur_klaerung" ? "rot" : ""}`} disabled={akteFehler !== null}>
             <legend>Wie geht es weiter?</legend>
             {jetzt === "ruecklaeufer" && (
               <label className={weg === "weiter" ? "an" : undefined}>

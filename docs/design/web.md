@@ -218,18 +218,20 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“ und beim Klären einer Rückgabe (gilt
     für die ganze Lastschrift). Im Detail genügt der Haken, danach stehen dort neuer Stand und Verlauf. Sofort und ohne
     Haken kommt er, wenn das Blatt der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht.
-    Tabelle und Leiste wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg.
+    Tabelle und Leiste wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht
+    über dem Knopf: Darunter läge er in langen Ansichten oft außerhalb des Bilds.
   - Noch mit Toast: Beitragslauf und Monatslauf, Lastschrift-Einzug, Anträge, Rückmeldungen.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
   prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart). Der Satz kommt dann auch, wenn die
-  Verbindung erst zwischen Server und Datenbank abreißt.
+  Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
   - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
     `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Das Detail einer Forderung lädt nach
-    jeder Antwort auch die Akte neu, denn nach ihr richten sich die Handgriffe.
+    jeder Antwort auch die Akte neu, denn nach ihr richten sich die Handgriffe. Ist sie nicht zu holen, ruhen sie bis
+    „Erneut versuchen“, und der Grund kommt als Toast.
   - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“, Zugang und Rollen nennen
     deshalb die Person.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst

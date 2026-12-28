@@ -20,6 +20,8 @@ test.afterAll(() => abriss?.ende());
 const toast = (page: Page) => page.locator(".toast-ort .hinweis");
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
+/** Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. */
+const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible").count()).toBe(0);
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
 /** Geschütztes Leerzeichen wie in formatCents. */
 const euro = (cent: number) => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cent / 100);
@@ -102,8 +104,8 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(fehler).toBeInViewport({ ratio: 1 });
       expect(anzahl()).toBe("0");
 
-      // Dasselbe, wenn sie erst zwischen Server und Datenbank abreißt: Angelegt ist sie da schon.
-      abriss.verliere("forderung_anlegen");
+      // Dasselbe, wenn sie erst zwischen Server und Datenbank abreißt oder von unterwegs kommt: Angelegt ist sie da schon.
+      abriss.verliere("502 rpc/forderung_anlegen");
       await k.click();
       await aktion.antworte();
       await expect(k).toBeEnabled();
@@ -120,6 +122,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(ausloeser).toBeEnabled();
 
       // Wer beim Senden schließt, liest auf der Seite, um welche es geht.
+      abriss.verliere("rpc/forderung_anlegen");
       await ausloeser.click();
       await d.getByLabel("Person").fill("Clara Cross");
       await d.getByLabel("Betrag in Euro").fill("12,50");
@@ -184,7 +187,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
       await expect(k).toHaveCount(0);
       await expect(d).toBeFocused();
-      await expect(page.locator(".hinweis")).toHaveCount(0);
+      await keineMeldung(page);
       expect([buchungen(), gesendet]).toEqual(["1", 1]);
 
       const zurueck = knopf(d, "Zahlung zurücknehmen");
@@ -201,8 +204,28 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       // Der Grund gehört zu der einen Buchung, nicht zur nächsten.
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await expect(d.getByLabel("Grund")).toHaveValue("");
-      await expect(page.locator(".hinweis")).toHaveCount(0);
+      await keineMeldung(page);
     });
+
+    for (const breite of [1280, 1600]) {
+      test(`wer bei ${breite} px schon die nächste sucht, tippt nach dem Haken weiter`, async ({ page }) => {
+        await page.setViewportSize({ width: breite, height: 900 });
+        await forderung(ZWECK);
+        const haken = await hakenHalten(page), { k, stand } = await oeffnen(page), suche = page.getByPlaceholder("Person oder Zweck");
+        const aktion = await aktionenHalten(page);
+        await k.click();
+        await aktion.unterwegs();
+        await suche.click();
+        await page.keyboard.type("Cla");
+        await k.scrollIntoViewIfNeeded();
+        await aktion.laufen();
+        await haken.steht();
+        await haken.weiter();
+        await expect(stand).toHaveText("Bezahlt");
+        await page.keyboard.type("ra");
+        await expect(suche).toHaveValue("Clara");
+      });
+    }
 
     test("nach einer verlorenen Antwort steht da, was gebucht ist, und kein zweiter Versuch baut auf dem alten Stand auf", async ({ page }) => {
       await forderung(ZWECK);
@@ -228,6 +251,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(verlauf).toContainText("Kulanz");
       await expect(fehler).toHaveText(nachsehen);
       await expect(k).toHaveCount(0);
+      await expect(d).toBeFocused();
       await expect(d.getByLabel("Grund")).toHaveValue(""); // gehört nicht zum Zurücknehmen
       expect(buchungen()).toBe("1");
 
@@ -240,8 +264,40 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Als bezahlt vermerken/ }).check();
       await k.click();
       await expect(stand).toHaveText("Bezahlt");
-      await expect(page.locator(".hinweis")).toHaveCount(0);
+      await keineMeldung(page);
       expect(buchungen()).toBe("3");
+    });
+
+    test("ist auch der neue Stand nicht zu holen, geht es erst mit ihm weiter", async ({ page }) => {
+      await forderung(ZWECK);
+      const { d, verlauf, k, stand } = await oeffnen(page), erneut = knopf(d, "Erneut versuchen"), grund = d.getByLabel("Grund");
+      const nachsehen = `Clara Cross, ${euro(1250)}: Es kam keine Antwort. Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.`;
+      await d.getByRole("radio", { name: /^Erlassen/ }).check();
+      await grund.fill("Kulanz");
+      const aktion = await aktionenHalten(page);
+      await k.click();
+      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Seite und die Akte
+      await expect(toast(page)).toHaveText(nachsehen);
+      await expect(verlauf).toHaveCount(0);
+      await expect(k).toBeDisabled();
+      await expect(grund).toBeDisabled();
+      await aktion.laufen();
+      await erneut.click();
+      await expect(verlauf).toContainText("Angelegt");
+      await expect(erneut).toHaveCount(0);
+      await expect(grund).toHaveValue("Kulanz");
+      await expect(k).toBeEnabled();
+
+      // Antwortet die Datenbank gar nicht mehr, ist auch das Detail weg. Der Grund übersteht das.
+      abriss.verliere("rpc/forderung");
+      await k.click();
+      await expect(page.getByText("Die Finanzen ließen sich nicht laden.")).toBeVisible();
+      await expect(toast(page)).toHaveText(nachsehen);
+      expect(buchungen()).toBe("1");
+      abriss.verliere("");
+      await knopf(page, "Erneut versuchen").click();
+      await knopf(page, `Clara Cross, ${ZWECK} öffnen`).click();
+      await expect(stand).toHaveText("Erlassen");
     });
 
     test("wer beim Senden schließt, liest, um welche es geht, und öffnet erst mit dem neuen Stand wieder", async ({ page }) => {
@@ -272,7 +328,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(d.locator(".hinweis.fehler")).toContainText(`Clara Cross, ${euro(990)}: Es kam keine Antwort.`);
       await name.click();
       await expect(d.locator(".fz-wofuer")).not.toContainText("andere");
-      await expect(page.locator(".hinweis")).toHaveCount(0);
+      await keineMeldung(page);
     });
 
     test("geklärt gilt es für alle Forderungen der Lastschrift, das sagt danach die Meldung", async ({ page }) => {
@@ -297,9 +353,9 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(stand).toHaveText("Zur Klärung");
       await expect(d.getByRole("radio", { name: /^Im nächsten Einzug erneut/ })).toBeChecked();
       await haken.weiter();
+      await expect(toast(page)).toHaveText("Bernd Block: Geklärt. Alles, was von der Lastschrift noch offen ist, geht in den nächsten Einzug.");
       await expect(stand).not.toHaveText("Zur Klärung");
       await expect(marke).not.toHaveText("Zur Klärung");
-      await expect(toast(page)).toHaveText(`Bernd Block, ${euro(1250)}: Geklärt: Der Betrag geht in den nächsten Einzug.`);
       await expect(zeile(page, `${ZWECK} zwei`).locator(".statusmarke")).not.toHaveText("Zur Klärung");
     });
   });
@@ -316,6 +372,8 @@ test.describe("Knopf: Haken bei Forderungen", () => {
 
     test("Haken, dann geht die Leiste, und die Meldung zählt die abgeschickten", async ({ page }) => {
       const haken = await hakenHalten(page), { leiste, bezahlt } = await auswaehlen(page);
+      await knopf(page, `Clara Cross, ${ZWECK} 1 öffnen`).click();
+      await expect(page.getByRole("list", { name: "Verlauf" })).toContainText("Angelegt");
       const aktion = await aktionenHalten(page), vorher = await lage(bezahlt);
       const seite = await neueSeite(page);
       await bezahlt.dblclick();
@@ -331,11 +389,13 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(zeile(page, `${ZWECK} 1`)).toBeVisible();
       await expect(leiste).toContainText(`2 ausgewählt · ${euro(3000)}`);
       expect(await lage(bezahlt)).toEqual(vorher);
+      await expect(bezahlt).toBeInViewport(); // auch mit einer davon im Detail: Das holt sich niemand her
       await haken.weiter();
+      await expect(toast(page)).toHaveText("2 Forderungen sind als bezahlt vermerkt.");
       await expect(zeile(page, `${ZWECK} 1`)).toHaveCount(0);
       await expect(leiste).toHaveCount(0);
-      await expect(toast(page)).toHaveText("2 Forderungen sind als bezahlt vermerkt.");
-      expect([buchungen(), aktion.anzahl()]).toEqual(["2", 1]);
+      await aktion.antworte(); // zum neuen Stand holt das Detail seine Akte
+      expect([buchungen(), aktion.anzahl()]).toEqual(["2", 2]);
 
       await page.getByRole("checkbox", { name: `Clara Cross, ${ZWECK} 3 auswählen` }).check();
       await knopf(leiste, "Erlassen …").click();
@@ -421,7 +481,7 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await expect(k).toHaveAttribute("data-stand", "erfolg");
     await haken.weiter();
     await expect(d).toHaveCount(0);
-    await expect(page.locator(".hinweis")).toHaveCount(0);
+    await keineMeldung(page);
     expect(aktion.anzahl()).toBe(1);
     await aktion.laufen();
 
@@ -440,23 +500,23 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await aktion.laufen();
     await expect(zeile(page)).toBeVisible();
     await expect(neu).toBeEnabled();
-    await expect(page.locator(".hinweis")).toHaveCount(0);
+    await keineMeldung(page);
   });
 
   test("Name, Preis und Anteil: Haken am geklickten Knopf, das Blatt bleibt bis dahin, wie es war", async ({ page }) => {
     const haken = await hakenHalten(page), { d, speichern, preis, setzen, staffel } = await angelegt(page);
     const jahr = diesesJahr() + 1;
-    const wechselt = async (k: Locator, liste: string | RegExp) => {
+    const wechselt = async (k: Locator, liste: RegExp) => {
       const vorher = await lage(k);
       await k.click();
       await haken.steht();
-      await expect(zeile(page)).toContainText(liste);
+      await expect(zeile(page)).toHaveText(liste);
       await expect(k).toHaveAttribute("data-stand", "erfolg");
       await expect(d.locator("[data-stand]")).toHaveCount(1);
       expect(await lage(k)).toEqual(vorher);
       await haken.weiter();
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(page.locator(".hinweis")).toHaveCount(0);
+      await keineMeldung(page);
       await zeile(page).click();
     };
     await preis.fill("viel");
@@ -466,12 +526,12 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await wechselt(setzen, new RegExp(`123,45\\s€ ab ${jahr}`));
     await knopf(staffel, "Zeile hinzufügen").click();
     await staffel.getByLabel("Anteil in %").fill("50");
-    await wechselt(knopf(staffel, "Anteil speichern"), "50 %");
+    await wechselt(knopf(staffel, "Anteil speichern"), /50\s%/);
     await knopf(staffel, "Zeile 1 entfernen").click();
-    await wechselt(knopf(staffel, "Anteil speichern"), NAME); // ohne Zeile gäbe es den Knopf gar nicht mehr
+    await wechselt(knopf(staffel, "Anteil speichern"), /^((?!%).)*$/s); // ohne Zeile gäbe es den Knopf gar nicht mehr
     await expect(staffel.getByRole("group")).toHaveCount(0);
     await d.getByLabel("Name").fill(`${NAME} neu`);
-    await wechselt(speichern, `${NAME} neu`); // die Überschrift heißt bis zum Schluss wie vorher
+    await wechselt(speichern, new RegExp(`${NAME} neu`)); // die Überschrift heißt bis zum Schluss wie vorher
     await expect(dialog(page, `${NAME} neu`)).toBeVisible();
   });
 
