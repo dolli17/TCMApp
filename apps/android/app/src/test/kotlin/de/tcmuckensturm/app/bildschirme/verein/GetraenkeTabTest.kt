@@ -197,6 +197,23 @@ class GetraenkeTabTest {
         assertEquals(nurEinmal, gesendet)
     }
 
+    /** Die Rueckfrage steht noch da, wenn der Auftrag fertig ist: Dann ist nichts mehr einzutragen. */
+    @Test
+    fun dieErinnerungFolgtDemAuftrag() {
+        val saft = sperre()
+        saftAntwort = { saft.warte(); gebucht("saft") }
+        alsA()
+        tippe("Saft: eins mehr")
+        tippe("Jetzt eintragen")
+        compose.bis("Saft unterwegs") { gesendet.size == 1 }
+        zurueck()
+        compose.bisText("Noch nicht eingetragen")
+        saft.countDown()
+        compose.bis("Rueckfrage weg") { !compose.zeigt("Noch nicht eingetragen") }
+        tab("Verein")
+        compose.bisText("Eingetragen: 1× Saft.")
+    }
+
     @Test
     fun mitDemAbmeldenEndenAuftragUndKorb() {
         val saft = sperre()
@@ -282,6 +299,37 @@ class GetraenkeTabTest {
         tippe("Jetzt eintragen")
         compose.bisText("Eingetragen: 1× Wasser.")
         gibt("Rückgängig")
+    }
+
+    /** Die Antwort bleibt aus, waehrend die Karte schon ausblendet: Den Hinweis konnte dort niemand lesen. */
+    @Test
+    fun beimWechselZuZuletztIstNichtsGelesen() {
+        val saft = sperre()
+        saftAntwort = {
+            saft.warte()
+            gebucht("saft")
+            Antwort(504, "<html>Gateway</html>", "text/html")
+        }
+        alsA()
+        tippe("Saft: eins mehr")
+        tippe("Jetzt eintragen")
+        compose.bis("Saft unterwegs") { gesendet.size == 1 }
+        compose.mainClock.autoAdvance = false
+        knoepfe("Summe diesen Monat").onLast().performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeBy(200)
+        saft.countDown()
+        ohneUhr()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("der Hinweis kam noch auf der ausblendenden Karte an", compose.zeigt(offen, teil = true))
+        compose.mainClock.autoAdvance = true
+        compose.bisText("Bisher")
+        compose.bis("Karte weg") { !compose.zeigt(offen, teil = true) }
+        compose.mainClock.advanceTimeBy(2_000)
+        zurueck()
+        gibt("Wasser: eins mehr")
+        compose.mainClock.advanceTimeBy(2_000)
+        assertTrue(compose.zeigt(offen, teil = true))
     }
 
     /** Die Liste kommt, waehrend "Zuletzt" schon ausblendet: Das liest niemand mehr. */

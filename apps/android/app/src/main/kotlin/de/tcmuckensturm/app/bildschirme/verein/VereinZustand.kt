@@ -97,7 +97,7 @@ class VereinZustand(private val speicher: Reiterspeicher) : ViewModel() {
     /** Der Korb bleibt; die Rueckfrage bietet nur den Weg zurueck an. */
     fun erinnereAnKorb() {
         val (stueck, betrag) = korbSumme
-        if (stueck > 0) erinnerung = VereinLogik.erinnerung(stueck, betrag)
+        erinnerung = if (stueck > 0) VereinLogik.erinnerung(stueck, betrag) else null
     }
 
     companion object {

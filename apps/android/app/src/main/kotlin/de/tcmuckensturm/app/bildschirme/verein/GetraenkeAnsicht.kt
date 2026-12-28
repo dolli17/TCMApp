@@ -362,8 +362,8 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         grund.ohneAntwort = neu.ohneAntwort
     }
 
-    /** Er stand schon am Knopf. Unter "Zuletzt" sieht man die Gruende der Karte nicht. */
-    private val Knopfvorgang.gelesen: Boolean get() = steht === grund
+    /** Er stand schon am Knopf, und lange genug: Eine Karte, die gerade ausblendet, liest niemand mehr. Unter "Zuletzt" sieht man ihre Gruende nicht. */
+    private val Knopfvorgang.gelesen: Boolean get() = steht === grund && !ungelesen
 
     /** Der Grund gilt nicht mehr, auch wenn ihn noch niemand lesen konnte. */
     private fun Knopfvorgang.hinfaellig() {
@@ -445,6 +445,8 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
             if (vorher != null && (neue.isNotEmpty() || unklar)) markiere(Hervorhebung.Neu(vorher))
             // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
+            // Steht die Rueckfrage vom Verlassen noch da, nennt sie nur noch den Rest.
+            if (zustand.erinnerung != null) zustand.erinnereAnKorb()
             // Bestaetigtes zaehlt sofort mit. Ist etwas offen, gibt es bis zum Laden keine Summe.
             val geladen = stand.inhalt?.buchungen.takeUnless { unklar }
             val buchungen = geladen?.let { liste -> gebucht.filter { g -> liste.none { it.id == g.id } } + liste }
