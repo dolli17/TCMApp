@@ -154,7 +154,7 @@ final class DatenschichtTests: XCTestCase {
         // Schreibend: dieselbe Meldung im Ergebnis statt als Fehler.
         a.netzAus()
         let r = await Platzdaten(client: client).spieleMit("b1")
-        XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: DbFehler.verbindungsfehlerText))
+        XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: DbFehler.verbindungsfehlerText, ohneAntwort: true))
     }
 
     /// Eine Antwort, die nicht zum Modell passt, wird zum allgemeinen Satz - kein Absturz.
@@ -451,6 +451,7 @@ final class DatenschichtTests: XCTestCase {
         let d = Platzdaten(client: client)
         // 18.11.2026 17:00 in Berlin = 16:00 UTC
         let beginn = Zeit.berlinTime(day: "2026-11-18", minutes: 17 * 60)
+        a.setze("buchung_anlegen", json: "\"b0000000-0000-4000-8000-0000000000ff\"")
         var r = await d.bucheplatz(courtId: "c1", beginn: beginn, typ: "einzel", mitspieler: ["m2"], gaeste: [], sucheMitspieler: false,
                                    filter: Suchfilter(von: 10, bis: 15, fuer: "alle"))
         XCTAssertEqual(r, PlatzErgebnis(ok: true, meldung: "Platz gebucht."))
@@ -475,6 +476,26 @@ final class DatenschichtTests: XCTestCase {
         a.setze("buchung_anlegen", .fehler("23P01", #"conflicting key value violates exclusion constraint "belegungen_keine_ueberlappung""#, status: 409))
         r = await d.bucheplatz(courtId: "c1", beginn: beginn, typ: "einzel", mitspieler: [], gaeste: [], sucheMitspieler: true)
         XCTAssertFalse(r.ok)
+        XCTAssertFalse(r.ohneAntwort)
+    }
+
+    /// Was davor steht, antwortet auch mit 200. Nur die Datenbank bestaetigt: beim Buchen mit der Kennung, sonst mit nichts.
+    func testPlaetzeBestaetigtNurDieDatenbank() async {
+        let d = Platzdaten(client: client)
+        for (rpc, tun) in [
+            ("buchung_anlegen", { await d.bucheplatz(courtId: "c1", beginn: Date(), typ: "einzel", mitspieler: [], gaeste: [], sucheMitspieler: false) }),
+            ("buchung_stornieren", { await d.storniereBuchung("b1", grund: nil) }), ("serientermin_absagen", { await d.sageSerienterminAb("b1", grund: nil) }),
+            ("sperrung_aufheben", { await d.hebeSperreAuf("b1") }), ("buchung_mitspielen", { await d.spieleMit("b1") }),
+            ("buchung_austragen", { await d.verlasseBuchung("b1") }),
+        ] as [(String, () async -> PlatzErgebnis)] {
+            let kennung = "\"b0000000-0000-4000-8000-0000000000ff\""
+            for (antwort, gilt) in [("<html></html>", false), (kennung, rpc == "buchung_anlegen"), ("null", rpc != "buchung_anlegen"), ("", rpc != "buchung_anlegen")] {
+                a.setze(rpc, json: antwort)
+                let r = await tun()
+                XCTAssertEqual(r.ok, gilt, "\(rpc): \(antwort)")
+                XCTAssertEqual(r.ohneAntwort, !gilt, "\(rpc): \(antwort)")
+            }
+        }
     }
 
     func testBuchungAendernUndStornieren() async {

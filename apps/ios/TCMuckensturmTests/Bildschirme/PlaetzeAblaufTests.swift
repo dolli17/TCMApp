@@ -1,0 +1,469 @@
+import SwiftUI
+import XCTest
+@testable import TCMuckensturm
+
+/**
+ * Buchen, Absagen und Mitspielen im Tab Plaetze: Der Knopf zeigt, was los ist, und ohne Antwort behauptet die App nichts
+ * (docs/design/bewegung.md, Abschnitt 3 bis 5). Bedient ueber die echte Oberflaeche.
+ */
+final class PlaetzeAblaufTests: BildschirmTestfall {
+    private lazy var uhr = stelleUhr()
+    private let a = Attrappe()
+    private let zustand = PlaetzeZustand()
+    private nonisolated static let morgen = Beispiel.tag(1)
+    private nonisolated static let platz5 = "490cb577-0a76-47a6-b9b9-e18d320b8fbe"
+    private nonisolated static let kennung = "\"b0000000-0000-4000-8000-0000000000ff\""
+    private nonisolated static let html = Attrappe.Antwort.json("<html><body>Bitte anmelden</body></html>")
+    private static let belegt = "Dieser Platz ist zu der Zeit bereits belegt."
+
+    override func setUp() async throws {
+        try await super.setUp()
+        hoereMit()
+        _ = uhr
+    }
+
+    // MARK: - Hilfen
+
+    /// Kreis und Haken ganz ablaufen lassen, dann schliesst das Blatt.
+    private func bisZumWechsel() async {
+        await uhr.ablauf(340)
+        await uhr.ablauf(240)
+        await buehne.atme(0.8)
+    }
+
+    /// Der rote Kreis, danach steht der Grund da und ist gelesen.
+    private func bisZumGrund() async {
+        await uhr.ablauf(220)
+        await uhr.vor(320)
+        await uhr.vor(400)
+        await buehne.atme(0.6)
+    }
+
+    private func frei(_ knopf: String) -> Bool {
+        buehne.knoten().last { $0.label == knopf }.map { !$0.merkmale.contains(.notEnabled) } ?? false
+    }
+
+    private func erreicht(_ was: String, hoechstens: Double = 10, line: UInt = #line, _ bedingung: () -> Bool) async {
+        let da = await buehne.warte(hoechstens: hoechstens, bis: bedingung)
+        XCTAssertTrue(da, "\(was) fehlt in \(buehne.texte())", line: line)
+    }
+
+    private func sieht(_ text: String, line: UInt = #line) async {
+        await erreicht(text, line: line) { self.buehne.enthaelt(text) }
+    }
+
+    /// Der Plan von morgen, dazu `mehr` und ohne die Eintraege, deren Kennung auf `ohne` endet.
+    private nonisolated static func plan(ohne: String? = nil, _ mehr: [String: Any]...) -> Attrappe.Antwort {
+        .json(Beispiel.veraendert("tagesplan") { zeilen in
+            zeilen.filter { zeile in ohne.map { !(zeile["belegung_id"] as! String).hasSuffix($0) } ?? true } + mehr
+        }.replacingOccurrences(of: Beispiel.tag(0), with: morgen))
+    }
+
+    /// Eine Buchung auf Platz 5 morgen um 10 Uhr, wie die Tests sie anlegen: Einzel mit einem Gast.
+    private nonisolated static func buchung(_ kennung: String = "ff", _ anders: [String: Any] = [:]) -> [String: Any] {
+        let beginn = Zeit.berlinTime(day: morgen, minutes: 600)
+        return [
+            "belegung_id": "b0000000-0000-4000-8000-0000000000\(kennung)", "platz_id": platz5, "beginn": Zeit.iso(beginn),
+            "ende": Zeit.iso(beginn + 3600), "sorte": "buchung", "art_schluessel": "einzel", "art_name": "Einzel",
+            "bucher_id": "e2e00000-0000-4000-8000-000000000002", "bucher_name": "Noah Brandt", "ist_eigene": true, "bin_dabei": false,
+            "spieler": [String](), "spieler_ids": [String](), "gaeste": ["Gast"], "sucht_mitspieler": false, "frei": 0,
+        ].merging(anders) { $1 }
+    }
+
+    private func zeige(schrift: DynamicTypeSize? = nil) {
+        buehne.zeige(PlaetzeBildschirm().environment(zustand).environment(a.sitzung()), schrift: schrift)
+    }
+
+    /// Das Blatt "Platz 5, morgen 10 Uhr" mit einem Gast.
+    private func buchungsblatt(gast: Bool = true, line: UInt = #line) async {
+        zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
+        zeige()
+        await sieht("Platz 5 buchen", line: line)
+        await buehne.atme(0.6)
+        guard gast else { return }
+        XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false), line: line)
+        await erreicht("Knopf frei", line: line) { self.frei("Platz 5 buchen") }
+    }
+
+    /// Das Blatt eines Eintrags im Plan von morgen, gesucht nach dem, was VoiceOver vorliest.
+    private func karte(_ eintrag: String, platzrechte: Bool = false, knopf: String, line: UInt = #line) async {
+        if platzrechte { a.setze("ich", json: Beispiel.text("ich-admin")!) }
+        zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen)))
+        zeige()
+        await sieht(eintrag, line: line)
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
+        await erreicht("Karte", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
+        await buehne.atme(0.6)
+        await rolleImBlatt()
+        await sieht(knopf, line: line)
+    }
+
+    /// Die Liste im Blatt ans Ende oder an den Anfang: Sie legt nur an, was sichtbar ist.
+    private func rolleImBlatt(ansEnde: Bool = true) async {
+        func rollen(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(rollen) }
+        let blatt = buehne.fenster.rootViewController?.presentedViewController?.view
+        guard let liste = blatt.map(rollen)?.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return XCTFail("Kein Blatt offen") }
+        for _ in 0..<3 {
+            let ende = max(0, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom)
+            liste.setContentOffset(CGPoint(x: 0, y: ansEnde ? ende : -liste.adjustedContentInset.top), animated: false)
+            await buehne.atme()
+        }
+    }
+
+    /// Tippt und wartet, bis die Anfrage draussen ist.
+    private func sende(_ knopf: String, _ rpc: String, dialog: String? = nil, line: UInt = #line) async {
+        await erreicht("\(knopf) frei", line: line) { self.frei(knopf) }
+        let bisher = a.aufrufe(rpc).count
+        XCTAssertTrue(buehne.tippe(knopf), knopf, line: line)
+        if let dialog { await erreicht("Rückfrage \(dialog)", line: line) { self.buehne.tippeImDialog(dialog) } }
+        await erreicht(rpc, line: line) { self.a.aufrufe(rpc).count > bisher }
+    }
+
+    // MARK: - Buchen
+
+    private static let buchenOffen = "Keine Antwort erhalten. Der Platz ist vielleicht schon gebucht. Schließe das Blatt, lade neu und sieh zuerst nach."
+
+    func testBuchenZeigtSofortDieBestaetigung() async {
+        a.setze("buchung_anlegen", json: Self.kennung)
+        await buchungsblatt()
+        await sende("Platz 5 buchen", "buchung_anlegen")
+        await sieht("Platz 5 ist gebucht")
+        XCTAssertEqual(haptik, [.success])
+        XCTAssertEqual(angesagt.count { $0.hasPrefix("Platz 5 ist gebucht") }, 1, "\(angesagt)")
+        XCTAssertFalse(buehne.enthaelt("Platz gebucht."), "Die Bestätigung sagt es schon.")
+    }
+
+    /// Zwei Tipps im selben Augenblick, bevor das Blatt neu gezeichnet ist.
+    func testDoppeltippBuchtEinmal() async {
+        a.setze("buchung_anlegen", .spaeter(Self.kennung, nach: 0.3))
+        await buchungsblatt()
+        buehne.tippe("Platz 5 buchen")
+        buehne.tippe("Platz 5 buchen")
+        await sieht("Platz 5 ist gebucht")
+        XCTAssertEqual(a.aufrufe("buchung_anlegen").count, 1)
+    }
+
+    /// Die Buchung kam an, nur die Antwort nicht.
+    func testBuchenOhneAntwortSiehtImPlanNach() async {
+        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html), ("502", .json("<html>", status: 502))] {
+            a.setze("tagesplan", Self.plan())
+            a.setze("buchung_anlegen") { [a] _ in
+                a.setze("tagesplan", Self.plan(Self.buchung()))
+                return antwort
+            }
+            await buchungsblatt()
+            await sende("Platz 5 buchen", "buchung_anlegen")
+            await sieht("Platz 5 ist gebucht")
+            XCTAssertFalse(buehne.enthaelt("Verbindung"), fall)
+            buehne.raeumeAb()
+        }
+        XCTAssertEqual(a.aufrufe("buchung_anlegen").count, 3)
+    }
+
+    /// Steht sie nicht im Plan, bleibt es offen: weder „keine Verbindung“ noch gebucht.
+    func testBuchenOhneAntwortBleibtOffen() async {
+        for antwort in [Attrappe.Antwort.netzfehler(.timedOut), Self.html, .json("null"), .leer] {
+            a.setze("buchung_anlegen", antwort)
+            await buchungsblatt()
+            let geladen = a.aufrufe("tagesplan").count
+            await sende("Platz 5 buchen", "buchung_anlegen")
+            await bisZumGrund()
+            await sieht(Self.buchenOffen)
+            XCTAssertFalse(buehne.enthaelt("ist gebucht"))
+            XCTAssertTrue(frei("Platz 5 buchen"))
+            await erreicht("Plan dahinter") { self.a.aufrufe("tagesplan").count >= geladen + 2 }
+            buehne.raeumeAb()
+        }
+        XCTAssertEqual(haptik, [.error, .error, .error, .error])
+    }
+
+    /// Als eigene zaehlt nur eine Buchung, die neu ist und in allem stimmt.
+    func testFremdesUndAndersGebuchtesZaehltNicht() async {
+        let halb = Zeit.iso(Zeit.berlinTime(day: Self.morgen, minutes: 630))
+        for (fall, zeile) in [
+            ("fremd", Self.buchung("ff", ["ist_eigene": false])), ("anderer Platz", Self.buchung("ff", ["platz_id": "2bb410d8-ebdf-4fca-98b6-8f2c51f22250"])),
+            ("Beginn", Self.buchung("ff", ["beginn": halb])), ("Ende", Self.buchung("ff", ["ende": halb])),
+            ("Spielform", Self.buchung("ff", ["art_schluessel": "doppel"])), ("ohne Gast", Self.buchung("ff", ["gaeste": [String]()])),
+            ("Mitspieler", Self.buchung("ff", ["spieler_ids": ["25c31169-2299-a28e-c06a-d4d6555fdcd6"]])),
+            ("Suche", Self.buchung("ff", ["sucht_mitspieler": true])),
+        ] {
+            let danach = Self.plan(zeile)
+            a.setze("tagesplan", Self.plan())
+            a.setze("buchung_anlegen") { [a] _ in
+                a.setze("tagesplan", danach)
+                return .netzfehler(.timedOut)
+            }
+            await buchungsblatt()
+            await sende("Platz 5 buchen", "buchung_anlegen")
+            await bisZumGrund()
+            XCTAssertTrue(buehne.enthaelt(Self.buchenOffen), "\(fall): \(buehne.texte())")
+            XCTAssertFalse(buehne.enthaelt("ist gebucht"), fall)
+            buehne.raeumeAb()
+        }
+    }
+
+    /// Der zweite Tipp trifft auf die eigene Buchung vom ersten. „Belegt“ hiesse: belegt von einem selbst.
+    func testZweiterTippFindetDieErsteBuchung() async {
+        a.setze("tagesplan", Self.plan())
+        a.setze("buchung_anlegen") { [a] _ in
+            a.setze("tagesplan", .netzfehler(.notConnectedToInternet))
+            return .netzfehler(.networkConnectionLost)
+        }
+        await buchungsblatt()
+        await sende("Platz 5 buchen", "buchung_anlegen")
+        await bisZumGrund()
+        await sieht(Self.buchenOffen)
+        a.setze("tagesplan", Self.plan(Self.buchung()))
+        a.setze("buchung_anlegen", .fehler("23P01", "conflicting key value", status: 409))
+        await sende("Platz 5 buchen", "buchung_anlegen")
+        await sieht("Platz 5 ist gebucht")
+        XCTAssertFalse(buehne.enthaelt(Self.belegt))
+    }
+
+    /// Ohne verlorene Antwort davor bleibt ein Nein ein Nein, auch wenn inzwischen eine eigene Buchung dort steht.
+    func testNeinBleibtEinNein() async {
+        a.setze("tagesplan", Self.plan())
+        a.setze("buchung_anlegen") { [a] _ in
+            a.setze("tagesplan", Self.plan(Self.buchung()))
+            return .fehler("23P01", "conflicting key value", status: 409)
+        }
+        await buchungsblatt()
+        await sende("Platz 5 buchen", "buchung_anlegen")
+        await bisZumGrund()
+        await sieht(Self.belegt)
+        XCTAssertFalse(buehne.enthaelt("ist gebucht"))
+        XCTAssertEqual(haptik, [.error])
+        XCTAssertEqual(angesagt, [Self.belegt])
+    }
+
+    /// Erst Mitspieler gesucht, dann alle Plaetze besetzt: Der Schalter ist weg, und die Suche geht nicht mit.
+    func testSucheGehtNichtMitWennAllesBesetztIst() async {
+        a.setze("buchung_anlegen", json: Self.kennung)
+        await buchungsblatt(gast: false)
+        await rolleImBlatt()
+        XCTAssertTrue(buehne.tippe("Mitspieler gesucht", genau: false), "\(buehne.texte())")
+        await sieht("Platz 5 buchen · 1 gesucht")
+        await rolleImBlatt(ansEnde: false)
+        XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false))
+        await erreicht("Knopf ohne Suche") { self.frei("Platz 5 buchen") }
+        await sende("Platz 5 buchen", "buchung_anlegen")
+        XCTAssertEqual(a.letzte("buchung_anlegen")?["p_sucht"] as? Bool, false)
+    }
+
+    /// Weggewischt, solange die Antwort aussteht: gebucht ist trotzdem, das sagt die Leiste.
+    func testGeschlossenVorDerAntwort() async {
+        for klappt in [true, false] {
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze("buchung_anlegen", klappt ? .sobald(antwort, Self.kennung) : .sobald(antwort, "<html>", status: 502))
+            await buchungsblatt()
+            await sende("Platz 5 buchen", "buchung_anlegen")
+            buehne.tippe("Abbrechen")
+            await erreicht("Blatt zu") { !self.buehne.enthaelt("Platz 5 buchen") }
+            await buehne.atme(0.5)
+            antwort.leave()
+            await sieht(klappt ? "Platz gebucht." : "Keine Antwort erhalten. Der Platz ist vielleicht schon gebucht. Lade neu und sieh zuerst nach.")
+            XCTAssertFalse(buehne.enthaelt("Platz 5 ist gebucht"))
+            buehne.raeumeAb()
+        }
+        XCTAssertEqual(haptik, [.success, .error])
+    }
+
+    // MARK: - Absagen
+
+    private struct Absage {
+        let eintrag: String, knopf: String, dialog: String, rpc: String, erfolg: String, offen: String
+        var platzrechte = false
+        /// Endung der Kennung im Plan.
+        let kennung: String
+    }
+
+    private static let absagen = [
+        Absage(
+            eintrag: "Platz 1, 10:00", knopf: "Buchung stornieren", dialog: "Buchung stornieren", rpc: "buchung_stornieren",
+            erfolg: "Buchung storniert.", offen: "Die Buchung ist vielleicht schon storniert.", kennung: "0001"
+        ),
+        Absage(
+            eintrag: "Platz 4, 19:00", knopf: "Mich austragen", dialog: "Austragen und stornieren", rpc: "buchung_austragen",
+            erfolg: "Du bist ausgetragen, die Buchung ist storniert.", offen: "Die Buchung ist vielleicht schon storniert.", kennung: "0004"
+        ),
+        Absage(
+            eintrag: "Jugendtraining", knopf: "Fällt diese Woche aus", dialog: "Fällt diese Woche aus", rpc: "serientermin_absagen",
+            erfolg: "Der Termin ist abgesagt.", offen: "Der Termin ist vielleicht schon abgesagt.", platzrechte: true, kennung: "0d40"
+        ),
+        Absage(
+            eintrag: "Linien erneuern", knopf: "Sperrung aufheben", dialog: "Sperrung aufheben", rpc: "sperrung_aufheben",
+            erfolg: "Die Sperrung ist aufgehoben.", offen: "Die Sperrung ist vielleicht schon aufgehoben.", platzrechte: true, kennung: "0003"
+        ),
+    ]
+
+    func testAbsagenZeigtDenHakenDannSchliesstDasBlatt() async {
+        for (i, x) in Self.absagen.enumerated() {
+            a.setze(x.rpc, .leer)
+            await karte(x.eintrag, platzrechte: x.platzrechte, knopf: x.knopf)
+            let geladen = a.aufrufe("tagesplan").count
+            await sende(x.knopf, x.rpc, dialog: x.dialog)
+            await uhr.bis(340)
+            await erreicht("\(x.rpc): lädt schon unter dem Haken") { self.a.aufrufe("tagesplan").count > geladen }
+            XCTAssertTrue(buehne.enthaelt(x.knopf), "Das Blatt steht noch.")
+            XCTAssertFalse(frei(x.knopf))
+            await bisZumWechsel()
+            await erreicht("\(x.rpc): Blatt zu") { !self.buehne.enthaelt(x.knopf) }
+            XCTAssertFalse(buehne.enthaelt(x.erfolg), "Das hat schon der Haken gesagt.")
+            XCTAssertEqual(angesagt.filter { $0 == x.erfolg }.count, 1, "\(angesagt)")
+            XCTAssertEqual(haptik.count, i + 1)
+            XCTAssertEqual(a.aufrufe(x.rpc).count, 1)
+            buehne.raeumeAb()
+        }
+        XCTAssertEqual(haptik, [.success, .success, .success, .success])
+    }
+
+    /// Fehlt der Eintrag im neuen Plan, beweist das nichts. Der Knopf behaelt seinen Namen.
+    func testAbsagenOhneAntwortBleibtOffen() async {
+        for x in Self.absagen {
+            for antwort in [Attrappe.Antwort.netzfehler(.timedOut), Self.html] {
+                a.setze("tagesplan", Self.plan())
+                a.setze(x.rpc) { [a] _ in
+                    a.setze("tagesplan", Self.plan(ohne: x.kennung))
+                    return antwort
+                }
+                await karte(x.eintrag, platzrechte: x.platzrechte, knopf: x.knopf)
+                let geladen = a.aufrufe("tagesplan").count
+                await sende(x.knopf, x.rpc, dialog: x.dialog)
+                await bisZumGrund()
+                await sieht("Keine Antwort erhalten. \(x.offen) Schließe das Blatt, lade neu und sieh zuerst nach.")
+                XCTAssertTrue(frei(x.knopf), "\(x.rpc): \(buehne.texte())")
+                XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
+                XCTAssertFalse(buehne.enthaelt(x.erfolg))
+                await erreicht("Plan dahinter") { self.a.aufrufe("tagesplan").count > geladen }
+                buehne.raeumeAb()
+            }
+        }
+        XCTAssertEqual(Set(haptik), [.error])
+    }
+
+    func testAbsagenMitNein() async {
+        for x in Self.absagen {
+            a.setze(x.rpc, .fehler("P0001", "Das geht nicht mehr."))
+            await karte(x.eintrag, platzrechte: x.platzrechte, knopf: x.knopf)
+            await sende(x.knopf, x.rpc, dialog: x.dialog)
+            await bisZumGrund()
+            await sieht("Das geht nicht mehr.")
+            XCTAssertTrue(frei(x.knopf))
+            buehne.raeumeAb()
+        }
+        XCTAssertEqual(angesagt, Array(repeating: "Das geht nicht mehr.", count: 4))
+    }
+
+    /// Waehrend des Hakens darf man sofort gehen. Dann sagt es die Leiste, wenn der Haken nicht mehr kam.
+    func testSchliessenWaehrendDesHakens() async {
+        let x = Self.absagen[0]
+        await karte(x.eintrag, knopf: x.knopf)
+        await sende(x.knopf, x.rpc, dialog: x.dialog)
+        await uhr.bis(340)
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await erreicht("Blatt zu") { !self.buehne.enthaelt(x.knopf) }
+        await sieht(x.erfolg)
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    // MARK: - Mitspielen im Blatt
+
+    private static let julia = "Doppel sucht noch 2 Mitspieler"
+    private static let mitspielenOffen = "Keine Antwort erhalten. Du bist vielleicht schon eingetragen."
+
+    private nonisolated static func dabei() -> Attrappe.Antwort {
+        .json(Beispiel.veraendert("tagesplan") { zeilen in
+            zeilen.map { ($0["belegung_id"] as! String).hasSuffix("0002") ? $0.merging(["bin_dabei": true]) { $1 } : $0 }
+        }.replacingOccurrences(of: Beispiel.tag(0), with: morgen))
+    }
+
+    func testMitspielenImBlatt() async {
+        await karte(Self.julia, knopf: "Mitspielen")
+        await sende("Mitspielen", "buchung_mitspielen")
+        await bisZumWechsel()
+        await erreicht("Blatt zu") { !self.buehne.enthaelt("Mitspielen") }
+        XCTAssertEqual(angesagt.filter { $0 == "Du bist eingetragen. Viel Spaß!" }.count, 1)
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    func testMitspielenImBlattOhneAntwort() async {
+        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html)] {
+            // Steht man im Plan, gilt es. Steht man nicht darin, bleibt es offen.
+            a.setze("tagesplan", Self.plan())
+            a.setze("buchung_mitspielen", antwort)
+            await karte(Self.julia, knopf: "Mitspielen")
+            await sende("Mitspielen", "buchung_mitspielen")
+            await bisZumGrund()
+            await sieht("\(Self.mitspielenOffen) Schließe das Blatt, lade neu und sieh zuerst nach.")
+            a.setze("tagesplan", Self.dabei())
+            a.setze("buchung_mitspielen", .fehler("P0001", "Du spielst schon mit."))
+            await sende("Mitspielen", "buchung_mitspielen")
+            await bisZumWechsel()
+            await erreicht("\(fall): Blatt zu") { !self.buehne.enthaelt("Mitspielen") }
+            XCTAssertFalse(buehne.enthaelt("Du spielst schon mit."), fall)
+            buehne.raeumeAb()
+        }
+    }
+
+    // MARK: - Mitspielen in der Liste
+
+    private nonisolated static func offene(dabei: Bool) -> Attrappe.Antwort {
+        .json(Beispiel.veraendert("offene_spiele") { zeilen in
+            zeilen.map { ($0["belegung_id"] as! String).hasSuffix("0021") ? $0.merging(["bin_dabei": dabei]) { $1 } : $0 }
+        })
+    }
+
+    private func liste(line: UInt = #line) async -> String {
+        a.setze("offene_spiele", Self.offene(dabei: false))
+        zustand.oeffne(.spiele(offeneZuerst: true))
+        zeige()
+        await erreicht("Mitspielen", line: line) { self.buehne.knoten().contains { $0.label.hasPrefix("Mitspielen: ") } }
+        await buehne.atme(0.3)
+        return buehne.knoten().first { $0.label.hasPrefix("Mitspielen: ") }?.label ?? ""
+    }
+
+    func testMitspielenInDerListe() async {
+        a.setze("buchung_mitspielen") { [a] _ in
+            a.setze("offene_spiele", Self.offene(dabei: true))
+            return .leer
+        }
+        let knopf = await liste()
+        await sende(knopf, "buchung_mitspielen")
+        await sieht("Du bist eingetragen. Viel Spaß!")
+        await erreicht("Marke statt Knopf") { !self.buehne.enthaelt("Mitspielen: ") }
+        XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
+    }
+
+    /// Ohne Antwort entscheiden die neu geladenen Listen. Laden sie nicht, bleiben die alten stehen.
+    func testMitspielenInDerListeOhneAntwort() async {
+        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html)] {
+            for dabei in [true, false, nil] {
+                a.setze("buchung_mitspielen") { [a] _ in
+                    a.setze("offene_spiele", dabei.map { Self.offene(dabei: $0) } ?? .netzfehler(.timedOut))
+                    return antwort
+                }
+                let knopf = await liste()
+                await sende(knopf, "buchung_mitspielen")
+                if dabei == true {
+                    await sieht("Du bist eingetragen. Viel Spaß!")
+                } else {
+                    await sieht("\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.")
+                    await erreicht("\(fall): Knopf wieder frei", hoechstens: 10) { self.frei(knopf) }
+                }
+                buehne.raeumeAb()
+            }
+        }
+    }
+
+    func testMitspielenInDerListeNein() async {
+        a.setze("buchung_mitspielen", .fehler("P0001", "Es ist kein Platz mehr frei."))
+        let knopf = await liste()
+        let geladen = a.aufrufe("offene_spiele").count
+        await sende(knopf, "buchung_mitspielen")
+        await sieht("Es ist kein Platz mehr frei.")
+        await erreicht("neu geladen") { self.a.aufrufe("offene_spiele").count > geladen }
+        XCTAssertFalse(buehne.enthaelt("Du bist eingetragen."))
+    }
+}

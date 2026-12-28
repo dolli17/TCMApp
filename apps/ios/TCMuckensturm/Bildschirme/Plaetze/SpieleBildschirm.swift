@@ -31,7 +31,11 @@ struct SpieleBildschirm: View {
     @State private var inhalt: SpieleInhalt?
     @State private var laedt = true
     @State private var aktualisiert = false
-    @State private var laeuft = false
+    @State private var beitritt = Vorgang()
+    /// Das Spiel, an dessen Knopf er steht.
+    @State private var beitrittZu: String?
+    /// Mitspielen ohne Antwort.
+    @State private var unbeantwortet: Set<String> = []
     @State private var meldung: ToastMeldung?
     /// Fuer die Karte eines eigenen Spiels: dasselbe Modell wie der Belegungsplan, auf den Tag des Spiels geladen.
     @State private var karte: PlaetzeModell?
@@ -41,7 +45,7 @@ struct SpieleBildschirm: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            VorgangSeite(vorgang: beitritt, fuss: EmptyView?.none) {
                 VStack(alignment: .leading, spacing: 0) {
                     PlaetzeKopf(unterzeile: zustand.kopfzeile ?? " ").padding(.bottom, 26)
                     if laedt && inhalt == nil {
@@ -56,9 +60,7 @@ struct SpieleBildschirm: View {
                                 DeineTermine(termine: d.meine, ich: sitzung.ich?.name, jetzt: jetzt, erneut: erneut) { oeffneKarte($0) }
                                     .padding(.bottom, 28)
                             case .offen:
-                                OffeneSpieleListe(offen: d.offen, eigene: eigene, termine: termine, jetzt: jetzt, laeuft: laeuft, erneut: erneut) { o in
-                                    Task { await ausfuehren { await daten.spieleMit(o.belegungId) } }
-                                }
+                                OffeneSpieleListe(offen: d.offen, eigene: eigene, termine: termine, jetzt: jetzt, beitritt: beitritt, beitrittZu: beitrittZu, erneut: erneut, mitspielen: mitspielen)
                                 .padding(.bottom, 28)
                             }
                         }
@@ -86,18 +88,19 @@ struct SpieleBildschirm: View {
         // Ein eigenes Spiel oeffnet dieselbe Karte wie im Belegungsplan (Buchungsblatt).
         .sheet(
             item: Binding(get: { karte?.fenster }, set: { if $0 == nil { karte?.schliesseFenster() } }),
-            onDismiss: {
-                if let t = karte?.meldung {
-                    meldung = t
-                    karte?.meldung = nil
-                }
-                Task { await laden(.still) }
-            }
+            onDismiss: { Task { await laden(.still) } }
         ) { f in
             if let k = karte { Buchungsblatt(modell: k, fenster: f) }
         }
+        // Auch, was erst nach dem Schliessen kommt.
+        .onChange(of: karte?.meldung) { _, neu in
+            guard let neu else { return }
+            meldung = neu
+            karte?.meldung = nil
+            Task { await laden(.still) }
+        }
         .sensoryFeedback(trigger: meldung) { _, neu in
-            guard let neu else { return nil }
+            guard let neu, !neu.gespuert else { return nil }
             return neu.ok ? .success : .error
         }
         .task {
@@ -133,7 +136,11 @@ struct SpieleBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        inhalt = await Self.lade(daten.start)
+        zeige(await Self.lade(daten.start))
+    }
+
+    private func zeige(_ neu: SpieleInhalt) {
+        inhalt = neu
         jetzt = Date()
         laedt = false
         aktualisiert = false
@@ -151,7 +158,7 @@ struct SpieleBildschirm: View {
     private func oeffneKarte(_ t: MeineBuchung) {
         guard let beginn = Zeit.datum(t.beginn) else { return }
         if zustand.spiel == t.belegungId { zustand.spiel = nil }
-        let m = karte ?? PlaetzeModell(sitzung.rpc)
+        let m = karte ?? PlaetzeModell(sitzung)
         karte = m
         Task {
             m.datum = Zeit.berlinDay(beginn)
@@ -164,14 +171,42 @@ struct SpieleBildschirm: View {
         }
     }
 
-    /// Eine Aktion nach der anderen; danach beide Listen neu.
-    private func ausfuehren(_ arbeit: () async -> PlatzErgebnis) async {
-        guard !laeuft else { return }
-        laeuft = true
-        let r = await arbeit()
-        meldung = ToastMeldung(ok: r.ok, text: r.meldung)
-        if r.ok { await laden(.still) }
-        laeuft = false
+    /**
+     * Eins nach dem anderen. Danach zeigt die Zeile, was jetzt gilt, auch nach einem Nein: Vielleicht war jemand
+     * schneller. Ohne Antwort zaehlen die neuen Listen, nach einem Nein nur, wenn schon einmal die Antwort fehlte.
+     */
+    private func mitspielen(_ o: OffenesSpiel) {
+        let id = o.belegungId
+        guard !beitritt.gesperrt else { return }
+        // Der Grund stand an einem anderen Spiel.
+        if beitrittZu != id { beitritt.vergiss() }
+        guard let lauf = beitritt.starte() else { return }
+        beitrittZu = id
+        let daten = daten
+        sitzung.imKonto {
+            let r = await daten.spieleMit(id)
+            if Task.isCancelled { return }
+            if r.ok {
+                meldung = ToastMeldung(ok: true, text: r.meldung)
+                await laden(.still)
+            } else {
+                // Laden sie nicht, bleiben die alten stehen.
+                if let neu = try? await mitFrist(.seconds(5), { await Self.lade(daten.start) }), neu.offen.wert != nil, neu.meine.wert != nil { zeige(neu) }
+                if Task.isCancelled { return }
+                if r.ohneAntwort { unbeantwortet.insert(id) }
+                let zeile = inhalt?.offen.wert?.first { $0.belegungId == id }
+                let dabei = zeile?.binDabei == true || inhalt?.meine.wert?.contains { $0.belegungId == id } == true
+                if dabei, unbeantwortet.contains(id) {
+                    meldung = ToastMeldung(ok: true, text: Platzdaten.eingetragen)
+                } else {
+                    let text = r.ohneAntwort ? Fehlschlag.ohneAntwort("Du bist vielleicht schon eingetragen.", imBlatt: false) : r.meldung
+                    if zeile != nil, beitritt.gescheitert(lauf, Fehlschlag(text: text, ohneAntwort: r.ohneAntwort)) { return }
+                    meldung = ToastMeldung(ok: false, text: text)
+                }
+            }
+            beitritt.ohneErgebnis(lauf)
+            beitrittZu = nil
+        }
     }
 }
 
@@ -308,9 +343,12 @@ private struct OffeneSpieleListe: View {
     /// Alle Termine aus meine_buchungen
     let termine: Set<String>?
     let jetzt: Date
-    let laeuft: Bool
+    let beitritt: Vorgang
+    let beitrittZu: String?
     let erneut: Erneut
     let mitspielen: (OffenesSpiel) -> Void
+    /// Fuer die anderen Zeilen.
+    @State private var ruht = Vorgang()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -333,7 +371,8 @@ private struct OffeneSpieleListe: View {
             }
             ForEach(liste.sorted { $0.belegungId == spiel && $1.belegungId != spiel }) { o in
                 OffeneSpielZeile(
-                    o: o, eigene: eigene, marker: SpieleLogik.offenMarker(o, eigene: eigene, termine: termine ?? []), jetzt: jetzt, laeuft: laeuft
+                    o: o, eigene: eigene, marker: SpieleLogik.offenMarker(o, eigene: eigene, termine: termine ?? []), jetzt: jetzt,
+                    vorgang: o.belegungId == beitrittZu ? beitritt : ruht, gesperrt: beitritt.gesperrt
                 ) { mitspielen(o) }
                 .overlay {
                     if o.belegungId == spiel { RoundedRectangle(cornerRadius: 20).strokeBorder(Farbe.blue, lineWidth: 2) }
@@ -350,7 +389,9 @@ private struct OffeneSpielZeile: View {
     let eigene: Set<String>
     let marker: String?
     let jetzt: Date
-    let laeuft: Bool
+    let vorgang: Vorgang
+    /// Hier oder an einem anderen Spiel laeuft gerade etwas.
+    let gesperrt: Bool
     let mitspielen: () -> Void
 
     var body: some View {
@@ -394,22 +435,23 @@ private struct OffeneSpielZeile: View {
             .accessibilityLabel(SpieleLogik.besetzung(o) + (text.dabei.map { ", \($0)" } ?? ""))
             // Bei grosser Schrift steht der Marker unter der Suche, sonst fehlt ihm der Platz.
             let unten = marker != nil && textgroesse >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-            unten {
-                Text(text.kopf)
-                    .font(.system(size: 15))
-                    .foregroundStyle(Farbe.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let marker {
-                    DeinMarker(marker)
-                        .transition(.scale(scale: 0.8).combined(with: .opacity))
-                } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
-                    knopf
-                        .transition(.opacity)
+            MitGrund(vorgang: vorgang, mitKarte: false) {
+                unten {
+                    Text(text.kopf)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Farbe.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let marker {
+                        DeinMarker(marker)
+                            .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
+                        knopf
+                            .transition(.opacity)
+                    }
                 }
+                .animation(Bewegung.feder, value: marker)
             }
-            .animation(Bewegung.feder, value: marker)
-            .sensoryFeedback(.success, trigger: marker) { alt, neu in alt == nil && neu != nil }
         }
         .padding(16)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
@@ -418,18 +460,11 @@ private struct OffeneSpielZeile: View {
 
     /// Der blaue Knopf "Mitspielen".
     private var knopf: some View {
-        Button(action: mitspielen) {
-            Text("Mitspielen")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Farbe.onBrand)
-                .lineLimit(1)
-                .fixedSize()
-                .padding(.horizontal, 18)
-                .frame(minHeight: 42)
-                .background(Farbe.blue, in: Capsule())
-        }
-        .buttonStyle(.eintauchend(auf: Farbe.blue, klein: true))
-        .disabled(laeuft)
+        VorgangKnopf(
+            titel: "Mitspielen", vorne: Farbe.onBrand, hinten: Farbe.blue, klein: true, vorgang: vorgang, aktion: mitspielen
+        )
+        .fixedSize()
+        .disabled(gesperrt)
         .accessibilityLabel(SpieleLogik.mitspielenLabel(o, jetzt: jetzt))
     }
 }

@@ -154,6 +154,41 @@ final class TabsKontowechselTests: BildschirmTestfall {
         await pruefeClara("Oeffnen")
     }
 
+    // MARK: - Plaetze
+
+    /// Noahs Anfrage ist draussen, dann meldet sich Clara an: Die Antwort aendert, sagt und spuert bei ihr nichts mehr.
+    private func bleibtBeiNoah(_ rpc: String, _ antwort: DispatchGroup, line: UInt = #line) async {
+        await claraKommt(line: line)
+        hoereMit()
+        antwort.leave()
+        await pruefeClara(rpc, line: line)
+        XCTAssertEqual(aufrufe(Self.noah, rpc), 1, line: line)
+        XCTAssertEqual(angesagt, [], line: line)
+        XCTAssertEqual(haptik, [], line: line)
+    }
+
+    func testBuchen() async {
+        let platz5 = "490cb577-0a76-47a6-b9b9-e18d320b8fbe"
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1), platzId: platz5, minute: 600))), sieht: "Platz 5 buchen")
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false))
+        await buehne.atme(0.3)
+        await bleibtBeiNoah("buchung_anlegen", await tippe("Platz 5 buchen", haelt: "buchung_anlegen", Self.kennung))
+    }
+
+    func testMitspielen() async {
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Doppel sucht noch 2 Mitspieler")
+        XCTAssertTrue(buehne.tippe("Doppel sucht noch 2 Mitspieler", genau: false))
+        await erreicht("Mitspielen") { self.buehne.enthaelt("Mitspielen") }
+        await buehne.atme(0.6)
+        await bleibtBeiNoah("buchung_mitspielen", await tippe("Mitspielen", haelt: "buchung_mitspielen", ""))
+    }
+
+    func testMitspielenInDerListe() async {
+        await noah(.plaetze(.spiele(offeneZuerst: true)), sieht: "Mitspielen: ")
+        await bleibtBeiNoah("buchung_mitspielen", await tippe("Mitspielen: ", haelt: "buchung_mitspielen", ""))
+    }
+
     // MARK: - Was sonst stehen bleibt
 
     /// Tab, Korb und Seiten in den Tabs beginnen bei Clara von vorn.

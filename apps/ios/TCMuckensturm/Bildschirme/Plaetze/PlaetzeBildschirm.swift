@@ -99,7 +99,7 @@ struct PlaetzeBildschirm: View {
             }
         } else {
             switch zustand.sicht {
-            case .belegung: PlaetzeInhalt(modell: PlaetzeModell(sitzung.rpc))
+            case .belegung: PlaetzeInhalt(modell: PlaetzeModell(sitzung))
             case .spiele: SpieleBildschirm()
             }
         }
