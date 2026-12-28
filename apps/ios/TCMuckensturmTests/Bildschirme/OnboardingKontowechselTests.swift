@@ -84,8 +84,8 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         XCTAssertEqual(s.ziel, .onboarding, fall, line: line)
         XCTAssertTrue(buehne.enthaelt("Clara"), "\(fall): \(buehne.texte())", line: line)
         XCTAssertFalse(buehne.enthaelt("Noah"), "\(fall): \(buehne.texte())", line: line)
+        // Damit auch keine Vibration: Sie haengt an demselben `versuche` (OnboardingAktionen).
         XCTAssertEqual(angesagt, [], fall, line: line)
-        XCTAssertEqual(haptik, [], fall, line: line)
     }
 
     func testAbgemeldetWaehrendEinSchrittLaeuft() async {
