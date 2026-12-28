@@ -89,7 +89,8 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     await d.getByLabel("Name", { exact: true }).click({ force: true });
     await page.keyboard.type("x");
     await expect(d.getByLabel("Name", { exact: true })).toHaveValue("Platz 8 umbenannt");
-    await expect(k).not.toHaveAttribute("aria-disabled", "true");
+    await expect(k).toHaveAttribute("aria-disabled", "true");
+    await expect(k).toBeFocused();
     await expect(toast(page)).toHaveCount(0);
 
     await haken.weiter();
@@ -110,7 +111,6 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     await expect(toast(page)).toHaveText("Platz gespeichert.");
     await platzOeffnen(page, "Platz 8");
     await haken.weiter();
-    await page.waitForTimeout(700);
     await expect(blatt(page, "Platz 8")).toBeVisible();
     await expect(toast(page)).toHaveCount(1);
   });
@@ -160,6 +160,9 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
       const d = await platzOeffnen(page, "Platz 7");
       await speichern(d).click();
       await haken.steht();
+      // Kein Verwandeln, aber am Ende derselbe Kreis.
+      await expect.poll(() => speichern(d).locator(".knopf-form", { has: page.locator(".knopf-ergebnis") })
+        .evaluate((el: HTMLElement) => el.offsetWidth - el.offsetHeight)).toBe(0);
       await expect(d).toBeVisible();
       await haken.weiter();
       await expect(d).toHaveCount(0);
@@ -176,10 +179,15 @@ test("Knopf: Haken, dann geht die Leiste „Ungespeicherte Änderungen“", asyn
   const leiste = karte.getByRole("region", { name: "Ungespeicherte Änderungen" }), k = leiste.getByRole("button", { name: "Speichern" });
   const vorher = await feld.inputValue();
 
-  // Nichts zu tun ist kein Erfolg: kein Haken, gleich weiter.
+  await feld.fill("viel");
+  await k.click();
+  await expect(karte).toContainText("Nichts wurde gespeichert.");
+
+  // Nichts zu tun ist kein Erfolg: kein Haken, gleich weiter. Der alte Fehler ist damit erledigt.
   await feld.fill(`${vorher} `);
   await k.click();
   await expect(toast(page)).toHaveText("Keine Änderungen.");
+  await expect(karte).not.toContainText("Nichts wurde gespeichert.");
   await expect(leiste).toBeHidden();
 
   for (const [eingabe, danach] of [["7,5", "7,50"], [vorher, vorher]] as const) {

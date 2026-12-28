@@ -32,7 +32,7 @@ interface Props {
  * wirklich tut. Kein window.confirm.
  */
 export function MitgliedschaftsKarte(props: Props) {
-  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, starte, absenden } = useAbschluss();
   const { mitgliedschaften } = useGehalten(props, meldung);
   const [beendenOffen, setBeendenOffen] = useState(false);
 
@@ -116,7 +116,7 @@ export function MitgliedschaftsKarte(props: Props) {
             Austritt eintragen
           </button>
         ) : (
-          <form action={(fd) => abschicken(() => mitgliedschaftBeenden(fd), () => setBeendenOffen(false))}>
+          <form onSubmit={absenden(mitgliedschaftBeenden, () => setBeendenOffen(false))}>
             <input type="hidden" name="person" value={props.personId} />
             <input type="hidden" name="mitgliedschaft" value={ms.id} />
             <div className="formraster">

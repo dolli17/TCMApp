@@ -236,7 +236,13 @@ export async function hakenHalten(page: Page) {
   });
   return {
     steht: () => expect.poll(() => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.length), { timeout: 15_000 }).toBeGreaterThan(0),
-    weiter: () => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.splice(0).forEach((a) => a.play())),
+    /** Lässt sie laufen und wartet, bis auch der Knopf ihr Ende erfahren hat. */
+    weiter: () => page.evaluate(async () => {
+      const alle = (window as unknown as { angehalten: Animation[] }).angehalten.splice(0);
+      alle.forEach((a) => a.play());
+      await Promise.allSettled(alle.map((a) => a.finished));
+      await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+    }),
   };
 }
 

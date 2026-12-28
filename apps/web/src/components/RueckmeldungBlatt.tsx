@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { RUECKMELDUNG_GRENZEN, type Rueckmeldungsart } from "@tcm/core";
 import { rueckmeldungAnlegen } from "@/app/konto/ideen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
@@ -41,7 +41,7 @@ export function RueckmeldungBlatt({
 }) {
   const [offen, setOffen] = useState(false);
   const [art, setArt] = useState<Rueckmeldungsart>(start);
-  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, absenden } = useAbschluss();
   const text = TEXT[art];
 
   function oeffnen() {
@@ -50,14 +50,10 @@ export function RueckmeldungBlatt({
     setOffen(true);
   }
 
-  // onSubmit statt action: Eine Formular-Action leert die Felder nach jedem
-  // Durchlauf, auch wenn die Datenbank ablehnt (etwa nach 5 Meldungen am Tag).
-  function senden(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+  const senden = absenden((fd) => {
     fd.set("art", art);
-    abschicken(() => rueckmeldungAnlegen(fd), () => setOffen(false));
-  }
+    return rueckmeldungAnlegen(fd);
+  }, () => setOffen(false));
 
   const ausloeser =
     als === "zeile" ? (

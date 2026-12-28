@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useLayoutEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ausloeser } from "@/components/KnopfBewegung";
 import { meldungZeigen, mitAntwort, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
 
@@ -21,12 +21,14 @@ export function useAbschluss() {
     starte(async () => {
       const e = await mitAntwort(aktion());
       const neu: Meldung = { ok: e.ok, text: e.meldung };
-      if (!knopf?.isConnected) return meldungZeigen(neu);
+      // Zu ist es schon, bevor React es abbaut: „close“ kommt erst danach.
+      if (!knopf?.isConnected || knopf.closest("dialog:not([open])")) return meldungZeigen(neu);
       if (!e.ok) {
         sonst?.();
         return setMeldung(neu);
       }
       if (e.sofort) {
+        setMeldung(null);
         danach();
         return meldungZeigen(neu);
       }
@@ -34,7 +36,14 @@ export function useAbschluss() {
     });
   }
 
-  return { meldung, setMeldung, laeuft, starte, abschicken };
+  /** Dasselbe als `onSubmit`. Nicht als `action`: React leerte die Felder danach auch bei einem Fehler. */
+  const absenden = (aktion: (fd: FormData) => Promise<Ergebnis>, danach: () => void) => (ev: FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget);
+    abschicken(() => aktion(fd), danach);
+  };
+
+  return { meldung, setMeldung, laeuft, starte, abschicken, absenden };
 }
 
 /**

@@ -14,7 +14,6 @@ import {
   protokollHandelnde,
   protokollVorgang,
   rollenMarken,
-  schluesselStand,
   type AkteMitgliedschaft,
   translateDbError,
 } from "@tcm/core";
@@ -249,7 +248,7 @@ export default async function MitgliedSeite({
 
           {ms && <SchluesselKarte personId={id} mitgliedschaft={ms} pfandCent={akte.pfand_cent} />}
           {/* Nach einer Wiederaufnahme kann an der alten Mitgliedschaft noch ein Hinweis zum Pfand offen sein. */}
-          {akte.mitgliedschaften.filter((x) => x !== ms && schluesselStand(x, heute).hinweis).map((x) => (
+          {akte.mitgliedschaften.filter((x) => x !== ms).map((x) => (
             <SchluesselKarte key={x.id} personId={id} mitgliedschaft={x} pfandCent={akte.pfand_cent} frueher />
           ))}
 

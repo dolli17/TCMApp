@@ -11,11 +11,9 @@ function vergessen(wo: HTMLElement | null | undefined) {
   if (wo) for (const el of [wo, ...wo.querySelectorAll<HTMLElement>(GEAENDERT)]) delete el.dataset.geaendert;
 }
 
-/** Gespeichert, also gibt es im Teil dieses Knopfs nichts mehr zu verwerfen. Eine Rückfrage steht für alles, worüber sie liegt. */
+/** Gespeichert, also gibt es im Teil dieses Knopfs nichts mehr zu verwerfen. */
 export function istGespeichert(k: Element) {
-  const frage = k.closest(".rueckfrage-blatt")?.parentElement;
-  if (frage) vergessen(teil(frage));
-  else delete teil(k)?.dataset.geaendert;
+  delete teil(k)?.dataset.geaendert;
 }
 
 /**

@@ -14,17 +14,20 @@ export type PfandHinweis = Database["public"]["Functions"]["pfand_hinweise"]["Re
 /** Die offenen Hinweise zum Schlüsselpfand (pfand_hinweise), der älteste zuerst. */
 export function PfandHinweise({ hinweise: geladen }: { hinweise: PfandHinweis[] }) {
   const [frage, setFrage] = useState<PfandHinweis | null>(null);
-  const { meldung, laeuft, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
   const hinweise = useGehalten(geladen, meldung);
   const zu = () => setFrage(null);
 
+  // Auch über der leeren Liste: Nach einer Ablehnung ist sie schon neu geladen.
+  const antwort = meldung && !frage && <Rueckmeldung meldung={meldung} />;
+
   if (hinweise.length === 0) {
-    return <Leerzustand text="Kein Hinweis zum Schlüsselpfand offen." aktion={{ href: "/admin/mitglieder", label: "Zu den Mitgliedern" }} />;
+    return <>{antwort}<Leerzustand text="Kein Hinweis zum Schlüsselpfand offen." aktion={{ href: "/admin/mitglieder", label: "Zu den Mitgliedern" }} /></>;
   }
 
   return (
     <>
-      {meldung && !frage && <Rueckmeldung meldung={meldung} />}
+      {antwort}
       <ul className="liste-gruppe" aria-label="Hinweise zum Schlüsselpfand">
         {hinweise.map((h) => (
           <li key={h.mitgliedschaft_id}>
@@ -37,7 +40,7 @@ export function PfandHinweise({ hinweise: geladen }: { hinweise: PfandHinweis[] 
             <div className="zeilen-aktionen">
               <button
                 type="button" className="knopf leise klein" disabled={laeuft}
-                aria-label={`Hinweis zu ${h.name} abhaken`} onClick={() => setFrage(h)}
+                aria-label={`Hinweis zu ${h.name} abhaken`} onClick={() => { setMeldung(null); setFrage(h); }}
               >
                 Abhaken
               </button>

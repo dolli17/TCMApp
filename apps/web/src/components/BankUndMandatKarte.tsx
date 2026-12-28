@@ -39,7 +39,7 @@ export function BankUndMandatKarte({
   personId: string;
   finanzen: PersonFinanzen;
 }) {
-  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, starte, abschicken, absenden } = useAbschluss();
   const finanzen = useGehalten(geladen, meldung);
   const [iban, setIban] = useState("");
   /** Den Fehler erst nach dem ersten Verlassen zeigen, sonst meldet er sich beim ersten Zeichen. */
@@ -198,7 +198,7 @@ export function BankUndMandatKarte({
           Mandat erfassen
         </button>
       ) : (
-        <form action={(fd) => abschicken(() => mandatErfassen(fd), zu)}>
+        <form onSubmit={absenden(mandatErfassen, zu)}>
           <input type="hidden" name="person" value={personId} />
           <div className="formraster">
             <HinweisFeld

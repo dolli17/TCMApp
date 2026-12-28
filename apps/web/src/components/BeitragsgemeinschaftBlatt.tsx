@@ -9,7 +9,7 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
-import { useAbschluss } from "@/lib/abschluss";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 import type { Beitragsart } from "@/lib/beitragsarten";
 
 /**
@@ -20,9 +20,8 @@ import type { Beitragsart } from "@/lib/beitragsarten";
 export function BeitragsgemeinschaftBlatt({
   personId,
   mitgliedschaftId,
-  personen,
-  paarArten,
   onSchliessen,
+  ...stand
 }: {
   personId: string;
   mitgliedschaftId: string;
@@ -31,11 +30,13 @@ export function BeitragsgemeinschaftBlatt({
   paarArten: Beitragsart[];
   onSchliessen: () => void;
 }) {
+  const { meldung, laeuft, abschicken } = useAbschluss();
+  // Mit dem Speichern gibt es nichts mehr zu wählen.
+  const { personen, paarArten } = useGehalten(stand, meldung);
   const [name, setName] = useState("");
   const [art, setArt] = useState(paarArten.length === 1 ? paarArten[0]!.id : "");
   const [abDiesemJahr, setAbDiesemJahr] = useState(false);
   const [hinweis, setHinweis] = useState("");
-  const { meldung, laeuft, abschicken } = useAbschluss();
 
   const partner = personen.find((p) => p.name === name.trim());
   const naechsterJanuar = `${Number(berlinDay(new Date()).slice(0, 4)) + 1}-01-01`;

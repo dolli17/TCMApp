@@ -31,12 +31,11 @@ export function WiederAufnehmen(props: {
   beitragsarten: Beitragsart[];
 }) {
   const [offen, setOffen] = useState(false);
-  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, absenden } = useAbschluss();
   const { personId, name, heute, ende, fruehestens, beitragsarten } = useGehalten(props, meldung);
   if (!ende) return null;
 
-  const aufnehmen = (fd: FormData) =>
-    abschicken(() => wiederAufnehmen(personId, String(fd.get("beginn") ?? ""), String(fd.get("beitragsart") ?? "")), () => setOffen(false));
+  const aufnehmen = absenden((fd) => wiederAufnehmen(personId, String(fd.get("beginn") ?? ""), String(fd.get("beitragsart") ?? "")), () => setOffen(false));
 
   return (
     <section className="akte-karte wieder-karte" aria-labelledby="h-akte-wieder">
@@ -47,7 +46,7 @@ export function WiederAufnehmen(props: {
       </button>
       {offen && (
         <FensterKnopf titel="Wieder aufnehmen" unterzeile={name} offen onSchliessen={() => setOffen(false)}>
-          <form action={aufnehmen}>
+          <form onSubmit={aufnehmen}>
             <p className="gruppen-fuss blatt-einleitung">
               {name} bekommt eine neue Mitgliedschaft mit neuer Nummer. Die Texte für Mitglieder bestätigt
               die Person danach im Onboarding erneut.

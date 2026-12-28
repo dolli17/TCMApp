@@ -48,16 +48,13 @@ export function MandatBlatt({ offen: anfangsOffen, ...stand }: BlattProps & { of
   );
 }
 
-function Formular({ titel, vorschau, hinweise, meldung, laeuft, abschicken, fertig }: BlattProps & ReturnType<typeof useAbschluss> & { fertig: () => void }) {
+function Formular({ titel, vorschau, hinweise, meldung, laeuft, absenden, fertig }: BlattProps & ReturnType<typeof useAbschluss> & { fertig: () => void }) {
   const form = useMandatEingabe();
 
   return (
     <form
       className="mandat-formular"
-      onSubmit={(e) => {
-        e.preventDefault();
-        abschicken(() => mandatSpeichern(form.eingabe), fertig);
-      }}
+      onSubmit={absenden(() => mandatSpeichern(form.eingabe), fertig)}
     >
       {hinweise.map((h) => <p key={h} className="hinweis">{h}</p>)}
       {meldung && <Rueckmeldung meldung={meldung} />}

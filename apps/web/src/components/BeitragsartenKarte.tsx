@@ -58,7 +58,7 @@ export function BeitragsartenKarte({
     paarArten: Beitragsart[];
   };
 }) {
-  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, starte, abschicken, absenden } = useAbschluss();
   // Die neue Zeile kommt erst, wenn das Formular geht: Sonst rutschte es unter dem Haken weg.
   const { zeilen, gemeinschaft } = useGehalten(stand, meldung);
   const [offen, setOffen] = useState(false);
@@ -150,7 +150,7 @@ export function BeitragsartenKarte({
             {laufend ? "Beitragsart wechseln" : "Beitragsart zuordnen"}
           </button>
         ) : (
-          <form action={(fd) => abschicken(() => beitragsartZuordnen(fd), () => setOffen(false))}>
+          <form onSubmit={absenden(beitragsartZuordnen, () => setOffen(false))}>
             <input type="hidden" name="person" value={personId} />
             <input type="hidden" name="mitgliedschaft" value={mitgliedschaftId} />
             <div className="formraster">

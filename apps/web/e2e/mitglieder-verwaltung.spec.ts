@@ -28,7 +28,7 @@ test.describe("Person: Bank, Zugang und Konto löschen", () => {
     await karte.getByLabel("IBAN").fill("DE89370400440532013000");
     await karte.getByLabel("Kontoinhaber").fill(`Test ${nachname}`);
     await karte.getByRole("button", { name: "Mandat erfassen" }).click();
-    await expect(karte.getByLabel("IBAN")).toBeHidden({ timeout: 20_000 });
+    await expect(karte.getByRole("textbox", { name: "IBAN" })).toHaveCount(0, { timeout: 20_000 });
 
     await page.reload();
     await expect(karte).toContainText("IBAN •••• 3000");

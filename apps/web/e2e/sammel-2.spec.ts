@@ -77,6 +77,9 @@ test.describe("W1 Wieder aufnehmen", () => {
     await blatt.getByLabel("Beitragsart").selectOption({ index: 1 });
     await blatt.getByRole("button", { name: "Wieder aufnehmen" }).click();
     await expect(blatt.locator(".hinweis.fehler")).toContainText("Der Beginn liegt vor dem Ende der letzten Mitgliedschaft.");
+    // Was gewählt war, bleibt stehen.
+    await expect(blatt.locator('input[name="beginn"]')).toHaveValue("2025-06-01");
+    await expect(blatt.getByLabel("Beitragsart")).not.toHaveValue("");
   });
 });
 

@@ -113,8 +113,13 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       (o, name) => o.map((x) => (x as HTMLOptionElement).value).find((v) => v.startsWith(name)), `Bo ${nachname}`);
     expect(partner).toBeTruthy();
     await blatt(page).getByLabel("Partner").fill(partner!);
+    // Danach gibt es keine Beitragsart mehr zu wählen. Das Blatt zeigt trotzdem bis zum Schluss, was gewählt war.
+    await page.evaluate(() => new MutationObserver(() => {
+      if (document.querySelector("dialog[open]")?.textContent?.includes("Es gibt keine aktive")) document.body.dataset.leer = "";
+    }).observe(document.body, { childList: true, subtree: true }));
     await blatt(page).getByRole("button", { name: "Beitragsgemeinschaft bilden" }).click();
     await expect(blatt(page)).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveAttribute("data-leer");
     await expect(karte).toContainText(`Beitragsgemeinschaft mit Bo ${nachname}`);
     // In einer Gemeinschaft lehnt die Datenbank den einzelnen Wechsel ab.
     await expect(karte.getByRole("button", { name: /^Beitragsart (wechseln|zuordnen)$/ })).toHaveCount(0);

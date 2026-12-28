@@ -45,8 +45,8 @@ export function PlatzVerwaltung(props: Props) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
-  function melde(e: { ok: boolean; meldung: string }) {
-    setMeldung({ ok: e.ok, text: e.meldung });
+  const melde: Melder = (e) => {
+    setMeldung(e && { ok: e.ok, text: e.meldung });
   }
 
   return (
@@ -69,7 +69,8 @@ export function PlatzVerwaltung(props: Props) {
 }
 
 type Starter = (f: () => void | Promise<void>) => void;
-type Melder = (e: { ok: boolean; meldung: string }) => void;
+/** `null` räumt die letzte Meldung weg, wenn ein Blatt mit eigener aufgeht. */
+type Melder = (e: { ok: boolean; meldung: string } | null) => void;
 
 /**
  * Das Sperrformular fuer sich, mit eigener Rueckmeldung - es steht im
@@ -96,7 +97,7 @@ export function PlatzSperren(props: {
         plaetze={props.plaetze.filter((p) => p.aktiv)}
         laeuft={laeuft}
         starte={starte}
-        melde={(e) => setMeldung({ ok: e.ok, text: e.meldung })}
+        melde={(e) => setMeldung(e && { ok: e.ok, text: e.meldung })}
       />
     </>
   );
@@ -313,6 +314,7 @@ function Platzliste({
   function oeffnen(p: PlatzZeile | null) {
     setForm(p ? { id: p.id, name: p.name, kurzname: p.kurzname, zusatz: p.zusatz ?? "" } : LEERER_PLATZ);
     setMeldung(null);
+    melde(null);
     setOffen(true);
   }
 
@@ -509,6 +511,7 @@ function Artenliste({
         : LEERE_ART,
     );
     setMeldung(null);
+    melde(null);
     setOffen(true);
   }
 

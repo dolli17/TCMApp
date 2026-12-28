@@ -25,7 +25,7 @@ export function SchluesselKarte({
   mitgliedschaft: AkteMitgliedschaft;
   /** So viel Pfand fordert die Verwaltung beim Ausgeben. */
   pfandCent: number;
-  /** Eine beendete Mitgliedschaft neben der laufenden: Beide Karten brauchen eigene Namen. */
+  /** Eine beendete Mitgliedschaft neben der laufenden: Beide Karten brauchen eigene Namen, und es gibt sie nur mit Hinweis. */
   frueher?: boolean;
 }) {
   const [offen, setOffen] = useState<"ausgeben" | "zuruecknehmen" | "abhaken" | null>(null);
@@ -45,6 +45,9 @@ export function SchluesselKarte({
 
   // Das Blatt bleibt bei einem Fehler offen, eine Rückfrage geht immer zu.
   const zu = () => setOffen(null);
+
+  // Hier und nicht in der Seite: Sonst ginge die Karte mit dem Abhaken weg, bevor der Haken zu sehen war.
+  if (frueher && !stand.hinweis && !meldung) return null;
 
   return (
     <>

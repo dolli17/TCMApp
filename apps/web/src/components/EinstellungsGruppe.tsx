@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BENACHRICHTIGUNGS_GRUPPEN, einstellungsEingabe, einstellungsEingabeWert, formatCents,
   type BenachrichtigungsGruppe, type EinstellungZeile,
@@ -179,7 +179,7 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
  * `werte` sind die geladenen; neue kommen erst, wenn die Leiste geht.
  */
 function useSpeichern<T>(geladen: T, aktion: (fd: FormData) => Promise<AktionsErgebnis> = einstellungenSpeichern) {
-  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, absenden } = useAbschluss();
   const werte = useGehalten(geladen, meldung);
   const [stand, setStand] = useState(0);
   const [geaendert, setGeaendert] = useState(false);
@@ -188,12 +188,6 @@ function useSpeichern<T>(geladen: T, aktion: (fd: FormData) => Promise<AktionsEr
   function neuAufbauen() {
     setStand((n) => n + 1);
     setGeaendert(false);
-  }
-
-  function speichern(ev: FormEvent<HTMLFormElement>) {
-    ev.preventDefault();
-    const fd = new FormData(ev.currentTarget);
-    abschicken(() => aktion(fd), neuAufbauen);
   }
 
   function verwerfen() {
@@ -212,7 +206,7 @@ function useSpeichern<T>(geladen: T, aktion: (fd: FormData) => Promise<AktionsEr
     </div>
   );
   const merken = () => setGeaendert(true);
-  return { werte, speichern, stand, hinweis, leiste, merken };
+  return { werte, speichern: absenden(aktion, neuAufbauen), stand, hinweis, leiste, merken };
 }
 
 /**
