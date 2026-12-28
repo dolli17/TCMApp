@@ -128,7 +128,10 @@ class PushSchalterTest {
         wartetAufAn()
     }
 
-    /** Die alte Marke gilt noch, die neue lehnt der Server ab. Der Grund bleibt stehen, auch wenn der Stand vom Oeffnen erst danach kommt. */
+    /**
+     * Die alte Marke gilt noch, die neue lehnt der Server ab. Der Grund bleibt stehen, und der Schalter zeigt die alte -
+     * auch wenn der Stand vom Oeffnen mitten im Umschalten kommt, als nur die neue gemerkt war.
+     */
     @Test
     fun ablehnungBleibtStehen() {
         test.server.rpc("push_geraet_anmelden", Antwort.LEER)
@@ -137,16 +140,17 @@ class PushSchalterTest {
             check(spaet.await(20, TimeUnit.SECONDS))
             Antwort(200, "${"fcm-1" in it.text}")
         }
-        test.server.rpc("push_geraet_anmelden") { Antwort(400, """{"code":"P0001","message":"Der Name des Geräts ist zu lang."}""") }
+        test.server.rpc("push_geraet_anmelden") {
+            spaet.countDown()
+            Thread.sleep(300)
+            Antwort(400, """{"code":"P0001","message":"Der Name des Geräts ist zu lang."}""")
+        }
         marke = "fcm-2"
         zeige()
         compose.bis("Stand gefragt") { test.server.rpcs("push_geraet_aktiv").isNotEmpty() }
         compose.onNode(isToggleable()).performClick()
-        compose.bis("neue Marke abgelehnt") { test.server.rpcs("push_geraet_anmelden").size == 2 }
-        spaet.countDown()
-        wartetAufAn()
         compose.bisText("Der Name des Geräts ist zu lang.")
-        compose.waitForIdle()
+        wartetAufAn()
         assertTrue(compose.zeigt("Der Name des Geräts ist zu lang."))
     }
 

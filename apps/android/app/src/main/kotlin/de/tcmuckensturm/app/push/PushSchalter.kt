@@ -80,13 +80,16 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null, zentrale
         }
     }
 
-    LaunchedEffect(zentrale, frage) {
-        val meine = frage ?: return@LaunchedEffect
+    // Nie waehrend des Umschaltens: Da ist die neue Marke schon gemerkt, aber noch nicht angemeldet.
+    LaunchedEffect(zentrale, frage, laeuft) {
+        val meine = frage
+        if (meine == null || laeuft) return@LaunchedEffect
         val stand = zentrale.istAngemeldet(konto, sonst = an)
         if (meine != frage) return@LaunchedEffect
         // Hat es doch geklappt, gilt auch die Meldung ueber die fehlende Antwort nicht mehr.
         if (stand != an && ergebnis?.ohneAntwort == true) ergebnis = null
         an = stand
+        frage = null
     }
 
     PushSchalterAnsicht(
