@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { anmelden, NUTZER, PASSWORT } from "./hilfen";
-import { leerePostfach, mailLink, warteAufMails } from "./mailpit";
+import { loescheMails, mailLink, mailsAn, warteAufMails } from "./mailpit";
 
 /**
  * Das neue Passwort gilt nur für das Konto, das /passwort-setzen nennt. Die Anmeldung steckt in Cookies, die
@@ -50,12 +50,14 @@ async function abgelehnt(seite: Page, konten: string[]) {
 }
 
 test("kommt die Anmeldung für ein anderes Konto erst nach dem Link an, wird nichts gespeichert", async ({ page, context, request }) => {
-  await leerePostfach(NUTZER.kind);
+  const vorher = (await mailsAn(NUTZER.kind)).length;
   await request.post(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/recover`, {
     headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY! },
     data: { email: NUTZER.kind },
   });
-  const link = new URL(mailLink((await warteAufMails(NUTZER.kind))[0]!, "recovery"));
+  const mail = (await warteAufMails(NUTZER.kind, vorher + 1))[0]!;
+  const link = new URL(mailLink(mail, "recovery"));
+  await loescheMails([mail.id]);
 
   const anmeldung = await antwortHalten(page);
   await page.goto("/login");
@@ -106,6 +108,7 @@ test("eine neue Sitzung desselben Kontos ist kein Wechsel, auch nicht während d
   await tab2.clock.setSystemTime(Date.now() + 59 * 60_000); // Das Zugangstoken läuft gleich ab.
   await speichern(tab2);
   await erneuerung.beantwortet;
+  await tab2.clock.setSystemTime(Date.now()); // Die neue Sitzung soll nicht auch gleich ablaufen.
   await anmelden(page, NUTZER.kind);
   erneuerung.ankommen();
   await expect(tab2.getByText("Passwort gespeichert")).toBeVisible();

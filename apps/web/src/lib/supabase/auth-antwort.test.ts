@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import { LINK_ABGELAUFEN_TEXT, authStoerungText, ohneAuthAntwort, passwortFehlerText } from "@tcm/core";
+import { authStoerungText, ohneAuthAntwort } from "@tcm/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authFetch, passwortNurFuer } from "./auth-antwort";
+import { authFetch } from "./auth-antwort";
 
 const ICH = "00000000-0000-4000-a000-000000000001";
 const FREMD = "00000000-0000-4000-a000-000000000002";
@@ -101,28 +101,4 @@ describe("auth-js mit authFetch", () => {
       expect((await auth.getSession()).data.session, String(status)).toBeNull();
     }
   }, 2_000);
-});
-
-describe("auth-js mit passwortNurFuer", () => {
-  it("speichert nur für das genannte Konto, sonst bittet es um einen neuen Link", async () => {
-    const sitzung = (sub: string) => JSON.stringify({ access_token: zugang(sub), refresh_token: "r", expires_at: 4e9, token_type: "bearer", user: { id: sub } });
-    let genannt: string | undefined, ablage: string | null = null;
-    const gesendet: unknown[] = [];
-    vi.stubGlobal("fetch", async (_ziel: string, init: RequestInit) => {
-      gesendet.push(new Headers(init.headers).get("Authorization"));
-      return new Response(JSON.stringify({ id: ICH }), { headers: json });
-    });
-    const { auth } = createClient("https://tcm.example.com", "schluessel", {
-      global: { fetch: passwortNurFuer(() => genannt) },
-      auth: { autoRefreshToken: false, storage: { getItem: () => ablage, setItem: () => {}, removeItem: () => {} } },
-    });
-    const falsch: [string | undefined, string | null][] = [[undefined, sitzung(ICH)], [ICH, sitzung(FREMD)], [ICH, null]];
-    for ([genannt, ablage] of falsch) {
-      expect(passwortFehlerText((await auth.updateUser({ password: "x" })).error)).toBe(LINK_ABGELAUFEN_TEXT);
-    }
-    expect(gesendet).toEqual([]);
-    ablage = sitzung(ICH);
-    expect((await auth.updateUser({ password: "x" })).error).toBeNull();
-    expect(gesendet).toEqual([`Bearer ${zugang(ICH)}`]);
-  });
 });

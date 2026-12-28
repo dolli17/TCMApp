@@ -9,15 +9,14 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import type { Database } from "@tcm/core";
-import { authFetch, passwortNurFuer } from "./auth-antwort";
+import { authFetch } from "./auth-antwort";
 
 /**
- * passwortFuer: nur fuer /passwort-setzen, das Konto, das die Seite nennt.
- * Fuer ein anderes speichert der Client kein Passwort. Ausserdem tauscht er
- * ?code=… aus der Adresse nicht von selbst ein - vorher muss die bisherige
+ * linkSelbstEinloesen: der Client tauscht ?code=… aus der Adresse nicht von
+ * selbst ein. Nur fuer /passwort-setzen - dort muss vorher die bisherige
  * Anmeldung beendet werden (nie zwei Konten zugleich).
  */
-export function createClient({ passwortFuer }: { passwortFuer?: () => string | undefined } = {}) {
+export function createClient({ linkSelbstEinloesen = false } = {}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -28,13 +27,14 @@ export function createClient({ passwortFuer }: { passwortFuer?: () => string | u
     );
   }
 
-  if (passwortFuer) {
+  const global = { fetch: authFetch };
+  if (linkSelbstEinloesen) {
     // Eigene Instanz: der geteilte Client wuerde die Option ignorieren.
     return createBrowserClient<Database>(url, key, {
-      global: { fetch: passwortNurFuer(passwortFuer) },
+      global,
       isSingleton: false,
       auth: { detectSessionInUrl: false },
     });
   }
-  return createBrowserClient<Database>(url, key, { global: { fetch: authFetch } });
+  return createBrowserClient<Database>(url, key, { global });
 }

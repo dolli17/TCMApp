@@ -8,6 +8,7 @@ import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
+import { passwortSpeichern } from "@/lib/supabase/passwort-speichern";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
 
@@ -38,20 +39,12 @@ export default function PasswortSetzenSeite() {
   const [fertig, setFertig] = useState(false);
   // Für welches Konto das Passwort gilt - wer schon als Mitglied angemeldet
   // ist und den Link fürs Admin-Konto öffnet, soll sehen, welches er setzt.
-  const [konto, setKonto] = useState<string | null>(null);
-  // Meldet sich in einem anderen Tab jemand an, gilt dessen Sitzung auch hier.
-  // Der Client speichert deshalb nur für dieses Konto.
-  const kontoId = useRef<string | undefined>(undefined);
-  const client = useRef<ReturnType<typeof createClient> | null>(null);
+  // Gespeichert wird auch nur für dieses, egal wer sich in einem anderen Tab anmeldet.
+  const [konto, setKonto] = useState<{ id: string; email?: string } | null>(null);
 
   useEffect(() => {
-    const supabase = createClient({ passwortFuer: () => kontoId.current });
-    client.current = supabase;
+    const supabase = createClient({ linkSelbstEinloesen: true });
     let aktiv = true;
-    const nennen = (nutzer?: { id: string; email?: string } | null) => {
-      kontoId.current = nutzer?.id;
-      setKonto(nutzer?.email ?? null);
-    };
 
     (async () => {
       // Die Mailvorlagen (supabase/templates) schicken einen Einmal-Hash als
@@ -78,7 +71,7 @@ export default function PasswortSetzenSeite() {
         if (!aktiv) return;
         if (!error) kontoGewechselt();
         setGueltig(!error);
-        nennen(neu.user);
+        setKonto(neu.user);
         setBereit(true);
         return;
       }
@@ -122,7 +115,7 @@ export default function PasswortSetzenSeite() {
         // Passwort des Mitgliedskontos.
         if (!error) kontoGewechselt();
         setGueltig(!error);
-        nennen(neu.user);
+        setKonto(neu.user);
         setBereit(true);
         return;
       }
@@ -159,7 +152,7 @@ export default function PasswortSetzenSeite() {
         if (!aktiv) return;
         if (!error) kontoGewechselt();
         setGueltig(!error);
-        nennen(neu.user);
+        setKonto(neu.user);
         setBereit(true);
         return;
       }
@@ -170,7 +163,7 @@ export default function PasswortSetzenSeite() {
       } = await supabase.auth.getSession();
       if (!aktiv) return;
       setGueltig(Boolean(session));
-      nennen(session?.user);
+      setKonto(session?.user ?? null);
       setBereit(true);
     })();
 
@@ -203,14 +196,11 @@ export default function PasswortSetzenSeite() {
 
     const gescheitert = versuch();
     setLaeuft(true);
-    const senden = () => client.current!.auth.updateUser({ password: passwort });
-    let { error } = await senden();
-    // Ein anderer Tab hat die Sitzung gewechselt, während auth-js sie erneuerte. Das Passwort ging noch nicht hinaus.
-    if (error?.name === "AuthRefreshDiscardedError") ({ error } = await senden());
+    const { error, gesendet } = await passwortSpeichern(passwort, konto?.id);
 
     if (error) {
       const ohneAntwort = ohneAuthAntwort(error);
-      gescheitert({ text: ohneAntwort ? PASSWORT_OHNE_ANTWORT_TEXT : passwortFehlerText(error) }, ohneAntwort);
+      gescheitert({ text: gesendet && ohneAntwort ? PASSWORT_OHNE_ANTWORT_TEXT : passwortFehlerText(error) }, ohneAntwort);
       setLaeuft(false);
       return;
     }
@@ -249,9 +239,9 @@ export default function PasswortSetzenSeite() {
         </div>
       ) : (
         <form noValidate onSubmit={speichern} onInput={nachpruefen}>
-          {konto && (
+          {konto?.email && (
             <p className="anmelde-kopf">
-              Für das Konto <strong>{konto}</strong>
+              Für das Konto <strong>{konto.email}</strong>
             </p>
           )}
           <div className="anmelde-gruppe">
