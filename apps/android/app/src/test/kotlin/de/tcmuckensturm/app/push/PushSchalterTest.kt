@@ -77,6 +77,23 @@ class PushSchalterTest {
     private fun steht(an: Boolean) =
         compose.onNode(isToggleable()).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == ToggleableState(an)
 
+    /** Die Arbeit laeuft weiter, die Uhr von Compose steht. */
+    private fun ohneNeuesBild(arbeit: () -> Unit) {
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        arbeit()
+        compose.mainClock.autoAdvance = true
+    }
+
+    /** Erst wenn `bedingung` gilt, und dann noch so lange, wie die App mit der Antwort zu tun haben kann. */
+    private fun abwarten(bedingung: () -> Boolean = { true }) {
+        val ende = System.currentTimeMillis() + 500
+        compose.bis("abgewartet") {
+            compose.mainClock.scheduler.runCurrent()
+            bedingung() && System.currentTimeMillis() > ende
+        }
+    }
+
     private fun wartetAufAn() = compose.bis("Schalter an") { steht(an = true) }
 
     /** Der Server hatte das Geraet stillgelegt. Seine Antwort darauf kommt erst, als Push schon wieder an ist. */
@@ -94,8 +111,28 @@ class PushSchalterTest {
         compose.onNode(isToggleable()).performClick()
         wartetAufAn()
         spaet.countDown()
-        val ende = System.currentTimeMillis() + 500
-        compose.bis("abgewartet") { System.currentTimeMillis() > ende }
+        abwarten()
+        assertTrue(steht(an = true))
+    }
+
+    /** Dasselbe, bevor der Schalter neu gezeichnet wurde: Dann laeuft die Frage vom Oeffnen noch. */
+    @Test
+    fun spaeterStandVorDemNaechstenBild() {
+        test.server.rpc("push_geraet_anmelden", Antwort.LEER)
+        runBlocking { assertTrue(zentrale.anmelden(Pushdaten(test.client)).ok) }
+        test.server.rpc("push_geraet_aktiv") {
+            check(spaet.await(20, TimeUnit.SECONDS))
+            Antwort(200, "false")
+        }
+        zeige()
+        compose.bis("Stand gefragt") { test.server.rpcs("push_geraet_aktiv").isNotEmpty() }
+        ohneNeuesBild {
+            compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
+            abwarten { test.server.rpcs("push_geraet_anmelden").size == 2 }
+            spaet.countDown()
+            abwarten()
+        }
+        compose.waitForIdle()
         assertTrue(steht(an = true))
     }
 
@@ -115,16 +152,10 @@ class PushSchalterTest {
         test.server.rpc("push_geraet_anmelden") { throw IOException("unexpected end of stream") }
         test.server.rpc("push_geraet_aktiv", "true")
         zeige()
-        compose.waitForIdle()
-        // Ohne neues Bild: Die Arbeit laeuft weiter, die Uhr von Compose steht.
-        compose.mainClock.autoAdvance = false
-        compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
-        val ende = System.currentTimeMillis() + 1_000
-        compose.bis("Anmelden ohne Antwort") {
-            compose.mainClock.scheduler.runCurrent()
-            test.server.rpcs("push_geraet_anmelden").isNotEmpty() && System.currentTimeMillis() > ende
+        ohneNeuesBild {
+            compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
+            abwarten { test.server.rpcs("push_geraet_anmelden").isNotEmpty() }
         }
-        compose.mainClock.autoAdvance = true
         wartetAufAn()
     }
 
