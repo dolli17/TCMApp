@@ -269,13 +269,19 @@ class Sitzung(
         }
     }
 
+    /** Zaehlt erledigte Abmeldungen mit: Ohne eine endete die Sitzung von selbst, und das Geraet ist noch angemeldet. */
+    private var abmeldungen = 0
+
     /** Die eine Stelle zum Abmelden. */
     suspend fun abmelden() {
+        val bisher = abmeldungen
         val gemeint = kontoAufDemGeraet()
         nacheinander {
-            // Meldete inzwischen ein Link ein anderes Konto an, gilt das nicht ihm. Ist niemand mehr da, war es ein
-            // zweiter Tipp. Sonst wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
-            if (gemeint == null || gemeint == kontoAufDemGeraet()) abmeldenJetzt(SignOutScope.GLOBAL)
+            val jetzt = kontoAufDemGeraet()
+            // Meldete inzwischen ein Link ein anderes Konto an, gilt das nicht ihm. Ist nach einer Abmeldung niemand mehr
+            // da, war es ein zweiter Tipp. Sonst wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
+            val offen = if (jetzt == null) bisher == abmeldungen else jetzt == gemeint
+            if (gemeint == null || offen) abmeldenJetzt(SignOutScope.GLOBAL)
         }
     }
 
@@ -288,6 +294,7 @@ class Sitzung(
         // Vorher das Geraet abmelden (push_geraet_abmelden), solange die Sitzung noch gilt -
         // sonst bekommt es weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         if (push == null) sitzungBeenden(umfang) else push.abmelden(Pushdaten(client)) { sitzungBeenden(umfang) }
+        abmeldungen++
     }
 
     private suspend fun sitzungBeenden(umfang: SignOutScope) {

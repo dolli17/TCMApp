@@ -159,12 +159,8 @@ class PushSchalterTest {
         wartetAufAn()
     }
 
-    /**
-     * Die alte Marke gilt noch, die neue lehnt der Server ab. Der Grund bleibt stehen, und der Schalter zeigt die alte -
-     * auch wenn der Stand vom Oeffnen mitten im Umschalten kommt, als nur die neue gemerkt war.
-     */
-    @Test
-    fun ablehnungBleibtStehen() {
+    /** Die alte Marke gilt, die neue lehnt der Server ab. Der Stand vom Oeffnen kommt mitten im Umschalten, als nur die neue gemerkt ist. */
+    private fun neueMarkeWirdAbgelehnt() {
         test.server.rpc("push_geraet_anmelden", Antwort.LEER)
         runBlocking { assertTrue(zentrale.anmelden(Pushdaten(test.client)).ok) }
         test.server.rpc("push_geraet_aktiv") {
@@ -179,10 +175,32 @@ class PushSchalterTest {
         marke = "fcm-2"
         zeige()
         compose.bis("Stand gefragt") { test.server.rpcs("push_geraet_aktiv").isNotEmpty() }
-        compose.onNode(isToggleable()).performClick()
+    }
+
+    /** Der Grund bleibt stehen, und der Schalter zeigt die alte Marke. */
+    private fun zeigtDieAlteMitGrund() {
         compose.bisText("Der Name des Geräts ist zu lang.")
         wartetAufAn()
         assertTrue(compose.zeigt("Der Name des Geräts ist zu lang."))
+    }
+
+    @Test
+    fun ablehnungBleibtStehen() {
+        neueMarkeWirdAbgelehnt()
+        compose.onNode(isToggleable()).performClick()
+        zeigtDieAlteMitGrund()
+    }
+
+    /** Dasselbe, wenn die App gleich nach dem Tippen in den Hintergrund geht: Dann laeuft die Frage vom Oeffnen weiter. */
+    @Test
+    fun ablehnungVorDemNaechstenBild() {
+        neueMarkeWirdAbgelehnt()
+        ohneNeuesBild {
+            compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
+            abwarten { test.server.rpcs("push_geraet_anmelden").size == 2 }
+            abwarten()
+        }
+        zeigtDieAlteMitGrund()
     }
 
     /** Bricht Google das Holen der Marke ab, bleibt der Schalter bedienbar. */

@@ -516,6 +516,33 @@ class SitzungTest {
         assertNull(client!!.auth.currentSessionOrNull())
     }
 
+    /** Endet die Sitzung von selbst, waehrend das Abmelden noch wartet, hat niemand die Marke verworfen: Das Geraet bekaeme sonst weiter Nachrichten. */
+    @Test
+    fun sitzungEndetVorDemAbmelden() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
+        server.auth("user") {
+            haengt()
+            Antwort(200, Antwort.nutzer())
+        }
+        val marke = Marke()
+        val push = zentrale(marke)
+        val s = sitzung(push = push)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        assertTrue(push.anmelden(Pushdaten(client!!)).ok)
+        scope.launch { s.passwortSpeichern("neues-passwort", imKonto = true) }
+        warteBis("Speichern unterwegs") { server.auths("user").isNotEmpty() }
+
+        val abmelden = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.abmelden() }
+        // Das tut supabase-kt, wenn der Server das Erneuern endgueltig ablehnt.
+        client!!.auth.clearSession()
+        tor.countDown()
+        abmelden.join()
+        assertEquals(1, marke.verworfen)
+    }
+
     /** Beim Zurueckkehren nennt supabase-kt kurz niemanden. Kommt die Sitzung wieder, bevor das Abmelden dran ist, gilt es ihr. */
     @Test
     fun abmeldenBeimZurueckkehren() = runBlocking<Unit> {

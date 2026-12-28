@@ -54,6 +54,8 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null, zentrale
 
     val schalten: (Boolean) -> Unit = { ziel ->
         laeuft = true
+        // Was noch vom Oeffnen unterwegs ist, meint womoeglich schon die neue Marke, die der Server gleich ablehnt.
+        if (frage != null) frage = Any()
         // Ausschalten laeuft auch ohne die Seite zu Ende. Einschalten endet mit ihr, sonst traefe es noch das naechste Konto.
         (if (ziel) scope else TcmApp.aus(context).appScope).launch {
             try {
