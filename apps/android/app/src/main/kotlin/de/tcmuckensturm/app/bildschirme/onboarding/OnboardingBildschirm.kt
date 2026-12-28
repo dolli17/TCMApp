@@ -72,6 +72,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -113,6 +115,7 @@ import de.tcmuckensturm.app.bildschirme.Knopfaufschrift
 import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.Knopfvorgang
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.druckbar
 import de.tcmuckensturm.app.bildschirme.eingabenStehen
@@ -257,23 +260,24 @@ class OnboardingModell(
         }
     }
 
-    /** Neu lesen und im Schritt bleiben; null, wenn das nicht ging. Zu sehen ist es erst mit dem Ergebnis des Versuchs. */
+    /**
+     * Der Stand, auf dem ein Versuch aufbaut, neu gelesen: Der vorige kam vielleicht an, auch wenn die Antwort fehlte,
+     * oder im Web ging es inzwischen weiter. Geht das nicht, scheitert der Versuch, bevor er etwas sendet. Zu sehen ist
+     * der neue Stand erst mit dem Ergebnis.
+     */
+    suspend fun nachsehen(): OnboardingZustand {
+        val neu = aktionen.laden() ?: return (_stand.value.laden as OnboardingLaden.Da).zustand
+        _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
+        return neu
+    }
+
+    /** Wie [nachsehen], aber null, wenn es nicht geht. */
     suspend fun neuLaden(): OnboardingZustand? = try {
-        aktionen.laden()?.also { neu -> _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) } }
+        nachsehen()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         null
-    }
-
-    /**
-     * Der Stand, auf dem ein Versuch aufbaut. Ab dem zweiten neu gelesen, denn der vorige kam vielleicht an, auch wenn
-     * die Antwort fehlte. Geht das nicht, scheitert der Versuch, bevor er etwas sendet.
-     */
-    suspend fun nachsehen(): OnboardingZustand {
-        val bisher = (_stand.value.laden as OnboardingLaden.Da).zustand
-        if (_stand.value.knoepfe.weiter.nummer < 2) return bisher
-        return aktionen.laden()?.also { neu -> _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) } } ?: bisher
     }
 
     /** Weg von der Seite "freigeschaltet": zum naechsten Schritt oder zum angetippten. */
@@ -287,7 +291,9 @@ class OnboardingModell(
         val bestaetigt = haken.bestaetigt
         haken.abschliessen(Abschluss.VERLASSEN)
         // Gerade freigeschaltet: In die Pflichtschritte fuehrt kein Weg zurueck, der Haken fuehrte schon weiter.
-        if (!bestaetigt || s.freigeschaltet) wechseln { it.copy(schritt = zu, hinweis = null) }
+        if (!bestaetigt || s.freigeschaltet) {
+            wechseln { it.copy(schritt = zu, hinweis = Ergebnis.erfolg("Gespeichert.").takeIf { _ -> bestaetigt }) }
+        }
     }
 
     private fun wechseln(neu: (OnboardingStand) -> OnboardingStand) = _stand.update { neu(it).copy(knoepfe = Schrittknoepfe()) }
@@ -353,11 +359,13 @@ class OnboardingModell(
             // Der Haken kann noch enden, wenn schon das naechste Konto da ist.
             if (!viewModelScope.isActive) return@wechsel
             _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
-            if (naechster == null && (haken || schaltetFrei)) melden(Rueckmeldung(ok = true, text, still = vorgang.abschluss == Abschluss.GESEHEN))
             when {
-                // Jemand ging im letzten Schritt zurueck: Dann bleibt das Onboarding offen.
+                // Jemand ging im letzten Schritt zurueck: Dann bleibt das Onboarding offen, und zurueck() sagt, was gilt.
                 vorgang.abschluss == Abschluss.VERLASSEN && !schaltetFrei -> Unit
-                naechster == null -> verlassen()
+                naechster == null -> {
+                    if (haken || schaltetFrei) melden(Rueckmeldung(ok = true, text, still = vorgang.abschluss == Abschluss.GESEHEN))
+                    verlassen()
+                }
                 else -> wechseln {
                     it.copy(
                         schritt = naechster,
@@ -558,6 +566,9 @@ fun OnboardingAnsicht(
 /** Wohin die Knoepfe eines Schritts wandern: in den festen Fuss des Rahmens. */
 class Fussplatz {
     var inhalt by mutableStateOf<(@Composable () -> Unit)?>(null)
+
+    /** Fuer den Grund, wenn die Leiste mitscrollt und der Knopf gerade nicht zu sehen ist. */
+    val meldungen = SnackbarHostState()
 }
 
 val LocalFussplatz = compositionLocalOf<Fussplatz?> { null }
@@ -642,7 +653,10 @@ fun OnboardingRahmen(
             }
         }
         if (mitKnoepfen) {
-            SeiteMitLeiste({ Box(Modifier.wieDerInhalt()) { platz.inhalt?.invoke() } }, Modifier.weight(1f), inhalt = seite)
+            Box(Modifier.weight(1f)) {
+                SeiteMitLeiste({ Box(Modifier.wieDerInhalt()) { platz.inhalt?.invoke() } }, inhalt = seite)
+                SnackbarHost(platz.meldungen, Modifier.align(Alignment.BottomCenter).padding(12.dp)) { RueckmeldungAusSnackbar(it) }
+            }
         } else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = seite)
         }
@@ -695,13 +709,15 @@ fun OnboardingKnoepfe(
     speichern: suspend () -> Knopffehler?,
 ) {
     val f = TcmTheme.farben
+    // Im Rahmen stehen die Knoepfe unten fest; ohne Rahmen (Tests einzelner Schritte) am Ende des Inhalts.
+    val platz = LocalFussplatz.current
     val knoepfe: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            KnopfGruppe(k.vorgang, inLeiste = true) { bild ->
+            KnopfGruppe(k.vorgang, inLeiste = true, meldungen = platz?.meldungen) { bild ->
                 GrossKnopf(weiterText, Modifier.ruht(k.knoepfe.ueberspringen), gesperrt = gesperrt, bild = bild) { k.senden(haken, speichern) }
             }
             if (k.freiwillig) {
-                KnopfGruppe(k.knoepfe.ueberspringen, inLeiste = true) { bild ->
+                KnopfGruppe(k.knoepfe.ueberspringen, inLeiste = true, meldungen = platz?.meldungen) { bild ->
                     val druck = rememberKnopfdruck(haptik = false, vorgang = bild.vorgang)
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box(
@@ -721,8 +737,6 @@ fun OnboardingKnoepfe(
             }
         }
     }
-    // Im Rahmen stehen die Knoepfe unten fest; ohne Rahmen (Tests einzelner Schritte) am Ende des Inhalts.
-    val platz = LocalFussplatz.current
     if (platz == null) {
         knoepfe()
     } else {

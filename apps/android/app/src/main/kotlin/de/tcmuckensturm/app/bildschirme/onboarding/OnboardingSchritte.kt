@@ -84,6 +84,7 @@ import de.tcmuckensturm.app.bildschirme.HakenZeile
 import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.bildschirme.konto.KontoLogik
 import de.tcmuckensturm.app.bildschirme.zeigtFehler
+import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
@@ -177,7 +178,10 @@ fun SchrittPasswort(k: OnboardingKontext) {
             return@knoepfe Knopffehler(text, feld = if (text == PasswortTexte.ZU_KURZ) "passwort" else "wiederholung")
         }
         // Kam es ohne Antwort doch an, lehnte der Server dasselbe Passwort jetzt ab.
-        if (passwort == unbeantwortet && k.nachsehen().erledigt(OnboardingSchrittKey.PASSWORT)) return@knoepfe null
+        if (passwort == unbeantwortet) {
+            val stand = k.neuLaden() ?: return@knoepfe Knopffehler(PasswortTexte.PASSWORT_OFFEN, ohneAntwort = true)
+            if (stand.erledigt(OnboardingSchrittKey.PASSWORT)) return@knoepfe null
+        }
         val r = k.aktionen.passwortSpeichern(passwort)
         if (r.ohneAntwort) unbeantwortet = passwort
         r.fehler(offen = PasswortTexte.PASSWORT_OFFEN)
@@ -419,7 +423,8 @@ fun SchrittMandat(k: OnboardingKontext) {
     when {
         k.erledigt -> {
             SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok = true)
-            OnboardingKnoepfe(k) { null }
+            // Mit Haken, wenn hier gerade ein Mandat erteilt wurde und nur noch die Freischaltung fehlt.
+            OnboardingKnoepfe(k, haken = k.knoepfe.gesichert) { null }
         }
         // Jede Person zahlt selbst, auch ein Kind (TCM-129); ohne Lastschrift des Vereins geht es nicht.
         !OnboardingLogik.mandatEinrichtbar(m) -> {
@@ -450,10 +455,16 @@ private fun SepaFormular(k: OnboardingKontext) {
         ibanModifier = Modifier.zeigtFehler(vorgang, "iban"),
     )
     // Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer. `mandat_erteilen` legt jedes Mal ein neues Mandat
-    // an: Vor einem zweiten Versuch und nach fehlender Antwort sagt erst der neue Stand, ob es eins gibt.
+    // an und ersetzt das alte: Vor jedem Senden und nach fehlender Antwort sagt der neue Stand, ob es schon eins gibt.
     OnboardingKnoepfe(k, weiterText = "Mandat erteilen", gesperrt = kontoinhaber.isBlank(), haken = true) knoepfe@{
+        Kontodaten.mandatFehler(iban, bestaetigt)?.let { return@knoepfe it.fehler() }
         val angaben = Iban.normalisiert(iban) to kontoinhaber.trim()
-        val stand = k.nachsehen()
+        // Solange ein Versuch offen ist, bleibt er es auch, wenn das Nachsehen scheitert.
+        val stand = if (unbeantwortet == null) {
+            k.nachsehen()
+        } else {
+            k.neuLaden() ?: return@knoepfe Knopffehler(OnboardingLogik.MANDAT_OFFEN, ohneAntwort = true)
+        }
         when {
             stand.erledigt(OnboardingSchrittKey.MANDAT) ->
                 return@knoepfe if (angaben == unbeantwortet) null else Knopffehler(OnboardingLogik.MANDAT_INZWISCHEN, sofort = true)

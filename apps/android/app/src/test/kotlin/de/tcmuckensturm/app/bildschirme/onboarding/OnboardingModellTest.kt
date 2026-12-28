@@ -227,7 +227,8 @@ class OnboardingModellTest {
         assertEquals(OnboardingSchrittKey.TENNIS, m.stand.value.schritt)
         assertFalse(m.weiter.gesperrt)
         assertEquals(OnboardingLaden.Da(gespeichert), m.stand.value.laden)
-        assertEquals(listOf(OnboardingLogik.EINGERICHTET to false), gemeldet)
+        assertEquals(Ergebnis.erfolg("Gespeichert."), m.stand.value.hinweis)
+        assertEquals(emptyList<Pair<String, Boolean>>(), gemeldet)
     }
 
     /** Solange gesendet wird, gehoert die Antwort zu diesem Schritt. */

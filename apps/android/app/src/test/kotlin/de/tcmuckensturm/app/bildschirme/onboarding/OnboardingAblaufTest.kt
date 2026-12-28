@@ -25,8 +25,10 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -187,6 +189,10 @@ class OnboardingAblaufTest {
     private fun fuelleMandat() {
         fuelle("Kontoinhaber", "Nora Neumitglied")
         fuelle("IBAN", "DE89370400440532013000")
+        stimmeZu()
+    }
+
+    private fun stimmeZu() {
         zustimmung.performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         warte(64)
@@ -261,9 +267,11 @@ class OnboardingAblaufTest {
         erteilt()
         warte(400)
         drehen()
-        warte(700)
+        // Der Haken laeuft nach dem Neuaufbau nicht noch einmal.
         steht(FREI)
+        warte(64)
         vorgelesen(FREI, 1)
+        warte(700)
         assertEquals(1, ja)
         assertEquals(2, q.gesendet.size)
     }
@@ -345,19 +353,67 @@ class OnboardingAblaufTest {
         tippe(ERTEILEN)
         q.ladbar = false
         antworte(ohneAntwort)
-        warte(1_500)
-        steht(OnboardingLogik.MANDAT_OFFEN)
-        knopf(ERTEILEN).assertIsEnabled()
-        tippe(ERTEILEN)
-        warte(1_500)
-        steht(OHNE_NETZ)
-        assertEquals("ungeprüft geht nichts hinaus", 1, q.gesendet.size)
+        repeat(2) {
+            warte(1_500)
+            steht(OnboardingLogik.MANDAT_OFFEN)
+            knopf(ERTEILEN).assertIsEnabled()
+            assertEquals("ungeprüft geht nichts hinaus", 1, q.gesendet.size)
+            // Auch das Nachsehen kommt nicht durch: Offen ist weiter, ob es das Mandat gibt.
+            if (it == 0) tippe(ERTEILEN)
+        }
         q.ladbar = true
-        tippe(ERNEUT_VERSUCHEN)
+        tippe(ERTEILEN)
         assertEquals("nachweislich keins da", 2, q.gesendet.size)
         erteilt()
         warte(700)
         steht(FREI)
+        assertEquals(1, ja)
+    }
+
+    /** Ohne Netz geht nichts hinaus, und was die App selbst sieht, sagt sie vorher. */
+    @Test
+    fun mandatOhneNetz() {
+        zeige(MANDAT)
+        q.ladbar = false
+        fuelle("Kontoinhaber", "Nora Neumitglied")
+        fuelle("IBAN", "DE00")
+        tippe(ERTEILEN)
+        warte(1_000)
+        steht("Bitte bestätige das Mandat ausdrücklich.")
+        stimmeZu()
+        zustimmung.assertIsOn()
+        tippe(ERTEILEN)
+        warte(1_000)
+        steht("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.")
+        fuelle("IBAN", "DE89370400440532013000")
+        tippe(ERTEILEN)
+        warte(1_000)
+        steht(OHNE_NETZ)
+        assertEquals(emptyList<String>(), q.gesendet)
+        q.ladbar = true
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals(1, q.gesendet.size)
+    }
+
+    /** Das Mandat steht, nur die Freischaltung fehlt noch: Den Haken gibt es, wenn sie nachgeholt ist. */
+    @Test
+    fun nachgeholteFreischaltungMitHaken() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        q.abschluss = Ergebnis.fehler("Das ging nicht.")
+        erteilt()
+        warte(1_000)
+        steht("Das ging nicht.")
+        assertEquals(0 to 1, ja to nein)
+        q.abschluss = Ergebnis.erfolg("")
+        tippe("Weiter")
+        warte(400)
+        knopf("Weiter").assertIsNotEnabled()
+        steht(FREI, 0)
+        warte(250)
+        steht(FREI)
+        assertEquals(listOf("mandat Nora Neumitglied", "abschluss", "abschluss"), q.gesendet)
         assertEquals(1, ja)
     }
 
@@ -468,7 +524,9 @@ class OnboardingAblaufTest {
         assertEquals(TENNIS, schritt)
         warte(1_000)
         assertEquals("der geplante Wechsel entfällt", 0, verlassen)
-        assertEquals(listOf(OnboardingLogik.EINGERICHTET to false), gemeldet)
+        // Oben im Schritt: Eine Meldung unten laege auf "Weiter" und spraeche vom ganzen Konto.
+        steht("Gespeichert.")
+        assertEquals(emptyList<Any>(), gemeldet)
     }
 
     @Test
@@ -500,7 +558,12 @@ class OnboardingAblaufTest {
         antworte(ohneAntwort)
         warte(1_500)
         steht(PasswortTexte.PASSWORT_OFFEN)
+        q.ladbar = false
+        tippe("Weiter")
+        warte(1_500)
+        steht(PasswortTexte.PASSWORT_OFFEN)
         knopf("Weiter").assertIsEnabled()
+        q.ladbar = true
         q.erledige(PASSWORT)
         tippe("Weiter")
         assertEquals(STAMMDATEN, schritt)
@@ -571,7 +634,7 @@ class OnboardingAblaufTest {
             compose.mainClock.autoAdvance = true
             zeige(MANDAT)
             fuelleMandat()
-            tippe(ERTEILEN)
+            tippeImBild(ERTEILEN)
             q.ladbar = false
             antworte(ohneAntwort)
             warte(3_000)
@@ -581,13 +644,13 @@ class OnboardingAblaufTest {
             compose.mainClock.autoAdvance = true
             zeige(NOTFALLKONTAKT)
             fuelle("Name", "Kim")
-            tippe("Weiter")
+            tippeImBild("Weiter")
             antworte(Ergebnis.fehler("Das ging nicht."))
             warte(3_000)
             ganzImBild(hasText("Das ging nicht."), "$b x $h")
             ganzImBild(hasText("Weiter") and hasClickAction(), "$b x $h")
             q.ladbar = false
-            tippe("Überspringen")
+            tippeImBild("Überspringen")
             warte(3_000)
             ganzImBild(hasText(OHNE_NETZ), "$b x $h")
         }
@@ -601,7 +664,7 @@ class OnboardingAblaufTest {
         hoehe = 300.dp
         zeige(MANDAT)
         fuelleMandat()
-        tippe(ERTEILEN)
+        tippeImBild(ERTEILEN)
         q.ladbar = false
         antworte(ohneAntwort)
         warte(3_000)
@@ -609,6 +672,37 @@ class OnboardingAblaufTest {
         compose.mainClock.autoAdvance = true
         knopf(ERTEILEN).performScrollTo()
         ganzImBild(hasText(ERTEILEN) and hasClickAction(), "320 x 300")
+    }
+
+    /** Die Leiste scrollt mit, und jemand liest oben: Der Grund kommt dorthin, statt die Seite zu holen. */
+    @Test
+    fun weggescrolltBleibtManWoManIst() {
+        schrift = 2f
+        breite = 320.dp
+        hoehe = 300.dp
+        zeige(MANDAT)
+        fuelleMandat()
+        tippeImBild(ERTEILEN)
+        compose.mainClock.autoAdvance = true
+        feld("Kontoinhaber").performScrollTo()
+        compose.mainClock.autoAdvance = false
+        val vorher = feld("Kontoinhaber").rand()
+        antworte(Ergebnis.fehler("Das ging nicht."))
+        warte(1_000)
+        assertEquals(vorher, feld("Kontoinhaber").rand())
+        ganzImBild(hasText("Das ging nicht.") and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), "weggescrollt")
+        assertEquals(1, nein)
+    }
+
+    /** Wie [tippe], aber erst dorthin gescrollt, wo die Leiste mitscrollt: Sonst traefe man den Knopf nicht. */
+    private fun tippeImBild(name: String) {
+        val scrollt = hasText(name) and hasClickAction() and hasAnyAncestor(hasScrollAction())
+        if (compose.onAllNodes(scrollt).fetchSemanticsNodes().isNotEmpty()) {
+            compose.mainClock.autoAdvance = true
+            compose.onNode(scrollt).performScrollTo()
+            compose.mainClock.autoAdvance = false
+        }
+        tippe(name)
     }
 
     private fun ganzImBild(was: SemanticsMatcher, wo: String) = compose.onNode(was).let {

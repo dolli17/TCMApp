@@ -134,7 +134,10 @@ class OnboardingServerAblaufTest {
     fun scheitertNurDasNachladenGibtEsKeinZweitesMandat() {
         beginne()
         fuelleMandat()
-        ladenScheitert = 1
+        server.rpc("mandat_erteilen") {
+            ladenScheitert = 1
+            erteilt()
+        }
         tippe("Mandat erteilen")
         bisGrund()
         nochmal("Mandat erteilen")
@@ -176,9 +179,9 @@ class OnboardingServerAblaufTest {
         fuelleMandat()
         server.rpc("mandat_erteilen") {
             erteilt()
+            ladenScheitert = 1
             gateway
         }
-        ladenScheitert = 1
         tippe("Mandat erteilen")
         bisGrund()
         assertFalse("lädt zum Wiederholen ein", hat("Erneut versuchen"))
@@ -189,13 +192,27 @@ class OnboardingServerAblaufTest {
         assertEquals(1, mandate)
     }
 
+    /** Seit dem Oeffnen kam anderswo ein Mandat dazu, etwa im Web: Schon der erste Tipp ersetzte es sonst. */
+    @Test
+    fun einInzwischenErteiltesMandatWirdNichtErsetzt() {
+        beginne()
+        fuelleMandat()
+        erledigt += "mandat"
+        tippe("Mandat erteilen")
+        compose.bisText(OnboardingLogik.MANDAT_INZWISCHEN)
+        assertEquals(0, mandate)
+        assertEquals(0, server.rpcs("onboarding_abschliessen").size)
+    }
+
     /** Wer inzwischen einem anderen Text zustimmen muesste, tut das nicht mit dem alten Haken. */
     @Test
     fun einNeuerMandatstextBrauchtEineNeueZustimmung() {
         beginne()
         fuelleMandat()
-        server.rpc("mandat_erteilen", gateway)
-        ladenScheitert = 1
+        server.rpc("mandat_erteilen") {
+            ladenScheitert = 1
+            gateway
+        }
         tippe("Mandat erteilen")
         bisGrund()
         text = "Ich ermächtige den neuen Verein."

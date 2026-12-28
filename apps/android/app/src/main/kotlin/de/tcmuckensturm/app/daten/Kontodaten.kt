@@ -78,6 +78,15 @@ data class Ergebnis(
 
 /** Schreiben gilt nur mit einer Antwort der Datenbank ([Rpc.schreibenGeprueft]). */
 class Kontodaten(client: SupabaseClient) {
+    companion object {
+        /** Was dem Mandat noch fehlt, ohne dass etwas hinausgeht; sonst null. */
+        fun mandatFehler(iban: String, bestaetigt: Boolean): Ergebnis? = when {
+            !bestaetigt -> Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
+            !Iban.istGueltig(iban) -> Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", "iban")
+            else -> null
+        }
+    }
+
     private val rpc = Rpc(client)
 
     /** Schreibt und macht aus jedem Fehler die Meldung fuer das Formular. */
@@ -111,8 +120,7 @@ class Kontodaten(client: SupabaseClient) {
      * (TCM-123); ein bisheriges widerruft die Datenbank dabei.
      */
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis {
-        if (!bestaetigt) return Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
-        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", "iban")
+        mandatFehler(iban, bestaetigt)?.let { return it }
         return schreiben(
             "Das Mandat ist erteilt.",
             "mandat_erteilen",
