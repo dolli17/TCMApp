@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -287,12 +288,14 @@ export async function serverMitAbriss() {
   const datei = join(mkdtempSync(join(tmpdir(), "abriss-")), "wo"), web = join(__dirname, "..");
   const verliere = (wo: string) => writeFileSync(datei, wo);
   verliere("");
+  await expect(fetch(ABRISS_URL), `${ABRISS_URL} ist schon belegt`).rejects.toThrow();
   const server = spawn(process.execPath, [join(web, "node_modules/next/dist/bin/next"), "start", "-p", new URL(ABRISS_URL).port], {
     cwd: web, stdio: "ignore",
     env: { ...process.env, ABRISS: datei, NODE_OPTIONS: `--import=${pathToFileURL(join(__dirname, "abriss.mjs")).href}` },
   });
+  const beendet = once(server, "exit");
   await expect.poll(() => fetch(`${ABRISS_URL}/login`).then((r) => r.ok, () => false), { timeout: 40_000 }).toBe(true);
-  return { verliere, ende: () => server.kill() };
+  return { verliere, ende: () => { server.kill("SIGKILL"); return beendet; } };
 }
 
 /**

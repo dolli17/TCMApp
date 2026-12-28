@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   isoDateLabel, RECHTSTEXT_KREIS_TEXT, rechtstextGruppen, zustimmungenText,
@@ -114,6 +114,7 @@ function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung,
   const [giltFuer, setGiltFuer] = useState<RechtstextKreis>(gruppe.gilt_fuer);
   const [frage, setFrage] = useState(false);
   const frageZu = () => setFrage(false);
+  const abgeschickt = useRef(false);
 
   const veroeffentlichen = () => abschicken(() => mitAntwort(
     rechtstextAnlegen({ code: gruppe.code, titel, text, giltFuer }),
@@ -128,13 +129,14 @@ function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung,
       breit
       onSchliessen={() => {
         onSchliessen();
-        // Vielleicht ist es trotz Fehler gespeichert. Bis der neue Stand da ist, geht kein Blatt mehr auf (gesperrt).
-        if (laeuft || meldung?.ok === false) starte(() => router.refresh());
+        // Auch nach einem Fehler kann es gespeichert sein. Bis der neue Stand da ist, geht kein Blatt mehr auf (gesperrt).
+        if (abgeschickt.current) starte(() => router.refresh());
       }}
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          abgeschickt.current = true;
           if (bearbeitet) return abschicken(() => mitAntwort(
             rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text),
             "Der Text kann trotzdem schon gespeichert sein: Sieh in einem neuen Tab nach, bevor du ihn noch einmal speicherst.",

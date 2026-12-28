@@ -325,6 +325,9 @@ test.describe("Knopf: Haken bei Rechtstexten", () => {
     await knopf(dialog(page, "Neue Fassung veröffentlichen?"), "Veröffentlichen").click();
     await aktion.antworte();
     await expect(dialog(page, "Neue Fassung").locator(".hinweis.fehler")).toContainText("Die neue Fassung kann trotzdem schon gelten");
+    // Auch wer es sich in der Rückfrage anders überlegt und den Grund damit nicht mehr sieht.
+    await knopf(dialog(page, "Neue Fassung"), "Veröffentlichen").click();
+    await knopf(dialog(page, "Neue Fassung veröffentlichen?"), "Abbrechen").click();
     await page.keyboard.press("Escape");
     await knopf(dialog(page, "Eingaben verwerfen?"), "Verwerfen").click();
     await danach("## ZZTest drei");
