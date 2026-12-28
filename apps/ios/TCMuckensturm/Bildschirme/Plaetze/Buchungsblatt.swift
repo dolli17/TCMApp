@@ -617,7 +617,7 @@ private struct BuchenInhalt: View {
                 titel: PlaetzeLogik.buchenKnopf(platzName, sucht: sucht, frei: frei),
                 gesperrt: !vorgang.gesperrt && (m.laeuft || hinweis != nil), vorgang: vorgang, aktion: buchen
             )
-            .accessibilityHint(hinweis ?? "")
+            .accessibilityHint(vorgang.fehler == nil ? hinweis ?? "" : "")
             Text("Stornieren geht bis Spielbeginn").font(.footnote).foregroundStyle(Farbe.muted)
         }
 
@@ -667,7 +667,8 @@ private struct BuchenInhalt: View {
                 } header: {
                     GruppenKopf(titel: "Beginn")
                 } footer: {
-                    if !verfuegbar && !m.laeuft { Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.redInk) }
+                    // Der Grund am Knopf sagt mehr: Vielleicht steht dort die eigene Buchung.
+                    if !verfuegbar && !m.laeuft && vorgang.fehler == nil { Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.redInk) }
                 }
 
                 Section {
@@ -1130,12 +1131,9 @@ private struct VerwaltenInhalt: View {
         let kannBearbeiten = !v.nurStorno && v.darfVerwalten && !v.namenVerborgen
         let gesuchtZeile = kannBearbeiten && ((b.frei ?? 0) > 0 || b.suchtMitspieler == true)
         let mitspielen = v.kannMitspielen && !bearbeiten
-        let fuss = m.fensterFehler == nil && !mitspielen ? nil : VStack(spacing: 8) {
-            FehlerText(text: m.fensterFehler)
-            if mitspielen {
-                GrossKnopf(titel: "Mitspielen", gesperrt: !beitritt.gesperrt && ruht, vorgang: beitritt) { m.beitreten(beitritt, b.belegungId) }
-                Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
-            }
+        let fuss = !mitspielen ? nil : VStack(spacing: 8) {
+            GrossKnopf(titel: "Mitspielen", gesperrt: !beitritt.gesperrt && ruht, vorgang: beitritt) { m.beitreten(beitritt, b.belegungId) }
+            Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
         }
 
         return NavigationStack {
@@ -1194,6 +1192,12 @@ private struct VerwaltenInhalt: View {
             }
             .navigationDestination(isPresented: Binding(get: { sperreOffen && v.kannSperreAendern }, set: { sperreOffen = $0 })) {
                 SperreBearbeiten(modell: modell, sperre: b, tag: tag)
+            }
+            // Mitspieler und Suche speichert der Haken oben: Ihr Fehler steht immer fest unten.
+            .safeAreaInset(edge: .bottom) {
+                if let fehler = m.fensterFehler {
+                    FehlerText(text: fehler).padding(.horizontal, Entwurf.rand).padding(.top, 12).padding(.bottom, 6).background(Farbe.bg)
+                }
             }
             .zurueckWischen()
         }

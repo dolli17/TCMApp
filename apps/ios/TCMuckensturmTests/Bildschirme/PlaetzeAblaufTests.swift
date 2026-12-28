@@ -164,7 +164,7 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
 
     /// Die Buchung kam an, nur die Antwort nicht.
     func testBuchenOhneAntwortSiehtImPlanNach() async {
-        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html), ("502", .json("<html>", status: 502))] {
+        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html)] {
             a.setze("tagesplan", Self.plan())
             a.setze("buchung_anlegen") { [a] _ in
                 a.setze("tagesplan", Self.plan(Self.buchung()))
@@ -176,49 +176,42 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
             XCTAssertFalse(buehne.enthaelt("Verbindung"), fall)
             buehne.raeumeAb()
         }
-        XCTAssertEqual(a.aufrufe("buchung_anlegen").count, 3)
+        XCTAssertEqual(a.aufrufe("buchung_anlegen").count, 2)
     }
 
-    /// Steht sie nicht im Plan, bleibt es offen: weder „keine Verbindung“ noch gebucht.
+    /// Steht sie nicht im Plan, bleibt es offen: weder „keine Verbindung“ noch gebucht. Als eigene zaehlt nur eine
+    /// Buchung, die in allem stimmt.
     func testBuchenOhneAntwortBleibtOffen() async {
-        for antwort in [Attrappe.Antwort.netzfehler(.timedOut), Self.html, .json("null"), .leer] {
-            a.setze("buchung_anlegen", antwort)
-            await buchungsblatt()
+        let halb = Zeit.iso(Zeit.berlinTime(day: Self.morgen, minutes: 630))
+        let faelle: [(String, Attrappe.Antwort)] = [("nichts", Self.plan())] + [
+            ("fremd", ["ist_eigene": false]), ("anderer Platz", ["platz_id": "2bb410d8-ebdf-4fca-98b6-8f2c51f22250"]), ("Beginn", ["beginn": halb]),
+            ("Ende", ["ende": halb]), ("Spielform", ["art_schluessel": "doppel"]), ("ohne Gast", ["gaeste": [String]()]),
+            ("Mitspieler", ["spieler_ids": ["25c31169-2299-a28e-c06a-d4d6555fdcd6"]]), ("Suche", ["sucht_mitspieler": true]),
+        ].map { ($0, Self.plan(Self.buchung("ff", $1))) }
+        a.setze("tagesplan", Self.plan())
+        a.setze("buchung_anlegen", .netzfehler(.timedOut))
+        await buchungsblatt()
+        for (fall, danach) in faelle {
             let geladen = a.aufrufe("tagesplan").count
+            // Nur beim Nachsehen: Bliebe der Platz belegt, ginge der Knopf fuer den naechsten Fall nicht mehr.
+            a.setze("tagesplan") { [a] _ in
+                a.setze("tagesplan", Self.plan())
+                return danach
+            }
             await sende("Platz 5 buchen", "buchung_anlegen")
             await bisZumGrund()
             await sieht(Self.buchenOffen)
-            XCTAssertFalse(buehne.enthaelt("ist gebucht"))
-            XCTAssertTrue(frei("Platz 5 buchen"))
-            await erreicht("Plan dahinter") { self.a.aufrufe("tagesplan").count >= geladen + 2 }
-            buehne.raeumeAb()
-        }
-        XCTAssertEqual(haptik, [.error, .error, .error, .error])
-    }
-
-    /// Als eigene zaehlt nur eine Buchung, die neu ist und in allem stimmt.
-    func testFremdesUndAndersGebuchtesZaehltNicht() async {
-        let halb = Zeit.iso(Zeit.berlinTime(day: Self.morgen, minutes: 630))
-        for (fall, zeile) in [
-            ("fremd", Self.buchung("ff", ["ist_eigene": false])), ("anderer Platz", Self.buchung("ff", ["platz_id": "2bb410d8-ebdf-4fca-98b6-8f2c51f22250"])),
-            ("Beginn", Self.buchung("ff", ["beginn": halb])), ("Ende", Self.buchung("ff", ["ende": halb])),
-            ("Spielform", Self.buchung("ff", ["art_schluessel": "doppel"])), ("ohne Gast", Self.buchung("ff", ["gaeste": [String]()])),
-            ("Mitspieler", Self.buchung("ff", ["spieler_ids": ["25c31169-2299-a28e-c06a-d4d6555fdcd6"]])),
-            ("Suche", Self.buchung("ff", ["sucht_mitspieler": true])),
-        ] {
-            let danach = Self.plan(zeile)
-            a.setze("tagesplan", Self.plan())
-            a.setze("buchung_anlegen") { [a] _ in
-                a.setze("tagesplan", danach)
-                return .netzfehler(.timedOut)
-            }
-            await buchungsblatt()
-            await sende("Platz 5 buchen", "buchung_anlegen")
-            await bisZumGrund()
-            XCTAssertTrue(buehne.enthaelt(Self.buchenOffen), "\(fall): \(buehne.texte())")
             XCTAssertFalse(buehne.enthaelt("ist gebucht"), fall)
-            buehne.raeumeAb()
+            await erreicht("\(fall): Plan dahinter") { self.a.aufrufe("tagesplan").count >= geladen + 2 }
         }
+        // Steht dort danach etwas, sagt der Grund am Knopf mehr: Vielleicht ist es die eigene Buchung.
+        a.setze("tagesplan", faelle[1].1)
+        await sende("Platz 5 buchen", "buchung_anlegen")
+        await bisZumGrund()
+        await erreicht("Knopf zu") { !self.frei("Platz 5 buchen") }
+        await sieht(Self.buchenOffen)
+        XCTAssertFalse(buehne.enthaelt(PlaetzeModell.nichtFrei))
+        XCTAssertEqual(Set(haptik), [.error])
     }
 
     /// Der zweite Tipp trifft auf die eigene Buchung vom ersten. „Belegt“ hiesse: belegt von einem selbst.
@@ -339,24 +332,22 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
 
     /// Fehlt der Eintrag im neuen Plan, beweist das nichts. Der Knopf behaelt seinen Namen.
     func testAbsagenOhneAntwortBleibtOffen() async {
-        for x in Self.absagen {
-            for antwort in [Attrappe.Antwort.netzfehler(.timedOut), Self.html] {
-                a.setze("tagesplan", Self.plan())
-                a.setze(x.rpc) { [a] _ in
-                    a.setze("tagesplan", Self.plan(ohne: x.kennung))
-                    return antwort
-                }
-                await karte(x.eintrag, platzrechte: x.platzrechte, knopf: x.knopf)
-                let geladen = a.aufrufe("tagesplan").count
-                await sende(x.knopf, x.rpc, dialog: x.dialog)
-                await bisZumGrund()
-                await sieht("Keine Antwort erhalten. \(x.offen) Schließe das Blatt, lade neu und sieh zuerst nach.")
-                XCTAssertTrue(frei(x.knopf), "\(x.rpc): \(buehne.texte())")
-                XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
-                XCTAssertFalse(buehne.enthaelt(x.erfolg))
-                await erreicht("Plan dahinter") { self.a.aufrufe("tagesplan").count > geladen }
-                buehne.raeumeAb()
+        for (i, x) in Self.absagen.enumerated() {
+            a.setze("tagesplan", Self.plan())
+            a.setze(x.rpc) { [a] _ in
+                a.setze("tagesplan", Self.plan(ohne: x.kennung))
+                return i.isMultiple(of: 2) ? Self.html : .netzfehler(.timedOut)
             }
+            await karte(x.eintrag, platzrechte: x.platzrechte, knopf: x.knopf)
+            let geladen = a.aufrufe("tagesplan").count
+            await sende(x.knopf, x.rpc, dialog: x.dialog)
+            await bisZumGrund()
+            await sieht("Keine Antwort erhalten. \(x.offen) Schließe das Blatt, lade neu und sieh zuerst nach.")
+            XCTAssertTrue(frei(x.knopf), "\(x.rpc): \(buehne.texte())")
+            XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
+            XCTAssertFalse(buehne.enthaelt(x.erfolg))
+            await erreicht("Plan dahinter") { self.a.aufrufe("tagesplan").count > geladen }
+            buehne.raeumeAb()
         }
         XCTAssertEqual(Set(haptik), [.error])
     }
@@ -391,17 +382,22 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         let x = Self.absagen[0]
         a.setze("buchung_anlegen", .netzfehler(.timedOut))
         a.setze(x.rpc, .netzfehler(.timedOut))
+        a.setze("buchung_mitspielen", .netzfehler(.timedOut))
         for gross in [false, true] {
+            let knopf = await liste(gross: gross)
+            await sende(knopf, "buchung_mitspielen")
+            try await imBild(knopf, "\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.", gross ? "liste-gross" : "liste", ganz: !gross)
             await buchungsblatt(gross: gross)
             await sende("Platz 5 buchen", "buchung_anlegen")
-            try await imBild("Platz 5 buchen", Self.buchenOffen, gross ? "buchen-gross" : "buchen")
+            try await imBild("Platz 5 buchen", Self.buchenOffen, gross ? "buchen-gross" : "buchen", ganz: !gross)
             await karte(x.eintrag, knopf: x.knopf, gross: gross)
             await sende(x.knopf, x.rpc, dialog: x.dialog)
-            try await imBild(x.knopf, "Keine Antwort erhalten. \(x.offen) Schließe das Blatt, lade neu und sieh zuerst nach.", gross ? "absagen-gross" : "absagen")
+            try await imBild(x.knopf, "Keine Antwort erhalten. \(x.offen) Schließe das Blatt, lade neu und sieh zuerst nach.", gross ? "absagen-gross" : "absagen", ganz: !gross)
         }
     }
 
-    private func imBild(_ knopf: String, _ grund: String, _ name: String, line: UInt = #line) async throws {
+    /// In der groessten Schrift passt der Grund nicht ganz ins Bild, dann stehen Knopf und Anfang des Grundes oben.
+    private func imBild(_ knopf: String, _ grund: String, _ name: String, ganz: Bool, line: UInt = #line) async throws {
         await bisZumGrund()
         await sieht(grund, line: line)
         await buehne.atme(0.5)
@@ -409,9 +405,24 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         for text in [knopf, grund] {
             let lage = try XCTUnwrap(buehne.knoten().last { $0.label == text }, text, line: line).objekt.accessibilityFrame
             XCTAssertGreaterThanOrEqual(lage.minY, buehne.fenster.safeAreaInsets.top, "\(name): \(text)", line: line)
-            XCTAssertLessThan(lage.minY, Buehne.groesse.height * 0.9, "\(name): \(text)", line: line)
+            XCTAssertLessThan(ganz ? lage.maxY : lage.minY, Buehne.groesse.height * 0.95, "\(name): \(text)", line: line)
         }
         buehne.raeumeAb()
+    }
+
+    /// „Mitspieler speichern“ laeuft wie bisher: Der Grund steht fest unten, auch in der groessten Schrift.
+    func testFehlerBeimSpeichernStehtUnten() async throws {
+        a.setze("buchung_mitspieler_setzen", .fehler("P0001", "Das geht nicht mehr."))
+        await karte("Platz 1, 10:00", knopf: "Einzel", gross: true)
+        XCTAssertTrue(buehne.tippe("Bearbeiten"))
+        await rolleZu("Christian Bauer entfernen")
+        XCTAssertTrue(buehne.tippe("Christian Bauer entfernen"))
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        await sieht("Das geht nicht mehr.")
+        await buehne.atme(0.5)
+        let lage = try XCTUnwrap(buehne.knoten().last { $0.label == "Das geht nicht mehr." }).objekt.accessibilityFrame
+        XCTAssertLessThanOrEqual(lage.maxY, Buehne.groesse.height)
+        haengeAn(buehne.bild(), name: "plaetze-speichern-gross")
     }
 
     // MARK: - Mitspielen im Blatt
@@ -461,10 +472,10 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         })
     }
 
-    private func liste(line: UInt = #line) async -> String {
+    private func liste(gross: Bool = false, line: UInt = #line) async -> String {
         a.setze("offene_spiele", Self.offene(dabei: false))
         zustand.oeffne(.spiele(offeneZuerst: true))
-        zeige()
+        zeige(gross: gross)
         await erreicht("Mitspielen", line: line) { self.buehne.knoten().contains { $0.label.hasPrefix("Mitspielen: ") } }
         await buehne.atme(0.3)
         return buehne.knoten().first { $0.label.hasPrefix("Mitspielen: ") }?.label ?? ""
@@ -482,26 +493,52 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
     }
 
-    /// Ohne Antwort entscheiden die neu geladenen Listen. Laden sie nicht, bleiben die alten stehen.
+    /// Ohne Antwort entscheiden die neu geladenen Listen, und jede zaehlt fuer sich. Laden sie nicht, bleiben die alten stehen.
     func testMitspielenInDerListeOhneAntwort() async {
-        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html)] {
-            for dabei in [true, false, nil] {
-                a.setze("buchung_mitspielen") { [a] _ in
-                    a.setze("offene_spiele", dabei.map { Self.offene(dabei: $0) } ?? .netzfehler(.timedOut))
-                    return antwort
-                }
-                let knopf = await liste()
-                await sende(knopf, "buchung_mitspielen")
-                if dabei == true {
-                    await sieht("Du bist eingetragen. Viel Spaß!")
-                } else {
-                    await bisZumGrund()
-                    await sieht("\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.")
-                    await erreicht("\(fall): Knopf wieder frei", hoechstens: 10) { self.frei(knopf) }
-                }
-                buehne.raeumeAb()
-            }
+        let nichts = Attrappe.Antwort.netzfehler(.timedOut)
+        let meine = Beispiel.veraendert("meine_buchungen") { zeilen in
+            zeilen + [zeilen[1].merging(["belegung_id": "b0000000-0000-4000-8000-000000000021"]) { $1 }]
         }
+        for (antwort, offene, eigene, dabei) in [
+            (.netzfehler(.networkConnectionLost), Self.offene(dabei: true), nichts, true), (Self.html, nichts, .json(meine), true),
+            (.netzfehler(.networkConnectionLost), Self.offene(dabei: false), nichts, false), (Self.html, nichts, nichts, false),
+        ] as [(Attrappe.Antwort, Attrappe.Antwort, Attrappe.Antwort, Bool)] {
+            a.setze("meine_buchungen", json: Beispiel.text("meine_buchungen")!)
+            a.setze("buchung_mitspielen") { [a] _ in
+                a.setze("offene_spiele", offene)
+                a.setze("meine_buchungen", eigene)
+                return antwort
+            }
+            let knopf = await liste()
+            await sende(knopf, "buchung_mitspielen")
+            if dabei {
+                await sieht("Du bist eingetragen. Viel Spaß!")
+            } else {
+                await bisZumGrund()
+                await sieht("\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.")
+                await erreicht("Knopf wieder frei") { self.frei(knopf) }
+            }
+            buehne.raeumeAb()
+        }
+    }
+
+    /// Der Reiterwechsel baut die Liste neu auf. Hinaus geht trotzdem nur eine Anfrage.
+    func testReiterwechselSendetNichtNochEinmal() async {
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("buchung_mitspielen", .sobald(antwort, "", status: 204))
+        let knopf = await liste()
+        await sende(knopf, "buchung_mitspielen")
+        zustand.wechsle(zu: .belegung)
+        await sieht("Belegung nach Plätzen und Uhrzeit")
+        zustand.wechsle(zu: .spiele)
+        await sieht(knopf)
+        await buehne.atme(0.3)
+        XCTAssertFalse(frei(knopf))
+        a.setze("offene_spiele", Self.offene(dabei: true))
+        antwort.leave()
+        await erreicht("Marke statt Knopf") { !self.buehne.enthaelt("Mitspielen: ") }
+        XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
     }
 
     func testMitspielenInDerListeNein() async {

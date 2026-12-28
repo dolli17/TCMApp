@@ -88,7 +88,9 @@ struct MitGrund<Knoepfe: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { platz.sicht?.gruppe = $0 }
         // Die Karte ragt weiter hinaus, als dort frei ist.
         .padding(platz.fest ? .top : .bottom, grund == nil ? 0 : 6)
-        .id(ObjectIdentifier(vorgang))
+        // Das Ziel zum Rollen. In einer Zeile steht es dahinter: Dort wechselt der Vorgang mit dem Tipp, der Knopf bleibt derselbe.
+        .background { if !mitKarte { Color.clear.id(ObjectIdentifier(vorgang)) } }
+        .id(mitKarte ? AnyHashable(ObjectIdentifier(vorgang)) : AnyHashable(0))
     }
 
     private func zeile(_ text: String) -> some View {

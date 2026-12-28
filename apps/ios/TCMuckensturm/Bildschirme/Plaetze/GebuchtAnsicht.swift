@@ -74,9 +74,7 @@ struct GebuchtAnsicht: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Farbe.surf)
-        .onAppear {
-            da = true
-        }
+        .onAppear { da = true }
     }
 }
 

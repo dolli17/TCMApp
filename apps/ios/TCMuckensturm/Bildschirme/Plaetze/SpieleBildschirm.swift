@@ -22,6 +22,11 @@ import SwiftUI
 private struct SpieleInhalt: Sendable {
     let meine: Abschnitt<[MeineBuchung]>
     let offen: Abschnitt<[OffenesSpiel]>
+
+    /// Was nicht laedt, bleibt beim alten Stand.
+    func ergaenzt(_ alt: SpieleInhalt?) -> SpieleInhalt {
+        SpieleInhalt(meine: meine.wert == nil ? alt?.meine ?? meine : meine, offen: offen.wert == nil ? alt?.offen ?? offen : offen)
+    }
 }
 
 struct SpieleBildschirm: View {
@@ -34,8 +39,6 @@ struct SpieleBildschirm: View {
     @State private var beitritt = Vorgang()
     /// Das Spiel, an dessen Knopf er steht.
     @State private var beitrittZu: String?
-    /// Mitspielen ohne Antwort.
-    @State private var unbeantwortet: Set<String> = []
     @State private var meldung: ToastMeldung?
     /// Fuer die Karte eines eigenen Spiels: dasselbe Modell wie der Belegungsplan, auf den Tag des Spiels geladen.
     @State private var karte: PlaetzeModell?
@@ -88,16 +91,22 @@ struct SpieleBildschirm: View {
         // Ein eigenes Spiel oeffnet dieselbe Karte wie im Belegungsplan (Buchungsblatt).
         .sheet(
             item: Binding(get: { karte?.fenster }, set: { if $0 == nil { karte?.schliesseFenster() } }),
-            onDismiss: { Task { await laden(.still) } }
+            onDismiss: {
+                uebernimmMeldung()
+                Task { await laden(.still) }
+            }
         ) { f in
             if let k = karte { Buchungsblatt(modell: k, fenster: f) }
         }
-        // Auch, was erst nach dem Schliessen kommt.
+        // Die Antwort auf ein Absagen kann auch erst nach dem Schliessen kommen.
         .onChange(of: karte?.meldung) { _, neu in
-            guard let neu else { return }
-            meldung = neu
-            karte?.meldung = nil
+            guard neu?.gespuert == true else { return }
+            uebernimmMeldung()
             Task { await laden(.still) }
+        }
+        // Hinausgegangen vor einem Reiterwechsel, jetzt ist die Antwort da.
+        .onChange(of: zustand.beitrittUnterwegs) { _, neu in
+            if !neu, !beitritt.gesperrt { Task { await laden(.still) } }
         }
         .sensoryFeedback(trigger: meldung) { _, neu in
             guard let neu, !neu.gespuert else { return nil }
@@ -136,7 +145,16 @@ struct SpieleBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        zeige(await Self.lade(daten.start))
+        let neu = await Self.lade(daten.start)
+        zeige(neu)
+        // Der Grund schickt zum Neuladen. Danach zeigt die Liste, was gilt.
+        if art == .nachladen, neu.offen.wert != nil, !beitritt.gesperrt { beitritt.vergiss() }
+    }
+
+    private func uebernimmMeldung() {
+        guard let neu = karte?.meldung else { return }
+        meldung = neu
+        karte?.meldung = nil
     }
 
     private func zeige(_ neu: SpieleInhalt) {
@@ -177,26 +195,28 @@ struct SpieleBildschirm: View {
      */
     private func mitspielen(_ o: OffenesSpiel) {
         let id = o.belegungId
-        guard !beitritt.gesperrt else { return }
+        guard !beitritt.gesperrt, !zustand.beitrittUnterwegs else { return }
         // Der Grund stand an einem anderen Spiel.
         if beitrittZu != id { beitritt.vergiss() }
         guard let lauf = beitritt.starte() else { return }
         beitrittZu = id
-        let daten = daten
+        let (daten, zustand) = (daten, zustand)
+        zustand.beitrittUnterwegs = true
         sitzung.imKonto {
             let r = await daten.spieleMit(id)
+            zustand.beitrittUnterwegs = false
             if Task.isCancelled { return }
             if r.ok {
                 meldung = ToastMeldung(ok: true, text: r.meldung)
                 await laden(.still)
             } else {
-                // Laden sie nicht, bleiben die alten stehen.
-                if let neu = try? await mitFrist(.seconds(5), { await Self.lade(daten.start) }), neu.offen.wert != nil, neu.meine.wert != nil { zeige(neu) }
+                let neu = try? await mitFrist(.seconds(5)) { await Self.lade(daten.start) }
                 if Task.isCancelled { return }
-                if r.ohneAntwort { unbeantwortet.insert(id) }
+                if let neu { zeige(neu.ergaenzt(inhalt)) }
+                if r.ohneAntwort { zustand.beitrittUnbeantwortet.insert(id) }
                 let zeile = inhalt?.offen.wert?.first { $0.belegungId == id }
                 let dabei = zeile?.binDabei == true || inhalt?.meine.wert?.contains { $0.belegungId == id } == true
-                if dabei, unbeantwortet.contains(id) {
+                if dabei, zustand.beitrittUnbeantwortet.contains(id) {
                     meldung = ToastMeldung(ok: true, text: Platzdaten.eingetragen)
                 } else {
                     let text = r.ohneAntwort ? Fehlschlag.ohneAntwort("Du bist vielleicht schon eingetragen.", imBlatt: false) : r.meldung
@@ -370,9 +390,11 @@ private struct OffeneSpieleListe: View {
                 Text("Dieses Spiel ist nicht mehr offen.").leise()
             }
             ForEach(liste.sorted { $0.belegungId == spiel && $1.belegungId != spiel }) { o in
+                let marker = SpieleLogik.offenMarker(o, eigene: eigene, termine: termine ?? [])
                 OffeneSpielZeile(
-                    o: o, eigene: eigene, marker: SpieleLogik.offenMarker(o, eigene: eigene, termine: termine ?? []), jetzt: jetzt,
-                    vorgang: o.belegungId == beitrittZu ? beitritt : ruht, gesperrt: beitritt.gesperrt
+                    // Unter "Du bist dabei" steht kein alter Grund.
+                    o: o, eigene: eigene, marker: marker, jetzt: jetzt, vorgang: marker == nil && o.belegungId == beitrittZu ? beitritt : ruht,
+                    gesperrt: beitritt.gesperrt || zustand.beitrittUnterwegs
                 ) { mitspielen(o) }
                 .overlay {
                     if o.belegungId == spiel { RoundedRectangle(cornerRadius: 20).strokeBorder(Farbe.blue, lineWidth: 2) }
