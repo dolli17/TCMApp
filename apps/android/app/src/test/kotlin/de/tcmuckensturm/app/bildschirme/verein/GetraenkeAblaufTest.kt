@@ -190,6 +190,7 @@ class GetraenkeAblaufTest {
 
     private fun zaehle(text: String) = compose.onAllNodes(hasText(text, substring = true))
     private fun steht(text: String, mal: Int = 1) = zaehle(text).assertCountEquals(mal)
+    private fun deinMonat(mal: Int) = compose.onAllNodes(hasContentDescription("Summe diesen Monat", substring = true)).assertCountEquals(mal)
     private val laedt = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
     private val vorgelesen = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and hasAnyDescendant(hasText("Rückgängig"))
     private val grund get() = m.vorgaenge.alle.firstNotNullOfOrNull { it.grund }?.text
@@ -331,7 +332,7 @@ class GetraenkeAblaufTest {
         tippe(EINTRAGEN)
         q.antworte(ohneAntwort)
         warte(1_000)
-        steht("DEIN MONAT", 0)
+        deinMonat(0)
         steht("1× Wasser ist vielleicht schon eingetragen")
         compose.onAllNodes(hasContentDescription(EINTRAGEN, substring = true)).assertCountEquals(0)
         tippe("Entnahmen ansehen")
@@ -349,12 +350,11 @@ class GetraenkeAblaufTest {
     @Test
     fun aelteresNachsehenBeantwortetNichts() {
         val q = Datenbank()
-        zeige(q, mapOf("wasser" to 1), start = Ort.KARTE)
-        tippe(EINTRAGEN)
-        zu(Ort.ZULETZT)
+        zeige(q, mapOf("wasser" to 1))
         val alt = CompletableDeferred<Unit>().also { q.wartet = it }
         ziehen(gesehen = true)
         q.wartet = null
+        tippe(EINTRAGEN)
         q.antworte(ohneAntwort)
         compose.runOnUiThread { alt.complete(Unit) }
         warte(64)
@@ -427,6 +427,28 @@ class GetraenkeAblaufTest {
         assertEquals(listOf("w", "s"), q.storniert)
     }
 
+    /** Gebucht, aber noch nie neu geladen: Lieber keine Summe als eine zu niedrige. */
+    @Test
+    fun ohneNeuenStandKeineAlteSumme() {
+        val q = Datenbank(entnahme("alt"))
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        val nie = CompletableDeferred<Unit>().also { q.wartet = it }
+        q.bucheEin("w")
+        tippe("Rückgängig")
+        q.antworte(ohneAntwort)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NACHSEHEN))
+        warte(1_000)
+        steht("1× Wasser ist vielleicht schon zurückgenommen")
+        deinMonat(1)
+        q.ladbar = false
+        compose.runOnUiThread { nie.complete(Unit) }
+        compose.waitForIdle()
+        warte(500)
+        deinMonat(0)
+        steht("Keine Verbindung zum Server.")
+    }
+
     // ---- Zuruecknehmen --------------------------------------------------------------
 
     private fun zeigeZuletzt(q: Datenbank) = zeige(q, start = Ort.ZULETZT)
@@ -496,6 +518,25 @@ class GetraenkeAblaufTest {
         steht(Geld.formatCents(0))
     }
 
+    /** Wer waehrend des Nachsehens an der Liste zieht, ersetzt nicht die Abfrage, nach der es sich entscheidet. */
+    @Test
+    fun ziehenStoertDasNachsehenNicht() {
+        val q = Datenbank(entnahme("w"))
+        zeigeZuletzt(q)
+        tippe("Wasser zurücknehmen")
+        val erste = CompletableDeferred<Unit>().also { q.wartet = it }
+        q.zurueck("w")
+        q.antworte(ohneAntwort)
+        q.wartet = CompletableDeferred()
+        ziehen(gesehen = true)
+        compose.runOnUiThread { erste.complete(Unit) }
+        compose.waitForIdle()
+        warte(64)
+        assertNull(grund)
+        steht("Zurückgenommen.")
+        assertTrue("die Anzeige beim Ziehen geht wieder", !m.stand.aktualisiert)
+    }
+
     /** Ist die Zeile nicht mehr zu sehen, sagt es die Seite, die offen ist, und nur sie. */
     @Test
     fun ergebnisNachDemVerlassen() {
@@ -526,6 +567,30 @@ class GetraenkeAblaufTest {
         warte(1_000)
         assertEquals("der Rest geht nicht an das nächste Konto", listOf("1 wasser"), q.gebucht)
         assertNull(m.stand.rueckgaengig)
+    }
+
+    /** Wer am Ende der Karte ist, sieht das Ende auch ueber dem Grund. Beim ersten "+" bleibt die Zeile unter dem Finger. */
+    @Test
+    fun amEndeBleibtDasEndeSichtbar() {
+        hoehe = 420.dp
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1, "saft" to 1))
+        val seite = compose.onAllNodes(hasScrollAction())[0]
+        seite.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 5_000f) }
+        warte(1_000)
+        val vorher = knopf("Bier: eins mehr").rand()
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        val oben = zaehle("Keine Antwort erhalten.")[0].rand().top
+        assertTrue("$vorher über $oben", knopf("Bier: eins mehr").rand().bottom <= oben)
+        // Wer weiterscrollt, wird nicht zurueckgeholt.
+        seite.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -5_000f) }
+        warte(1_000)
+        val stelle = knopf("Wasser: eins mehr").rand()
+        tippe("Saft: eins mehr")
+        warte(1_000)
+        assertEquals(stelle, knopf("Wasser: eins mehr").rand())
     }
 
     /** Auch mit grosser Schrift auf kleinem Bild ist alles zu erreichen, und die Karte bleibt sichtbar. */

@@ -100,6 +100,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,6 +120,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -154,6 +157,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 data class GetraenkeInhalt(
@@ -235,14 +239,19 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
 
     /** `gesehen`: Jemand sieht unter "Zuletzt" selbst nach. Damit ist beantwortet, was ein Grund bis dahin offen liess. */
     fun laden(art: Ladeart, gesehen: Boolean = false) {
-        val bisher = if (gesehen) vorgaenge.alle.associateWith { it.stand } else emptyMap()
-        viewModelScope.launch {
-            if (ladenUndWarten(art)) bisher.forEach { (v, stand) -> if (v.stand === stand) v.hinfaellig() }
+        // Jede Aktion laedt am Ende selbst, und wonach sie entscheidet, soll keine juengere Anfrage ersetzen.
+        if (stand.laeuft) {
+            if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
+            return
         }
+        viewModelScope.launch { if (hole(art) && gesehen) vorgaenge.alle.forEach { it.hinfaellig() } }
     }
 
-    /** `leise`: Was dasteht, stimmt auch dann noch, wenn es nicht neu laedt. True, wenn der neue Stand dasteht. */
-    private suspend fun ladenUndWarten(art: Ladeart, leise: Boolean = false): Boolean {
+    /** Nach einer Aktion. `leise`: Was dasteht, stimmt auch, wenn das Laden scheitert. */
+    private fun ladeNach(leise: Boolean): Job = viewModelScope.launch { hole(Ladeart.STILL, leise) }
+
+    /** True, wenn der neue Stand dasteht. */
+    private suspend fun hole(art: Ladeart, leise: Boolean = false): Boolean {
         val nummer = ++anfrage
         if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
         try {
@@ -263,7 +272,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         } catch (e: Exception) {
             if (nummer != anfrage) return false
             if (veraltet) stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = null))
-            if (!leise) stand = stand.copy(fehler = Meldung.aus(e).text)
+            if (veraltet || !leise) stand = stand.copy(fehler = Meldung.aus(e).text)
             return false
         } finally {
             if (nummer == anfrage) stand = stand.copy(laedt = false, aktualisiert = false)
@@ -346,7 +355,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
             )
             // „Rückgängig“ gilt nur fuer bestaetigte Entnahmen und nur, wenn alles geklappt hat.
             if (unklar == null && bericht.ok) biete(Rueckgaengig(bericht.text, neue))
-            laden(Ladeart.STILL)
+            ladeNach(leise = false)
             val offen = unklar?.let { VereinLogik.entnahmeOffen(it, "eingetragen") }
             when {
                 offen != null -> {
@@ -408,14 +417,14 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
     private suspend fun storniere(id: String): Schreibergebnis.Fehler? {
         val fehler = daten.storniereGetraenk(id) as? Schreibergebnis.Fehler
         if (fehler != null) {
-            withTimeoutOrNull(NACHSEHEN) { ladenUndWarten(Ladeart.STILL, leise = true) }
+            withTimeoutOrNull(NACHSEHEN) { ladeNach(leise = true).join() }
             return fehler.takeIf { stand.inhalt?.buchungen?.firstOrNull { it.id == id }?.storniertAm == null }
         }
         // Die Summe stimmt sofort, auch wenn das Nachladen scheitert.
         val jetzt = Instant.now().toString()
         val buchungen = stand.inhalt?.buchungen?.map { if (it.id == id) it.copy(storniertAm = jetzt) else it }
         stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen))
-        viewModelScope.launch { ladenUndWarten(Ladeart.STILL, leise = true) }
+        ladeNach(leise = true)
         return null
     }
 
@@ -534,13 +543,15 @@ fun GetraenkeSeite(
 
     var leiste by remember { mutableIntStateOf(0) }
     val verdeckt = with(LocalDensity.current) { leiste.toDp() }
+    val scroll = rememberScrollState()
+    EndeHalten(scroll, vorgaenge.grundUnten)
 
     Box(Modifier.fillMaxSize().background(f.bg)) {
         TennisAktualisieren(stand.aktualisiert, aktionen.nachladen) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .statusBarsPadding()
                     .padding(horizontal = Entwurf.rand)
                     // Platz fuer die Leiste unten, damit die letzte Zeile frei bleibt.
@@ -587,6 +598,21 @@ fun GetraenkeSeite(
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = Abstand.m)) {
             Meldungen(stand.meldung, Modifier.padding(bottom = 8.dp), aktionen.gemeldet)
             Leiste(stand, summe, aktionen, vorgaenge, Modifier.onSizeChanged { leiste = it.height })
+        }
+    }
+}
+
+/** Klappt unten ein Grund auf, waehrend man am Ende der Karte ist, bleibt das Ende sichtbar. Wer weiterscrollt, geht vor. */
+@Composable
+private fun EndeHalten(scroll: ScrollState, grund: Boolean) {
+    // Noch vor dem Aufklappen
+    val amEnde = remember(grund) { Snapshot.withoutReadObservation { scroll.maxValue > 0 && scroll.value >= scroll.maxValue } }
+    LaunchedEffect(grund) {
+        if (!grund || !amEnde) return@LaunchedEffect
+        var ende = scroll.value
+        snapshotFlow { scroll.maxValue }.takeWhile { scroll.value >= minOf(ende, it) }.collect {
+            scroll.scrollTo(it)
+            ende = it
         }
     }
 }
