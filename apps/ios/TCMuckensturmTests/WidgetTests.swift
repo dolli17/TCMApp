@@ -71,6 +71,24 @@ final class WidgetTests: XCTestCase {
         XCTAssertFalse(WidgetBruecke.gleicherInhalt(a, b))
     }
 
+    /// Ein Ausfall des Tagesplans zeichnet die Widgets nicht neu, das verschoebe ihren naechsten Abruf. Ein neuer Plan schon.
+    func testAusfallDesTagesplansGiltAlsGleich() {
+        let geladen = WidgetSchnappschuss.beispiel(jetzt: jetzt)
+        func ausfall(nach minuten: Double, ueber alt: WidgetSchnappschuss) -> WidgetSchnappschuss {
+            WidgetSchnappschuss(
+                stand: jetzt.addingTimeInterval(minuten * 60), termine: alt.termine, plan: nil, veranstaltungen: alt.veranstaltungen
+            ).ueber(alt)
+        }
+        let erster = ausfall(nach: 20, ueber: geladen)
+        XCTAssertEqual(erster.planStand, jetzt)
+        XCTAssertTrue(WidgetBruecke.gleicherInhalt(geladen, erster), "erster Ausfall")
+        XCTAssertTrue(WidgetBruecke.gleicherInhalt(erster, ausfall(nach: 40, ueber: erster)), "zweiter Ausfall")
+        // Derselbe Plan, frisch geladen: Die alte Standangabe muss weg.
+        var wieder = geladen
+        wieder.stand = jetzt.addingTimeInterval(60 * 60)
+        XCTAssertFalse(WidgetBruecke.gleicherInhalt(erster, wieder), "wieder geladen")
+    }
+
     func testAblage() throws {
         let datei = FileManager.default.temporaryDirectory.appending(path: "widget-test-\(UUID().uuidString).json")
         let ablage = WidgetAblage(datei: datei)
