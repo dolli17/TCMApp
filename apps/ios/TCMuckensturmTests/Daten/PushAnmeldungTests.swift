@@ -507,10 +507,12 @@ final class PushAnmeldungTests: XCTestCase {
         await zentrale.auffrischen(daten)
         a.setze("push_geraet_abmelden", .haengt)
         let (zentrale, daten) = (zentrale!, daten!)
-        let aus = Task { await zentrale.abmelden(daten) }
+        var fertig = false
+        let aus = Task { defer { fertig = true }; return await zentrale.abmelden(daten) }
         // Eine haengt, die andere geht trotzdem hinaus.
         await bis("Beide Abmeldungen sind hinaus") { Set(a.aufrufe("push_geraet_abmelden").map { $0.text("p_token") }) == ["01", "02"] }
         aus.cancel()
+        await bis("Es endet sofort") { fertig }
         let abgebrochen = await aus.value
         XCTAssertFalse(abgebrochen.ok)
         XCTAssertNil(gespeichert)
