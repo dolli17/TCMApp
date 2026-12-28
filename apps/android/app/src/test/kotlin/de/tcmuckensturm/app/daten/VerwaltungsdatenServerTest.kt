@@ -102,7 +102,7 @@ class VerwaltungsdatenServerTest : ServerTest() {
 
     @Test
     fun ich() = runBlocking {
-        server.rpc("ich", """{"zugang":true,"person":{"id":"p1","vorname":"Paula","nachname":"P"},"rollen":["platzwart"],"volle_rechte":false}""")
+        server.rpc("ich", """{"zugang":true,"mitglied":false,"person":{"id":"p1","vorname":"Paula","nachname":"P"},"rollen":["platzwart"],"volle_rechte":false}""")
         assertEquals(true, daten.ich()?.platzRechte)
         assertEquals(false, daten.ich()?.volleRechte)
     }

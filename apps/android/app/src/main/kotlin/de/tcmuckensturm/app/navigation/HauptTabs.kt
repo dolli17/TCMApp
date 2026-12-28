@@ -57,6 +57,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -93,6 +96,8 @@ fun HauptTabs() {
     val push = TcmApp.aus(LocalContext.current).push
     // Hat FCM inzwischen eine andere Marke vergeben, wird die neue angemeldet.
     LaunchedEffect(sitzung) { push.auffrischen(Pushdaten(sitzung.client)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(sitzung) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { sitzung.ichNachholen() } }
     HauptTabsInhalt(verwaltungSichtbar = rememberVerwaltungSichtbar(sitzung.client), push = push)
 }
 

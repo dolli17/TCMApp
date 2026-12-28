@@ -99,9 +99,11 @@ interface GetraenkeQuelle {
 
 // ---- Laden und Schreiben -----------------------------------------------------
 
-class Vereinsdaten(private val client: SupabaseClient) : VeranstaltungQuelle, GetraenkeQuelle {
+class Vereinsdaten(
+    private val client: SupabaseClient,
+    private val start: Startdaten = Startdaten(client),
+) : VeranstaltungQuelle, GetraenkeQuelle {
     private val rpc = Rpc(client)
-    private val start = Startdaten(client)
 
     // ---- Getraenke ----
 

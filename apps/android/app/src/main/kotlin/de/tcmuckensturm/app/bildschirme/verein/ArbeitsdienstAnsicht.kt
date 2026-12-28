@@ -136,7 +136,7 @@ class ArbeitsdienstModell(
 fun ArbeitsdienstAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Unit) {
     val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
-    val modell = viewModel { ArbeitsdienstModell(Vereinsdaten(sitzung.client), zustand) }
+    val modell = viewModel { ArbeitsdienstModell(Vereinsdaten(sitzung.client, sitzung.startdaten), zustand) }
     // Zurueck aus dem Detail, etwa nach dem Anmelden: still nachladen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)

@@ -7,6 +7,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Antwort
+import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Serverattrappe
 import de.tcmuckensturm.app.daten.Vereinsdaten
@@ -26,6 +27,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
@@ -94,7 +96,7 @@ class SitzungTest {
         return passwort.value as T
     }
 
-    private fun zugang(text: String = """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""") = server.rpc("ich", text)
+    private fun zugang(text: String = """{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""") = server.rpc("ich", text)
 
     private fun anmeldungGelingt(zugriff: String = "at-1", email: String = "max@tcm.local") =
         server.auth("token") { Antwort.sitzung(zugriff, email) }
@@ -179,6 +181,86 @@ class SitzungTest {
         assertNull("gilt nicht als Abmelden", withTimeoutOrNull(200) { s.konto.map { it ?: "niemand" }.first() })
     }
 
+    /** Die Rechte kommen nach, sobald die Sitzung wieder gilt: mit einer Anfrage und ohne die Tabs zu verlassen. */
+    @Test
+    fun ohneNetzGestartetKommenDieRechteNach() = runBlocking<Unit> {
+        server.ohneNetz = true
+        val s = sitzung(gespeichert(abgelaufen = true))
+        s.wartetAuf(StartZiel.Tabs)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { s.ichNachholen() }
+        assertEquals("ohne gueltige Sitzung kein Versuch", 1, server.rpcs("ich").size)
+        assertEquals("nicht: neu anmelden", Anmeldefehler.VERBINDUNG, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
+
+        server.ohneNetz = false
+        zugang("""{"zugang":true,"mitglied":false,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        anmeldungGelingt("at-neu")
+        client!!.auth.importSession(client!!.auth.refreshSession("rt-alt"))
+        warteBis("Rechte nachgeholt") { s.ich.value?.person?.id == "m1" }
+        assertEquals("Bearer at-neu", server.rpcs("ich").last().kopf["Authorization"])
+        assertEquals(2, server.rpcs("ich").size)
+        assertEquals(StartZiel.Tabs, s.ziel.value)
+    }
+
+    /** Zwei Seiten fragen zugleich ich(): Es gilt die juengere Frage, egal welche Antwort zuerst kommt. */
+    @Test
+    fun dieJuengereFrageNachDenRechtenGilt() = runBlocking<Unit> {
+        zugang()
+        val s = sitzung(gespeichert())
+        s.wartetAuf(StartZiel.Tabs)
+        for (reihenfolge in listOf(listOf(1, 0), listOf(0, 1))) {
+            val tore = List(2) { CountDownLatch(1) }
+            val angekommen = AtomicInteger()
+            server.rpc("ich") {
+                val nr = angekommen.getAndIncrement()
+                check(tore[nr].await(20, TimeUnit.SECONDS))
+                Antwort(200, """{"zugang":true,"mitglied":${nr == 1},"onboarding_offen":false,"person":null}""")
+            }
+            val fragen = List(2) { nr ->
+                scope.async { s.ladeIch() }.also { warteBis("Frage $nr") { angekommen.get() == nr + 1 } }
+            }
+            for (nr in reihenfolge) {
+                tore[nr].countDown()
+                fragen[nr].await()
+            }
+            assertEquals("Antworten in der Reihenfolge $reihenfolge", true, s.ich.value?.mitglied)
+        }
+    }
+
+    /** Status 200, aber nicht von der Datenbank (Anmeldeseite im WLAN): Niemand wird abgemeldet, Bekanntes bleibt. */
+    @Test
+    fun fremdeAntwortSagtNichtsUeberDieRechte() = runBlocking<Unit> {
+        val seite = Antwort(200, "<html>Anmelden im WLAN</html>", typ = "text/html")
+        server.rpc("ich", seite)
+        val s = sitzung(gespeichert())
+        warteBis("Weiche, ist ${s.ziel.value}") { s.ziel.value !in listOf(StartZiel.Laden, StartZiel.Anmelden) }
+        assertEquals(StartZiel.Tabs, s.ziel.value)
+        assertTrue(server.auths("logout").isEmpty())
+        assertNull(s.ich.value)
+
+        zugang("""{"zugang":true,"mitglied":true,"onboarding_offen":false,"person":null}""")
+        s.ladeIch()
+        server.rpc("ich", seite)
+        assertTrue(runCatching { s.ladeIch() }.exceptionOrNull() is Meldung)
+        assertEquals(true, s.ich.value?.mitglied)
+    }
+
+    /** Ohne Zugang kaeme man nach einem Start mit Netz nicht in die Tabs: Dort zeigt weiter die Datenbank, was nicht geht. */
+    @Test
+    fun ohneZugangGiltNichtAlsOhneMitgliedschaft() = runBlocking<Unit> {
+        server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
+        val s = sitzung(gespeichert())
+        s.wartetAuf(StartZiel.Tabs)
+        for (grund in listOf("gesperrt", "keine_person")) {
+            zugang("""{"zugang":false,"grund":"$grund","theke":false,"person":null,"mitglied":false}""")
+            s.ladeIch()
+            assertNull(grund, s.ich.value)
+            zugang("""{"zugang":true,"grund":null,"theke":true,"person":null,"mitglied":false}""")
+            s.ladeIch()
+            assertEquals("die Theke ist kein Mitglied", false, s.ich.value?.mitglied)
+        }
+        assertEquals(StartZiel.Tabs, s.ziel.value)
+    }
+
     // ---- Anmelden und die Weiche ----------------------------------------------
 
     @Test
@@ -201,7 +283,7 @@ class SitzungTest {
 
     @Test
     fun offenesOnboarding() = runBlocking<Unit> {
-        zugang("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        zugang("""{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         anmeldungGelingt()
         val s = sitzung()
         assertNull(s.anmelden("max@tcm.local", "geheim123"))
@@ -258,7 +340,7 @@ class SitzungTest {
     /** Ausgetreten, archiviert, gesperrt: Hinweis statt leerer Seiten - und abgemeldet, damit der naechste Start bei der Anmeldung beginnt. */
     @Test
     fun keinZugangMeldetAb() = runBlocking<Unit> {
-        zugang("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        zugang("""{"zugang":false,"mitglied":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         anmeldungGelingt()
         server.auth("logout") { Antwort.LEER }
         val s = sitzung()
@@ -276,7 +358,7 @@ class SitzungTest {
 
     @Test
     fun unbekannterGrund() = runBlocking<Unit> {
-        zugang("""{"zugang":false,"grund":"neu_erfunden","person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        zugang("""{"zugang":false,"mitglied":false,"grund":"neu_erfunden","person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         anmeldungGelingt()
         server.auth("logout") { Antwort.LEER }
         val s = sitzung()
@@ -630,6 +712,33 @@ class SitzungTest {
         assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
     }
 
+    /** Der Zugang ist abgelaufen, ohne dass supabase-kt ihn schon erneuert hat (Uhr verstellt, Handy schlief). */
+    @Test
+    fun passwortSpeichernMitAbgelaufenerSitzung() = runBlocking<Unit> {
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        zugang()
+        client!!.auth.importSession(gespeichert(abgelaufen = true), autoRefresh = false)
+        for (code in listOf("refresh_token_not_found", "refresh_token_already_used", "session_expired")) {
+            server.auth("token") { Antwort.authFehler(400, code, "Invalid Refresh Token") }
+            assertEquals(code, Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
+            assertEquals(code, "Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
+        }
+        // Ohne Antwort ist sie nicht verloren, und das Passwort ging nicht hinaus: "gilt vielleicht schon" waere falsch.
+        suspend fun meldung() = s.passwortSpeichern("neues-passwort", imKonto = true).let { it?.text to it?.ohneAntwort }
+        server.auth("token") { Antwort.authFehler(504, "request_timeout", "Processing this request timed out") }
+        assertEquals(Anmeldefehler.SERVER to false, meldung())
+        server.ohneNetz = true
+        assertEquals(Anmeldefehler.VERBINDUNG to false, meldung())
+        assertTrue(server.auths("user").isEmpty())
+
+        server.ohneNetz = false
+        anmeldungGelingt("at-neu")
+        server.auth("user") { Antwort(200, Antwort.nutzer()) }
+        assertNull(s.passwortSpeichern("neues-passwort", imKonto = true))
+        assertEquals("Bearer at-neu", server.auths("user").single().kopf["Authorization"])
+    }
+
     /**
      * Ohne Sitzung auf dem Geraet sagt "Passwort speichern", dass der Link
      * abgelaufen ist bzw. dass man sich neu anmelden muss. Frueher kam hier der
@@ -912,9 +1021,9 @@ class SitzungTest {
         server.rpc("ich") {
             if (it.kopf["Authorization"] == "Bearer at-1") {
                 check(rechte.await(20, TimeUnit.SECONDS))
-                Antwort(200, """{"zugang":false,"grund":"gesperrt","person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+                Antwort(200, """{"zugang":false,"mitglied":false,"grund":"gesperrt","person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
             } else {
-                Antwort(200, """{"zugang":true,"onboarding_offen":false,"person":{"id":"m2","vorname":"Neu","nachname":"Muster"}}""")
+                Antwort(200, """{"zugang":true,"mitglied":false,"onboarding_offen":false,"person":{"id":"m2","vorname":"Neu","nachname":"Muster"}}""")
             }
         }
         val s = sitzung()
@@ -929,6 +1038,32 @@ class SitzungTest {
         s.giltFuerDenNeuen()
         assertEquals("m2", s.ich.value?.person?.id)
         assertEquals(StartZiel.Tabs, s.ziel.value)
+    }
+
+    /** Dasselbe, wenn ich() erst nachgeholt wird: Die spaete Antwort landet nicht beim naechsten Konto. */
+    @Test
+    fun spaetNachgeholteRechteGeltenNichtDemNeuen() = runBlocking<Unit> {
+        anmeldungGelingt()
+        kontoJeLink()
+        val rechte = CountDownLatch(1)
+        server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        server.rpc("ich") {
+            val alt = it.kopf["Authorization"] == "Bearer at-1"
+            if (alt) check(rechte.await(20, TimeUnit.SECONDS))
+            Antwort(200, """{"zugang":true,"mitglied":false,"onboarding_offen":false,"person":{"id":"${if (alt) "m1" else "m2"}","vorname":"V","nachname":"N"}}""")
+        }
+        scope.launch { s.ichNachholen() }
+        warteBis("Rechte werden nachgeholt") { server.rpcs("ich").size == 2 }
+        s.linkOeffnen(neu)
+        s.linkBestaetigen()
+        warteBis("Rechte des neuen Kontos") { s.ich.value?.person?.id == "m2" }
+        rechte.countDown()
+        s.giltFuerDenNeuen()
+        assertEquals("m2", s.ich.value?.person?.id)
     }
 
     /** Aus der Mail-App zurueck: supabase-kt laedt die Sitzung gerade erst wieder und nennt noch niemanden. */

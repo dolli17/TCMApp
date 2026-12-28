@@ -27,7 +27,7 @@ class Testsitzung(push: PushZentrale? = null) {
     val sitzung = Sitzung(Serverattrappe.UMGEBUNG, client, scope, push = push).also { it.starten() }
 
     /** Auth nimmt jede Anmeldung an; ich() antwortet mit der Zeile. */
-    fun anmeldungGelingt(zugang: String = """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""") {
+    fun anmeldungGelingt(zugang: String = """{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""") {
         server.auth("token") { Antwort.sitzung() }
         server.auth("logout") { Antwort.LEER }
         server.rpc("ich", zugang)

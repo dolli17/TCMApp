@@ -17,6 +17,7 @@ package de.tcmuckensturm.app.start
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Pushdaten
+import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
 import de.tcmuckensturm.app.daten.authFehlerForm
 import de.tcmuckensturm.app.push.PushZentrale
@@ -31,10 +32,12 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -187,6 +190,47 @@ class Sitzung(
         if (neu is StartZiel.KeinZugang) abmelden()
     }
 
+    /**
+     * Fragt ich() und merkt sich die Antwort; wirft eine Meldung. Wie in iOS bleibt der Bildschirm dabei stehen: Eine
+     * Antwort von unterwegs soll niemanden aus den Tabs holen.
+     */
+    suspend fun ladeIch(): Ich {
+        val meine = runde
+        val frage = ++gefragt
+        // Nicht im scope der Seite: Ohne Mitgliedschaft lehnt die Datenbank deren uebrige Fragen ab, und sie bricht alles ab.
+        return scope.async {
+            Zugangsdaten(client).ich().also {
+                // Inzwischen abgemeldet, ein anderes Konto oder schon juenger beantwortet: Die Antwort gilt nicht mehr.
+                if (meine == runde && frage > beantwortet) {
+                    beantwortet = frage
+                    // Ohne Zugang heisst nicht "kein Mitglied": Was nicht geht, sagt dann weiter die Datenbank.
+                    _ich.value = it.takeIf { ich -> ich.zugang }
+                }
+            }
+        }.await()
+    }
+
+    /** Die letzte Frage von [ladeIch] und die juengste, deren Antwort gilt: Mehrere Seiten fragen zugleich. */
+    private var gefragt = 0
+    private var beantwortet = 0
+
+    /** Fuer die Seiten der Tabs: Fragt eine ich(), kennen danach alle die Antwort. */
+    val startdaten = Startdaten(client, ::ladeIch)
+
+    /**
+     * Fiel ich() beim Start aus: ein Versuch jetzt und einer, sobald die Sitzung wieder gilt. Solange supabase-kt sie
+     * noch laedt oder erneuert, fragte die App ohne Anmeldung.
+     */
+    suspend fun ichNachholen() {
+        client.auth.sessionStatus.filter { it is SessionStatus.Authenticated && _ich.value == null }.collect {
+            try {
+                ladeIch()
+            } catch (_: Meldung) {
+                // Bleibt offen bis zum naechsten Anlass.
+            }
+        }
+    }
+
     // ---- An- und Abmelden ---------------------------------------------------
 
     /**
@@ -319,27 +363,39 @@ class Sitzung(
      * Speichert das neue Passwort. Gibt bei Erfolg null zurueck, sonst die Meldung fuer die Anzeige.
      * `imKonto`: aus dem Konto statt aus einem Mail-Link (andere Meldung ohne Sitzung).
      */
-    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? = try {
-        val genannt = (_passwort.value as? PasswortZustand.Bereit)?.nutzerId
-        nacheinander {
-            val sitzung = client.auth.currentSessionOrNull()
-            // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
-            // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
-            // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
-            // Ebenso, wenn sie nicht dem Konto gehoert, das der Bildschirm nennt.
-            if (sitzung == null || (genannt != null && sitzung.user?.id != genannt)) {
-                val form = AuthFehlerForm(code = "session_not_found")
-                Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
-            } else {
-                mitFrist(FRIST) { client.auth.updateUser { password = neu } }
-                null
+    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? {
+        var gesendet = false
+        // Ging das neue Passwort nicht hinaus, gilt es auch ohne Antwort sicher noch nicht.
+        fun meldung(form: AuthFehlerForm) =
+            Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form.copy(ohneAntwort = form.ohneAntwort && gesendet))
+        return try {
+            val genannt = (_passwort.value as? PasswortZustand.Bereit)?.nutzerId
+            nacheinander {
+                val sitzung = client.auth.currentSessionOrNull()
+                if (client.auth.sessionStatus.value is SessionStatus.RefreshFailure) {
+                    // Abgelaufen, und das Erneuern bekam bisher keine Antwort: Angemeldet ist man trotzdem.
+                    meldung(AuthFehlerForm(ohneAntwort = true))
+                } else if (sitzung == null || (genannt != null && sitzung.user?.id != genannt)) {
+                    // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
+                    // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
+                    // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
+                    // Ebenso, wenn sie nicht dem Konto gehoert, das der Bildschirm nennt.
+                    meldung(AuthFehlerForm(code = "session_not_found"))
+                } else {
+                    mitFrist(FRIST) {
+                        // updateUser erneuerte auch selbst, verschwiege aber, woran es scheitert.
+                        if (sitzung.expiresAt <= Clock.System.now()) client.auth.refreshCurrentSession()
+                        gesendet = true
+                        client.auth.updateUser { password = neu }
+                    }
+                    null
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            meldung(authFehlerForm(e))
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        val form = authFehlerForm(e)
-        Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
     }
 
     private fun angemeldetesKonto(): AngemeldetesKonto? {

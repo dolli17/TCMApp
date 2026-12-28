@@ -211,8 +211,7 @@ fun ausschreibParameter(belegungId: String, gesucht: Boolean, filter: Suchfilter
 
 // ---- Laden und Schreiben --------------------------------------------------------
 
-class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
-    private val start = Startdaten(client)
+class Platzdaten(private val client: SupabaseClient, private val start: Startdaten = Startdaten(client)) : PlatzQuelle {
     private val rpc = Rpc(client)
 
     /** Fuehrt eine schreibende RPC ohne Rueckgabe aus; jeder Fehler wird zur Meldung im PlatzErgebnis. */

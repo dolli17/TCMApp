@@ -210,13 +210,14 @@ object Initialen {
 
 // ---- Laden --------------------------------------------------------------------
 
-class Startdaten(private val client: SupabaseClient) {
+/** In den Tabs die aus der Sitzung nehmen: Deren `ladeIch` merkt sich die Antwort. */
+class Startdaten(client: SupabaseClient, private val ladeIch: suspend () -> Ich = Zugangsdaten(client)::ich) {
     private val rpc = Rpc(client)
 
     /** Name der angemeldeten Person aus ich(), ohne Person null. */
     suspend fun meinName(): MeinName? = ich().name
 
-    suspend fun ich(): Ich = Zugangsdaten(client).ich()
+    suspend fun ich(): Ich = ladeIch()
 
     suspend fun meineBuchungen(): List<MeineBuchung> = rpc.liste("meine_buchungen")
 

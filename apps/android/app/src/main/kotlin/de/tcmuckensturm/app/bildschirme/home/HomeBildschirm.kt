@@ -222,7 +222,7 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
     val zuPlaetze = LocalZuPlaetze.current
     val zuVerein = LocalZuVerein.current
     val context = LocalContext.current.applicationContext
-    val modell = viewModel { HomeModell(Startdaten(client)) { WidgetBruecke.ablegen(context, it) } }
+    val modell = viewModel { HomeModell(sitzung.startdaten) { WidgetBruecke.ablegen(context, it) } }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
 
     // Zurueck auf Home (Tab oder Neuigkeiten): still nachladen, ohne Ladekreis.
