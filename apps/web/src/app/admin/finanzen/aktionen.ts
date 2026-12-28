@@ -37,7 +37,7 @@ export async function finanzenNeuLaden() {
 
 /** Ohne Code von Postgres oder PostgREST kam die Absage von unterwegs (502, Zeit abgelaufen): Gebucht sein kann es trotzdem. */
 const absage = (error: { code?: string; message: string }): AktionsErgebnis =>
-  ({ ok: false, meldung: /^(PGRST[1-9]\d\d|[0-9A-Z]{5})$/.test(error.code ?? "") ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
+  ({ ok: false, meldung: /^(PGRST[1-9]\d\d|(?=.*\d)[0-9A-Z]{5})$/.test(error.code ?? "") ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
 
 function anzahl(n: number, eins: string, mehr: string): string {
   return `${n} ${n === 1 ? eins : mehr}`;

@@ -304,8 +304,8 @@ export async function serverMitAbriss() {
 }
 
 /**
- * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
- * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
+ * Lässt das Ergebnis der nächsten Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der
+ * Test sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
  */
 export async function seiteHalten(page: Page) {
   await page.evaluate(() => {
@@ -313,6 +313,7 @@ export async function seiteHalten(page: Page) {
     window.fetch = async (...was) => {
       const antwort = await echt(...was);
       if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
+      window.fetch = echt;
       const alles = new Uint8Array(await antwort.arrayBuffer());
       // Je Zeile „<Nummer>:<Inhalt>“, ein Zeichen je Byte. Nach der mit dem Ergebnis ist Schluss.
       const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:\{"ok":/m)) + 1;

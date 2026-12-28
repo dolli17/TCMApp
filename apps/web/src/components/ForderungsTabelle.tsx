@@ -312,6 +312,9 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   // Der Grund gehört zu dieser einen Buchung, nicht zur nächsten.
   const grund = eingabe.zu === jetzt ? eingabe.text : "";
   const setGrund = (text: string) => setEingabe({ zu: jetzt, text });
+  // Lädt die Seite nach dem Haken noch, steht hier schon der Knopf für den Rückweg. Den hat niemand gedrückt.
+  const [gesendetBei, setGesendetBei] = useState("");
+  const laedt = laeuft && gesendetBei === jetzt;
 
   function herholen(nurEinspaltig = false) {
     const d = detail.current;
@@ -358,6 +361,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   /** Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
     let neu: AkteAntwort;
+    setGesendetBei(jetzt);
     abschicken(async () => {
       const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
       neu = await akteLaden();
@@ -440,7 +444,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
               type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""}
               onClick={() => buchen(() => zahlungZuruecknehmen(f.id, akte.ruecknehmbare_zahlung_id ?? null, grund, jetzt === "erlassen"))}
             >
-              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird zurückgenommen…">
+              <KnopfInhalt laedt={laedt} erfolg={meldung} ladetext="Wird zurückgenommen…">
                 {jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}
               </KnopfInhalt>
             </button>
@@ -495,7 +499,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
               disabled={laeuft || (braucheGrund && grund.trim() === "") || (weg === "erneut" && !klaerung)}
               onClick={uebernehmen}
             >
-              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird übernommen…">Übernehmen</KnopfInhalt>
+              <KnopfInhalt laedt={laedt} erfolg={meldung} ladetext="Wird übernommen…">Übernehmen</KnopfInhalt>
             </button>
           </fieldset>
         )}
@@ -546,7 +550,7 @@ function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, onEx
             <span>Grund für alle</span>
             <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
           </label>
-          <button type="button" className="knopf leise" onClick={() => setErlassen(false)}>Zurück</button>
+          <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setErlassen(false)}>Zurück</button>
           <button type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erlassen…">{ids.length} erlassen</KnopfInhalt>
           </button>

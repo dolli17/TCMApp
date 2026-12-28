@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, serverMitAbriss,
+  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss,
 } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
@@ -210,6 +210,21 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await expect(d.getByLabel("Grund")).toHaveValue("");
       await keineMeldung(page);
+    });
+
+    test("lädt die Seite noch, bewegt sich der Knopf für den Rückweg nicht mit", async ({ page }) => {
+      await forderung(ZWECK);
+      const haken = await hakenHalten(page), { d, k, stand } = await oeffnen(page), seite = await seiteHalten(page);
+      await k.click();
+      await haken.steht();
+      await haken.weiter();
+      await expect(stand).toHaveText("Bezahlt");
+      const zurueck = knopf(d, "Zahlung zurücknehmen");
+      await expect(zurueck).toBeVisible();
+      expect(await d.locator("[data-stand]").count()).toBe(0); // sonst sagte er „Wird zurückgenommen…“ an
+      await seite.weiter();
+      await d.getByLabel("Grund").fill("falsche Person");
+      await expect(zurueck).toBeEnabled();
     });
 
     for (const breite of [1280, 1600]) {
@@ -437,6 +452,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await knopf(leiste, "Erlassen …").click();
       await leiste.getByLabel("Grund für alle").fill("Kulanz");
       await knopf(leiste, "1 erlassen").click();
+      await expect(knopf(leiste, "Zurück")).toBeDisabled(); // sonst lüde danach „Als bezahlt vermerken“
       await aktion.antworte();
       await haken.steht();
       await expect(knopf(leiste, "1 erlassen")).toHaveAttribute("data-stand", "erfolg");
