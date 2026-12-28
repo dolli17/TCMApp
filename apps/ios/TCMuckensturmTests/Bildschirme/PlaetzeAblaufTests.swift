@@ -579,6 +579,29 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
     }
 
+    /// Vor dem Beitritt gefragt, danach angekommen: Der alte Stand ersetzt den neuen nicht.
+    func testAeltereListeErsetztKeineNeuere() async {
+        let (antwort, alt) = (DispatchGroup(), DispatchGroup())
+        antwort.enter()
+        alt.enter()
+        a.setze("buchung_mitspielen", .sobald(antwort, "", status: 204))
+        let knopf = await liste()
+        await sende(knopf, "buchung_mitspielen")
+        zustand.wechsle(zu: .belegung)
+        await sieht("Belegung nach Plätzen und Uhrzeit")
+        let geladen = a.aufrufe("offene_spiele").count
+        a.setze("offene_spiele", .unterwegs(alt) { Self.offene(dabei: false) })
+        zustand.wechsle(zu: .spiele)
+        await erreicht("lädt") { self.a.aufrufe("offene_spiele").count > geladen }
+        a.setze("offene_spiele", Self.offene(dabei: true))
+        antwort.leave()
+        await sieht("Offene Spiele")
+        XCTAssertFalse(buehne.enthaelt("Mitspielen: "))
+        alt.leave()
+        await buehne.atme(0.6)
+        XCTAssertFalse(buehne.enthaelt("Mitspielen: "))
+    }
+
     func testMitspielenInDerListeNein() async {
         a.setze("buchung_mitspielen", .fehler("P0001", "Es ist kein Platz mehr frei."))
         let knopf = await liste()

@@ -41,6 +41,8 @@ struct SpieleBildschirm: View {
     @State private var beitrittZu: String?
     /// Vor einem Reiterwechsel ging ein Beitritt hinaus, und seitdem hat diese Liste nicht neu geladen.
     @State private var veraltet = false
+    /// Wie oft das Laden begonnen hat, und welches davon zu sehen ist.
+    @State private var stand = (begonnen: 0, gezeigt: 0)
     @State private var meldung: ToastMeldung?
     /// Fuer die Karte eines eigenen Spiels: dasselbe Modell wie der Belegungsplan, auf den Tag des Spiels geladen.
     @State private var karte: PlaetzeModell?
@@ -142,12 +144,21 @@ struct SpieleBildschirm: View {
         }
     }
 
-    private enum Art { case erstes, nachladen, still }
+    /// `nachsehen`: nach einem gescheiterten Beitritt. Was dann nicht bald laedt, bleibt beim alten Stand.
+    private enum Art { case erstes, nachladen, still, nachsehen }
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        let neu = await Self.lade(daten.start)
-        zeige(neu)
+        stand.begonnen += 1
+        let nummer = stand.begonnen
+        let neu = await Self.lade(daten.start, frist: art == .nachsehen ? .seconds(5) : .seconds(600))
+        // Eine aeltere Antwort ersetzt keine neuere: Sie kennt den Beitritt vielleicht noch nicht.
+        guard nummer > stand.gezeigt else { return }
+        stand.gezeigt = nummer
+        inhalt = art == .nachsehen ? neu.ergaenzt(inhalt) : neu
+        jetzt = Date()
+        laedt = false
+        aktualisiert = false
         // Der Grund schickt zum Neuladen. Danach zeigt die Liste, was gilt.
         if art == .nachladen, neu.offen.wert != nil, !beitritt.gesperrt { beitritt.vergiss() }
     }
@@ -158,15 +169,8 @@ struct SpieleBildschirm: View {
         karte?.meldung = nil
     }
 
-    private func zeige(_ neu: SpieleInhalt) {
-        inhalt = neu
-        jetzt = Date()
-        laedt = false
-        aktualisiert = false
-    }
-
-    /// Jede Liste hat ihre eigene Frist. Ohne Angabe gibt vorher die Verbindung auf (nach 60 Sekunden).
-    nonisolated private static func lade(_ d: Startdaten, frist: Duration = .seconds(90)) async -> SpieleInhalt {
+    /// Die Frist gilt fuer jede Liste einzeln.
+    nonisolated private static func lade(_ d: Startdaten, frist: Duration) async -> SpieleInhalt {
         let (meine, offen) = await gleichzeitig(
             { await Abschnitt.von { try await mitFrist(frist) { try await d.meineBuchungen() } } },
             { await Abschnitt.von { try await mitFrist(frist) { try await d.offeneSpiele() } } }
@@ -212,9 +216,8 @@ struct SpieleBildschirm: View {
                 meldung = ToastMeldung(ok: true, text: r.meldung)
                 await laden(.still)
             } else {
-                let neu = await Self.lade(daten.start, frist: .seconds(5))
+                await laden(.nachsehen)
                 if Task.isCancelled { return }
-                zeige(neu.ergaenzt(inhalt))
                 if r.ohneAntwort { zustand.beitrittUnbeantwortet.insert(id) }
                 let zeile = inhalt?.offen.wert?.first { $0.belegungId == id }
                 let dabei = zeile?.binDabei == true || inhalt?.meine.wert?.contains { $0.belegungId == id } == true
@@ -491,10 +494,10 @@ private struct OffeneSpielZeile: View {
     /// Der blaue Knopf "Mitspielen".
     private var knopf: some View {
         VorgangKnopf(
-            titel: "Mitspielen", vorne: Farbe.onBrand, hinten: Farbe.blue, klein: true, vorgang: vorgang, aktion: mitspielen
+            titel: "Mitspielen", vorne: Farbe.onBrand, hinten: Farbe.blue, gesperrt: gesperrt && !vorgang.gesperrt, klein: true,
+            vorgang: vorgang, aktion: mitspielen
         )
         .fixedSize()
-        .disabled(gesperrt)
         .accessibilityLabel(SpieleLogik.mitspielenLabel(o, jetzt: jetzt))
     }
 }
