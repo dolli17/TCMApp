@@ -75,7 +75,7 @@ class VereinBildschirmfotoTest {
     @Composable
     private fun Getraenke(korb: Map<String, Int>, meldung: Hinweis? = null) = GetraenkeSeite(
         stand = GetraenkeStand(
-            inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen),
+            inhalt = Beispiele.getraenke,
             laedt = false,
             meldung = meldung,
         ),
@@ -96,7 +96,7 @@ class VereinBildschirmfotoTest {
     fun getraenkeZuletzt() = foto("verein-getraenke-zuletzt", dunkel = false) {
         ZuletztSeite(
             stand = GetraenkeStand(
-                inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen),
+                inhalt = Beispiele.getraenke,
                 laedt = false,
                 meldung = Hinweis(true, "Eingetragen: 2× Bier, 1× Apfelschorle."),
             ),
@@ -109,7 +109,7 @@ class VereinBildschirmfotoTest {
     @Test
     fun getraenkeZuletztDunkel() = foto("verein-getraenke-zuletzt-dunkel", dunkel = true) {
         ZuletztSeite(
-            stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen), laedt = false),
+            stand = GetraenkeStand(inhalt = Beispiele.getraenke, laedt = false),
             jetzt = Beispiele.jetzt,
             zurueck = {},
             aktionen = GetraenkeAktionen(),
@@ -122,7 +122,7 @@ class VereinBildschirmfotoTest {
         val zurueck = mutableListOf<String>()
         var nachgeladen = 0
         var stand by mutableStateOf(
-            GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen), laedt = false),
+            GetraenkeStand(inhalt = Beispiele.getraenke, laedt = false),
         )
         compose.setContent {
             TcmTheme(dunkel = false) {
@@ -152,7 +152,7 @@ class VereinBildschirmfotoTest {
         compose.setContent {
             TcmTheme(dunkel = false) {
                 GetraenkeSeite(
-                    stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen), laedt = false),
+                    stand = GetraenkeStand(inhalt = Beispiele.getraenke, laedt = false),
                     korb = mapOf("bier" to 2),
                     jetzt = Beispiele.jetzt,
                     kopf = {},
@@ -183,7 +183,7 @@ class VereinBildschirmfotoTest {
             TcmTheme(dunkel = false) {
                 GetraenkeSeite(
                     stand = GetraenkeStand(
-                        inhalt = GetraenkeInhalt(karte, if (korb.isEmpty()) null else emptyList()),
+                        inhalt = GetraenkeInhalt(karte, if (korb.isEmpty()) null else emptyList(), "2026-10"),
                         laedt = false,
                         meldung = if (korb.isEmpty()) Hinweis(false, "Das geht nicht.") else null,
                     ),
@@ -474,6 +474,8 @@ private object Beispiele {
         EigenesGetraenk("k2", "Wasser", 1, 150, "2026-10-17T16:10:00Z", "2026-10-17T16:11:00Z", quelle = "app"),
         EigenesGetraenk("k1", "Apfelschorle", 3, 600, "2026-10-12T15:30:00Z", null, quelle = "theke"),
     )
+
+    val getraenke = GetraenkeInhalt(karte, buchungen, "2026-10")
 
     val fest = MitgliedEvent(
         id = "fest",

@@ -87,6 +87,13 @@ object VereinLogik {
     fun korbZeile(stueck: Int, sorten: Int, betrag: Int): String =
         "${korbMenge(stueck, sorten)} · ${Geld.formatCents(betrag)}"
 
+    /** Nichts davon ging hinaus. */
+    fun nichtEingetragen(posten: List<String>, grund: String): String = "Nicht eingetragen: ${posten.joinToString()}. $grund"
+
+    /** Ein neuer Preis, oder ein Artikel fehlt jetzt. */
+    fun betragGeaendert(vorher: Int, jetzt: Int): String =
+        "Die Getränkekarte hat sich geändert: jetzt ${Geld.formatCents(jetzt)} statt ${Geld.formatCents(vorher)}."
+
     /** Ohne Antwort, ob `posten` "eingetragen" oder "zurückgenommen" ist. Neu eingetragen, kostete er vielleicht doppelt. */
     fun entnahmeOffen(posten: List<String>, was: String): String =
         "Keine Antwort erhalten. ${posten.joinToString()} ${if (posten.size == 1) "ist" else "sind"} vielleicht schon $was. " +
@@ -149,6 +156,9 @@ object VereinLogik {
 
     /** Die Einsaetze im Reiter Arbeitsdienst. */
     fun einsaetze(events: List<MitgliedEvent>): List<MitgliedEvent> = events.filter { it.art == "arbeitseinsatz" }
+
+    /** Der laufende Monat in Berliner Zeit, "2026-12". */
+    fun monat(jetzt: Instant): String = Zeit.berlinDay(jetzt).take(7)
 
     /** Das laufende Jahr in Berliner Zeit. */
     fun jahr(jetzt: Instant): Int = Zeit.berlinDay(jetzt).take(4).toIntOrNull() ?: 0

@@ -76,6 +76,7 @@ class GetraenkeAblaufTest {
         val antworten = mutableListOf<CompletableDeferred<Schreibergebnis<String>>>()
         var ladbar = true
         var karteLadbar = true
+        var karte = KARTE
 
         /** Haelt das Laden an; was danach kommt, ist der Stand von davor. */
         var wartet: CompletableDeferred<Unit>? = null
@@ -87,7 +88,7 @@ class GetraenkeAblaufTest {
 
         override suspend fun getraenkekarte(): List<Getraenk> {
             karteWartet?.await()
-            return if (karteLadbar) KARTE else throw Meldung("Die Karte lädt nicht.")
+            return if (karteLadbar) karte else throw Meldung("Die Karte lädt nicht.", ohneAntwort = true)
         }
         override suspend fun eigeneGetraenke(): List<EigenesGetraenk> {
             val jetzt = liste
@@ -119,6 +120,7 @@ class GetraenkeAblaufTest {
     })
     private val speicher = ViewModelStore()
     private lateinit var m: GetraenkeModell
+    private var uhr: () -> Instant = Instant::now
     private var ort by mutableStateOf(Ort.KARTE)
     private var breite by mutableStateOf(412.dp)
     private var hoehe by mutableStateOf(915.dp)
@@ -140,7 +142,7 @@ class GetraenkeAblaufTest {
                     Box(Modifier.size(breite, hoehe)) {
                         when (ort) {
                             Ort.KARTE -> GetraenkeSeite(
-                                m.stand, zustand.korb, Instant.now(), kopf = {}, aktionen(m) { ort = Ort.ZULETZT }, m.vorgaenge,
+                                m.stand, zustand.korb, takt(m), kopf = {}, aktionen(m) { ort = Ort.ZULETZT }, m.vorgaenge,
                             )
                             Ort.ZULETZT -> ZuletztAnsicht(m) { ort = Ort.KARTE }
                             Ort.ANDERSWO -> Unit
@@ -153,7 +155,7 @@ class GetraenkeAblaufTest {
 
     private fun zeige(q: Datenbank, korb: Map<String, Int> = emptyMap(), start: Ort = Ort.KARTE) {
         ort = start
-        compose.runOnUiThread { m = GetraenkeModell(q, zustand).also { speicher.put("modell", it) } }
+        compose.runOnUiThread { m = GetraenkeModell(q, zustand) { uhr() }.also { speicher.put("modell", it) } }
         zustand.korb = korb
         setzeInhalt()
         compose.waitForIdle()
@@ -408,6 +410,7 @@ class GetraenkeAblaufTest {
         q.karteLadbar = false
         tippe("Entnahmen ansehen")
         zu(Ort.KARTE)
+        q.karteLadbar = true
         tippe("Saft: eins mehr")
         tippe(EINTRAGEN)
         q.bucheEin("s2", "Saft")
@@ -539,6 +542,194 @@ class GetraenkeAblaufTest {
         warte(500)
         deinMonat(0)
         assertEquals("Keine Verbindung zum Server.", m.stand.fehler)
+    }
+
+    // ---- Nach einer Pause -------------------------------------------------------------
+
+    private fun Datenbank.preis(id: String, cent: Int) {
+        karte = karte.map { if (it.id == id) it.copy(preisCent = cent) else it }
+    }
+
+    private fun amKnopf(cent: Int) = compose.onNode(hasContentDescription(EINTRAGEN, substring = true) and hasContentDescription(Geld.formatCents(cent), substring = true)).assertExists()
+
+    /** Gebucht wird zum Preis der Datenbank. Steht am Knopf noch der alte, geht erst einmal nichts hinaus. */
+    @Test
+    fun geaenderterPreisWirdNichtUngesehenGebucht() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        zu(Ort.ANDERSWO)
+        q.preis("wasser", 250)
+        val karte = CompletableDeferred<Unit>().also { q.karteWartet = it }
+        stillLaden()
+        zu(Ort.KARTE)
+        amKnopf(150)
+        tippe(EINTRAGEN)
+        ziehen()
+        compose.runOnUiThread { karte.complete(Unit) }
+        compose.waitForIdle()
+        warte(64)
+        assertEquals("am Knopf standen 1,50 €", emptyList<String>(), q.gebucht)
+        assertTrue("die Anzeige beim Ziehen geht wieder", !m.stand.aktualisiert)
+        amKnopf(250)
+        steht("Nicht eingetragen: 1× Wasser. Die Getränkekarte hat sich geändert: jetzt ${Geld.formatCents(250)} statt ${Geld.formatCents(150)}.")
+        tippe(EINTRAGEN)
+        assertEquals("der zweite Tipp eines Doppeltipps galt noch dem alten Preis", emptyList<String>(), q.gebucht)
+        warte(1_000)
+        assertEquals(mapOf("wasser" to 1), zustand.korb)
+        tippe(EINTRAGEN)
+        assertEquals(listOf("1 wasser"), q.gebucht)
+        q.bucheEin("w")
+        steht("Eingetragen: 1× Wasser.")
+        steht("hat sich geändert", 0)
+    }
+
+    /** Ohne neue Karte weiss die App den Preis nicht. Der Korb bleibt, und derselbe Knopf versucht es noch einmal. */
+    @Test
+    fun ohneKarteWirdNichtsGebucht() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 2, "saft" to 1))
+        q.karteLadbar = false
+        tippe(EINTRAGEN)
+        warte(1_000)
+        assertEquals(emptyList<String>(), q.gebucht)
+        steht("Nicht eingetragen: 2× Wasser, 1× Saft. Die Karte lädt nicht.")
+        assertEquals(mapOf("wasser" to 2, "saft" to 1), zustand.korb)
+        q.karteLadbar = true
+        // Nichts ging hinaus, also darf der Knopf dazu einladen.
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals(listOf("2 wasser"), q.gebucht)
+        // Was dabei offen bleibt, steht auch beim naechsten Mal mit da.
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        q.karteLadbar = false
+        tippe(EINTRAGEN)
+        warte(1_000)
+        steht("2× Wasser ist vielleicht schon eingetragen.")
+        steht("Nicht eingetragen: 1× Saft. Die Karte lädt nicht.")
+        assertEquals(listOf("2 wasser"), q.gebucht)
+        q.karteLadbar = true
+        tippe(EINTRAGEN)
+        assertEquals(listOf("2 wasser", "1 saft"), q.gebucht)
+    }
+
+    @Test
+    fun neuePreiseGeltenAuchOhneDieEntnahmen() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        q.preis("wasser", 250)
+        q.ladbar = false
+        stillLaden()
+        amKnopf(250)
+        steht("Keine Verbindung zum Server.")
+    }
+
+    /** 23:58 Uhr am 31. Dezember in Berlin. */
+    private val silvester = Instant.parse("2026-12-31T22:58:00Z")
+
+    @Test
+    fun nachDemMonatswechselStehtNieDieAlteSummeDa() {
+        uhr = { silvester }
+        val q = Datenbank(entnahme("alt", "Saft", 2))
+        zeige(q)
+        summe(150)
+        // In Berlin ist Januar, in UTC noch Dezember.
+        uhr = { silvester.plusSeconds(24 * 60) }
+        val laden = CompletableDeferred<Unit>().also { q.wartet = it }
+        q.liste = emptyList()
+        zu(Ort.ANDERSWO)
+        ort = Ort.KARTE
+        compose.waitForIdle()
+        deinMonat(0)
+        q.ladbar = false
+        compose.runOnUiThread { laden.complete(Unit) }
+        warte(500)
+        deinMonat(0)
+        steht("Keine Verbindung zum Server.")
+        zu(Ort.ZULETZT)
+        steht("Januar")
+        steht("Bisher", 0)
+        steht("Saft", 0)
+        q.wartet = null
+        q.ladbar = true
+        tippe(NOCH_EINMAL)
+        steht("Bisher")
+        steht(Geld.formatCents(0))
+    }
+
+    /** Auch wer eine der beiden Seiten ueber Mitternacht offen laesst. */
+    @Test
+    fun umMitternachtLaedtDerNeueMonat() {
+        for (seite in listOf(Ort.KARTE, Ort.ZULETZT)) {
+            uhr = { silvester }
+            val q = Datenbank(entnahme("alt", "Saft"))
+            compose.mainClock.autoAdvance = true
+            zeige(q, start = seite)
+            if (seite == Ort.KARTE) summe(150) else steht("Dezember")
+            uhr = { silvester.plusSeconds(150) }
+            q.liste = emptyList()
+            warte(31_000)
+            if (seite == Ort.KARTE) summe(0) else steht("Januar")
+            assertEquals(emptyList<EigenesGetraenk>(), m.stand.inhalt!!.buchungen)
+        }
+    }
+
+    /** Die Liste nach dem Eintragen ist geladen, gehoert aber zum alten Monat. "Zuletzt" zeigt sie nicht, also hat niemand nachgesehen. */
+    @Test
+    fun dieAlteListeBeantwortetImNeuenMonatNichts() {
+        uhr = { silvester }
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        uhr = { silvester.plusSeconds(24 * 60) }
+        q.ladbar = false
+        tippe("Entnahmen ansehen")
+        steht("Bisher", 0)
+        zu(Ort.KARTE)
+        warte(500)
+        steht("1× Wasser ist vielleicht schon eingetragen")
+    }
+
+    /** Die neue Liste kennt die Entnahme aus dem alten Monat nicht mehr, ihre Frist ist trotzdem vorbei. */
+    @Test
+    fun rueckgaengigKenntSeineFristAuchImNeuenMonat() {
+        uhr = { silvester }
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        zu(Ort.ANDERSWO)
+        q.liste = listOf(entnahme("w").copy(stornierbarBis = "2026-12-31T23:13:00Z"))
+        q.antworte(Schreibergebnis.Ok("w"))
+        uhr = { silvester.plusSeconds(24 * 60) }
+        q.liste = emptyList()
+        stillLaden()
+        zu(Ort.KARTE)
+        warte(500)
+        steht("Rückgängig", 0)
+    }
+
+    /** Erst ohne Antwort, dann bestaetigt: Danach ist nichts mehr nachzusehen, und die Zeile aus dem alten Monat ist vergessen. */
+    @Test
+    fun bestaetigteRuecknahmeLoestNichtsMehrAus() {
+        uhr = { silvester }
+        val q = Datenbank(entnahme("w"))
+        zeigeZuletzt(q)
+        q.ladbar = false
+        for (antwort in listOf(ohneAntwort, Schreibergebnis.Ok(""))) {
+            tippe("Wasser zurücknehmen")
+            q.antworte(antwort)
+            warte(1_000)
+        }
+        uhr = { silvester.plusSeconds(24 * 60) }
+        q.ladbar = true
+        q.liste = emptyList()
+        stillLaden()
+        zu(Ort.KARTE)
+        assertEquals(emptySet<String>(), m.vorgaenge.zeilen.keys)
+        val geladen = q.namen
+        tippe("Summe diesen Monat")
+        assertEquals("„Zuletzt“ lädt nicht noch einmal", geladen, q.namen)
     }
 
     // ---- Rueckgaengig ---------------------------------------------------------------

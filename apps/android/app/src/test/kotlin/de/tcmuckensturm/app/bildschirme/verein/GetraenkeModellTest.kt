@@ -42,7 +42,9 @@ class GetraenkeModellTest : ServerTest() {
             assertEquals(mapOf(WASSER to "1× Wasser"), modell.stand.rueckgaengig?.entnahmen)
             val laufend = modell.viewModelScope.coroutineContext.job.children.toList()
             modell.aendern("b", 1)
-            server.ohneNetz = true
+            val gateway = Antwort(504, "<html>Gateway</html>", "text/html")
+            server.rpc("entnahme_buchen", gateway)
+            server.rpc("meine_entnahmen", gateway)
             modell.eintragen()
             warteBis("fehlende Bestätigung") { modell.stand.fehler != null }
             // Zweiter Tipp auf die gerade ausblendende Leiste.
