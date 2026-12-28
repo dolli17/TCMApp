@@ -302,6 +302,17 @@ class PushZentraleTest {
         val z = PushZentrale(speicher, Quelle("fcm-2"), { true }, "Pixel von Anna")
         z.auffrischen(marken.konto("ben"))
         assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
+
+        // Annas Sitzung endet, waehrend der Server gefragt wird, und Ben meldet sich an.
+        var person = "anna"
+        z.auffrischen(object : Pushkonto {
+            override val nutzer get() = person
+            override suspend fun anmelden(marke: String, geraet: String?) = marken.konto(person).anmelden(marke, geraet)
+            override suspend fun abmelden(marke: String) = marken.konto(person).abmelden(marke)
+            override suspend fun aktiv(marke: String) = marken.konto(person).aktiv(marke).also { person = "ben" }
+        })
+        assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
+
         z.auffrischen(marken.konto("anna"))
         assertEquals(mapOf("fcm-2" to "anna"), marken.besitzer)
     }

@@ -181,14 +181,16 @@ class PushZentrale(
 
     /** Nur wenn dieses Konto Push eingeschaltet hat und die Marke wirklich neu ist. */
     private suspend fun ersetzen(neu: String, konto: Pushkonto) {
+        val nutzer = konto.nutzer
         val vorher = speicher.data.first()
         val alt = vorher[schluessel] ?: return
         if (neu == alt) return
-        val seine = vorher[besitzer]?.let { it == konto.nutzer } ?: (konto.aktiv(alt) == true)
+        val seine = vorher[besitzer]?.let { it == nutzer } ?: (konto.aktiv(alt) == true)
         if (!seine) return
-        merken(alt, konto.nutzer, offen = neu)
-        if (konto.anmelden(neu, geraet).ok) {
-            merken(neu, konto.nutzer)
+        merken(alt, nutzer, offen = neu)
+        // Bis hier kann schon das naechste Konto angemeldet sein.
+        if (konto.nutzer == nutzer && konto.anmelden(neu, geraet).ok) {
+            merken(neu, nutzer)
             konto.abmelden(alt)
         }
     }
