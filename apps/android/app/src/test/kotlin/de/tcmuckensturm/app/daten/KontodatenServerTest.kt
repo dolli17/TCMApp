@@ -165,15 +165,12 @@ class KontodatenServerTest : ServerTest() {
     /** Nur die Datenbank bestaetigt: mandat_erteilen gibt immer eine Kennung zurueck, eine leere Antwort ist keine. */
     @Test
     fun mandatBrauchtDieKennung() = runBlocking {
-        suspend fun erteile(d: Kontodaten) = d.erteileMandat("DE89370400440532013000", "Max Muster", bestaetigt = true)
-        val onboarding = Kontodaten(client, geprueft = false)
-        val erteilt = Ergebnis.erfolg("Das Mandat ist erteilt.")
+        suspend fun erteile() = daten.erteileMandat("DE89370400440532013000", "Max Muster", bestaetigt = true)
         server.rpc("mandat_erteilen", "\"$KENNUNG\"")
-        assertEquals(erteilt, erteile(daten))
+        assertEquals(Ergebnis.erfolg("Das Mandat ist erteilt."), erteile())
         for (keine in Antwort.KEINE_KENNUNG) {
             server.rpc("mandat_erteilen", keine)
-            assertTrue(keine.text, erteile(daten).let { !it.ok && it.ohneAntwort })
-            assertEquals("das Onboarding bleibt, wie es war", erteilt, erteile(onboarding))
+            assertTrue(keine.text, erteile().let { !it.ok && it.ohneAntwort })
         }
         // Wo die RPC nichts zurueckgibt, ist nichts die richtige Antwort, und nur das.
         for (nichts in listOf(Antwort.LEER, Antwort(200, ""), Antwort(200, "null"))) {

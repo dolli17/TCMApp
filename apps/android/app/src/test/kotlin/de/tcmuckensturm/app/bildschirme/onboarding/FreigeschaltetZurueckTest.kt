@@ -3,7 +3,7 @@ package de.tcmuckensturm.app.bildschirme.onboarding
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import de.tcmuckensturm.app.daten.Ergebnis
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.OnboardingSchrittKey
@@ -28,10 +28,10 @@ class FreigeschaltetZurueckTest {
                         OnboardingLaden.Da(OnboardingBeispiel.erwachsen),
                         OnboardingSchrittKey.EINWILLIGUNGEN,
                         freigeschaltet = true,
-                        feiern = true,
+                        feiern = Knopfvorgang(),
                     ),
                     aktionen = OnboardingBeispiel.aktionen,
-                    weiter = { Ergebnis.erfolg("") },
+                    senden = { _, _, _ -> },
                     zurueck = {},
                     erneut = {},
                     webLink = { null },
