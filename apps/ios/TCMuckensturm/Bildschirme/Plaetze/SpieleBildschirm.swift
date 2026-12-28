@@ -58,8 +58,8 @@ struct SpieleBildschirm: View {
     @State private var veraltet = false
     /// Eingetragen, aber die Liste weiss es noch nicht.
     @State private var laedtNach = false
-    /// Wie oft das Laden begonnen hat, und welches davon zu sehen ist.
-    @State private var stand = (begonnen: 0, gezeigt: 0)
+    /// Wie oft das Laden begonnen hat, welches davon zu sehen ist und was es brachte, ohne den alten Stand in `inhalt`.
+    @State private var stand = (begonnen: 0, gezeigt: 0, geladen: SpieleInhalt?.none)
     @State private var meldung: ToastMeldung?
     /// Fuer die Karte eines eigenen Spiels: dasselbe Modell wie der Belegungsplan, auf den Tag des Spiels geladen.
     @State private var karte: PlaetzeModell?
@@ -173,8 +173,8 @@ struct SpieleBildschirm: View {
         let nummer = stand.begonnen
         let neu = await Self.lade(daten.start, frist: id == nil ? .seconds(600) : .seconds(5))
         // Eine aeltere Antwort ersetzt keine neuere: Sie kennt den Beitritt vielleicht noch nicht.
-        guard nummer > stand.gezeigt else { return inhalt ?? neu }
-        stand.gezeigt = nummer
+        guard nummer > stand.gezeigt else { return stand.geladen ?? neu }
+        (stand.gezeigt, stand.geladen) = (nummer, neu)
         inhalt = id.map { neu.ergaenzt(inhalt, zu: $0) } ?? neu
         jetzt = Date()
         laedt = false
@@ -248,9 +248,11 @@ struct SpieleBildschirm: View {
                     meldung = ToastMeldung(ok: false, text: text)
                 }
             }
-            // Auch der Grund vom Versuch davor geht jetzt, nicht erst mit der neuen Liste.
-            beitritt.vergiss()
-            beitrittZu = nil
+            // Auch der Grund vom Versuch davor geht jetzt, nicht erst mit der neuen Liste. Vielleicht laeuft hier schon der naechste.
+            if beitritt.gilt(lauf) {
+                beitritt.vergiss()
+                beitrittZu = nil
+            }
             guard let erfolg else { return }
             meldung = ToastMeldung(ok: true, text: erfolg)
             zustand.beitrittUnbeantwortet.remove(id)

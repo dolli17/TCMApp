@@ -355,6 +355,32 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         }
     }
 
+    /// Halb elf statt zehn auf demselben Platz: Ohne Antwort kann das noch frei sein, nach einem Erfolg nicht.
+    func testUeberlappendeAuswahl() async {
+        for klappt in [false, true] {
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze("buchung_anlegen", klappt ? .sobald(antwort, Self.kennung) : .sobald(antwort, "<html>", status: 502))
+            a.setze("tagesplan", Self.plan())
+            await buchungsblatt()
+            await sende("Platz 5 buchen", "buchung_anlegen")
+            buehne.tippe("Abbrechen")
+            await erreicht("Blatt zu") { !self.buehne.enthaelt("Platz 5 buchen") }
+            await buehne.atme(0.5)
+            XCTAssertTrue(buehne.tippe("Nur freie Zeiten"))
+            await sieht("Platz 5 um 10:30 wählen")
+            XCTAssertTrue(buehne.tippe("Platz 5 um 10:30 wählen"))
+            await sieht("Platz 5 um 10:30 Uhr buchen")
+            if klappt { a.setze("tagesplan", Self.plan(Self.buchung())) }
+            antwort.leave()
+            await sieht(klappt ? Platzdaten.gebucht : "Keine Antwort erhalten.")
+            await buehne.atme(0.6)
+            XCTAssertEqual(buehne.enthaelt("Platz 5 um 10:30 Uhr buchen"), !klappt, "klappt: \(klappt)")
+            XCTAssertFalse(buehne.enthaelt(PlaetzeModell.nichtFrei))
+            buehne.raeumeAb()
+        }
+    }
+
     // MARK: - Absagen
 
     private struct Absage {
@@ -735,6 +761,71 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
             buehne.raeumeAb()
         }
         XCTAssertEqual(haptik, [.error, .error, .error])
+    }
+
+    /// Beitritt zu Spiel 1 geht hinaus, dann die Glocke und zurueck: Der Knopf ist wieder frei. Die Antwort fehlt, und
+    /// waehrend das Nachsehen an „Deine Termine“ haengt, ist Spiel 2 dran, auch ohne Antwort.
+    private func zweiBeitritte(erst alt: DispatchGroup, dann eigene: Attrappe.Antwort, line: UInt = #line) async -> String {
+        let nichts = Attrappe.Antwort.netzfehler(.timedOut)
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("buchung_mitspielen", .sobald(antwort, "<html>", status: 502))
+        // Damit „Noch einmal“ dasteht.
+        a.setze("meine_buchungen", nichts)
+        _ = await liste(Self.achtSpiele)
+        await sende("Mitspielen: Doppel Morgen 11:00", "buchung_mitspielen", line: line)
+        XCTAssertTrue(buehne.tippe("Benachrichtigungen, 2 ungelesen"), line: line)
+        await erreicht("Glocke", line: line) { self.buehne.enthaelt("Zurück") && !self.buehne.enthaelt("Mitspielen: ") }
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippe("Zurück"), line: line)
+        await sieht("Noch einmal", line: line)
+        await buehne.atme(0.6)
+        // Inzwischen steht Spiel 1 in den eigenen Terminen.
+        a.setze("meine_buchungen", json: Beispiel.veraendert("meine_buchungen") { zeilen in
+            zeilen + [zeilen[1].merging(["belegung_id": "b0000000-0000-4000-8000-000000000031"]) { $1 }]
+        })
+        XCTAssertTrue(buehne.tippe("Noch einmal"), line: line)
+        await erreicht("neu geladen", line: line) { !self.buehne.enthaelt("Mitspielen: Doppel Morgen 11:00") }
+        let geladen = a.aufrufe("meine_buchungen").count
+        a.setze("meine_buchungen", .unterwegs(alt) { nichts })
+        antwort.leave()
+        await erreicht("sieht nach", line: line) { self.a.aufrufe("meine_buchungen").count > geladen }
+        a.setze("buchung_mitspielen", nichts)
+        a.setze("meine_buchungen", eigene)
+        await sende("Mitspielen: Doppel Morgen 12:00", "buchung_mitspielen", line: line)
+        await erreicht("sieht wieder nach", line: line) { self.a.aufrufe("meine_buchungen").count > geladen + 1 }
+        await buehne.atme(0.3)
+        return "Mitspielen: Doppel Morgen 12:00"
+    }
+
+    func testAlterBeitrittGibtDenNaechstenNichtFrei() async {
+        let (alt, neu) = (DispatchGroup(), DispatchGroup())
+        alt.enter()
+        neu.enter()
+        let knopf = await zweiBeitritte(erst: alt, dann: .unterwegs(neu) { .netzfehler(.timedOut) })
+        XCTAssertFalse(frei(knopf))
+        alt.leave()
+        await sieht("Keine Antwort erhalten.")
+        XCTAssertFalse(frei(knopf))
+        buehne.tippe(knopf)
+        await buehne.atme(0.3)
+        XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 2)
+        neu.leave()
+    }
+
+    func testAlterBeitrittGiltNichtDurchAlteTermine() async {
+        let alt = DispatchGroup()
+        alt.enter()
+        let knopf = await zweiBeitritte(erst: alt, dann: .netzfehler(.timedOut))
+        await bisZumGrund()
+        await erreicht("Spiel 2 wieder frei") { self.frei(knopf) }
+        alt.leave()
+        // Einmal am Knopf von Spiel 2, einmal in der Leiste fuer Spiel 1.
+        let offen = "\(Self.mitspielenOffen) Lade neu und sieh zuerst nach."
+        await erreicht("Meldung zu Spiel 1") {
+            self.buehne.knoten().filter { $0.label == offen }.count == 2 || self.buehne.enthaelt("Du bist eingetragen.")
+        }
+        XCTAssertFalse(buehne.enthaelt("Du bist eingetragen."))
     }
 
     /// Waehrend des Nachsehens laedt jemand neu, und das ist zuerst da. Dann zaehlt, was in der Liste steht.

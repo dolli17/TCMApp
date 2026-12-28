@@ -436,8 +436,10 @@ final class PlaetzeModell {
                 }
             }
             if Task.isCancelled { return }
-            // Dort steht jetzt die eigene Buchung, vielleicht: "Nicht mehr frei" waere falsch. Eine andere Auswahl bleibt.
-            if r.ok || r.ohneAntwort, datum == tag, let a = auswahl, a.courtId == courtId, a.minute < start + dauer, start < a.minute + self.dauer {
+            // Dort steht jetzt die eigene Buchung, vielleicht: "Nicht mehr frei" waere falsch. Eine andere Auswahl bleibt, ohne
+            // Antwort auch eine, die sich damit ueberschneidet.
+            if datum == tag, let a = auswahl, a.courtId == courtId,
+               r.ok ? a.minute < start + dauer && start < a.minute + self.dauer : r.ohneAntwort && a.minute == start {
                 auswahl = nil
             }
             guard r.ok else { return await scheitere(v, lauf, r, "Der Platz ist vielleicht schon gebucht.") }
