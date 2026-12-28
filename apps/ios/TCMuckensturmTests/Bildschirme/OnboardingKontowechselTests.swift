@@ -1,0 +1,138 @@
+import SwiftUI
+import XCTest
+@testable import TCMuckensturm
+
+/**
+ * Zwei Personen nehmen nacheinander auf demselben iPhone ihre Einladung an, erst Noah, dann Clara (KontowechselTest in
+ * apps/android): Was Noah im Onboarding noch laufen hatte, trifft Claras Konto nicht.
+ *
+ * Beiden fehlen nur die Stammdaten. "Weiter" ruft dann der Reihe nach alles auf, was ein Schritt aufrufen kann, und
+ * endet in den Tabs.
+ */
+final class OnboardingKontowechselTests: BildschirmTestfall {
+    private var a: Attrappe!
+    private var s: Sitzung!
+
+    private nonisolated static let noah = "Bearer \(Beispiel.sitzung().accessToken)"
+    private nonisolated static let clara = "Bearer clara"
+
+    /// Noah steht bei seinen Stammdaten.
+    private func noahImOnboarding() async {
+        a = Attrappe()
+        for rpc in ["ich", "mein_onboarding", "mein_profil"] { a.setze(rpc) { Self.antwort(rpc, $0) } }
+        var nutzer: [String: Any] = [:]
+        let sitzung = Beispiel.objekt("auth-token") {
+            nutzer = $0["user"] as! [String: Any]
+            (nutzer["id"], nutzer["email"]) = (UUID().uuidString, "clara@example.com")
+            ($0["user"], $0["access_token"], $0["refresh_token"]) = (nutzer, "clara", "clara")
+        }
+        for pfad in ["token", "verify"] { a.setze("/auth/v1/\(pfad)", json: sitzung) }
+        a.setze("/auth/v1/user", json: String(decoding: try! JSONSerialization.data(withJSONObject: nutzer), as: UTF8.self))
+        s = a.sitzung()
+        s.starten()
+        buehne.zeige(StartAnsicht().environment(s))
+        let fehlt = await buehne.warteAuf(["Noah", "Weiter"])
+        XCTAssertEqual(fehlt, [])
+    }
+
+    private nonisolated static func antwort(_ rpc: String, _ anfrage: Attrappe.Anfrage) -> Attrappe.Antwort {
+        switch rpc {
+        case "ich": .json(Beispiel.objekt(rpc) { $0["onboarding_offen"] = true })
+        case "mein_onboarding": .json(Beispiel.objekt("mein_onboarding-offen") {
+            $0["schritte"] = [["schluessel": "stammdaten", "pflicht": true, "erledigt": false]]
+        })
+        case "mein_profil": .json(Beispiel.objekt(rpc) { if anfrage.kopf["Authorization"] == clara { $0["vorname"] = "Clara" } })
+        default: .leer
+        }
+    }
+
+    /// Noah tippt "Weiter", und die Antwort auf `rpc` bleibt aus, bis der Test die Gruppe verlaesst. Clara bekommt ihre sofort.
+    private func weiterBis(_ rpc: String) async -> DispatchGroup {
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze(rpc) {
+            guard $0.kopf["Authorization"] == Self.noah, case let .json(text, status) = Self.antwort(rpc, $0) else { return Self.antwort(rpc, $0) }
+            return .sobald(antwort, text, status: status)
+        }
+        let vorher = aufrufe(Self.noah).count { $0 == rpc }
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        let unterwegs = await buehne.warte { self.aufrufe(Self.noah).count { $0 == rpc } > vorher }
+        XCTAssertTrue(unterwegs, rpc)
+        return antwort
+    }
+
+    private func aufrufe(_ zugang: String) -> [String] {
+        a.anfragen.filter { $0.kopf["Authorization"] == zugang }.compactMap(\.rpc)
+    }
+
+    /// Clara steht bei ihrem eigenen Schritt, und mit ihrem Zugang ging nur hinaus, was ihr eigener Start liest.
+    private func pruefeClara(_ fall: String, line: UInt = #line) async {
+        await buehne.atme(0.5)
+        XCTAssertEqual(
+            aufrufe(Self.clara).sorted(), ["ich", "mein_onboarding", "mein_profil", "meine_merkmale", "meine_zustimmungen"], fall, line: line
+        )
+        XCTAssertEqual(s.ziel, .onboarding, fall, line: line)
+        XCTAssertTrue(buehne.enthaelt("Clara"), "\(fall): \(buehne.texte())", line: line)
+        XCTAssertFalse(buehne.enthaelt("Noah"), "\(fall): \(buehne.texte())", line: line)
+        XCTAssertEqual(angesagt, [], fall, line: line)
+    }
+
+    func testAbgemeldetWaehrendEinSchrittLaeuft() async {
+        hoereMit()
+        for rpc in ["onboarding_stammdaten_speichern", "mein_onboarding", "onboarding_abschliessen", "ich"] {
+            await noahImOnboarding()
+            let antwort = await weiterBis(rpc)
+            XCTAssertTrue(buehne.tippe("Abmelden"))
+            await buehne.warte { self.s.ziel == .anmelden }
+            let absage = await s.anmelden(email: "clara@example.com", passwort: "geheim123")
+            XCTAssertNil(absage)
+            _ = await buehne.warteAuf(["Clara"])
+            antwort.leave()
+            await pruefeClara(rpc)
+        }
+    }
+
+    private let link = URL(string: "tcmlokal://passwort-setzen?token_hash=abc123&type=invite")!
+
+    /// Von Konto zu Konto ohne "Anmelden" dazwischen: Auch dann beginnt Claras Onboarding von vorn, mit ihren Daten.
+    func testLinkWaehrendEinSchrittLaeuft() async {
+        hoereMit()
+        await noahImOnboarding()
+        let antwort = await weiterBis("mein_onboarding")
+        s.linkOeffnen(link)
+        s.linkBestaetigen()
+        await buehne.warte { self.s.passwort == .bereit(konto: "clara@example.com") }
+        let absage = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(absage)
+        s.passwortSchliessen()
+        _ = await buehne.warteAuf(["Clara"])
+        antwort.leave()
+        await pruefeClara("Link")
+    }
+
+    /// Solange Noah angemeldet ist, laeuft sein Schritt weiter: hinter der Rueckfrage zu einem Link und waehrend das Abmelden
+    /// noch auf den Server wartet.
+    func testBeimSelbenKontoLaeuftDerSchrittWeiter() async {
+        UserDefaults.standard.set("ab01", forKey: PushZentrale.markeSchluessel)
+        addTeardownBlock {
+            for schluessel in [PushZentrale.markeSchluessel, PushZentrale.moeglicheSchluessel] { UserDefaults.standard.removeObject(forKey: schluessel) }
+        }
+        await noahImOnboarding()
+        let geraet = DispatchGroup()
+        geraet.enter()
+        a.setze("push_geraet_abmelden", .sobald(geraet, "true"))
+        let antwort = await weiterBis("onboarding_stammdaten_speichern")
+        s.linkOeffnen(link)
+        await buehne.warte { !self.buehne.enthaelt("Noah") }
+        s.passwortSchliessen()
+        _ = await buehne.warteAuf(["Noah"])
+        XCTAssertTrue(buehne.tippe("Abmelden"))
+        await buehne.warte { self.aufrufe(Self.noah).contains("push_geraet_abmelden") }
+        antwort.leave()
+        let fertig = await buehne.warte { self.aufrufe(Self.noah).contains("onboarding_abschliessen") }
+        XCTAssertTrue(fertig)
+        geraet.leave()
+        await buehne.warte { self.s.ziel == .anmelden }
+        XCTAssertEqual(s.ziel, .anmelden)
+    }
+}
