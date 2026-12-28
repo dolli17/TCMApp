@@ -100,24 +100,29 @@ final class Sitzung {
                 case .initialSession, .signedIn:
                     await self.entscheiden(angemeldet: sitzung != nil)
                 case .signedOut:
-                    // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
-                    WidgetBruecke.vergessen(umgebung: self.umgebung)
-                    self.vorgaenge.values.forEach { $0.cancel() }
-                    self.runde += 1
-                    // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
-                    withAnimation(.smooth(duration: 0.55)) {
-                        self.anmeldungLaeuft = false
-                        self.abmeldenBlende = false
-                        self.kontoRunde += 1
-                        self.ziel = StartLogik.nachAbmelden(aktuell: self.ziel)
-                        // Ohne Sitzung kein neues Passwort. Gibt es schon eine neue, war das die Abmeldung davor.
-                        if auth.currentSession == nil, !self.speichert { self.festlegenSchliessen() }
-                    }
+                    self.abgemeldet()
                 default:
                     // Token erneuert, Nutzer geaendert usw.: kein Wechsel des Bildschirms.
                     break
                 }
             }
+        }
+    }
+
+    /// Es ist kein Konto mehr angemeldet: beenden, was noch laeuft, und zur Anmeldung.
+    private func abgemeldet() {
+        // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
+        WidgetBruecke.vergessen(umgebung: umgebung)
+        vorgaenge.values.forEach { $0.cancel() }
+        runde += 1
+        // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
+        withAnimation(.smooth(duration: 0.55)) {
+            anmeldungLaeuft = false
+            abmeldenBlende = false
+            kontoRunde += 1
+            ziel = StartLogik.nachAbmelden(aktuell: ziel)
+            // Ohne Sitzung kein neues Passwort. Gibt es schon eine neue, war das die Abmeldung davor.
+            if client.auth.currentSession == nil, !speichert { festlegenSchliessen() }
         }
     }
 
@@ -419,6 +424,8 @@ final class Sitzung {
         if vorherAbmelden { await abmeldenJetzt() }
         // Waehrend des Wartens kam ein neuer Link oder "Abbrechen": dieser verfaellt uneingeloest.
         guard meine == linkRunde else { return }
+        // Auch ohne signedOut: Das Widget loescht eine Sitzung, die es nicht mehr erneuern kann, und die App erfaehrt es nicht.
+        abgemeldet()
         let auth = client.auth
         do {
             // Vor dem Einloesen: danach ist man angemeldet, auch wenn die App jetzt endet.

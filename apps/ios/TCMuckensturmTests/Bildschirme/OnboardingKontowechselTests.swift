@@ -85,6 +85,7 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         XCTAssertTrue(buehne.enthaelt("Clara"), "\(fall): \(buehne.texte())", line: line)
         XCTAssertFalse(buehne.enthaelt("Noah"), "\(fall): \(buehne.texte())", line: line)
         XCTAssertEqual(angesagt, [], fall, line: line)
+        XCTAssertEqual(haptik, [], fall, line: line)
     }
 
     func testAbgemeldetWaehrendEinSchrittLaeuft() async {
@@ -102,18 +103,33 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
 
     private let link = URL(string: "tcmlokal://passwort-setzen?token_hash=abc123&type=invite")!
 
-    /// Von Konto zu Konto ohne "Anmelden" dazwischen: Auch dann beginnt Claras Onboarding von vorn, mit ihren Daten.
-    func testLinkWaehrendEinSchrittLaeuft() async {
-        hoereMit()
-        await noahImOnboarding()
-        let antwort = await weiterBis("mein_onboarding")
+    /// Von Konto zu Konto ohne "Anmelden" dazwischen.
+    private func claraPerLink() async {
         s.linkOeffnen(link)
         s.linkBestaetigen()
         await buehne.warte { self.s.passwort == .bereit(konto: "clara@example.com") }
         let absage = await s.passwortSpeichern("neuesPasswort1")
         XCTAssertNil(absage)
         s.passwortSchliessen()
+    }
+
+    /// Auch dann beginnt Claras Onboarding von vorn, mit ihren Daten.
+    func testLinkWaehrendEinSchrittLaeuft() async {
+        hoereMit()
+        await noahImOnboarding()
+        let antwort = await weiterBis("mein_onboarding")
+        await claraPerLink()
         await pruefeClara("Link", nach: antwort)
+    }
+
+    /// Das Widget loescht eine Sitzung, die es nicht mehr erneuern kann. Die App erfaehrt davon nichts, auch nicht als Abmeldung.
+    func testLinkNachdemDieSitzungVerschwand() async throws {
+        hoereMit()
+        await noahImOnboarding()
+        let antwort = await weiterBis("onboarding_stammdaten_speichern")
+        try a.speicher.remove(key: Attrappe.speicherSchluessel)
+        await claraPerLink()
+        await pruefeClara("Ohne Sitzung", nach: antwort)
     }
 
     /// Solange Noah angemeldet ist, laeuft sein Schritt weiter: hinter der Rueckfrage zu einem Link und waehrend das Abmelden

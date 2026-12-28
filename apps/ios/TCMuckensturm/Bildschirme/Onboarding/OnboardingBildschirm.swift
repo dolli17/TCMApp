@@ -182,8 +182,11 @@ struct OnboardingBildschirm: View {
 
         if !freigeschaltet && hier >= grenze {
             let abschluss = await daten.schliesseAb()
-            // Mit dem Abschluss aendert sich ich(): Mitglied, Onboarding fertig (TCM-114).
-            if abschluss.ergebnis.ok { await sitzung.ladeIch() }
+            if abschluss.ergebnis.ok {
+                freigeschaltet = true
+                // Mit dem Abschluss aendert sich ich(): Mitglied, Onboarding fertig (TCM-114).
+                await sitzung.ladeIch()
+            }
             // Abgemeldet: Die Seite blendet nur noch aus und zeigt nichts Neues mehr.
             guard !Task.isCancelled else { return abschluss.ergebnis }
             if !abschluss.ergebnis.ok {
@@ -193,7 +196,6 @@ struct OnboardingBildschirm: View {
                 hinweis = abschluss.ergebnis
                 return .erfolg("")
             }
-            freigeschaltet = true
             // Wie im Entwurf eine eigene Seite, solange noch freiwillige Schritte folgen.
             feiern = hier + 1 < liste.count
         }
