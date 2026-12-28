@@ -42,11 +42,15 @@ let naechsteId = 1;
 /** Eine Zahl nimmt den Toast mit dieser Nummer weg, wenn er noch steht. */
 const hoerer = new Set<(e: Eintrag | number) => void>();
 
-function toast(meldung: Meldung, aktion?: ToastAktion): number {
+/** Wie meldungZeigen, gibt aber die Nummer für toastWeg zurück. */
+export function toast(meldung: Meldung, aktion?: ToastAktion): number {
   const eintrag: Eintrag = { ...meldung, aktion, id: naechsteId++ };
   hoerer.forEach((h) => h(eintrag));
   return eintrag.id;
 }
+
+/** Nimmt genau diesen Toast weg. Steht inzwischen ein fremder da, bleibt der, vor allem mit „Rückgängig“. */
+export const toastWeg = (nummer: number) => hoerer.forEach((h) => h(nummer));
 
 /**
  * Zeigt eine Meldung unten als Toast – eine Stelle für die ganze App.
@@ -202,7 +206,7 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);
     if (!meldung) return;
-    if (gezeigt.current) hoerer.forEach((h) => h(gezeigt.current));
+    toastWeg(gezeigt.current);
     gezeigt.current = meldung.ok && !drin && !still ? toast(meldung) : 0;
   }, [meldung]);
   if (!meldung || still) return null;

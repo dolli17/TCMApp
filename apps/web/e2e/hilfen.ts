@@ -272,6 +272,30 @@ export async function aktionenHalten(page: Page) {
 }
 
 /**
+ * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
+ * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
+ */
+export async function seiteHalten(page: Page) {
+  await page.evaluate(() => {
+    const echt = window.fetch;
+    window.fetch = async (...was) => {
+      const antwort = await echt(...was);
+      if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
+      const alles = new Uint8Array(await antwort.arrayBuffer());
+      // Je Zeile „<Nummer>:<Inhalt>“, ein Zeichen je Byte. Nach der mit dem Ergebnis ist Schluss.
+      const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:\{"ok":/m)) + 1;
+      return new Response(new ReadableStream({
+        start(strom) {
+          strom.enqueue(alles.slice(0, schnitt));
+          (window as unknown as { seite: () => void }).seite = () => { strom.enqueue(alles.slice(schnitt)); strom.close(); };
+        },
+      }), antwort);
+    };
+  });
+  return { weiter: () => page.evaluate(() => (window as unknown as { seite: () => void }).seite()) };
+}
+
+/**
  * Nach dem Buchen: das Blatt zeigt die Bestätigung (wie in der iOS-App);
  * „Fertig“ schließt es.
  */

@@ -48,8 +48,17 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await karte.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
     const zurueck = rueckfrage(page, "Schlüssel zurücknehmen?");
     await expect(zurueck).toContainText("Das offene Pfand wird storniert.");
+    // Erst beim zweiten Mal klappt es: Der Fehler des ersten Versuchs geht damit.
+    const fehler = page.locator(".toast-ort .hinweis.fehler"), aktion = await aktionenHalten(page);
     await zurueck.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
+    await aktion.verliere();
+    await expect(fehler).toContainText("Es kam keine Antwort.");
+    await karte.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
+    await zurueck.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
+    await aktion.antworte();
     await expect(karte).toContainText("Kein Schlüssel ausgegeben.");
+    await expect(fehler).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
 
     // Altbestand: keine Forderung, beim Zurücknehmen bleibt ein Hinweis.
     await karte.getByRole("button", { name: "Schlüssel ausgeben" }).click();
@@ -72,16 +81,17 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await zeile.getByRole("button", { name: `Hinweis zu Test ${nachname} abhaken` }).click();
       await rueckfrage(page, "Hinweis abhaken?").getByRole("button", { name: "Abhaken" }).click();
     };
-    const aktion = await aktionenHalten(page);
+    const inDerListe = await aktionenHalten(page);
     await abhaken();
-    await aktion.verliere();
+    await inDerListe.verliere();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.locator(".toast-ort .hinweis.fehler")).toContainText("Es kam keine Antwort.");
+    await expect(fehler).toContainText("Es kam keine Antwort.");
     await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
     await abhaken();
-    await aktion.antworte();
+    await inDerListe.antworte();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zeile).toHaveCount(0);
+    await expect(fehler).toHaveCount(0);
     await page.unrouteAll({ behavior: "wait" });
 
     await mitgliedLoeschen(page, adresse, nachname);

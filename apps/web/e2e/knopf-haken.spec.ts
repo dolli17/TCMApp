@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { KUENDIGUNG_TEXT as K } from "@tcm/core";
-import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId } from "./hilfen";
+import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
 /**
@@ -199,11 +199,18 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     expect(await danach.evaluate((d) => d.zeile)).toContain("Halle");
     await expect(stift).toBeFocused();
 
+    await speichern(await platzOeffnen(page, "Platz 8")).click();
+    await aktion.unterwegs();
+    await page.keyboard.press("Escape");
+    await aktion.verliere();
+    await expect(toast(page)).toContainText("Es kam keine Antwort.");
+
     await platzOeffnen(page, "Platz 8");
     await d.getByLabel("Name", { exact: true }).fill("Platz 8 neu");
     await speichern(d).click();
     await aktion.antworte();
     await expect(d).toHaveCount(0);
+    await expect(page.locator(".hinweis.fehler")).toHaveCount(0); // vom vorigen Versuch
     expect(sqlWert(`select name || ', ' || zusatz from public.plaetze where id = '${platzId(8)}'`, "Platz 8 lesen")).toBe("Platz 8 neu, Halle");
   });
 
@@ -309,6 +316,33 @@ test("Knopf: Was nicht mit abgeschickt ist, geht mit Escape nicht verloren", asy
   await expect(d).toHaveCount(0);
   await aktion.verliere();
   await expect(page.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
+});
+
+test("Knopf: Nach einer Ablehnung sind die Eingaben gleich wieder geschützt, nicht erst mit der neuen Seite", async ({ page }) => {
+  await anmelden(page, NUTZER.vorstand);
+  await page.goto(`/admin/mitglieder/${PERSON_ID.widerruf}?teil=beitraege`);
+  const seite = await seiteHalten(page);
+  const ausloeser = page.getByRole("button", { name: "Beitragsgemeinschaft bilden" }).first();
+  const d = blatt(page, "Beitragsgemeinschaft bilden"), frage = blatt(page, "Eingaben verwerfen?");
+  await ausloeser.click();
+  // Clara steckt schon in einer Beitragsgemeinschaft, das lehnt die Datenbank ab.
+  const clara = await d.locator("datalist option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).find((v) => v.startsWith("Clara Cross")));
+  await d.getByLabel("Partner").fill(clara!);
+  await d.getByLabel("Beitragsart").selectOption({ index: 1 });
+  await d.getByLabel("Hinweis (freiwillig)").fill("Entwurf");
+  await d.getByRole("button", { name: "Beitragsgemeinschaft bilden" }).click();
+  await expect(d.locator(".hinweis.fehler")).toContainText("schon in einer Beitragsgemeinschaft");
+  await expect(ausloeser).toBeDisabled(); // die Seite lädt noch
+  for (const schliessen of [() => page.keyboard.press("Escape"), () => page.mouse.click(5, 5)]) {
+    await schliessen();
+    await frage.getByRole("button", { name: "Weiter bearbeiten" }).click();
+    await expect(frage).toHaveCount(0);
+  }
+  await seite.weiter();
+  await expect(ausloeser).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(frage).toBeVisible();
+  await expect(d.getByLabel("Hinweis (freiwillig)")).toHaveValue("Entwurf");
 });
 
 test("Knopf: Haken, dann geht die Leiste „Ungespeicherte Änderungen“", async ({ page }) => {

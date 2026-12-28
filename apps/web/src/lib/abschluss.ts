@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ausloeser } from "@/components/KnopfBewegung";
-import { meldungZeigen, mitAntwort, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
+import { mitAntwort, toast, toastWeg, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
 import { stilllegen } from "@/lib/knopf-vorgang";
 
 /**
@@ -19,9 +19,11 @@ import { stilllegen } from "@/lib/knopf-vorgang";
 export function useAbschluss() {
   const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [laeuft, starte] = useTransition();
+  /** Der eigene Toast. Beim nächsten Ergebnis geht er: Ein Fehler stünde sonst neben dem Haken des nächsten Versuchs. */
+  const gezeigt = useRef(0);
 
   /** Nach einem Fehler bleibt alles, wie es war, und die Meldung steht am Formular. Eine Rückfrage geht zu: `sonst` mit undToast. */
-  function abschicken(aktion: () => Promise<Ergebnis>, danach: () => void, sonst: (fehler: Meldung) => void = setMeldung) {
+  function abschicken(aktion: () => Promise<Ergebnis>, danach: () => void, sonst: (fehler: Meldung) => number | void = setMeldung) {
     const knopf = ausloeser();
     const freigeben = knopf ? stilllegen(knopf) : () => {};
     starte(async () => {
@@ -29,12 +31,15 @@ export function useAbschluss() {
       const neu: Meldung = { ok: e.ok, text: e.meldung };
       // Zu ist es schon, bevor React es abbaut: „close“ kommt erst danach.
       const zu = !knopf?.isConnected || knopf.closest("dialog:not([open])");
+      toastWeg(gezeigt.current);
       if (!zu && e.ok && !e.sofort) {
         return setMeldung({ ...neu, amKnopf: !e.mehr, danach: (jetzt) => { freigeben(); setMeldung(null); if (jetzt) danach(); } });
       }
       freigeben();
-      if (zu) return meldungZeigen(neu);
-      if (!e.ok) return sonst(neu);
+      if (zu || !e.ok) {
+        gezeigt.current = (zu ? toast : sonst)(neu) ?? 0;
+        return;
+      }
       danach();
       setMeldung(neu); // Toast der Rueckmeldung, die dafür stehen bleiben muss: Beim nächsten Ergebnis geht er wieder
     });
@@ -51,7 +56,7 @@ export function useAbschluss() {
 }
 
 /** Der Grund als Toast: Mit der Rückfrage ist man wieder auf der Seite, und deren Meldezeile kann weit außerhalb des Bilds liegen. */
-export const undToast = (zu: () => void) => (fehler: Meldung) => { zu(); meldungZeigen(fehler); };
+export const undToast = (zu: () => void) => (fehler: Meldung) => { zu(); return toast(fehler); };
 
 /**
  * Für den Auslöser eines Blatts, hinter seinem `onClick`: `{...gesperrt(laeuft)}`. Nicht `disabled`: Schließt jemand

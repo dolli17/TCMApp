@@ -71,9 +71,13 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
     if (erfolg === letzter.current) return; // React blendet den Knopf nur wieder ein
     letzter.current = erfolg;
     ungesehen.current = erfolg?.amKnopf && !erfolg.danach ? erfolg : null;
-    const k = ort.current?.closest("button");
-    if (!k || !erfolg?.ok) return;
-    const v = vorgang.current;
+    const k = ort.current?.closest("button"), v = vorgang.current;
+    if (!k || !erfolg) return;
+    if (!erfolg.ok) {
+      // Nicht erst mit dem Ende von `laedt`: Solange die Seite neu lädt, ginge das Blatt sonst ohne Nachfrage zu.
+      if (v) vermerken(k, "fehler");
+      return;
+    }
     const danach = erfolg.danach;
     if (!v && !ausgeloest(k)) return; // das Ergebnis eines Nachbarn
     if (v) vermerken(k, "gespeichert"); // sonst war es vielleicht doch ein Nachbar, der inzwischen weg ist
