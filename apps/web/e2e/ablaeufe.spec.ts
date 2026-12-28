@@ -1573,7 +1573,7 @@ test.describe("Verwaltung", () => {
     await blatt.getByRole("radio", { name: /^Erlassen/ }).check();
     await blatt.getByLabel("Grund").fill("ZZTest Versehen");
     await blatt.getByRole("button", { name: "Übernehmen" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("erlassen", { timeout: 20_000 });
+    await expect(blatt.locator(".fz-detail-kopf .statusmarke")).toHaveText("Erlassen", { timeout: 20_000 });
 
     // Die Datenbank: erlassen und kein geltender Posten mehr im Einzug
     const supabase = await alsKonto(NUTZER.admin);

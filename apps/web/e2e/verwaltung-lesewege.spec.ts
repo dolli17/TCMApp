@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { aktionenHalten, anmelden, erfolgIn, NUTZER, PASSWORT, testName } from "./hilfen";
+import { aktionenHalten, anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
 import { istLokalerStack, sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto, blatt, diesesJahr, mitgliedLoeschen, zeileIn } from "./verwaltung-hilfen";
 
@@ -200,7 +200,6 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(zurueck.getByRole("button", { name: "Zahlung zurücknehmen" })).toBeDisabled();
     await zurueck.getByLabel("Grund").fill("falsche Person");
     await zurueck.getByRole("button", { name: "Zahlung zurücknehmen" }).click();
-    await expect(erfolgIn(page).filter({ hasText: "Zahlung zurückgenommen." })).toBeVisible();
     await expect(detail.getByRole("list", { name: "Verlauf" })).toContainText("falsche Person");
     await expect(detail.locator(".fz-detail-kopf")).toContainText("Offen");
 
@@ -252,7 +251,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await expect(staffel.getByRole("alert")).toHaveText("Der Anteil ist eine ganze Zahl zwischen 0 und 100.");
       await erste.getByLabel("Anteil in %").fill("50");
       await staffel.getByRole("button", { name: "Anteil speichern" }).click();
-      await expect(erfolgIn(page)).toHaveText("Anteil im Eintrittsjahr gespeichert.");
+      await expect(blatt(page)).toHaveCount(0);
       await expect(zeile).toContainText("Eintritt Juli bis Dezember: 50 %");
 
       // Eine entfernte Zeile ist eine Eingabe: Escape fragt nach, und eine
@@ -263,7 +262,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await rueckfrage(page, "Eingaben verwerfen?").getByRole("button", { name: "Weiter bearbeiten" }).click();
       await blatt(page).getByLabel("Beschreibung").fill("ZZTest Beschreibung");
       await blatt(page).getByRole("button", { name: "Änderungen speichern" }).click();
-      await expect(blatt(page).getByRole("status")).toHaveText("Beitragsart gespeichert.");
+      await expect(blatt(page).getByRole("status")).toHaveText("Trainer: Beitragsart gespeichert.");
       await expect(staffel.getByRole("group", { name: "Zeile 1" })).toHaveCount(0);
       // Die Beschreibung ist gespeichert, offen ist nichts mehr: Das Blatt schließt.
       await staffel.getByRole("button", { name: "Anteil speichern" }).click();

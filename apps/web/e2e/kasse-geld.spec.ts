@@ -62,14 +62,14 @@ async function beitragsartBereitstellen(page: Page): Promise<boolean> {
     await fenster.getByLabel("Code").fill(ART.code);
     await fenster.getByLabel("Name").fill(ART.name);
     await fenster.getByRole("button", { name: "Beitragsart anlegen" }).click();
-    await expect(erfolg(page)).toHaveText("Beitragsart angelegt.", { timeout: 20_000 });
+    await expect(fenster).toHaveCount(0, { timeout: 20_000 });
   }
   await expect(artZeile(page)).toHaveCount(1);
 
   if ((await artZeile(page).locator(".statusmarke", { hasText: "still" }).count()) > 0) {
     const fenster = await artOeffnen(page);
     await fenster.getByRole("button", { name: "Wieder anbieten" }).click();
-    await expect(erfolg(page)).toHaveText("Beitragsart ist wieder verfügbar.", { timeout: 20_000 });
+    await expect(erfolg(page)).toHaveText(`${ART.name}: Beitragsart ist wieder verfügbar.`, { timeout: 20_000 });
   }
   return neu;
 }
@@ -139,7 +139,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     await expect(fenster.getByLabel("Code")).toHaveValue(ART.code);
     await fenster.getByLabel("Beschreibung").fill(stempel);
     await fenster.getByRole("button", { name: "Änderungen speichern" }).click();
-    await expect(erfolg(page)).toHaveText("Beitragsart gespeichert.", { timeout: 20_000 });
+    await expect(fenster).toHaveCount(0, { timeout: 20_000 });
     await page.reload();
     fenster = await artOeffnen(page);
     await expect(fenster.getByLabel("Beschreibung")).toHaveValue(stempel);
@@ -152,7 +152,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     const cent = Date.now() % 90 + 10;
     await fenster.getByLabel("Jahresbeitrag").fill(`123,${cent}`);
     await fenster.getByRole("button", { name: "Preis setzen" }).click();
-    await expect(erfolg(page)).toHaveText(`Preis ab ${jahr + 1} gesetzt.`, { timeout: 20_000 });
+    await expect(fenster).toHaveCount(0, { timeout: 20_000 });
     await expect(artZeile(page)).toContainText(new RegExp(`123,${cent}\\s€ ab ${jahr + 1}`));
 
     // Stilllegen und wieder anbieten: die Marke in der Zeile zeigt den Stand.
@@ -163,7 +163,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     fenster = await artOeffnen(page);
     await fenster.getByRole("button", { name: "Wieder anbieten" }).click();
-    await expect(erfolg(page)).toHaveText("Beitragsart ist wieder verfügbar.", { timeout: 20_000 });
+    await expect(erfolg(page)).toHaveText(`${ART.name}: Beitragsart ist wieder verfügbar.`, { timeout: 20_000 });
     await expect(artZeile(page).locator(".statusmarke")).toHaveCount(0);
   });
 
@@ -190,7 +190,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     await karte.getByRole("button", { name: "Jetzt nachziehen" }).click();
     await bestaetigen.click();
-    await expect(erfolgIn(karte)).toContainText(/^\d+ Forderung(en)? erzeugt/, { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText(/^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugt/, { timeout: 20_000 });
 
     // Ein zweiter Lauf fände nichts mehr: die Karte bietet ihn gar nicht erst an.
     await page.reload();
@@ -205,7 +205,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     // Überwiesen statt eingezogen: von Hand als bezahlt vermerken.
     await forderungErledigen(fenster, "bezahlt");
-    await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
+    await expect(fenster.locator(".statusmarke").first()).toHaveText("Bezahlt", { timeout: 20_000 });
 
     // Bezahltes zeigt nur noch den Verlauf - kein zweites Abhaken, kein Erlassen.
     fenster = await forderungOeffnen(page, { art: "beitrag", stand: "bezahlt" }, nachname);
@@ -358,7 +358,7 @@ test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
     // Die Forderung ist wieder da und nicht mehr angekündigt. Aufräumen: erlassen.
     const fenster = await forderungOeffnen(page, { art: "sonstiges", stand: "offen" }, beschreibung);
     await forderungErledigen(fenster, "erlassen");
-    await expect(erfolgIn(fenster)).toContainText("erlassen", { timeout: 20_000 });
+    await expect(fenster.locator(".statusmarke").first()).toHaveText("Erlassen", { timeout: 20_000 });
   });
 
   test("nach der Frist schließt sich der Einzug selbst: die Forderung gilt als bezahlt", async ({ page }) => {
