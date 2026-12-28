@@ -18,6 +18,8 @@ private final class Sicht {
     var gleiten: Task<Void, Never>?
     /// Eine andere Seite liegt darueber. Dann nicht rollen: iOS 26 stuende danach am Anfang.
     var verlassen = false
+    /// Sie beginnt zu verschwinden, mit allem, was darauf steht.
+    var geht = false
     /// Nur der Tab hat gewechselt, die Seite steht in ihrem noch offen.
     var andererTab = false
 }
@@ -66,22 +68,20 @@ struct MitGrund<Knoepfe: View>: View {
     @Environment(\.accessibilityReduceMotion) private var ruhig
     /// So weit ragt die Karte in den freien Abstand. Platz braucht sie keinen.
     private static var ueberstand: CGFloat { 8 }
-    private static var blende: Animation { .easeOut(duration: Knopfdruck.blenden) }
 
     var body: some View {
         let grund = vorgang.fehler?.feld == nil ? vorgang.fehler?.text : nil
         let karte = Grundflaeche(ueberstand: Self.ueberstand, ecke: mitKarte ? 27 + Self.ueberstand : 0)
         VStack(spacing: 0) {
-            if platz.fest, let grund { zeile(grund) }
+            if platz.fest, let grund { GrundZeile(text: grund, fest: true, mitKarte: mitKarte) }
             knoepfe
-                .modifier(ImBild { vorgang.knopfImBild = $0 })
-                .modifier(ImBild(nurMitte: true) { vorgang.hakenImBild = $0 })
-            if !platz.fest, let grund { zeile(grund) }
+                .modifier(ImBild(vorgang: vorgang))
+            if !platz.fest, let grund { GrundZeile(text: grund, mitKarte: mitKarte) }
         }
         .background {
             karte.fill(Farbe.red.opacity(0.11))
                 .background(Farbe.surf, in: karte)
-                .animation(ruhig ? Self.blende : KnopfErgebnis.klappen(auf: grund != nil)) { $0.opacity(grund == nil || !mitKarte ? 0 : 1) }
+                .animation(ruhig ? GrundZeile.blende : KnopfErgebnis.klappen(auf: grund != nil)) { $0.opacity(grund == nil || !mitKarte ? 0 : 1) }
         }
         // Beim Aufklappen steht der Text schon ganz da. Sichtbar wird er nur, soweit die Karte reicht.
         .clipShape(karte)
@@ -92,8 +92,17 @@ struct MitGrund<Knoepfe: View>: View {
         .background { if !mitKarte { Color.clear.id(ObjectIdentifier(vorgang)) } }
         .id(mitKarte ? AnyHashable(ObjectIdentifier(vorgang)) : AnyHashable(0))
     }
+}
 
-    private func zeile(_ text: String) -> some View {
+private struct GrundZeile: View {
+    let text: String
+    /// Ueber dem Knopf statt darunter.
+    var fest = false
+    var mitKarte = true
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    static var blende: Animation { .easeOut(duration: Knopfdruck.blenden) }
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
@@ -102,8 +111,8 @@ struct MitGrund<Knoepfe: View>: View {
         .foregroundStyle(Farbe.redInk)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, mitKarte ? 8 : 0)
-        .padding(.top, platz.fest ? 4 : 10)
-        .padding(.bottom, platz.fest ? 10 : 4)
+        .padding(.top, fest ? 4 : 10)
+        .padding(.bottom, fest ? 10 : 4)
         .transition(.asymmetric(insertion: ruhig ? .opacity.animation(Self.blende) : .opacity, removal: .opacity.animation(Self.blende)))
     }
 }
@@ -154,6 +163,12 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
             rollbereich
             .environment(\.knopfplatz, Knopfplatz(sicht: sicht))
             .platzUnterFeld()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let grund = vorgang.feldfehler(Fehlschlag.unten) ?? imInhalt?.feldfehler(Fehlschlag.unten) {
+                    // Noch groesser deckte er ein halbhohes Blatt ganz zu.
+                    FussFlaeche { GrundZeile(text: grund) }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let fuss, !rolltMit { leiste(fuss).environment(\.knopfplatz, Knopfplatz(fest: true, sicht: sicht)) }
             }
@@ -235,7 +250,7 @@ private struct Begleitung: ViewModifier {
                 if neu == nil, vorgang.phase != .gescheitert { nachfuehren(vorgang, nil) }
             }
             .beimSeitenwechsel { geht, tab in
-                sicht.andererTab = tab
+                (sicht.geht, sicht.andererTab) = (geht, tab)
                 vorgang.seiteGeht(geht, andererTab: tab)
             }
             // Dazwischen liegt `inactive`: Beim Wiederkommen fliegt die App da noch herein.
@@ -278,19 +293,31 @@ private struct Begleitung: ViewModifier {
     }
 }
 
-/// Meldet, ob etwas davon im sichtbaren Teil des Scrollbereichs liegt.
+/// Meldet dem Vorgang, ob etwas vom Knopf und ob seine Mitte, wo der Haken steht, im sichtbaren Teil des Scrollbereichs liegt.
 private struct ImBild: ViewModifier {
-    /// Dort steht der Haken.
-    var nurMitte = false
-    let melde: (Bool) -> Void
+    let vorgang: Vorgang
+    @Environment(\.knopfplatz) private var platz
+    @Namespace private var ich
+    @State private var gemessen = [true, true]
 
     func body(content: Content) -> some View {
-        content.onGeometryChange(for: Bool.self) { lage in
-            guard let sicht = lage.bounds(of: .scrollView) else { return true }
-            let rand = nurMitte ? lage.size.height / 2 : 0
-            return sicht.maxY > rand && sicht.minY < lage.size.height - rand
-        } action: { melde($0) }
+        content.onGeometryChange(for: [Bool].self) { lage in
+            guard let sicht = lage.bounds(of: .scrollView) else { return [true, true] }
+            return [0, lage.size.height / 2].map { sicht.maxY > $0 && sicht.minY < lage.size.height - $0 }
+        } action: {
+            gemessen = $0
+            melde($0)
+        }
+        .onAppear {
+            vorgang.knopfVon = ich
+            melde(gemessen)
+        }
+        // Eine Liste nimmt weggerollte Zeilen heraus, und dann misst niemand mehr. Geht die ganze Seite, gilt das Letzte.
+        // Wechselt der Knopf nur zwischen Leiste und Inhalt, misst dort schon der naechste.
+        .onDisappear { if vorgang.knopfVon == AnyHashable(ich), platz.sicht?.geht != true { melde([false, false]) } }
     }
+
+    private func melde(_ da: [Bool]) { (vorgang.knopfImBild, vorgang.hakenImBild) = (da[0], da[1]) }
 }
 
 extension View {

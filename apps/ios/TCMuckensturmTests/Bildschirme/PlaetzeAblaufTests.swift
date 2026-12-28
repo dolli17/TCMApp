@@ -81,8 +81,11 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
         zeige(gross: gross)
         await sieht("10:00 – 11:00", line: line)
+        if gast { await mitGast(gross: gross, line: line) } else { await buehne.atme(0.6) }
+    }
+
+    private func mitGast(gross: Bool = false, line: UInt = #line) async {
         await buehne.atme(0.6)
-        guard gast else { return }
         if gross { await rolleZu("Gast hinzufügen", line: line) }
         XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false), line: line)
         // In grosser Schrift steht der Knopf nicht unten fest, sondern am Ende des Inhalts.
@@ -109,6 +112,12 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
     private func rolle(_ v: UIView?) -> UIScrollView? {
         func alle(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(alle) }
         return v.map(alle)?.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    /// Wo `text` gerade steht, falls ganz auf dem Bildschirm.
+    private func lage(_ text: String) -> CGRect? {
+        let lage = buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame
+        return lage.flatMap { CGRect(origin: .zero, size: Buehne.groesse).contains($0) ? $0 : nil }
     }
 
     /// Rollt die Liste im Blatt von oben bis zu `text`: Sie legt nur an, was sichtbar ist.
@@ -285,6 +294,67 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success, .error])
     }
 
+    /// Wer nach dem Schliessen schon etwas anderes ausgewaehlt hat, behaelt es.
+    func testNeueAuswahlBleibt() async {
+        let x = Self.absagen[0]
+        for (bucht, klappt) in [(true, true), (true, false), (false, true), (false, false)] {
+            let fall = "bucht: \(bucht), klappt: \(klappt)"
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze(bucht ? "buchung_anlegen" : x.rpc, klappt ? .sobald(antwort, bucht ? Self.kennung : "") : .sobald(antwort, "<html>", status: 502))
+            if bucht {
+                await buchungsblatt()
+                await sende("Platz 5 buchen", "buchung_anlegen")
+            } else {
+                await karte(x.eintrag, knopf: x.knopf)
+                await sende(x.knopf, x.rpc, dialog: x.dialog)
+            }
+            buehne.tippe(bucht ? "Abbrechen" : "Schließen")
+            await erreicht("Blatt zu") { !self.buehne.enthaelt(bucht ? "Platz 5 buchen" : x.knopf) }
+            await buehne.atme(0.5)
+            XCTAssertTrue(buehne.tippe("Platz 6, frei von", genau: false), fall)
+            await sieht("Platz 6 um ")
+            antwort.leave()
+            await sieht(!klappt ? "Keine Antwort erhalten." : bucht ? Platzdaten.gebucht : x.erfolg)
+            await buehne.atme(0.5)
+            XCTAssertTrue(buehne.enthaelt("Platz 6 um "), fall)
+            buehne.raeumeAb()
+        }
+    }
+
+    /// Die abgeschickte Zeit ist danach nicht mehr ausgewaehlt. Sonst hiesse es "nicht mehr frei", belegt von einem selbst.
+    func testAbgeschickteAuswahlGehtWeg() async throws {
+        for klappt in [true, false] {
+            a.setze("tagesplan", Self.plan())
+            zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen)))
+            zeige()
+            await sieht("Platz 5, frei von ")
+            await buehne.atme(0.3)
+            let luecke = try XCTUnwrap(buehne.knoten().first { $0.label.hasPrefix("Platz 5, frei von ") }).label
+            let start = String(luecke.dropFirst("Platz 5, frei von ".count).prefix(5))
+            XCTAssertTrue(buehne.tippe(luecke))
+            await sieht("Platz 5 um \(start) Uhr buchen")
+            XCTAssertTrue(buehne.tippe("Platz 5 um \(start) Uhr buchen"))
+            await sieht("Gast hinzufügen")
+            await mitGast()
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze("buchung_anlegen", klappt ? .sobald(antwort, Self.kennung) : .sobald(antwort, "<html>", status: 502))
+            await sende("Platz 5 buchen", "buchung_anlegen")
+            buehne.tippe("Abbrechen")
+            await sieht("Platz 5 um \(start) Uhr buchen")
+            let beginn = Zeit.berlinTime(day: Self.morgen, minutes: Zeit.timeToMinutes(start))
+            // Ohne den Gast: Als die eigene Buchung zaehlt sie nicht.
+            a.setze("tagesplan", Self.plan(Self.buchung("ff", ["beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600), "gaeste": [String]()])))
+            antwort.leave()
+            await sieht(klappt ? Platzdaten.gebucht : "Keine Antwort erhalten.")
+            await erreicht("Auswahl weg") { !self.buehne.enthaelt("Platz 5 um ") }
+            await buehne.atme(0.6)
+            XCTAssertFalse(buehne.enthaelt(PlaetzeModell.nichtFrei))
+            buehne.raeumeAb()
+        }
+    }
+
     // MARK: - Absagen
 
     private struct Absage {
@@ -425,11 +495,63 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         seite.contentOffset.y = seite.contentSize.height - seite.bounds.height
         await buehne.atme(0.3)
         antwort.leave()
-        await erreicht("Leiste im Bild") {
-            let lage = self.buehne.knoten().last { $0.label == "Es ist kein Platz mehr frei." }?.objekt.accessibilityFrame
-            return lage.map(CGRect(origin: .zero, size: Buehne.groesse).contains) ?? false
-        }
+        await erreicht("Leiste im Bild") { self.lage("Es ist kein Platz mehr frei.") != nil }
         await erreicht("Knopf wieder frei") { self.frei(knopf) }
+    }
+
+    /// Wer nach dem Bestaetigen wieder nach oben rollt, liest den Grund fest unten. Die Seite bleibt, wo sie ist.
+    func testGrundStehtUntenWennWeggerollt() async throws {
+        let x = Self.absagen[0]
+        for (gross, bucht) in [(false, false), (true, false), (true, true)] {
+            let fall = "gross: \(gross), bucht: \(bucht)"
+            let (knopf, rpc) = bucht ? ("Platz 5 buchen", "buchung_anlegen") : (x.knopf, x.rpc)
+            let grund = bucht ? Self.buchenOffen : "Keine Antwort erhalten. \(x.offen) Schließe das Blatt, lade neu und sieh zuerst nach."
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze(rpc, .sobald(antwort, "<html>", status: 502))
+            if bucht { await buchungsblatt(gross: gross) } else { await karte(x.eintrag, platzrechte: !gross, knopf: x.knopf, gross: gross) }
+            await sende(knopf, rpc, dialog: bucht ? nil : x.dialog)
+            let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
+            let oben = -seite.adjustedContentInset.top
+            seite.setContentOffset(CGPoint(x: 0, y: oben), animated: false)
+            await buehne.atme(0.3)
+            XCTAssertNil(lage(knopf), "\(fall): Der Knopf muss aus dem Bild sein.")
+            let (gespuert, gehoert) = (haptik.count, angesagt.count)
+            antwort.leave()
+            await erreicht("rot") { self.haptik.count > gespuert }
+            await bisZumGrund()
+            haengeAn(buehne.bild(), name: "plaetze-weggerollt-\(bucht ? "buchen" : "absagen")\(gross ? "-gross" : "")")
+            await erreicht("\(fall): Grund im Bild") { self.lage(grund) != nil }
+            XCTAssertEqual(seite.contentOffset.y, oben, accuracy: 1, fall)
+            XCTAssertEqual(haptik.count, gespuert + 1, fall)
+            XCTAssertEqual(angesagt.dropFirst(gehoert).filter { $0 == grund }.count, 1, fall)
+            // Zurueck am Knopf steht er nicht noch einmal. Erst der naechste Versuch bringt ihn dorthin.
+            await rolleZu(knopf)
+            XCTAssertEqual(buehne.knoten().filter { $0.label == grund }.count, 1, fall)
+            a.setze(rpc, .fehler("P0001", "Das geht nicht mehr."))
+            await sende(knopf, rpc, dialog: bucht ? nil : x.dialog)
+            await bisZumGrund()
+            await sieht("Das geht nicht mehr.")
+            XCTAssertFalse(buehne.enthaelt(grund), fall)
+            buehne.raeumeAb()
+        }
+    }
+
+    /// Weggerollt sieht auch den Haken niemand. Dann sagt es die Leiste, wenn das Blatt zu ist.
+    func testHakenAusserSichtSagtDieLeiste() async throws {
+        let (x, antwort) = (Self.absagen[0], DispatchGroup())
+        antwort.enter()
+        a.setze(x.rpc, .sobald(antwort, "", status: 204))
+        await karte(x.eintrag, platzrechte: true, knopf: x.knopf)
+        await sende(x.knopf, x.rpc, dialog: x.dialog)
+        let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
+        seite.setContentOffset(CGPoint(x: 0, y: -seite.adjustedContentInset.top), animated: false)
+        await buehne.atme(0.3)
+        XCTAssertNil(lage(x.knopf))
+        antwort.leave()
+        await bisZumWechsel()
+        await sieht(x.erfolg)
+        XCTAssertEqual(haptik, [.success])
     }
 
     /// In der groessten Schrift passt der Grund nicht ganz ins Bild, dann stehen Knopf und Anfang des Grundes oben.
@@ -514,6 +636,12 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         }
     })
 
+    /// „Du bist dabei“ steht am Spiel von Julia Stein, nicht irgendwo.
+    private func marke() -> Bool {
+        guard let kopf = buehne.knoten().last(where: { $0.label == "Julia Stein sucht 2 Mitspieler" })?.objekt.accessibilityFrame else { return false }
+        return buehne.knoten().contains { $0.label == "Du bist dabei" && abs($0.objekt.accessibilityFrame.midY - kopf.midY) < 20 }
+    }
+
     private nonisolated static let meineMitJulia = Beispiel.veraendert("meine_buchungen") { zeilen in
         zeilen + [zeilen[1].merging(["belegung_id": "b0000000-0000-4000-8000-000000000021"]) { $1 }]
     }
@@ -527,23 +655,27 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         return buehne.knoten().first { $0.label.hasPrefix("Mitspielen: ") }?.label ?? ""
     }
 
-    /// Das Spiel steht danach auch in „Deine Termine“. Diese Zeile kommt dazu, waehrend der Balken noch laeuft.
+    /// Das Spiel steht danach auch in „Deine Termine“. Ohne Antwort kommt diese Zeile dazu, waehrend der Balken noch laeuft.
     func testMitspielenInDerListe() async {
-        let antwort = DispatchGroup()
-        antwort.enter()
-        a.setze("buchung_mitspielen", .sobald(antwort, "", status: 204))
-        let knopf = await liste()
-        await sende(knopf, "buchung_mitspielen")
-        await uhr.ablauf(300)
-        await buehne.atme(0.3)
-        a.setze("offene_spiele", Self.offene(dabei: true))
-        a.setze("meine_buchungen", json: Self.meineMitJulia)
-        antwort.leave()
-        // Ohne erzwungenes Layout: Nur dann zeichnet SwiftUI die neue Zeile neben dem Hauptfaden, wie auf dem Geraet.
-        try? await Task.sleep(for: .seconds(1))
-        await sieht("Du bist eingetragen. Viel Spaß!")
-        await erreicht("Marke statt Knopf") { !self.buehne.enthaelt("Mitspielen: ") }
-        XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
+        for (i, kommtAn) in [true, false].enumerated() {
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze("meine_buchungen", json: Beispiel.text("meine_buchungen")!)
+            a.setze("buchung_mitspielen", kommtAn ? .sobald(antwort, "", status: 204) : .sobald(antwort, "<html>", status: 502))
+            let knopf = await liste()
+            await sende(knopf, "buchung_mitspielen")
+            await uhr.ablauf(300)
+            await buehne.atme(0.3)
+            a.setze("offene_spiele", Self.offene(dabei: true))
+            a.setze("meine_buchungen", json: Self.meineMitJulia)
+            antwort.leave()
+            // Ohne erzwungenes Layout: Nur dann zeichnet SwiftUI die neue Zeile neben dem Hauptfaden, wie auf dem Geraet.
+            try? await Task.sleep(for: .seconds(1))
+            await sieht("Du bist eingetragen. Viel Spaß!")
+            await erreicht("Marke statt Knopf") { self.marke() && !self.buehne.enthaelt("Mitspielen: ") }
+            XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, i + 1)
+            buehne.raeumeAb()
+        }
     }
 
     /// Ohne Antwort entscheiden die neu geladenen Listen, und jede zaehlt fuer sich. Laden sie nicht, bleiben die alten stehen.
@@ -563,11 +695,96 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
             await sende(knopf, "buchung_mitspielen")
             if dabei {
                 await sieht("Du bist eingetragen. Viel Spaß!")
+                await erreicht("Marke") { self.marke() }
             } else {
                 await bisZumGrund()
                 await sieht("\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.")
                 await erreicht("Knopf wieder frei") { self.frei(knopf) }
             }
+            buehne.raeumeAb()
+        }
+    }
+
+    /// Waehrend der Anfrage stand man schon in der Liste, danach nicht mehr. Der alte Stand ist kein Beleg.
+    func testAlterStandBelegtKeinenBeitritt() async {
+        let nichts = Attrappe.Antwort.netzfehler(.timedOut)
+        for (fall, offene, eigene) in [
+            ("nur offene", Self.offene(dabei: false), nichts), ("nur eigene", nichts, .json(Beispiel.text("meine_buchungen")!)), ("nichts", nichts, nichts),
+        ] as [(String, Attrappe.Antwort, Attrappe.Antwort)] {
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze("buchung_mitspielen", .sobald(antwort, "<html>", status: 502))
+            // Damit „Noch einmal“ dasteht.
+            a.setze("meine_buchungen", nichts)
+            let knopf = await liste()
+            await sende(knopf, "buchung_mitspielen")
+            a.setze("offene_spiele", Self.offene(dabei: true))
+            a.setze("meine_buchungen", json: Self.meineMitJulia)
+            XCTAssertTrue(buehne.tippe("Noch einmal"), fall)
+            await erreicht("\(fall): erst dabei") { self.marke() }
+            a.setze("offene_spiele", offene)
+            a.setze("meine_buchungen", eigene)
+            let gespuert = haptik.count
+            antwort.leave()
+            await erreicht("\(fall): rot") { self.haptik.count > gespuert }
+            await bisZumGrund()
+            await sieht("\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.")
+            await erreicht("\(fall): Knopf wieder frei") { self.frei(knopf) }
+            XCTAssertFalse(marke(), fall)
+            XCTAssertFalse(buehne.enthaelt("Du bist eingetragen."), fall)
+            buehne.raeumeAb()
+        }
+        XCTAssertEqual(haptik, [.error, .error, .error])
+    }
+
+    /// Der zweite Versuch klappt. Der Grund vom ersten geht sofort, auch wenn die Listen noch laden.
+    func testZweiterVersuchInDerListeRaeumtDenGrundWeg() async {
+        a.setze("buchung_mitspielen", .netzfehler(.timedOut))
+        let knopf = await liste()
+        await sende(knopf, "buchung_mitspielen")
+        await bisZumGrund()
+        await sieht(Self.mitspielenOffen)
+        let neu = DispatchGroup()
+        neu.enter()
+        a.setze("buchung_mitspielen", .leer)
+        a.setze("offene_spiele", .unterwegs(neu) { Self.offene(dabei: true) })
+        a.setze("meine_buchungen", .sobald(neu, Self.meineMitJulia))
+        let gehoert = angesagt.count
+        await sende(knopf, "buchung_mitspielen")
+        await sieht("Du bist eingetragen. Viel Spaß!")
+        await erreicht("Grund weg") { !self.buehne.enthaelt(Self.mitspielenOffen) }
+        await uhr.vor(300)
+        await buehne.atme(0.3)
+        XCTAssertFalse(angesagt.dropFirst(gehoert).contains("Wird geladen"), "\(angesagt)")
+        // Die Liste kennt den Beitritt noch nicht: Bis dahin geht nichts mehr hinaus.
+        XCTAssertFalse(frei(knopf))
+        buehne.tippe(knopf)
+        neu.leave()
+        await erreicht("Marke") { self.marke() }
+        XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 2)
+    }
+
+    /// Ein bestaetigter Erfolg beendet die offene Frage. Danach ist ein Nein wieder ein Nein.
+    func testNeinNachEinemErfolgBleibtEinNein() async {
+        for (fall, zweite) in [("Antwort", Attrappe.Antwort.leer), ("nachgesehen", .netzfehler(.timedOut))] {
+            a.setze("buchung_mitspielen", .netzfehler(.timedOut))
+            await sende(await liste(), "buchung_mitspielen")
+            await bisZumGrund()
+            await sieht(Self.mitspielenOffen)
+            a.setze("buchung_mitspielen") { [a] _ in
+                a.setze("offene_spiele", Self.offene(dabei: true))
+                return zweite
+            }
+            await sende(buehne.knoten().first { $0.label.hasPrefix("Mitspielen: ") }?.label ?? "", "buchung_mitspielen")
+            await erreicht("\(fall): Marke") { self.marke() }
+            // Wieder herausgenommen, dann an einem anderen Geraet noch einmal dabei.
+            a.setze("buchung_mitspielen") { [a] _ in
+                a.setze("offene_spiele", Self.offene(dabei: true))
+                return .fehler("P0001", "Du spielst schon mit.")
+            }
+            await sende(await liste(), "buchung_mitspielen")
+            await sieht("Du spielst schon mit.")
+            XCTAssertFalse(buehne.enthaelt("Du bist eingetragen."), fall)
             buehne.raeumeAb()
         }
     }
@@ -596,7 +813,7 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         await buehne.atme(0.3)
         XCTAssertFalse(frei(knopf))
         neu.leave()
-        await erreicht("Marke statt Knopf") { !self.buehne.enthaelt("Mitspielen: ") }
+        await erreicht("Marke statt Knopf") { self.marke() && !self.buehne.enthaelt("Mitspielen: ") }
         XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
     }
 

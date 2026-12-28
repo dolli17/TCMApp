@@ -1276,6 +1276,8 @@ private struct VerwaltenInhalt: View {
             ToolbarItem(placement: .primaryAction) {
                 Button("Bearbeiten") {
                     modell.fensterFehler = nil
+                    absage.vergiss()
+                    beitritt.vergiss()
                     if v.kannSperreAendern { sperreOffen = true } else { bearbeiten = true }
                 }
                 .disabled(ruht)

@@ -15,6 +15,8 @@ struct Fehlschlag: Equatable {
     let text: String
     /// Das Feld, an dem der Grund steht. Ohne Feld klappt er am Knopf auf.
     var feld: String?
+    /// Statt eines Felds: fest unten auf der `VorgangSeite`, weil der Knopf nicht im Bild ist.
+    static let unten = "unten"
     /// Noch einmal schadet nicht: Der Knopf heisst "Erneut versuchen".
     var wiederholbar = false
     /// Hat nichts mit der Eingabe zu tun und gilt deshalb auch, wenn sie inzwischen anders ist.
@@ -143,6 +145,8 @@ final class Vorgang {
     /// Meldet `MitGrund`.
     @ObservationIgnored var knopfImBild = true
     @ObservationIgnored var hakenImBild = true
+    /// Welcher Knopf gerade misst.
+    @ObservationIgnored var knopfVon: AnyHashable?
     @ObservationIgnored private var danach: Task<Void, Never>?
     @ObservationIgnored private let uhr: Uhr
 

@@ -23,9 +23,24 @@ private struct SpieleInhalt: Sendable {
     let meine: Abschnitt<[MeineBuchung]>
     let offen: Abschnitt<[OffenesSpiel]>
 
-    /// Was nicht laedt, bleibt beim alten Stand.
-    func ergaenzt(_ alt: SpieleInhalt?) -> SpieleInhalt {
-        SpieleInhalt(meine: meine.wert == nil ? alt?.meine ?? meine : meine, offen: offen.wert == nil ? alt?.offen ?? offen : offen)
+    /// Ob man bei diesem Spiel dabei ist. Eine Liste genuegt: Die andere ist vielleicht noch nicht so weit.
+    func dabei(_ id: String) -> Bool {
+        offen.wert?.contains { $0.belegungId == id && $0.binDabei == true } == true || meine.wert?.contains { $0.belegungId == id } == true
+    }
+
+    /// Was nicht laedt, bleibt beim alten Stand. Nur ob man bei `id` dabei ist, sagt allein das gerade Geladene.
+    func ergaenzt(_ alt: SpieleInhalt?, zu id: String) -> SpieleInhalt {
+        let dabei = dabei(id)
+        let termine = alt?.meine.wert?.filter { dabei || $0.belegungId != id }
+        let spiele = alt?.offen.wert?.map { o in
+            var o = o
+            if o.belegungId == id { o.binDabei = dabei }
+            return o
+        }
+        return SpieleInhalt(
+            meine: meine.wert == nil ? termine.map { .wert($0) } ?? meine : meine,
+            offen: offen.wert == nil ? spiele.map { .wert($0) } ?? offen : offen
+        )
     }
 }
 
@@ -41,6 +56,8 @@ struct SpieleBildschirm: View {
     @State private var beitrittZu: String?
     /// Vor einem Reiterwechsel ging ein Beitritt hinaus, und seitdem hat diese Liste nicht neu geladen.
     @State private var veraltet = false
+    /// Eingetragen, aber die Liste weiss es noch nicht.
+    @State private var laedtNach = false
     /// Wie oft das Laden begonnen hat, und welches davon zu sehen ist.
     @State private var stand = (begonnen: 0, gezeigt: 0)
     @State private var meldung: ToastMeldung?
@@ -49,6 +66,7 @@ struct SpieleBildschirm: View {
     @State private var jetzt = Date()
 
     private var daten: Platzdaten { Platzdaten(sitzung.rpc) }
+    private var gesperrt: Bool { beitritt.gesperrt || veraltet || laedtNach }
 
     var body: some View {
         NavigationStack {
@@ -67,7 +85,7 @@ struct SpieleBildschirm: View {
                                 DeineTermine(termine: d.meine, ich: sitzung.ich?.name, jetzt: jetzt, erneut: erneut) { oeffneKarte($0) }
                                     .padding(.bottom, 28)
                             case .offen:
-                                OffeneSpieleListe(offen: d.offen, eigene: eigene, termine: termine, jetzt: jetzt, beitritt: beitritt, beitrittZu: beitrittZu, gesperrt: beitritt.gesperrt || veraltet, erneut: erneut, mitspielen: mitspielen)
+                                OffeneSpieleListe(offen: d.offen, eigene: eigene, termine: termine, jetzt: jetzt, beitritt: beitritt, beitrittZu: beitrittZu, gesperrt: gesperrt, erneut: erneut, mitspielen: mitspielen)
                                 .padding(.bottom, 28)
                             }
                         }
@@ -144,23 +162,26 @@ struct SpieleBildschirm: View {
         }
     }
 
-    /// `nachsehen`: nach einem gescheiterten Beitritt. Was dann nicht bald laedt, bleibt beim alten Stand.
-    private enum Art { case erstes, nachladen, still, nachsehen }
+    private enum Art { case erstes, nachladen, still }
 
-    private func laden(_ art: Art) async {
+    /// `nachsehen`: nach einem gescheiterten Beitritt zu diesem Spiel. Was dann nicht bald laedt, bleibt beim alten Stand.
+    /// Zurueck kommt nur, was gerade geladen ist.
+    @discardableResult
+    private func laden(_ art: Art, nachsehen id: String? = nil) async -> SpieleInhalt {
         if art == .nachladen { aktualisiert = true }
         stand.begonnen += 1
         let nummer = stand.begonnen
-        let neu = await Self.lade(daten.start, frist: art == .nachsehen ? .seconds(5) : .seconds(600))
+        let neu = await Self.lade(daten.start, frist: id == nil ? .seconds(600) : .seconds(5))
         // Eine aeltere Antwort ersetzt keine neuere: Sie kennt den Beitritt vielleicht noch nicht.
-        guard nummer > stand.gezeigt else { return }
+        guard nummer > stand.gezeigt else { return neu }
         stand.gezeigt = nummer
-        inhalt = art == .nachsehen ? neu.ergaenzt(inhalt) : neu
+        inhalt = id.map { neu.ergaenzt(inhalt, zu: $0) } ?? neu
         jetzt = Date()
         laedt = false
         aktualisiert = false
         // Der Grund schickt zum Neuladen. Danach zeigt die Liste, was gilt.
         if art == .nachladen, neu.offen.wert != nil, !beitritt.gesperrt { beitritt.vergiss() }
+        return neu
     }
 
     private func uebernimmMeldung() {
@@ -201,7 +222,7 @@ struct SpieleBildschirm: View {
      */
     private func mitspielen(_ o: OffenesSpiel) {
         let id = o.belegungId
-        guard !beitritt.gesperrt, !veraltet else { return }
+        guard !gesperrt else { return }
         // Der Grund stand an einem anderen Spiel, vielleicht schon aus dem Bild gerollt. Dieser Knopf ist zu sehen.
         if beitrittZu != id { beitritt.vergiss(); beitritt.knopfImBild = true }
         guard let lauf = beitritt.starte() else { return }
@@ -212,26 +233,31 @@ struct SpieleBildschirm: View {
             let r = await daten.spieleMit(id)
             (zustand.beitrittUnterwegs, veraltet) = (false, false)
             if Task.isCancelled { return }
-            if r.ok {
-                meldung = ToastMeldung(ok: true, text: r.meldung)
-                await laden(.still)
-            } else {
-                await laden(.nachsehen)
+            var erfolg = r.ok ? r.meldung : nil
+            if !r.ok {
+                let dabei = await laden(.still, nachsehen: id).dabei(id)
                 if Task.isCancelled { return }
                 if r.ohneAntwort { zustand.beitrittUnbeantwortet.insert(id) }
-                let zeile = inhalt?.offen.wert?.first { $0.belegungId == id }
-                let dabei = zeile?.binDabei == true || inhalt?.meine.wert?.contains { $0.belegungId == id } == true
                 if dabei, zustand.beitrittUnbeantwortet.contains(id) {
-                    meldung = ToastMeldung(ok: true, text: Platzdaten.eingetragen)
+                    erfolg = Platzdaten.eingetragen
                 } else {
                     let text = r.ohneAntwort ? Fehlschlag.ohneAntwort("Du bist vielleicht schon eingetragen.", imBlatt: false) : r.meldung
-                    // Zeile weg oder aus dem Bild gerollt: Dann sagt es die Leiste.
-                    if zeile != nil, beitritt.knopfImBild, beitritt.gescheitert(lauf, Fehlschlag(text: text, ohneAntwort: r.ohneAntwort)) { return }
+                    // Knopf weg oder aus dem Bild gerollt: Dann sagt es die Leiste.
+                    if !dabei, inhalt?.offen.wert?.contains(where: { $0.belegungId == id }) == true, beitritt.knopfImBild,
+                       beitritt.gescheitert(lauf, Fehlschlag(text: text, ohneAntwort: r.ohneAntwort)) { return }
                     meldung = ToastMeldung(ok: false, text: text)
                 }
             }
-            beitritt.ohneErgebnis(lauf)
+            // Auch der Grund vom Versuch davor geht jetzt, nicht erst mit der neuen Liste.
+            beitritt.vergiss()
             beitrittZu = nil
+            guard let erfolg else { return }
+            meldung = ToastMeldung(ok: true, text: erfolg)
+            zustand.beitrittUnbeantwortet.remove(id)
+            guard r.ok else { return }
+            laedtNach = true
+            await laden(.still)
+            laedtNach = false
         }
     }
 }

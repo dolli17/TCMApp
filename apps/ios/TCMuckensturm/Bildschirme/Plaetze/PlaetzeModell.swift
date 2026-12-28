@@ -365,7 +365,6 @@ final class PlaetzeModell {
             let r = await mitLauf(tun)
             if Task.isCancelled { return }
             guard r.ok else { return await scheitere(v, lauf, r, vielleicht) }
-            auswahl = nil
             v.gelungen(lauf) { [self] haken in
                 markiert = ziel
                 // Weggewischt, und schon ist ein anderes offen: Das bleibt.
@@ -379,9 +378,9 @@ final class PlaetzeModell {
     /// Der Grund steht am Knopf, und wenn das Blatt schon zu ist, in der Leiste. Dahinter laedt der Plan neu.
     private func scheitere(_ v: Vorgang, _ lauf: Int, _ r: PlatzErgebnis, _ vielleicht: String) async {
         func text(imBlatt: Bool) -> String { r.ohneAntwort ? Fehlschlag.ohneAntwort(vielleicht, imBlatt: imBlatt) : r.meldung }
-        // Sonst hiesse es nach dem Schliessen "nicht mehr frei", obwohl dort vielleicht die eigene Buchung steht.
-        if r.ohneAntwort { auswahl = nil }
-        if !v.gescheitert(lauf, Fehlschlag(text: text(imBlatt: true), ohneAntwort: r.ohneAntwort), dahinter: true) {
+        // Wer weggerollt hat, saehe ihn am Knopf nicht.
+        let feld = v.knopfImBild ? nil : Fehlschlag.unten
+        if !v.gescheitert(lauf, Fehlschlag(text: text(imBlatt: true), feld: feld, ohneAntwort: r.ohneAntwort), dahinter: true) {
             ErgebnisHaptik.senden(.error)
             meldung = ToastMeldung(ok: false, text: text(imBlatt: false), gespuert: true)
         }
@@ -437,10 +436,13 @@ final class PlaetzeModell {
                 }
             }
             if Task.isCancelled { return }
+            // Dort steht jetzt die eigene Buchung, vielleicht: "Nicht mehr frei" waere falsch. Eine andere Auswahl bleibt.
+            if r.ok || r.ohneAntwort, datum == tag, let a = auswahl, a.courtId == courtId, a.minute < start + dauer, start < a.minute + self.dauer {
+                auswahl = nil
+            }
             guard r.ok else { return await scheitere(v, lauf, r, "Der Platz ist vielleicht schon gebucht.") }
             markiert = ziel
             nurFrei = false
-            auswahl = nil
             fensterFehler = nil
             if v.nochOffen, v.sofortGelungen(lauf, meldung: "\(bestaetigung.titel), \(bestaetigung.zeile)") {
                 gebucht = bestaetigung
