@@ -169,7 +169,7 @@ struct SpieleBildschirm: View {
         karte?.meldung = nil
     }
 
-    /// Die Frist gilt fuer jede Liste einzeln.
+    /// Die Frist gilt fuer jede Liste einzeln. Mit zehn Minuten entscheidet die Verbindung.
     nonisolated private static func lade(_ d: Startdaten, frist: Duration) async -> SpieleInhalt {
         let (meine, offen) = await gleichzeitig(
             { await Abschnitt.von { try await mitFrist(frist) { try await d.meineBuchungen() } } },
@@ -225,7 +225,8 @@ struct SpieleBildschirm: View {
                     meldung = ToastMeldung(ok: true, text: Platzdaten.eingetragen)
                 } else {
                     let text = r.ohneAntwort ? Fehlschlag.ohneAntwort("Du bist vielleicht schon eingetragen.", imBlatt: false) : r.meldung
-                    if zeile != nil, beitritt.gescheitert(lauf, Fehlschlag(text: text, ohneAntwort: r.ohneAntwort)) { return }
+                    // Zeile weg oder aus dem Bild gerollt: Dann sagt es die Leiste.
+                    if zeile != nil, beitritt.knopfImBild, beitritt.gescheitert(lauf, Fehlschlag(text: text, ohneAntwort: r.ohneAntwort)) { return }
                     meldung = ToastMeldung(ok: false, text: text)
                 }
             }

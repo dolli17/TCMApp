@@ -403,14 +403,7 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
     /// Der erste Grund ist schon aus dem Bild gerollt. Der am naechsten Spiel kommt trotzdem ins Bild.
     func testGrundAmNaechstenSpielImBild() async throws {
         a.setze("buchung_mitspielen", .netzfehler(.timedOut))
-        let erster = await liste(.json(Beispiel.veraendert("offene_spiele") { zeilen in
-            (1...8).map { i in
-                let beginn = Zeit.berlinTime(day: Self.morgen, minutes: 600 + 60 * i)
-                return zeilen[0].merging([
-                    "belegung_id": "b0000000-0000-4000-8000-00000000003\(i)", "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600),
-                ]) { $1 }
-            }
-        }))
+        let erster = await liste(Self.achtSpiele)
         await sende(erster, "buchung_mitspielen")
         await bisZumGrund()
         let zweiter = buehne.knoten().filter { $0.label.hasPrefix("Mitspielen: ") }[4]
@@ -419,6 +412,24 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         await buehne.atme(0.3)
         await sende(zweiter.label, "buchung_mitspielen")
         try await imBild(zweiter.label, "\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.", "liste-naechstes", ganz: true)
+    }
+
+    /// Wer waehrend der Anfrage wegrollt, liest den Grund in der Leiste.
+    func testGrundInDerLeisteWennWeggerollt() async throws {
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("buchung_mitspielen", .unterwegs(antwort) { .fehler("P0001", "Es ist kein Platz mehr frei.") })
+        let knopf = await liste(Self.achtSpiele)
+        await sende(knopf, "buchung_mitspielen")
+        let seite = try XCTUnwrap(rolle(buehne.fenster))
+        seite.contentOffset.y = seite.contentSize.height - seite.bounds.height
+        await buehne.atme(0.3)
+        antwort.leave()
+        await erreicht("Leiste im Bild") {
+            let lage = self.buehne.knoten().last { $0.label == "Es ist kein Platz mehr frei." }?.objekt.accessibilityFrame
+            return lage.map(CGRect(origin: .zero, size: Buehne.groesse).contains) ?? false
+        }
+        await erreicht("Knopf wieder frei") { self.frei(knopf) }
     }
 
     /// In der groessten Schrift passt der Grund nicht ganz ins Bild, dann stehen Knopf und Anfang des Grundes oben.
@@ -492,6 +503,16 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
             zeilen.map { ($0["belegung_id"] as! String).hasSuffix("0021") ? $0.merging(["bin_dabei": dabei]) { $1 } : $0 }
         })
     }
+
+    /// Von morgen elf Uhr an, laenger als der Bildschirm.
+    private nonisolated static let achtSpiele = Attrappe.Antwort.json(Beispiel.veraendert("offene_spiele") { zeilen in
+        (1...8).map { i in
+            let beginn = Zeit.berlinTime(day: morgen, minutes: 600 + 60 * i)
+            return zeilen[0].merging([
+                "belegung_id": "b0000000-0000-4000-8000-00000000003\(i)", "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600),
+            ]) { $1 }
+        }
+    })
 
     private nonisolated static let meineMitJulia = Beispiel.veraendert("meine_buchungen") { zeilen in
         zeilen + [zeilen[1].merging(["belegung_id": "b0000000-0000-4000-8000-000000000021"]) { $1 }]
@@ -595,7 +616,7 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         await erreicht("lädt") { self.a.aufrufe("offene_spiele").count > geladen }
         a.setze("offene_spiele", Self.offene(dabei: true))
         antwort.leave()
-        await sieht("Offene Spiele")
+        await sieht("Julia Stein sucht 2 Mitspieler")
         XCTAssertFalse(buehne.enthaelt("Mitspielen: "))
         alt.leave()
         await buehne.atme(0.6)
