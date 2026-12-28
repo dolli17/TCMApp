@@ -7,9 +7,8 @@
  * Forderung zur Veranstaltung aus veranstaltungen_fuer_mich
  * (meine_forderung_*).
  *
- * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`. Die Getraenke
- * geben beim Schreiben ein `Ergebnis` zurueck, dessen Meldung als Snackbar
- * erscheint, die Veranstaltungen ein `Schreibergebnis`.
+ * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
+ * geben ein `Schreibergebnis` zurueck.
  */
 
 package de.tcmuckensturm.app.daten
@@ -83,55 +82,48 @@ interface VeranstaltungQuelle {
     suspend fun meldeAb(id: String): Schreibergebnis<Unit>
 }
 
+/** Die Karte und die eigenen Entnahmen; in der App [Vereinsdaten], in den Tests eine Attrappe. */
+interface GetraenkeQuelle {
+    suspend fun getraenkekarte(): List<Getraenk>
+
+    /** meine_entnahmen, wie auf Home (Startdaten); je Zeile stornierbar_bis. */
+    suspend fun eigeneGetraenke(): List<EigenesGetraenk>
+
+    /** Legt bei jedem Aufruf eine neue Entnahme an und gibt ihre Kennung zurueck. */
+    suspend fun bucheGetraenk(getraenkId: String, menge: Int): Schreibergebnis<String>
+
+    suspend fun storniereGetraenk(entnahmeId: String): Schreibergebnis<Unit>
+
+    suspend fun meinName(): MeinName?
+}
+
 // ---- Laden und Schreiben -----------------------------------------------------
 
-class Vereinsdaten(private val client: SupabaseClient) : VeranstaltungQuelle {
-    /**
-     * Was ein schreibender Aufruf zurueckgibt: der Satz fuer die Anzeige und ob es geklappt hat.
-     * `id`: was die Datenbank angelegt hat (entnahme_buchen), sonst null.
-     */
-    data class Ergebnis(val ok: Boolean, val meldung: String, val id: String? = null)
-
+class Vereinsdaten(private val client: SupabaseClient) : VeranstaltungQuelle, GetraenkeQuelle {
     private val rpc = Rpc(client)
     private val start = Startdaten(client)
 
-    private suspend fun schreiben(aufruf: suspend () -> String): Ergebnis = try {
-        Ergebnis(true, aufruf())
-    } catch (e: Meldung) {
-        Ergebnis(false, e.text)
-    }
-
     // ---- Getraenke ----
 
-    suspend fun getraenkekarte(): List<Getraenk> = rpc.liste("getraenkekarte")
+    override suspend fun getraenkekarte(): List<Getraenk> = rpc.liste("getraenkekarte")
 
-    /** meine_entnahmen, wie auf Home (Startdaten); je Zeile stornierbar_bis. */
-    suspend fun eigeneGetraenke(): List<EigenesGetraenk> = start.eigeneGetraenke()
+    override suspend fun eigeneGetraenke(): List<EigenesGetraenk> = start.eigeneGetraenke()
 
-    /** Nur eine bestätigte Entnahme hat eine ID. null lässt offen, ob die Buchung ankam. */
-    suspend fun bucheGetraenk(getraenkId: String, menge: Int): Ergebnis? = try {
-        val id = rpc.wert<String>(
-            "entnahme_buchen",
-            buildJsonObject {
-                put("p_getraenk", getraenkId)
-                put("p_menge", menge)
-            },
-        )
-        Ergebnis(true, "Gebucht.", id = id)
-    } catch (e: Meldung) {
-        if (e.ohneAntwort) null else Ergebnis(false, e.text)
-    }
+    override suspend fun bucheGetraenk(getraenkId: String, menge: Int): Schreibergebnis<String> = rpc.schreibenMitKennung(
+        "entnahme_buchen",
+        buildJsonObject {
+            put("p_getraenk", getraenkId)
+            put("p_menge", menge)
+        },
+    )
 
-    suspend fun storniereGetraenk(entnahmeId: String): Ergebnis = schreiben {
-        rpc.aufruf(
-            "entnahme_stornieren",
-            buildJsonObject {
-                put("p_id", entnahmeId)
-                put("p_grund", "Fehlbuchung")
-            },
-        )
-        "Zurückgenommen."
-    }
+    override suspend fun storniereGetraenk(entnahmeId: String): Schreibergebnis<Unit> = rpc.schreibenGeprueft(
+        "entnahme_stornieren",
+        buildJsonObject {
+            put("p_id", entnahmeId)
+            put("p_grund", "Fehlbuchung")
+        },
+    )
 
     // ---- Arbeitsdienst ----
 
@@ -190,5 +182,5 @@ class Vereinsdaten(private val client: SupabaseClient) : VeranstaltungQuelle {
         rpc.schreibenGeprueft("veranstaltung_abmelden", buildJsonObject { put("p_veranstaltung", id) })
 
     /** Fuer den Avatar im Kopf, wie auf Home (Startdaten). */
-    suspend fun meinName(): MeinName? = start.meinName()
+    override suspend fun meinName(): MeinName? = start.meinName()
 }

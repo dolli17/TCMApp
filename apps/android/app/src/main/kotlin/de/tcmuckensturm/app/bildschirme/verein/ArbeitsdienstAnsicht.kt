@@ -119,7 +119,7 @@ class ArbeitsdienstModell(
     fun laden(art: Ladeart) {
         viewModelScope.launch {
             if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
-            launch { ladeName(daten, zustand) }
+            launch { ladeName(zustand, daten::meinName) }
             val jahr = VereinLogik.jahr(jetzt())
             val neu = coroutineScope {
                 val dienst = async { Abschnitt.von { daten.arbeitsdienst() } }

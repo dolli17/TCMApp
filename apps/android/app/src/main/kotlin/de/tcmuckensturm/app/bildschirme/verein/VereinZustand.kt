@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
@@ -128,7 +129,8 @@ fun VereinTab(
     inhalt: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val zustand = remember { VereinZustand(Einstellungsspeicher(context.applicationContext)) }
+    // Das Modell der Getraenke uebersteht den Wechsel zu Dunkel und legt danach weiter in diesen Korb.
+    val zustand = retain { VereinZustand(Einstellungsspeicher(context.applicationContext)) }
     val zuVerein: (VereinZiel) -> Unit = { ziel ->
         zustand.oeffne(ziel)
         zuTab(HauptTab.VEREIN)

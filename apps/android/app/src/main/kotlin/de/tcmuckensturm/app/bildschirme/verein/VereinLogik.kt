@@ -16,6 +16,7 @@ import de.tcmuckensturm.app.daten.Anmeldung
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
+import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.kern.EventTon
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Getraenke
@@ -86,6 +87,23 @@ object VereinLogik {
 
     fun korbZeile(stueck: Int, sorten: Int, betrag: Int): String =
         "${korbMenge(stueck, sorten)} · ${Geld.formatCents(betrag)}"
+
+    /** Ohne Antwort, ob `posten` "eingetragen" oder "zurückgenommen" ist. Neu eingetragen, kostete er vielleicht doppelt. */
+    fun entnahmeOffen(posten: String, was: String): String =
+        "Keine Antwort erhalten. $posten ist vielleicht schon $was. Prüfe zuerst deine Entnahmen im laufenden Monat."
+
+    const val ZURUECKNEHMEN_OFFEN =
+        "Keine Antwort erhalten. Die Entnahme ist vielleicht schon zurückgenommen. Lade neu und sieh zuerst nach."
+
+    /** "Rückgängig" blieb am ersten von `offen` haengen. Die danach sind sicher noch da. */
+    fun rueckgaengigBericht(fehler: Schreibergebnis.Fehler, offen: List<String>, fertig: List<String>): String {
+        val noch = if (fehler.ohneAntwort) offen.drop(1) else listOf("${offen.first()} (${fehler.meldung.removeSuffix(".")})") + offen.drop(1)
+        return listOfNotNull(
+            if (fehler.ohneAntwort) entnahmeOffen(offen.first(), "zurückgenommen") else null,
+            if (noch.isEmpty()) null else "Nicht zurückgenommen: ${noch.joinToString()}.",
+            if (fertig.isEmpty()) null else "Zurückgenommen: ${fertig.joinToString()}.",
+        ).joinToString(" ")
+    }
 
     /** Die Rueckfrage beim Verlassen mit vollem Korb. */
     fun erinnerung(stueck: Int, betrag: Int): String =

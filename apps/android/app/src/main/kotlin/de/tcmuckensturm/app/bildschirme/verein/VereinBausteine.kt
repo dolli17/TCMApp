@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -48,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.ReiterWahl
 import de.tcmuckensturm.app.bildschirme.SeitenKopf
-import de.tcmuckensturm.app.bildschirme.Rueckmeldung
 import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.theme.TcmSchrift
@@ -168,21 +166,5 @@ private fun MengenKnopf(plus: Boolean, beschriftung: String, aus: Boolean, aktio
         contentAlignment = Alignment.Center,
     ) {
         Icon(if (plus) Icons.Filled.Add else MinusSymbol, contentDescription = null, tint = if (aus) f.line2 else f.blueInk, modifier = Modifier.size(18.dp))
-    }
-}
-
-// ---- Meldung -------------------------------------------------------------------
-
-/** Was nach einer Handlung unten erscheint (ToastMeldung in iOS). Die Nummer macht gleiche Texte unterscheidbar. */
-data class Meldungstext(val ok: Boolean, val text: String, val nummer: Long = System.nanoTime())
-
-/**
- * Die Meldung als Kapsel unten (bestaetigung in iOS): Erfolg verschwindet von
- * selbst (GetraenkeAnsicht), ein Fehler bleibt, bis man sie antippt.
- */
-@Composable
-fun Meldungsleiste(meldung: Meldungstext, schliessen: () -> Unit) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Rueckmeldung(meldung.text, meldung.ok, schliessen = schliessen)
     }
 }

@@ -149,11 +149,18 @@ private val UEBERSTAND = 8.dp
  * Warum ein Versuch gescheitert ist. `erneut`: Der Knopf darf zum Wiederholen
  * einladen, weil es nichts doppelt tut. `feld`: Der Grund steht an diesem Feld
  * ([Knopfvorgang.feldfehler]) statt am Knopf. `ohneAntwort`: Vielleicht hat es
- * trotzdem geklappt. Keine data class: Derselbe Text beim naechsten Versuch ist
- * ein neuer Fehler.
+ * trotzdem geklappt. `sofort`: Ein Teil hat geklappt; der Grund kommt ohne roten
+ * Kreis. Keine data class: Derselbe Text beim naechsten Versuch ist ein neuer
+ * Fehler.
  */
 @Immutable
-class Knopffehler(val text: String, val erneut: Boolean = false, val feld: String? = null, val ohneAntwort: Boolean = false)
+class Knopffehler(
+    val text: String,
+    val erneut: Boolean = false,
+    val feld: String? = null,
+    val ohneAntwort: Boolean = false,
+    val sofort: Boolean = false,
+)
 
 @Immutable
 sealed interface Knopfstand {
@@ -527,7 +534,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     }
 
     private suspend fun scheitern(fehler: Knopffehler) {
-        if (ohneBewegung) {
+        if (ohneBewegung || fehler.sofort) {
             coroutineScope {
                 launch { formLoesen() }
                 launch { blenden(balken, 0f) }

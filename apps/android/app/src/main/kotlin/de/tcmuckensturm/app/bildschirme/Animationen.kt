@@ -238,10 +238,19 @@ fun LogoBall(groesse: Dp, modifier: Modifier = Modifier) {
 /**
  * Dunkle Leiste nach dem Eintragen: was eingetragen ist, "Rückgängig",
  * darunter eine Linie, die in acht Sekunden ablaeuft. Ob die Ruecknahme noch
- * geht, entscheidet die Datenbank (void_drink_purchase).
+ * geht, entscheidet die Datenbank (entnahme_stornieren). `gesperrt`: Etwas
+ * anderes laeuft gerade. `vorlesen` nur beim ersten Mal, nicht nach dem Drehen.
  */
 @Composable
-fun RueckgaengigLeiste(text: String, laeuft: Boolean, dauer: Int = 8000, modifier: Modifier = Modifier, rueckgaengig: () -> Unit) {
+fun RueckgaengigLeiste(
+    text: String,
+    laeuft: Boolean,
+    dauer: Int = 8000,
+    modifier: Modifier = Modifier,
+    gesperrt: Boolean = laeuft,
+    vorlesen: Boolean = true,
+    rueckgaengig: () -> Unit,
+) {
     val f = TcmTheme.farben
     val still = ruhig()
     val rest = remember { Animatable(1f) }
@@ -251,7 +260,7 @@ fun RueckgaengigLeiste(text: String, laeuft: Boolean, dauer: Int = 8000, modifie
             .fillMaxWidth()
             .shadow(8.dp, RoundedCornerShape(22.dp))
             .background(f.ink, RoundedCornerShape(22.dp))
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .semantics { if (vorlesen) liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
             Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
@@ -264,7 +273,7 @@ fun RueckgaengigLeiste(text: String, laeuft: Boolean, dauer: Int = 8000, modifie
                 Modifier
                     .heightIn(min = 48.dp)
                     .widthIn(min = 48.dp)
-                    .knopf(RoundedCornerShape(12.dp), Color.Transparent, klein = true, gesperrt = laeuft, haptik = false, aktion = rueckgaengig)
+                    .knopf(RoundedCornerShape(12.dp), Color.Transparent, klein = true, gesperrt = gesperrt, haptik = false, aktion = rueckgaengig)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {

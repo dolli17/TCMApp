@@ -5,11 +5,16 @@
  * Monat" als blaue Karte mit der Summe, darunter je Kategorie eine graue
  * Leiste und die Artikel mit Symbolkreis und Mengen-Kapsel. Man sammelt,
  * was man genommen hat, und traegt es ueber die Leiste unten auf einmal ein.
- * Gebucht wird dabei je Artikel (record_drink_purchase), es gibt keinen
- * Sammelauftrag. Schlaegt einer fehl, sagt die Meldung welcher, und er bleibt
- * zum erneuten Versuch gewaehlt. Waehrend des Sendens ist die Karte gesperrt.
- * Klappt alles, bietet eine Leiste acht Sekunden lang "Rückgängig" fuer genau
- * die Entnahmen an, die record_drink_purchase eben angelegt hat.
+ * Gebucht wird dabei je Artikel (entnahme_buchen), es gibt keinen
+ * Sammelauftrag. Schlaegt einer fehl, sagt der Grund ueber der Leiste welcher,
+ * und er bleibt zum erneuten Versuch gewaehlt. Waehrend des Sendens ist die
+ * Karte gesperrt. Klappt alles, bietet eine Leiste acht Sekunden lang
+ * "Rückgängig" fuer genau die Entnahmen an, die eben angelegt wurden.
+ *
+ * Fehlt die Antwort, ist vielleicht schon gebucht, und noch einmal kostete
+ * doppelt: Der Artikel bleibt nicht gewaehlt, und der Grund fuehrt zu den
+ * Entnahmen. Zuruecknehmen darf man wiederholen; ob es gewirkt hat, sagt die
+ * neu geladene Entnahme (storniert_am).
  *
  * "Zuletzt" (hinter "Dein Monat", eigenes Ziel im Graph) zeigt die eigenen Entnahmen des Monats; zuruecknehmen geht nur im
  * Stornofenster (stornierbar_bis aus meine_entnahmen). Ein Takt alle 30 Sekunden blendet
@@ -23,6 +28,34 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.GrossStil
+import de.tcmuckensturm.app.bildschirme.Knopfaufschrift
+import de.tcmuckensturm.app.bildschirme.Knopfbild
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
+import de.tcmuckensturm.app.bildschirme.konto.MeldungZeigen
+import de.tcmuckensturm.app.bildschirme.ladezustand
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
+import de.tcmuckensturm.app.bildschirme.plaetze.NACHSEHEN
+import de.tcmuckensturm.app.daten.GetraenkeQuelle
+import de.tcmuckensturm.app.daten.Schreibergebnis
+import de.tcmuckensturm.kern.Korbsumme
+import kotlinx.coroutines.withTimeoutOrNull
 import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
 import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
@@ -44,7 +77,6 @@ import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.druckbar
 import de.tcmuckensturm.app.bildschirme.eintauchen
-import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +89,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.key
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.foundation.layout.size
@@ -146,176 +177,254 @@ sealed interface Hervorhebung {
     }
 }
 
-/** Was "Rückgängig" zuruecknimmt: genau die eben angelegten Entnahmen. */
-data class Rueckgaengig(val text: String, val ids: List<String>, val nummer: Long = System.nanoTime())
+/** Was "Rückgängig" zuruecknimmt: genau die eben angelegten Entnahmen, je Kennung der Posten ("2× Wasser"). */
+data class Rueckgaengig(val text: String, val entnahmen: Map<String, String>, val nummer: Long = System.nanoTime())
 
 data class GetraenkeStand(
     val inhalt: GetraenkeInhalt? = null,
     val fehler: String? = null,
     val laedt: Boolean = true,
     val aktualisiert: Boolean = false,
+    /** Eine Aktion laeuft. Die anderen Knoepfe sind so lange gesperrt, zeigen aber nichts davon. */
     val laeuft: Boolean = false,
-    val meldung: Meldungstext? = null,
+    /** Was kein Knopf zeigt; steht, bis eine der beiden Seiten es gemeldet hat. */
+    val meldung: Hinweis? = null,
     val markiert: Hervorhebung? = null,
     val fehlgeschlagen: Set<String> = emptySet(),
     /** Nach dem Eintragen: acht Sekunden "Rückgängig" fuer genau diese Buchungen. */
     val rueckgaengig: Rueckgaengig? = null,
 )
 
+/** Je Knopf ein Vorgang. Im Modell, damit er Drehen und den Weg zwischen Karte und "Zuletzt" uebersteht. */
+class GetraenkeVorgaenge {
+    val eintragen = Knopfvorgang()
+    val rueckgaengig = Knopfvorgang()
+
+    /** "Zurücknehmen", je Entnahme */
+    internal val zeilen = mutableMapOf<String, Knopfvorgang>()
+
+    fun zeile(id: String): Knopfvorgang = zeilen.getOrPut(id) { Knopfvorgang() }
+
+    internal val alle: List<Knopfvorgang> get() = zeilen.values + eintragen + rueckgaengig
+
+    /** Unten ueber der Karte steht ein Grund. */
+    internal val grundUnten: Boolean get() = eintragen.grund != null || rueckgaengig.grund != null
+}
+
 /** Wie geladen wird: das erste Mal mit Ladekreis, per Ziehen mit Anzeige, sonst still. */
 enum class Ladeart { ERSTES, NACHLADEN, STILL }
 
-class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: VereinZustand) : ViewModel() {
+class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: VereinZustand) : ViewModel() {
     var stand by mutableStateOf(GetraenkeStand())
         private set
 
-    private var meldungAus: Job? = null
+    val vorgaenge = GetraenkeVorgaenge()
+
     private var markeAus: Job? = null
     private var rueckgaengigAus: Job? = null
     private var anfrage = 0
+
+    /** Es ist gebucht, aber noch nicht neu geladen: Die Summe ist zu niedrig. */
+    private var veraltet = false
 
     init {
         laden(Ladeart.ERSTES)
     }
 
-    fun laden(art: Ladeart) {
-        viewModelScope.launch { ladenUndWarten(art) }
+    override fun onCleared() = vorgaenge.alle.forEach { it.beenden() }
+
+    /** `gesehen`: Jemand sieht unter "Zuletzt" selbst nach. Damit ist beantwortet, was ein Grund bis dahin offen liess. */
+    fun laden(art: Ladeart, gesehen: Boolean = false) {
+        val bisher = if (gesehen) vorgaenge.alle.associateWith { it.stand } else emptyMap()
+        viewModelScope.launch {
+            if (ladenUndWarten(art)) bisher.forEach { (v, stand) -> if (v.stand === stand) v.hinfaellig() }
+        }
     }
 
-    private suspend fun ladenUndWarten(art: Ladeart) {
+    /** `leise`: Was dasteht, stimmt auch dann noch, wenn es nicht neu laedt. True, wenn der neue Stand dasteht. */
+    private suspend fun ladenUndWarten(art: Ladeart, leise: Boolean = false): Boolean {
         val nummer = ++anfrage
         if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
         try {
             val neu = coroutineScope {
                 val karte = async { daten.getraenkekarte() }
                 val buchungen = async { daten.eigeneGetraenke() }
-                launch { ladeName(daten, zustand) }
+                launch { ladeName(zustand, daten::meinName) }
                 GetraenkeInhalt(karte.await(), buchungen.await())
             }
-            if (nummer != anfrage) return
+            if (nummer != anfrage) return false
             zustand.karte = neu.karte
             stand = stand.copy(inhalt = neu, fehler = null)
+            veraltet = false
+            neu.buchungen?.forEach { if (it.storniertAm != null) vorgaenge.zeilen[it.id]?.hinfaellig() }
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (nummer != anfrage) return
-            stand = stand.copy(fehler = Meldung.aus(e).text)
+            if (nummer != anfrage) return false
+            if (veraltet) stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = null))
+            if (!leise) stand = stand.copy(fehler = Meldung.aus(e).text)
+            return false
+        } finally {
+            if (nummer == anfrage) stand = stand.copy(laedt = false, aktualisiert = false)
         }
-        stand = stand.copy(laedt = false, aktualisiert = false)
+    }
+
+    /** Der Grund gilt nicht mehr, auch wenn ihn noch niemand lesen konnte. */
+    private fun Knopfvorgang.hinfaellig() {
+        ungelesen = false
+        fehlerVerwerfen()
+    }
+
+    /** Auf dem Weg zu den Entnahmen. Neu geladen wird nur, wenn dort etwas nachzusehen ist. */
+    fun nachsehen() {
+        if (vorgaenge.alle.any { it.grund != null }) laden(Ladeart.STILL, gesehen = true)
     }
 
     fun aendern(id: String, um: Int) {
         // Waehrend des Sendens gesperrt: das Ergebnis setzt den Korb neu.
         if (stand.laeuft) return
-        stand = stand.copy(meldung = null, fehlgeschlagen = stand.fehlgeschlagen - id)
+        vorgaenge.eintragen.run {
+            freigeben()
+            // Dass vielleicht schon gebucht ist, bleibt stehen, bis jemand nachsieht.
+            if (grund?.ohneAntwort != true) fehlerVerwerfen()
+        }
+        stand = stand.copy(fehlgeschlagen = stand.fehlgeschlagen - id)
         zustand.korb = Getraenke.changeBasket(zustand.korb, id, um)
     }
 
-    fun eintragen() {
+    /** Immer nur eine Aktion. Was die anderen Knoepfe noch sagen ("Eingetragen: …"), stimmt danach nicht mehr. */
+    private fun tun(vorgang: Knopfvorgang, arbeit: suspend () -> Knopfstand) {
         if (stand.laeuft) return
-        val vorher = stand.inhalt?.buchungen.orEmpty().map { it.id }.toSet()
-        val gewaehlt = Getraenke.basketSummary(zustand.karte, zustand.korb).lines
+        vorgang.senden {
+            stand = stand.copy(laeuft = true)
+            vorgaenge.alle.forEach { if (it !== vorgang) it.fehlerVerwerfen() }
+            try {
+                arbeit()
+            } finally {
+                stand = stand.copy(laeuft = false)
+            }
+        }
+    }
+
+    fun eintragen() {
+        val korb = zustand.korb
+        val gewaehlt = Getraenke.basketSummary(zustand.karte, korb).lines
         if (gewaehlt.isEmpty()) return
-        stand = stand.copy(laeuft = true)
-        viewModelScope.launch {
+        tun(vorgaenge.eintragen) {
+            rueckgaengigAus?.cancel()
+            stand = stand.copy(rueckgaengig = null)
+            val vorher = stand.inhalt?.buchungen?.map { it.id }?.toSet()
             val ergebnisse = mutableListOf<EintragErgebnis>()
-            val neue = mutableListOf<String>()
-            var unklar = ""
+            val neue = linkedMapOf<String, String>()
+            var unklar: String? = null
             // Nacheinander, nicht parallel: die Meldung folgt der Reihenfolge der
             // Karte, und die Datenbank sieht keine gleichzeitigen Buchungen.
             for (a in gewaehlt) {
-                val menge = zustand.korb[a.id] ?: 0
+                val menge = korb[a.id] ?: 0
                 val name = a.name ?: "Getränk"
-                if (unklar.isNotEmpty()) {
+                if (unklar != null) {
                     ergebnisse += EintragErgebnis(a.id, name, menge, false, "Nicht gesendet")
                     continue
                 }
                 val r = daten.bucheGetraenk(a.id, menge)
-                if (r == null) {
-                    unklar = "Eintrag für ${menge}× $name nicht bestätigt. Prüfe deine Entnahmen im laufenden Monat."
+                if (r is Schreibergebnis.Fehler && r.ohneAntwort) {
+                    unklar = "$menge× $name"
                     continue
                 }
-                r.id?.let { neue += it }
-                ergebnisse += EintragErgebnis(a.id, name, menge, r.ok, if (r.ok) null else r.meldung)
+                if (r is Schreibergebnis.Ok) neue[r.wert] = "$menge× $name"
+                ergebnisse += EintragErgebnis(a.id, name, menge, r.ok, (r as? Schreibergebnis.Fehler)?.meldung)
             }
             val bericht = Getraenke.drinkBatchReport(ergebnisse)
-            rueckgaengigAus?.cancel()
-            if (neue.isNotEmpty() || unklar.isNotEmpty()) markiere(Hervorhebung.Neu(vorher))
+            if (vorher != null && (neue.isNotEmpty() || unklar != null)) markiere(Hervorhebung.Neu(vorher))
+            if (neue.isNotEmpty()) veraltet = true
             // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
             stand = stand.copy(
-                laeuft = false,
-                rueckgaengig = null,
                 fehlgeschlagen = zustand.korb.keys,
-                inhalt = if (unklar.isEmpty()) stand.inhalt else stand.inhalt?.copy(buchungen = null),
+                inhalt = if (unklar == null) stand.inhalt else stand.inhalt?.copy(buchungen = null),
             )
-            // „Rückgängig“ gilt nur für die bestätigten IDs dieser Bestellung.
-            if (unklar.isEmpty() && bericht.ok && neue.isNotEmpty() && neue.size == ergebnisse.size) {
-                meldungAus?.cancel()
-                val r = Rueckgaengig(bericht.text, neue.toList())
-                stand = stand.copy(meldung = null, rueckgaengig = r)
-                rueckgaengigAus = viewModelScope.launch {
-                    delay(8_000)
-                    if (stand.rueckgaengig == r) stand = stand.copy(rueckgaengig = null)
+            // „Rückgängig“ gilt nur fuer bestaetigte Entnahmen und nur, wenn alles geklappt hat.
+            if (unklar == null && bericht.ok) biete(Rueckgaengig(bericht.text, neue))
+            laden(Ladeart.STILL)
+            val offen = unklar?.let { VereinLogik.entnahmeOffen(it, "eingetragen") }
+            when {
+                offen != null -> {
+                    val text = if (ergebnisse.isEmpty()) offen else "$offen ${bericht.text}"
+                    Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = true, sofort = true))
                 }
-            } else {
-                val text = if (ergebnisse.isEmpty()) unklar else "$unklar ${bericht.text}".trim()
-                zeige(Meldungstext(unklar.isEmpty() && bericht.ok, text))
+                bericht.ok -> Knopfstand.Erfolg
+                else -> Knopfstand.Gescheitert(Knopffehler(bericht.text, sofort = neue.isNotEmpty()))
             }
-            // Nach dem Nachladen kann bereits eine neue Rückmeldung sichtbar sein.
-            ladenUndWarten(Ladeart.STILL)
+        }
+    }
+
+    private fun biete(r: Rueckgaengig) {
+        stand = stand.copy(rueckgaengig = r)
+        rueckgaengigAus = viewModelScope.launch {
+            delay(8_000)
+            if (stand.rueckgaengig == r) stand = stand.copy(rueckgaengig = null)
         }
     }
 
     /** "Rückgängig": nimmt die eben eingetragenen Buchungen zurueck, eine nach der anderen. */
     fun rueckgaengig() {
         val r = stand.rueckgaengig ?: return
-        if (stand.laeuft) return
-        rueckgaengigAus?.cancel()
-        stand = stand.copy(laeuft = true)
-        viewModelScope.launch {
-            var fehler: String? = null
-            for (id in r.ids) {
-                val e = daten.storniereGetraenk(id)
-                if (!e.ok) {
-                    fehler = e.meldung
-                    break
-                }
+        tun(vorgaenge.rueckgaengig) {
+            rueckgaengigAus?.cancel()
+            val posten = r.entnahmen.values.toList()
+            var fertig = 0
+            var fehler: Schreibergebnis.Fehler? = null
+            for (id in r.entnahmen.keys) {
+                fehler = storniere(id)
+                if (fehler != null) break
+                fertig++
             }
-            stand = stand.copy(laeuft = false, rueckgaengig = null)
-            zeige(Meldungstext(fehler == null, fehler ?: "Zurückgenommen."))
-            ladenUndWarten(Ladeart.STILL)
+            stand = stand.copy(rueckgaengig = null)
+            if (fehler == null) return@tun melde(true, "Zurückgenommen.")
+            val text = VereinLogik.rueckgaengigBericht(fehler, offen = posten.drop(fertig), fertig = posten.take(fertig))
+            Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = fehler.ohneAntwort, sofort = true))
         }
     }
 
     fun zuruecknehmen(id: String) {
-        if (stand.laeuft) return
-        stand = stand.copy(laeuft = true)
-        viewModelScope.launch {
-            val r = daten.storniereGetraenk(id)
-            stand = stand.copy(laeuft = false)
-            zeige(Meldungstext(r.ok, r.meldung))
-            if (r.ok) {
+        val vorgang = vorgaenge.zeile(id)
+        tun(vorgang) {
+            val fehler = storniere(id)
+            if (fehler == null) {
                 markiere(Hervorhebung.Eine(id))
-                ladenUndWarten(Ladeart.STILL)
+                return@tun melde(true, "Zurückgenommen.")
             }
+            val text = if (fehler.ohneAntwort) VereinLogik.ZURUECKNEHMEN_OFFEN else fehler.meldung
+            // Ist die Zeile nicht mehr zu sehen, sagt es die Seite, die gerade offen ist.
+            if (vorgang.imBild()) Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = fehler.ohneAntwort)) else melde(false, text)
         }
     }
 
-    /** Erfolg verschwindet nach ein paar Sekunden, ein Fehler bleibt, bis man ihn schliesst. */
-    private fun zeige(m: Meldungstext) {
-        meldungAus?.cancel()
-        stand = stand.copy(meldung = m)
-        if (m.ok) {
-            meldungAus = viewModelScope.launch {
-                delay(8_000)
-                if (stand.meldung == m) stand = stand.copy(meldung = null)
-            }
+    /**
+     * Null: zurueckgenommen. Nach einem Fehler zaehlt, was die Entnahme jetzt sagt: Auch ohne Antwort kann es gewirkt
+     * haben, und beim naechsten Versuch weist die Datenbank sie nach Ablauf des Stornofensters trotzdem ab.
+     */
+    private suspend fun storniere(id: String): Schreibergebnis.Fehler? {
+        val fehler = daten.storniereGetraenk(id) as? Schreibergebnis.Fehler
+        if (fehler != null) {
+            withTimeoutOrNull(NACHSEHEN) { ladenUndWarten(Ladeart.STILL, leise = true) }
+            return fehler.takeIf { stand.inhalt?.buchungen?.firstOrNull { it.id == id }?.storniertAm == null }
         }
+        // Die Summe stimmt sofort, auch wenn das Nachladen scheitert.
+        val jetzt = Instant.now().toString()
+        val buchungen = stand.inhalt?.buchungen?.map { if (it.id == id) it.copy(storniertAm = jetzt) else it }
+        stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen))
+        viewModelScope.launch { ladenUndWarten(Ladeart.STILL, leise = true) }
+        return null
     }
 
-    fun meldungSchliessen() {
-        meldungAus?.cancel()
+    private fun melde(ok: Boolean, text: String): Knopfstand {
+        stand = stand.copy(meldung = Hinweis(ok, text))
+        return Knopfstand.Ruhe
+    }
+
+    fun gemeldet() {
         stand = stand.copy(meldung = null)
     }
 
@@ -335,10 +444,10 @@ class GetraenkeAktionen(
     val aendern: (String, Int) -> Unit = { _, _ -> },
     val eintragen: () -> Unit = {},
     val zuruecknehmen: (String) -> Unit = {},
-    val meldungSchliessen: () -> Unit = {},
+    val gemeldet: () -> Unit = {},
     /** Die eben eingetragenen Entnahmen zuruecknehmen. */
     val rueckgaengig: () -> Unit = {},
-    /** "Dein Monat" fuehrt zu den Entnahmen ("Zuletzt"). */
+    /** "Dein Monat" und "Entnahmen ansehen" fuehren zu den Entnahmen ("Zuletzt"). */
     val zuletzt: () -> Unit = {},
 )
 
@@ -356,14 +465,18 @@ private fun takt(modell: GetraenkeModell): Instant {
     return jetzt
 }
 
-private fun aktionen(modell: GetraenkeModell, zuletzt: () -> Unit) = GetraenkeAktionen(
-    nachladen = { modell.laden(Ladeart.NACHLADEN) },
+/** `zuletzt`: der Weg zu den Entnahmen; null, wenn sie schon dastehen. */
+internal fun aktionen(modell: GetraenkeModell, zuletzt: (() -> Unit)?) = GetraenkeAktionen(
+    nachladen = { modell.laden(Ladeart.NACHLADEN, gesehen = zuletzt == null) },
     aendern = modell::aendern,
     eintragen = modell::eintragen,
     zuruecknehmen = modell::zuruecknehmen,
-    meldungSchliessen = modell::meldungSchliessen,
+    gemeldet = modell::gemeldet,
     rueckgaengig = modell::rueckgaengig,
-    zuletzt = zuletzt,
+    zuletzt = {
+        modell.nachsehen()
+        zuletzt?.invoke()
+    },
 )
 
 /** Das Modell der Getraenke; "Zuletzt" holt es sich vom Eintrag des Reiters (VereinGraph). */
@@ -390,6 +503,7 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
         jetzt = takt(modell),
         kopf = kopf,
         aktionen = aktionen(modell, zuletzt),
+        vorgaenge = modell.vorgaenge,
         mitglied = ich?.mitglied,
         nurMitglieder = { NurFuerMitglieder(it) },
     )
@@ -398,7 +512,7 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
 /** "Zuletzt" als eigene Seite hinter "Dein Monat" (ZuletztSeite in iOS). */
 @Composable
 fun ZuletztAnsicht(modell: GetraenkeModell, zurueck: () -> Unit) {
-    ZuletztSeite(stand = modell.stand, jetzt = takt(modell), zurueck = zurueck, aktionen = aktionen(modell) {})
+    ZuletztSeite(stand = modell.stand, jetzt = takt(modell), zurueck = zurueck, aktionen = aktionen(modell, zuletzt = null), vorgaenge = modell.vorgaenge)
 }
 
 @Composable
@@ -408,6 +522,7 @@ fun GetraenkeSeite(
     jetzt: Instant,
     kopf: @Composable () -> Unit,
     aktionen: GetraenkeAktionen,
+    vorgaenge: GetraenkeVorgaenge = remember { GetraenkeVorgaenge() },
     /** false: kein Mitglied, statt der Karte der Weg zum Antrag. */
     mitglied: Boolean? = null,
     nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
@@ -417,13 +532,8 @@ fun GetraenkeSeite(
     val inhalt = stand.inhalt
     val summe = Getraenke.basketSummary(inhalt?.karte.orEmpty(), korb)
 
-    LaunchedEffect(stand.rueckgaengig) {
-        if (stand.rueckgaengig != null) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
-    }
-    LaunchedEffect(stand.meldung) {
-        val m = stand.meldung ?: return@LaunchedEffect
-        haptik.performHapticFeedback(if (m.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
-    }
+    var leiste by remember { mutableIntStateOf(0) }
+    val verdeckt = with(LocalDensity.current) { leiste.toDp() }
 
     Box(Modifier.fillMaxSize().background(f.bg)) {
         TennisAktualisieren(stand.aktualisiert, aktionen.nachladen) {
@@ -434,7 +544,7 @@ fun GetraenkeSeite(
                     .statusBarsPadding()
                     .padding(horizontal = Entwurf.rand)
                     // Platz fuer die Leiste unten, damit die letzte Zeile frei bleibt.
-                    .padding(bottom = if (summe.count > 0 || stand.rueckgaengig != null) 96.dp else 28.dp),
+                    .padding(bottom = if (summe.count > 0 || stand.rueckgaengig != null || vorgaenge.grundUnten) maxOf(96.dp, verdeckt + 20.dp) else 28.dp),
             ) {
                 kopf()
                 Spacer(Modifier.height(18.dp))
@@ -474,33 +584,91 @@ fun GetraenkeSeite(
             }
         }
 
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(horizontal = Abstand.m).padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AnimatedVisibility(stand.meldung != null, enter = fadeIn(), exit = fadeOut()) {
-                stand.meldung?.let { Meldungsleiste(it, aktionen.meldungSchliessen) }
-            }
+        Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = Abstand.m)) {
+            Meldungen(stand.meldung, Modifier.padding(bottom = 8.dp), aktionen.gemeldet)
+            Leiste(stand, summe, aktionen, vorgaenge, Modifier.onSizeChanged { leiste = it.height })
+        }
+    }
+}
+
+/** Was unten ueber der Karte schwebt: "Rückgängig" und die Korbleiste, darueber jeweils der Grund. */
+@Composable
+private fun Leiste(
+    stand: GetraenkeStand,
+    summe: Korbsumme<Getraenk>,
+    aktionen: GetraenkeAktionen,
+    vorgaenge: GetraenkeVorgaenge,
+    modifier: Modifier,
+) {
+    val haptik = LocalHapticFeedback.current
+    val eintragen = vorgaenge.eintragen
+    val gewaehlt = summe.count > 0
+    // Mit grosser Schrift passt der Grund nicht ins Bild. Dann scrollt die Leiste in sich, und die Karte bleibt erreichbar.
+    val enger = if (vorgaenge.grundUnten) Modifier.hoechstensZweiDrittel().verticalScroll(rememberScrollState()).padding(top = 8.dp) else Modifier
+    Column(modifier.then(enger).padding(bottom = 8.dp)) {
+        KnopfGruppe(vorgaenge.rueckgaengig, inLeiste = true) { bild ->
+            EntnahmenAnsehen(bild.amKnopf != null, aktionen.zuletzt)
             AnimatedVisibility(stand.rueckgaengig != null, enter = slideInVertically { it } + fadeIn(), exit = fadeOut()) {
                 stand.rueckgaengig?.let { r ->
-                    key(r.nummer) { RueckgaengigLeiste(r.text, stand.laeuft, rueckgaengig = aktionen.rueckgaengig) }
+                    key(r.nummer) {
+                        val neu = remember { eintragen.angesagt != eintragen.nummer }
+                        LaunchedEffect(Unit) {
+                            eintragen.angesagt = eintragen.nummer
+                            eintragen.spueren(haptik)
+                        }
+                        val laeuft = vorgaenge.rueckgaengig.laeuft
+                        RueckgaengigLeiste(r.text, laeuft, gesperrt = stand.laeuft, vorlesen = neu, rueckgaengig = aktionen.rueckgaengig)
+                    }
                 }
             }
-            val dauer = if (ruhig()) 0 else 220
-            AnimatedContent(
-                targetState = summe.takeIf { it.count > 0 },
-                contentKey = { it != null },
-                transitionSpec = { (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null) },
-                label = "Auswahl",
-            ) { auswahl ->
-                if (auswahl != null) {
-                    // Beim Ausblenden bleibt die alte Summe sichtbar, die Aktion endet sofort.
-                    val eintragen = aktionen.eintragen.takeIf { summe.count > 0 }
-                    Korbleiste(auswahl.count, auswahl.lines.size, auswahl.totalCents, stand.laeuft, eintragen)
+        }
+        if (gewaehlt && (stand.rueckgaengig != null || vorgaenge.rueckgaengig.grund != null)) Spacer(Modifier.height(8.dp))
+        KnopfGruppe(eintragen, inLeiste = true) { bild ->
+            Column {
+                EntnahmenAnsehen(bild.amKnopf?.ohneAntwort == true, aktionen.zuletzt, Modifier.padding(bottom = if (gewaehlt) 8.dp else 0.dp))
+                val dauer = if (ruhig()) 0 else 220
+                AnimatedContent(
+                    targetState = summe.takeIf { gewaehlt },
+                    contentKey = { it != null },
+                    transitionSpec = { (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null) },
+                    label = "Auswahl",
+                ) { auswahl ->
+                    if (auswahl != null) {
+                        // Beim Ausblenden bleibt die alte Summe sichtbar, die Aktion endet sofort.
+                        Korbleiste(auswahl.count, auswahl.lines.size, auswahl.totalCents, stand.laeuft, bild, aktionen.eintragen.takeIf { gewaehlt })
+                    }
                 }
             }
         }
     }
+}
+
+private fun Modifier.hoechstensZweiDrittel(): Modifier = layout { messbar, grenzen ->
+    val p = messbar.measure(grenzen.copy(minHeight = 0, maxHeight = grenzen.maxHeight * 2 / 3))
+    layout(p.width, p.height) { p.place(0, 0) }
+}
+
+/** Der Weg dorthin, wo steht, was wirklich gebucht ist. "Dein Monat" fehlt, solange das offen ist. */
+@Composable
+private fun EntnahmenAnsehen(zeigen: Boolean, aktion: () -> Unit, modifier: Modifier = Modifier) {
+    AnimatedVisibility(zeigen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        GrossKnopf("Entnahmen ansehen", modifier, stil = GrossStil.ZWEIT, aktion = aktion)
+    }
+}
+
+/** Die Meldung des Modells, einmal und auf der Seite, die gerade vorn ist. */
+@Composable
+private fun Meldungen(meldung: Hinweis?, modifier: Modifier, gemeldet: () -> Unit) {
+    val haptik = LocalHapticFeedback.current
+    val snackbar = remember { SnackbarHostState() }
+    val lebt by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    MeldungZeigen(meldung, aktiv = lebt == Lifecycle.State.RESUMED, snackbar = snackbar) {
+        haptik.performHapticFeedback(if (meldung?.ok == true) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
+        // Die neue wartet nicht, bis die vorige von selbst geht.
+        snackbar.currentSnackbarData?.dismiss()
+        gemeldet()
+    }
+    SnackbarHost(snackbar) { Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { RueckmeldungAusSnackbar(it) } }
 }
 
 // ---- Der laufende Monat ----------------------------------------------------------
@@ -615,7 +783,13 @@ private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, fehlgeschlage
 
 /** Die Monatsseite wie im Entwurf: gross der Monat, die Summe auf Hellblau, die Entnahmen je Tag. */
 @Composable
-fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, aktionen: GetraenkeAktionen) {
+fun ZuletztSeite(
+    stand: GetraenkeStand,
+    jetzt: Instant,
+    zurueck: () -> Unit,
+    aktionen: GetraenkeAktionen,
+    vorgaenge: GetraenkeVorgaenge = remember { GetraenkeVorgaenge() },
+) {
     val f = TcmTheme.farben
     val inhalt = stand.inhalt
     Box(Modifier.fillMaxSize().background(f.bg)) {
@@ -647,7 +821,8 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
                         FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
                     }
                     if (inhalt?.buchungen == null) {
-                        if (stand.laedt) Ladekreis()
+                        // Nach einer Buchung ohne Antwort zaehlt die alte Liste nicht mehr, bis die neue da ist.
+                        if (stand.laedt || stand.fehler == null) Ladekreis()
                     } else {
                         Row(
                             Modifier
@@ -675,7 +850,9 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
                                 buchungen.forEachIndexed { i, b ->
                                     key(b.id) {
                                         if (i > 0) Trennlinie(0.dp)
-                                        Entnahme(b, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, aktionen.zuruecknehmen)
+                                        Entnahme(b, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, vorgaenge.zeile(b.id)) {
+                                            aktionen.zuruecknehmen(b.id)
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.height(18.dp))
@@ -686,13 +863,8 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
                 }
             }
         }
-        AnimatedVisibility(
-            stand.meldung != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = Abstand.m).padding(bottom = 8.dp),
-        ) {
-            stand.meldung?.let { Meldungsleiste(it, aktionen.meldungSchliessen) }
+        Box(Modifier.align(Alignment.BottomCenter)) {
+            Meldungen(stand.meldung, Modifier.padding(horizontal = Abstand.m).padding(bottom = 8.dp), aktionen.gemeldet)
         }
     }
 }
@@ -703,7 +875,8 @@ private fun Entnahme(
     jetzt: Instant,
     laeuft: Boolean,
     markiert: Boolean,
-    zuruecknehmen: (String) -> Unit,
+    vorgang: Knopfvorgang,
+    zuruecknehmen: () -> Unit,
 ) {
     val f = TcmTheme.farben
     val zurueck = b.storniertAm != null
@@ -712,40 +885,45 @@ private fun Entnahme(
     val grund by animateColorAsState(if (markiert) f.blueSoft else Color.Transparent, label = "markiert")
     val strich = if (zurueck) TextDecoration.LineThrough else null
     val farbe = if (zurueck) f.muted else f.ink
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(grund)
-            .heightIn(min = Groesse.zeile)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    KnopfGruppe(vorgang, Modifier.background(grund), mitKarte = false) { bild ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = Groesse.zeile)
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    VereinLogik.entnahmeTitel(b),
+                    style = Entwurf.schrift(18.sp, FontWeight.SemiBold).copy(textDecoration = strich),
+                    color = farbe,
+                )
+                Text(VereinLogik.entnahmeUhrzeit(b), style = Entwurf.subheadline.copy(textDecoration = strich), color = f.muted)
+            }
+            // Laeuft das Fenster waehrend des Sendens ab, bleibt der Knopf bis zum Ergebnis.
+            if (stornierbar || vorgang.gesperrt) {
+                val druck = rememberKnopfdruck(laeuft && !vorgang.gesperrt, vorgang = vorgang)
+                Box(
+                    Modifier
+                        .druckbar(druck, zuruecknehmen)
+                        .eintauchen(druck, CircleShape, f.blueSoft, klein = true, bild = bild, getoent = f.blueInk)
+                        .ladezustand(bild)
+                        .semantics { contentDescription = "${b.getraenkName ?: ""} zurücknehmen" }
+                        .heightIn(min = 32.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Knopfaufschrift("Zurücknehmen", f.blueInk, bild, Entwurf.schrift(15.sp, FontWeight.SemiBold))
+                }
+            }
             Text(
-                VereinLogik.entnahmeTitel(b),
-                style = Entwurf.schrift(18.sp, FontWeight.SemiBold).copy(textDecoration = strich),
+                Geld.formatCents(b.summeCent ?: 0),
+                style = Entwurf.schrift(18.sp, FontWeight.Bold).copy(textDecoration = strich, fontFeatureSettings = "tnum"),
                 color = farbe,
             )
-            Text(VereinLogik.entnahmeUhrzeit(b), style = Entwurf.subheadline.copy(textDecoration = strich), color = f.muted)
         }
-        if (stornierbar) {
-            Text(
-                "Zurücknehmen",
-                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-                color = f.blueInk,
-                modifier = Modifier
-                    .knopf(CircleShape, f.blueSoft, klein = true, gesperrt = laeuft) { zuruecknehmen(b.id) }
-                    .semantics { contentDescription = "${b.getraenkName ?: ""} zurücknehmen" }
-                    .heightIn(min = 32.dp)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-        Text(
-            Geld.formatCents(b.summeCent ?: 0),
-            style = Entwurf.schrift(18.sp, FontWeight.Bold).copy(textDecoration = strich, fontFeatureSettings = "tnum"),
-            color = farbe,
-        )
     }
 }
 
@@ -753,37 +931,35 @@ private fun Entnahme(
 
 /** Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil. */
 @Composable
-private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, eintragen: (() -> Unit)?) {
+private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, bild: Knopfbild, eintragen: (() -> Unit)?) {
     val f = TcmTheme.farben
     val schrift = Entwurf.headline.copy(fontFeatureSettings = "tnum")
-    val druck = rememberKnopfdruck(laeuft)
+    val druck = rememberKnopfdruck(laeuft && !bild.vorgang.gesperrt, vorgang = bild.vorgang)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .then(if (eintragen == null) Modifier.schluckeTipps() else Modifier.druckbar(druck, eintragen))
-            .eintauchen(druck, CircleShape, f.blue, schwebt = 12.dp)
+            .then(if (eintragen == null) Modifier.schluckeTipps() else Modifier.druckbar(druck, eintragen).ladezustand(bild))
+            .eintauchen(druck, CircleShape, f.blue, schwebt = 12.dp, bild = bild)
             .clearAndSetSemantics {
                 if (eintragen != null) {
-                    val stand = if (laeuft) "Wird eingetragen …" else "Noch nicht eingetragen. Jetzt eintragen"
-                    contentDescription = "${VereinLogik.korbZeile(stueck, sorten, betrag)}. $stand"
+                    contentDescription = "${VereinLogik.korbZeile(stueck, sorten, betrag)}. Noch nicht eingetragen. Jetzt eintragen"
                 }
             }
-            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+            // Wie Knopfaufschrift: Nie ist nur ein Stueck davon zu sehen.
+            .onSizeChanged { bild.schriftBreite = it.width }
+            .graphicsLayer { alpha = if (bild.schriftPasst) bild.schrift.value else 0f },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Text(if (laeuft) "Wird eingetragen …" else "Jetzt eintragen", style = schrift, color = f.onBrand)
+            Text("Jetzt eintragen", style = schrift, color = f.onBrand)
             Text(VereinLogik.korbMenge(stueck, sorten), style = Entwurf.schrift(13.sp, FontWeight.Medium), color = f.onBrand)
         }
         Text(Geld.formatCents(betrag), style = schrift, color = f.onBrand)
-        Box(Modifier.size(40.dp).background(if (laeuft) Color.Transparent else f.onBrand, CircleShape), contentAlignment = Alignment.Center) {
-            if (laeuft) {
-                CircularProgressIndicator(color = f.onBrand, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-            } else {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = f.blue, modifier = Modifier.size(20.dp))
-            }
+        Box(Modifier.size(40.dp).background(f.onBrand, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = f.blue, modifier = Modifier.size(20.dp))
         }
     }
 }

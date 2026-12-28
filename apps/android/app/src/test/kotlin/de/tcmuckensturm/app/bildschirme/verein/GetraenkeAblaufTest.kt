@@ -1,0 +1,571 @@
+package de.tcmuckensturm.app.bildschirme.verein
+
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.bildschirme.NOCH_EINMAL
+import de.tcmuckensturm.app.bildschirme.plaetze.NACHSEHEN
+import de.tcmuckensturm.app.daten.EigenesGetraenk
+import de.tcmuckensturm.app.daten.Getraenk
+import de.tcmuckensturm.app.daten.GetraenkeQuelle
+import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.Schreibergebnis
+import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.Geld
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Eintragen, "Rückgängig" und Zuruecknehmen vom Tipp bis zum Ergebnis, mit gestellter Uhr. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class GetraenkeAblaufTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** Haelt jedes Schreiben an, bis der Test antwortet. `liste` ist, was in der Datenbank steht. */
+    private class Datenbank(vararg entnahmen: EigenesGetraenk) : GetraenkeQuelle {
+        var liste = entnahmen.toList()
+        val gebucht = mutableListOf<String>()
+        val storniert = mutableListOf<String>()
+        val antworten = mutableListOf<CompletableDeferred<Schreibergebnis<String>>>()
+        var ladbar = true
+
+        /** Haelt das Laden an; was danach kommt, ist der Stand von davor. */
+        var wartet: CompletableDeferred<Unit>? = null
+
+        fun zurueck(id: String) {
+            liste = liste.map { if (it.id == id) it.copy(storniertAm = "2026-10-20T10:01:00Z") else it }
+        }
+
+        override suspend fun getraenkekarte() = KARTE
+        override suspend fun eigeneGetraenke(): List<EigenesGetraenk> {
+            val jetzt = liste
+            wartet?.await()
+            if (!ladbar) throw Meldung("Keine Verbindung zum Server.")
+            return jetzt
+        }
+        override suspend fun meinName() = null
+        override suspend fun bucheGetraenk(getraenkId: String, menge: Int): Schreibergebnis<String> {
+            gebucht += "$menge $getraenkId"
+            return warte()
+        }
+        override suspend fun storniereGetraenk(entnahmeId: String): Schreibergebnis<Unit> {
+            storniert += entnahmeId
+            return when (val r = warte()) {
+                is Schreibergebnis.Ok -> Schreibergebnis.Ok(Unit)
+                is Schreibergebnis.Fehler -> r
+            }
+        }
+        private suspend fun warte() = CompletableDeferred<Schreibergebnis<String>>().also { antworten += it }.await()
+    }
+
+    private enum class Ort { KARTE, ZULETZT, ANDERSWO }
+
+    private val zustand = VereinZustand(object : Reiterspeicher {
+        override fun lesen(): String? = null
+        override fun schreiben(wert: String) = Unit
+    })
+    private val speicher = ViewModelStore()
+    private lateinit var m: GetraenkeModell
+    private var ort by mutableStateOf(Ort.KARTE)
+    private var breite by mutableStateOf(412.dp)
+    private var hoehe by mutableStateOf(915.dp)
+    private var schrift by mutableStateOf(1f)
+
+    private val impulse = mutableListOf<HapticFeedbackType>()
+    private val ja get() = impulse.count { it == HapticFeedbackType.Confirm }
+    private val nein get() = impulse.count { it == HapticFeedbackType.Reject }
+    private val fuehler = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { impulse += hapticFeedbackType }
+    }
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+
+    private fun setzeInhalt() = compose.runOnUiThread {
+        compose.activity.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides fuehler, LocalDensity provides Density(LocalDensity.current.density, schrift)) {
+                TcmTheme(dunkel = false) {
+                    Box(Modifier.size(breite, hoehe)) {
+                        when (ort) {
+                            Ort.KARTE -> GetraenkeSeite(
+                                m.stand, zustand.korb, Instant.now(), kopf = {}, aktionen(m) { ort = Ort.ZULETZT }, m.vorgaenge,
+                            )
+                            Ort.ZULETZT -> ZuletztAnsicht(m) { ort = Ort.KARTE }
+                            Ort.ANDERSWO -> Unit
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun zeige(q: Datenbank, korb: Map<String, Int> = emptyMap(), start: Ort = Ort.KARTE) {
+        ort = start
+        compose.runOnUiThread { m = GetraenkeModell(q, zustand).also { speicher.put("modell", it) } }
+        zustand.korb = korb
+        setzeInhalt()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    private fun drehen() {
+        compose.activityRule.scenario.recreate()
+        setzeInhalt()
+        compose.waitForIdle()
+        warte(1_000)
+    }
+
+    private fun zu(neu: Ort) {
+        ort = neu
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun knopf(name: String): SemanticsNodeInteraction =
+        compose.onNode((hasText(name) or hasContentDescription(name, substring = true)) and hasClickAction())
+
+    private fun tippe(name: String) {
+        knopf(name).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun Datenbank.antworte(r: Schreibergebnis<String>) {
+        compose.runOnUiThread { assertTrue("wartet niemand auf diese Antwort", antworten.last().complete(r)) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun Datenbank.gibFrei() = compose.runOnUiThread { wartet?.complete(Unit); wartet = null }.also {
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun ziehen(gesehen: Boolean) {
+        compose.runOnUiThread { m.laden(Ladeart.NACHLADEN, gesehen) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun zaehle(text: String) = compose.onAllNodes(hasText(text, substring = true))
+    private fun steht(text: String, mal: Int = 1) = zaehle(text).assertCountEquals(mal)
+    private val laedt = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
+    private val vorgelesen = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and hasAnyDescendant(hasText("Rückgängig"))
+    private val grund get() = m.vorgaenge.alle.firstNotNullOfOrNull { it.grund }?.text
+
+    private val ohneAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
+    private fun nein(text: String) = Schreibergebnis.Fehler(text)
+    private fun Datenbank.bucheEin(id: String, name: String = "Wasser", menge: Int = 1) {
+        liste = liste + entnahme(id, name, menge)
+        antworte(Schreibergebnis.Ok(id))
+    }
+
+    // ---- Eintragen ------------------------------------------------------------------
+
+    @Test
+    fun allesEingetragen() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 2, "saft" to 1))
+        tippe(EINTRAGEN)
+        tippe(EINTRAGEN)
+        assertEquals("ein zweiter Tipp sendet nichts", listOf("2 wasser"), q.gebucht)
+        knopf("Bier: eins mehr").assertIsNotEnabled()
+        q.bucheEin("w", menge = 2)
+        assertEquals(listOf("2 wasser", "1 saft"), q.gebucht)
+        q.bucheEin("s", "Saft")
+        // Sofort, ohne Haken davor.
+        steht("Eingetragen: 2× Wasser, 1× Saft.")
+        knopf("Rückgängig").assertIsEnabled()
+        assertEquals(emptyMap<String, Int>(), zustand.korb)
+        assertEquals("einmal zu spüren", 1 to 0, ja to nein)
+        compose.onAllNodes(vorgelesen).assertCountEquals(1)
+        drehen()
+        steht("Eingetragen: 2× Wasser, 1× Saft.")
+        assertEquals("nach dem Drehen nicht noch einmal", 1, ja)
+        compose.onAllNodes(vorgelesen).assertCountEquals(0)
+        assertEquals(2, q.gebucht.size)
+    }
+
+    /** Der Knopf laedt, behaelt aber seine Aufschrift. Drehen sendet nichts noch einmal. */
+    @Test
+    fun ladenAnDerLeiste() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        warte(600)
+        compose.onAllNodes(laedt).assertCountEquals(1)
+        compose.onAllNodes(hasText("Jetzt eintragen"), useUnmergedTree = true).assertCountEquals(1)
+        drehen()
+        knopf(EINTRAGEN).assertIsNotEnabled()
+        q.bucheEin("w")
+        assertEquals(listOf("1 wasser"), q.gebucht)
+        // Danach nimmt dieselbe Leiste wieder etwas an.
+        tippe("Saft: eins mehr")
+        tippe(EINTRAGEN)
+        assertEquals(listOf("1 wasser", "1 saft"), q.gebucht)
+    }
+
+    @Test
+    fun abgelehntStehtUeberDerLeiste() {
+        val q = Datenbank()
+        zeige(q, mapOf("saft" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(nein("Artikel nicht verfügbar."))
+        warte(1_000)
+        val text = "Nicht eingetragen: 1× Saft (Artikel nicht verfügbar)."
+        steht(text)
+        assertEquals(0 to 1, ja to nein)
+        assertEquals(mapOf("saft" to 1), zustand.korb)
+        knopf(EINTRAGEN).assertIsEnabled()
+        val leiste = knopf(EINTRAGEN).rand()
+        assertTrue("der Grund steht über der Leiste", zaehle(text)[0].rand().bottom <= leiste.top)
+        drehen()
+        steht(text)
+        assertEquals(1, nein)
+        tippe("Saft: eins weniger")
+        warte(500)
+        steht(text, 0)
+        steht("Nicht eingetragen", 0)
+    }
+
+    /** Was eingetragen ist, geht aus dem Korb; der zweite Versuch bucht es nicht noch einmal. */
+    @Test
+    fun teilfehlerKommtSofort() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 2, "saft" to 1))
+        tippe(EINTRAGEN)
+        q.bucheEin("w", menge = 2)
+        q.antworte(nein("Artikel nicht verfügbar."))
+        // Ohne den roten Kreis, der erst 220 ms braucht.
+        steht("Nicht eingetragen: 1× Saft (Artikel nicht verfügbar). Eingetragen: 2× Wasser.")
+        steht("Rückgängig", 0)
+        warte(1_000)
+        knopf("1 Getränk · 1 Sorte").assertIsEnabled()
+        tippe(EINTRAGEN)
+        q.bucheEin("s", "Saft")
+        assertEquals(listOf("2 wasser", "1 saft", "1 saft"), q.gebucht)
+        steht("Eingetragen: 1× Saft.")
+        warte(1_000)
+        steht("Nicht eingetragen", 0)
+    }
+
+    /** Noch einmal gebucht, kostete es vielleicht doppelt: Der Grund bleibt, bis jemand die Entnahmen gesehen hat. */
+    @Test
+    fun ohneAntwortFuehrtZuDenEntnahmen() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 2, "saft" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        val offen = "Keine Antwort erhalten. 2× Wasser ist vielleicht schon eingetragen."
+        steht(offen)
+        steht("Nicht eingetragen: 1× Saft (Nicht gesendet).")
+        warte(1_000)
+        assertEquals("nach der fehlenden Antwort geht nichts mehr hinaus", listOf("2 wasser"), q.gebucht)
+        assertEquals(mapOf("saft" to 1), zustand.korb)
+        steht(ERNEUT_VERSUCHEN, 0)
+        steht(NOCH_EINMAL, 0)
+        tippe("Wasser: eins mehr")
+        warte(500)
+        steht(offen)
+        q.ladbar = false
+        tippe("Entnahmen ansehen")
+        assertEquals(Ort.ZULETZT, ort)
+        zu(Ort.KARTE)
+        steht(offen)
+        q.ladbar = true
+        tippe("Entnahmen ansehen")
+        zu(Ort.KARTE)
+        warte(500)
+        steht(offen, 0)
+        steht("Entnahmen ansehen", 0)
+        assertEquals(1, nein)
+    }
+
+    /** Auch wenn der Korb jetzt leer ist und ohne Netz "Dein Monat" fehlt. */
+    @Test
+    fun ohneAntwortMitLeeremKorb() {
+        val q = Datenbank(entnahme("alt"))
+        zeige(q, mapOf("wasser" to 1))
+        q.ladbar = false
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        steht("DEIN MONAT", 0)
+        steht("1× Wasser ist vielleicht schon eingetragen")
+        compose.onAllNodes(hasContentDescription(EINTRAGEN, substring = true)).assertCountEquals(0)
+        tippe("Entnahmen ansehen")
+        steht("Bisher", 0)
+        q.ladbar = true
+        q.liste = q.liste + entnahme("w")
+        tippe(NOCH_EINMAL)
+        steht("Bisher")
+        steht(Geld.formatCents(300))
+        assertNull(grund)
+        assertEquals(1, q.gebucht.size)
+    }
+
+    /** Was schon unterwegs war, als die Antwort ausblieb, weiss davon nichts. */
+    @Test
+    fun aelteresNachsehenBeantwortetNichts() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1), start = Ort.KARTE)
+        tippe(EINTRAGEN)
+        zu(Ort.ZULETZT)
+        val alt = CompletableDeferred<Unit>().also { q.wartet = it }
+        ziehen(gesehen = true)
+        q.wartet = null
+        q.antworte(ohneAntwort)
+        compose.runOnUiThread { alt.complete(Unit) }
+        warte(64)
+        zu(Ort.KARTE)
+        warte(1_000)
+        steht("1× Wasser ist vielleicht schon eingetragen")
+        assertEquals(1, nein)
+    }
+
+    // ---- Rueckgaengig ---------------------------------------------------------------
+
+    private fun zeigeRueckgaengig(q: Datenbank) {
+        zeige(q, mapOf("wasser" to 2, "saft" to 1, "bier" to 1))
+        tippe(EINTRAGEN)
+        q.bucheEin("w", menge = 2)
+        q.bucheEin("s", "Saft")
+        q.bucheEin("b", "Bier")
+        impulse.clear()
+        tippe("Rückgängig")
+    }
+
+    @Test
+    fun rueckgaengigGelingt() {
+        val q = Datenbank()
+        zeigeRueckgaengig(q)
+        for (id in listOf("w", "s", "b")) {
+            assertEquals(id, q.storniert.last())
+            q.zurueck(id)
+            q.antworte(Schreibergebnis.Ok(""))
+        }
+        steht("Zurückgenommen.")
+        compose.onAllNodes(hasContentDescription("Summe diesen Monat: ${Geld.formatCents(0)}", substring = true)).assertCountEquals(1)
+        assertEquals(1 to 0, ja to nein)
+        drehen()
+        assertEquals(1, ja)
+        assertEquals(3, q.storniert.size)
+    }
+
+    @Test
+    fun rueckgaengigBleibtMittendrinStehen() {
+        val q = Datenbank()
+        zeigeRueckgaengig(q)
+        q.zurueck("w")
+        q.antworte(Schreibergebnis.Ok(""))
+        q.antworte(nein("Das geht nicht."))
+        steht("Nicht zurückgenommen: 1× Saft (Das geht nicht), 1× Bier. Zurückgenommen: 2× Wasser.")
+        assertEquals("danach geht nichts mehr hinaus", listOf("w", "s"), q.storniert)
+        steht("Eingetragen:", 0)
+        warte(1_000)
+        assertEquals(0 to 1, ja to nein)
+        tippe("Entnahmen ansehen")
+        assertEquals(Ort.ZULETZT, ort)
+        assertNull(grund)
+    }
+
+    @Test
+    fun rueckgaengigOhneAntwort() {
+        val q = Datenbank()
+        zeigeRueckgaengig(q)
+        // Die erste kam trotzdem an: Das sagt die neu geladene Entnahme, und es geht weiter.
+        q.zurueck("w")
+        q.antworte(ohneAntwort)
+        assertEquals(listOf("w", "s"), q.storniert)
+        q.ladbar = false
+        q.antworte(ohneAntwort)
+        steht(
+            "Keine Antwort erhalten. 1× Saft ist vielleicht schon zurückgenommen. Prüfe zuerst deine Entnahmen im laufenden Monat. " +
+                "Nicht zurückgenommen: 1× Bier. Zurückgenommen: 2× Wasser.",
+        )
+        assertEquals(listOf("w", "s"), q.storniert)
+    }
+
+    // ---- Zuruecknehmen --------------------------------------------------------------
+
+    private fun zeigeZuletzt(q: Datenbank) = zeige(q, start = Ort.ZULETZT)
+
+    /** Nur die ausgeloeste Zeile zeigt etwas; die andere ist gesperrt. */
+    @Test
+    fun jedeZeileFuerSich() {
+        val q = Datenbank(entnahme("w"), entnahme("s", "Saft"))
+        zeigeZuletzt(q)
+        tippe("Wasser zurücknehmen")
+        warte(600)
+        compose.onAllNodes(laedt).assertCountEquals(1)
+        compose.onNode(laedt and hasContentDescription("Wasser zurücknehmen")).assertExists()
+        knopf("Saft zurücknehmen").assertIsNotEnabled()
+        tippe("Saft zurücknehmen")
+        q.antworte(nein("Das geht nicht."))
+        warte(1_000)
+        assertEquals(listOf("w"), q.storniert)
+        steht("Das geht nicht.")
+        val grund = zaehle("Das geht nicht.")[0].rand()
+        assertTrue(grund.top >= knopf("Wasser zurücknehmen").rand().bottom && grund.bottom <= knopf("Saft zurücknehmen").rand().top)
+        assertEquals(0 to 1, ja to nein)
+        drehen()
+        steht("Das geht nicht.")
+        assertEquals(1, nein)
+        // Die naechste Aktion raeumt den Grund ab.
+        tippe("Saft zurücknehmen")
+        warte(500)
+        steht("Das geht nicht.", 0)
+        q.zurueck("s")
+        q.antworte(Schreibergebnis.Ok(""))
+        steht("Zurückgenommen.")
+        assertEquals(1 to 1, ja to nein)
+    }
+
+    @Test
+    fun zurueckgenommenStimmtDieSummeSofort() {
+        val q = Datenbank(entnahme("w"), entnahme("s", "Saft"))
+        zeigeZuletzt(q)
+        steht(Geld.formatCents(300))
+        tippe("Wasser zurücknehmen")
+        q.ladbar = false
+        q.antworte(Schreibergebnis.Ok(""))
+        steht(Geld.formatCents(300), 0)
+        assertEquals("s", m.stand.inhalt!!.buchungen!!.single { it.storniertAm == null }.id)
+        assertNull("die Liste stimmt, also kein Ladefehler", m.stand.fehler)
+    }
+
+    /** Auch wenn das Nachsehen nicht antwortet, bleibt die Zeile nicht ewig gesperrt. */
+    @Test
+    fun zuruecknehmenOhneAntwort() {
+        val q = Datenbank(entnahme("w"))
+        zeigeZuletzt(q)
+        tippe("Wasser zurücknehmen")
+        q.wartet = CompletableDeferred()
+        q.antworte(ohneAntwort)
+        assertTrue(m.stand.laeuft)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NACHSEHEN))
+        warte(1_000)
+        steht(VereinLogik.ZURUECKNEHMEN_OFFEN)
+        knopf("Wasser zurücknehmen").assertIsEnabled()
+        q.wartet = null
+        q.zurueck("w")
+        ziehen(gesehen = false)
+        warte(500)
+        steht(VereinLogik.ZURUECKNEHMEN_OFFEN, 0)
+        steht(Geld.formatCents(0))
+    }
+
+    /** Ist die Zeile nicht mehr zu sehen, sagt es die Seite, die offen ist, und nur sie. */
+    @Test
+    fun ergebnisNachDemVerlassen() {
+        val q = Datenbank(entnahme("w"))
+        zeigeZuletzt(q)
+        tippe("Wasser zurücknehmen")
+        zu(Ort.ANDERSWO)
+        q.antworte(nein("Das geht nicht."))
+        zu(Ort.KARTE)
+        warte(100)
+        steht("Das geht nicht.")
+        assertEquals(1, nein)
+        zu(Ort.ZULETZT)
+        warte(1_000)
+        steht("Das geht nicht.", 0)
+        assertEquals(1, nein)
+    }
+
+    // ---- Neuaufbau und Platz ----------------------------------------------------------
+
+    @Test
+    fun mitDemKontoEndetAlles() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1, "saft" to 1))
+        tippe(EINTRAGEN)
+        compose.runOnUiThread { speicher.clear() }
+        compose.runOnUiThread { q.antworten.last().complete(Schreibergebnis.Ok("w")) }
+        warte(1_000)
+        assertEquals("der Rest geht nicht an das nächste Konto", listOf("1 wasser"), q.gebucht)
+        assertNull(m.stand.rueckgaengig)
+    }
+
+    /** Auch mit grosser Schrift auf kleinem Bild ist alles zu erreichen, und die Karte bleibt sichtbar. */
+    @Test
+    fun grosseSchriftAufKleinemBild() {
+        breite = 320.dp
+        schrift = 2f
+        for (h in listOf(560.dp, 240.dp)) {
+            hoehe = h
+            val q = Datenbank()
+            compose.mainClock.autoAdvance = true
+            zeige(q, mapOf("wasser" to 2, "saft" to 1))
+            tippe(EINTRAGEN)
+            q.antworte(ohneAntwort)
+            warte(1_000)
+            val seite = with(compose.density) { Rect(0f, 0f, breite.toPx(), h.toPx()) }
+            val leiste = compose.onNode(hasScrollAction() and hasAnyDescendant(hasContentDescription(EINTRAGEN, substring = true)))
+            assertTrue("die Karte bleibt sichtbar", leiste.rand().top >= seite.height / 3 - 1)
+            for (name in listOf("Entnahmen ansehen", EINTRAGEN)) {
+                val ganz = knopf(name).fetchSemanticsNode()
+                leiste.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, ganz.positionInRoot.y + ganz.size.height - leiste.rand().bottom) }
+                warte(1_000)
+                val rand = knopf(name).rand()
+                assertTrue("$name bei $h: $rand", rand.height >= ganz.size.height - 1 && rand.bottom <= seite.bottom)
+            }
+        }
+    }
+
+    private fun SemanticsNodeInteraction.rand(): Rect = fetchSemanticsNode().boundsInRoot
+
+    private companion object {
+        const val EINTRAGEN = "Jetzt eintragen"
+        val KARTE = listOf(
+            Getraenk("wasser", "Wasser", "getraenk", "0,5 l", 150, 1),
+            Getraenk("saft", "Saft", "getraenk", "0,3 l", 200, 2),
+            Getraenk("bier", "Bier", "getraenk", "0,33 l", 250, 3),
+        )
+
+        fun entnahme(id: String, name: String = "Wasser", menge: Int = 1) = EigenesGetraenk(
+            id, name, menge, 150, "2026-10-20T10:00:00Z", stornierbarBis = "2099-01-01T10:00:00Z", quelle = "app",
+        )
+    }
+}
