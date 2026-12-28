@@ -4,6 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -23,6 +26,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.BlattFenster
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
@@ -87,7 +92,7 @@ class VeranstaltungAblaufTest {
         private suspend fun warte() = CompletableDeferred<Schreibergebnis<String>>().also { antworten += it }.await()
     }
 
-    private val jetzt = Zeit.datum("2026-10-20T10:00:00Z")!!
+    private var jetzt = Zeit.datum("2026-10-20T10:00:00Z")!!
     private val fest = MitgliedEvent(
         id = "e1", art = "fest", stand = "veroeffentlicht", titel = "Saisonabschlussfest", beginn = "2026-11-06T18:00:00Z",
         mitAnmeldung = true, anmeldeschluss = "2026-10-30T22:59:00Z", plaetze = 80, begleitpersonenErlaubt = true, personen = 62, warteliste = 0,
@@ -119,7 +124,7 @@ class VeranstaltungAblaufTest {
 
     private fun zeige(q: Datenbank): VeranstaltungModell {
         val m = modell(q)
-        gezeigt = { VeranstaltungSeite(m, jetzt, zurueck = {}, mitglied = true, nurMitglieder = {}) }
+        gezeigt = { VeranstaltungSeite(m, { jetzt }, zurueck = {}, mitglied = true, nurMitglieder = {}) }
         setzeInhalt()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -282,8 +287,10 @@ class VeranstaltungAblaufTest {
         tippe(Veranstaltungen.eventAnmeldenKnopf(vorher, 0))
         q.dabei(stand)
         q.antworte(ja(stand))
+        val sofort = haken
         drehen()
-        return haken
+        assertEquals("nach dem Drehen nicht noch einmal", sofort, haken)
+        return sofort
     }
 
     @Test
@@ -445,21 +452,48 @@ class VeranstaltungAblaufTest {
         val q = Datenbank(mitPreis)
         var m = modell(q)
         val neustart = StateRestorationTester(compose)
-        neustart.setContent { TcmTheme(dunkel = false) { VeranstaltungSeite(m, jetzt, zurueck = {}, mitglied = true, nurMitglieder = {}) } }
+        var halter by mutableStateOf(Halter())
+        neustart.setContent {
+            CompositionLocalProvider(LocalViewModelStoreOwner provides halter) {
+                TcmTheme(dunkel = false) { VeranstaltungSeite(m, { jetzt }, zurueck = {}, mitglied = true, nurMitglieder = {}) }
+            }
+        }
         compose.waitForIdle()
         oeffneMitUhr("Anmelden")
+        compose.mainClock.autoAdvance = false
+        tippe(absenden)
         q.dabei("angemeldet")
         m = modell(q)
+        halter = Halter()
         neustart.emulateSavedInstanceStateRestore()
-        compose.waitForIdle()
+        warte(1_500)
         blattOffen(false)
-        assertEquals(0, q.gesendet.size)
+        assertEquals("nie noch einmal", 1, q.gesendet.size)
+    }
+
+    private class Halter : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
     }
 
     private fun oeffneMitUhr(name: String) {
         knopf(name).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         blattOffen(true)
+    }
+
+    /** Waehrend der Haken steht, wird abgesagt: Das ist neuer als die Zusage. */
+    @Test
+    fun abgesagtWaehrendDesHakens() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.dabei("angemeldet")
+        q.e = q.e?.copy(stand = "abgesagt")
+        q.antworte(ja("angemeldet"))
+        warte(1_500)
+        blattOffen(false)
+        ansage("Diese Veranstaltung ist abgesagt.").assertCountEquals(1)
+        ansage("Du bist angemeldet.").assertCountEquals(0)
     }
 
     // ---- Aendern --------------------------------------------------------------------
@@ -472,6 +506,8 @@ class VeranstaltungAblaufTest {
         val q = Datenbank(angemeldet)
         val m = zeige(q)
         oeffne(aendern)
+        // Raender legt die Datenbank nicht ab, also ist auch das keine Aenderung.
+        bemerke("vegetarisch ")
         knopf(speichern).assertIsNotEnabled()
         bemerke("vegan")
         tippe(speichern)
@@ -523,10 +559,19 @@ class VeranstaltungAblaufTest {
         warte(500)
         knopf(speichern).assertIsEnabled()
         tippe(speichern)
+        // Der stand schon vorher da und beweist nichts, auch nicht nach einem Nein.
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle(VereinLogik.AENDERN_OFFEN).assertCountEquals(1)
+        tippe(ERNEUT_VERSUCHEN)
+        q.antworte(nein("Der Anmeldeschluss ist vorbei."))
+        warte(1_500)
+        zaehle("Der Anmeldeschluss ist vorbei.").assertCountEquals(1)
+        tippe(speichern)
         q.antworte(ja("angemeldet"))
         warte(1_500)
         blattOffen(false)
-        assertEquals(listOf("vegan", "vegetarisch"), q.gesendet.map { it.bemerkung })
+        assertEquals(listOf("vegan", "vegetarisch", "vegetarisch", "vegetarisch"), q.gesendet.map { it.bemerkung })
     }
 
     @Test
@@ -626,6 +671,30 @@ class VeranstaltungAblaufTest {
         zaehle("nicht angemeldet").assertCountEquals(0)
     }
 
+    /** Die Abmeldung kam spaeter an, und erst nach dem Blatt daneben sieht die Seite nach. */
+    @Test
+    fun abmeldenOhneAntwortUndSpaeterAngekommen() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        abmelden()
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        oeffne(aendern)
+        bemerke("vegan")
+        tippe(speichern)
+        q.dabei("abgemeldet")
+        q.antworte(nein("Du bist nicht angemeldet."))
+        warte(1_500)
+        tippe("Schließen")
+        warte(1_000)
+        tippe("Verwerfen")
+        warte(1_000)
+        zaehle("Du bist abgemeldet.").assertCountEquals(1)
+        ansage("Du bist abgemeldet.").assertCountEquals(1)
+        zaehle("Keine Antwort").assertCountEquals(0)
+        knopf("Anmelden").assertIsEnabled()
+    }
+
     /** Auch das Nachsehen scheitert: ein Grund, nicht noch eine Karte oben. */
     @Test
     fun abmeldenGanzOhneNetz() {
@@ -689,5 +758,17 @@ class VeranstaltungAblaufTest {
         warte(1_000)
         ansage("Du bist angemeldet.").assertCountEquals(1)
         assertNull(m.stand.meldung)
+    }
+
+    /** Die Seite steht lange offen: Nach dem Neuladen gilt auch die neue Uhrzeit. */
+    @Test
+    fun anmeldeschlussVergehtBeiOffenerSeite() {
+        val m = zeige(Datenbank(angemeldet.copy(gebuehrCent = 1800)))
+        jetzt = Zeit.datum("2026-10-31T10:00:00Z")!!
+        m.neuLaden()
+        warte(1_000)
+        tippe("Abmelden")
+        warte(1_000)
+        zaehle("Der Anmeldeschluss ist vorbei").assertCountEquals(1)
     }
 }

@@ -201,11 +201,12 @@ object VereinLogik {
             "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
     }
 
-    /** Der eigene Stand in einem Satz. Nicht dabei: null. */
+    /** Der eigene Stand in einem Satz. Nie angemeldet: null. */
     fun standSatz(e: MitgliedEvent): String? = when {
         e.stand == "abgesagt" -> "Diese Veranstaltung ist abgesagt."
         e.meinStand == "wartend" -> "Du stehst auf der Warteliste."
         e.meinStand == "angemeldet" -> "Du bist angemeldet."
+        e.meinStand == "abgemeldet" -> ABGEMELDET
         else -> null
     }
 

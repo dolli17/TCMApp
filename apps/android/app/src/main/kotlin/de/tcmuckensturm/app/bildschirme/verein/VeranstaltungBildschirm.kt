@@ -169,6 +169,9 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
     /** Was hinausging und ohne Antwort blieb: Es gilt vielleicht schon oder kommt noch an. */
     private var offen = emptySet<Anmeldung>()
     private var abmeldenOffen = false
+
+    /** Der eigene Stand in einem Satz, wie ihn die Datenbank zuletzt bestaetigt hat. */
+    private var bestaetigt: String? = null
     private var anfrage = 0
 
     init {
@@ -196,12 +199,14 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
             val neu = daten.veranstaltung(id)
             if (nummer != anfrage) return false
             val satz = neu?.event?.let(VereinLogik::standSatz)
-            // Nachgerueckt oder abgesagt, ohne eigenes Zutun: Was davor gemeldet war, gilt nicht mehr.
+            if (neu?.event?.meinStand == "abgemeldet") abmeldenOffen = false
+            // Nachgerueckt, abgesagt oder erst jetzt abgemeldet: Was davor gemeldet war, gilt nicht mehr.
             val anders = stand.detail?.let { VereinLogik.standSatz(it.event) != satz } == true
             stand = stand.copy(
                 detail = neu,
                 fehler = null,
-                meldung = if (anders) null else stand.meldung,
+                // Abgemeldet zeigt keine Karte.
+                meldung = if (anders) satz.takeIf { it == VereinLogik.ABGEMELDET } else stand.meldung,
                 ansage = if (anders) satz else stand.ansage,
             )
             return true
@@ -221,6 +226,8 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
 
     /** Hat der Haken es gezeigt, steht auf der Seite nichts mehr dazu; vorgelesen wird es immer. */
     fun melden(text: String, gesehen: Boolean) {
+        // Kam waehrend des Hakens etwas Neueres, etwa eine Absage, ist es schon gemeldet.
+        if (stand.detail?.event?.let(VereinLogik::standSatz) != bestaetigt) return
         stand = stand.copy(meldung = if (gesehen) null else text, ansage = text)
     }
 
@@ -238,13 +245,14 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
      * Kommt es anders, geht es sofort und ohne Haken weiter, und die Seite sagt es.
      */
     suspend fun schicke(a: Anmeldung, erwartet: String?): Knopfstand {
+        // Steht genau das schon da, beweist Nachsehen nichts: Ein frueherer Versuch kann noch ankommen.
+        val schon = stand.detail?.event?.let(a::steht) == true
         val r = daten.sende(id, a)
         val dabei = when (r) {
             is Schreibergebnis.Ok -> r.wert
             is Schreibergebnis.Fehler -> {
-                val nachsehen = r.ohneAntwort || a in offen
-                if (r.ohneAntwort) offen = offen + a
-                (if (nachsehen) nachsehen()?.takeIf(a::steht)?.meinStand else null) ?: return Knopfstand.Gescheitert(
+                if (r.ohneAntwort && !schon) offen = offen + a
+                (if (a in offen) nachsehen()?.takeIf(a::steht)?.meinStand else null) ?: return Knopfstand.Gescheitert(
                     if (!r.ohneAntwort) Knopffehler(r.meldung)
                     else Knopffehler(if (a.neu) VereinLogik.ANMELDEN_OFFEN else VereinLogik.AENDERN_OFFEN, erneut = true, ohneAntwort = true),
                 )
@@ -285,6 +293,7 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
             meldung = null,
             ansage = null,
         )
+        bestaetigt = stand.detail?.event?.let(VereinLogik::standSatz)
         laden(nachladen = false)
     }
 
@@ -295,7 +304,7 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
 
     /** Das Anmeldeblatt ist zu. Was ohne Antwort blieb, ist inzwischen vielleicht angekommen. */
     fun blattZu() {
-        if (offen.isNotEmpty()) laden(nachladen = false)
+        if (offen.isNotEmpty() || abmeldenOffen) laden(nachladen = false)
     }
 }
 
@@ -320,19 +329,20 @@ fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
     val sitzung = LocalSitzung.current
     val modell = viewModel(key = "veranstaltung-$id") { VeranstaltungModell(Vereinsdaten(sitzung.client), id) }
     val ich by sitzung.ich.collectAsState()
-    VeranstaltungSeite(modell, Instant.now(), zurueck, mitglied = ich?.mitglied, nurMitglieder = { NurFuerMitglieder(it) })
+    VeranstaltungSeite(modell, Instant::now, zurueck, mitglied = ich?.mitglied, nurMitglieder = { NurFuerMitglieder(it) })
 }
 
+/** `uhr`: Mit jedem neuen Stand zaehlt die neue Uhrzeit, sonst bliebe der Anmeldeschluss auf der offenen Seite stehen. */
 @Composable
 internal fun VeranstaltungSeite(
     modell: VeranstaltungModell,
-    jetzt: Instant,
+    uhr: () -> Instant,
     zurueck: () -> Unit,
     mitglied: Boolean?,
     nurMitglieder: @Composable (String) -> Unit,
 ) = VeranstaltungSeite(
     stand = modell.stand,
-    jetzt = jetzt,
+    jetzt = uhr(),
     aktionen = VeranstaltungAktionen(
         zurueck = zurueck,
         nachladen = { modell.laden(nachladen = true) },
@@ -866,7 +876,7 @@ fun AnmeldeBlattInhalt(
     var begleitung by rememberSaveable { mutableIntStateOf(if (aendern) e.meineBegleitpersonen ?: 0 else 0) }
     var bemerkung by rememberSaveable { mutableStateOf(if (aendern) e.meineBemerkung ?: "" else "") }
     val geaendert = if (aendern) {
-        begleitung != (e.meineBegleitpersonen ?: 0) || bemerkung != (e.meineBemerkung ?: "")
+        begleitung != (e.meineBegleitpersonen ?: 0) || bemerkung.trim() != e.meineBemerkung.orEmpty().trim()
     } else {
         begleitung != 0 || bemerkung.isNotEmpty()
     }
