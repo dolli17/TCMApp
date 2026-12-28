@@ -90,9 +90,9 @@ object VereinLogik {
     /** Nichts davon ging hinaus. */
     fun nichtEingetragen(posten: List<String>, grund: String): String = "Nicht eingetragen: ${posten.joinToString()}. $grund"
 
-    /** Ein neuer Preis, oder ein Artikel fehlt jetzt. */
-    fun betragGeaendert(vorher: Int, jetzt: Int): String =
-        "Die Getränkekarte hat sich geändert: jetzt ${Geld.formatCents(jetzt)} statt ${Geld.formatCents(vorher)}."
+    /** Ein neuer Preis, oder ein Artikel fehlt jetzt. Der Betrag kann dabei gleich bleiben. */
+    fun karteGeaendert(vorher: Int, jetzt: Int): String =
+        "Die Getränkekarte hat sich geändert" + if (jetzt == vorher) "." else ": jetzt ${Geld.formatCents(jetzt)} statt ${Geld.formatCents(vorher)}."
 
     /** Ohne Antwort, ob `posten` "eingetragen" oder "zurückgenommen" ist. Neu eingetragen, kostete er vielleicht doppelt. */
     fun entnahmeOffen(posten: List<String>, was: String): String =

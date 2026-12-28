@@ -22,7 +22,7 @@ class GetraenkeModellTest : ServerTest() {
         server.rpc("getraenkekarte", """[{"id":"a","name":"Wasser","preis_cent":150},{"id":"b","name":"Saft","preis_cent":200}]""")
         server.rpc("meine_entnahmen", "[]")
         val modell = GetraenkeModell(Vereinsdaten(client), zustand)
-        warteBis("Getränkekarte") { zustand.karte.size == 2 }
+        warteBis("Getränkekarte") { modell.stand.inhalt != null }
         return modell
     }
 
