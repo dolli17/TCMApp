@@ -6,11 +6,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,12 +21,15 @@ import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.Testsitzung
 import de.tcmuckensturm.app.start.bis
+import de.tcmuckensturm.app.start.bisText
+import de.tcmuckensturm.app.start.zeigt
 import de.tcmuckensturm.app.theme.TcmTheme
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,12 +47,13 @@ class PushSchalterTest {
     private val test by lazy { Testsitzung() }
     private val spaet = CountDownLatch(1)
     private var marke = "fcm-1"
+    private var fcmBrichtAb = false
     private var seite by mutableStateOf(true)
     private val zentrale by lazy {
         val ordner = Files.createTempDirectory("schalter").toFile()
         val speicher = PreferenceDataStoreFactory.create(scope = test.scope) { File(ordner, "einstellungen.preferences_pb") }
         val quelle = object : Markenquelle {
-            override suspend fun marke() = marke
+            override suspend fun marke() = if (fcmBrichtAb) throw CancellationException("Task abgebrochen") else marke
             override suspend fun verwerfen() = Unit
         }
         PushZentrale(speicher, quelle, erlaubt = { true }, geraet = "Pixel")
@@ -99,6 +105,60 @@ class PushSchalterTest {
         test.server.rpc("push_geraet_anmelden") { throw IOException("unexpected end of stream") }
         test.server.rpc("push_geraet_aktiv", "true")
         zeige()
+        compose.onNode(isToggleable()).performClick()
+        wartetAufAn()
+    }
+
+    /** Dasselbe, bevor der Schalter ueberhaupt neu gezeichnet wurde. */
+    @Test
+    fun ohneAntwortVorDemNaechstenBild() {
+        test.server.rpc("push_geraet_anmelden") { throw IOException("unexpected end of stream") }
+        test.server.rpc("push_geraet_aktiv", "true")
+        zeige()
+        compose.waitForIdle()
+        // Ohne neues Bild: Die Arbeit laeuft weiter, die Uhr von Compose steht.
+        compose.mainClock.autoAdvance = false
+        compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
+        val ende = System.currentTimeMillis() + 1_000
+        compose.bis("Anmelden ohne Antwort") {
+            compose.mainClock.scheduler.runCurrent()
+            test.server.rpcs("push_geraet_anmelden").isNotEmpty() && System.currentTimeMillis() > ende
+        }
+        compose.mainClock.autoAdvance = true
+        wartetAufAn()
+    }
+
+    /** Die alte Marke gilt noch, die neue lehnt der Server ab. Der Grund bleibt stehen, auch wenn der Stand vom Oeffnen erst danach kommt. */
+    @Test
+    fun ablehnungBleibtStehen() {
+        test.server.rpc("push_geraet_anmelden", Antwort.LEER)
+        runBlocking { assertTrue(zentrale.anmelden(Pushdaten(test.client)).ok) }
+        test.server.rpc("push_geraet_aktiv") {
+            check(spaet.await(20, TimeUnit.SECONDS))
+            Antwort(200, "${"fcm-1" in it.text}")
+        }
+        test.server.rpc("push_geraet_anmelden") { Antwort(400, """{"code":"P0001","message":"Der Name des Geräts ist zu lang."}""") }
+        marke = "fcm-2"
+        zeige()
+        compose.bis("Stand gefragt") { test.server.rpcs("push_geraet_aktiv").isNotEmpty() }
+        compose.onNode(isToggleable()).performClick()
+        compose.bis("neue Marke abgelehnt") { test.server.rpcs("push_geraet_anmelden").size == 2 }
+        spaet.countDown()
+        wartetAufAn()
+        compose.bisText("Der Name des Geräts ist zu lang.")
+        compose.waitForIdle()
+        assertTrue(compose.zeigt("Der Name des Geräts ist zu lang."))
+    }
+
+    /** Bricht Google das Holen der Marke ab, bleibt der Schalter bedienbar. */
+    @Test
+    fun abbruchVonFcmSperrtDenSchalterNicht() {
+        test.server.rpc("push_geraet_anmelden", Antwort.LEER)
+        zeige()
+        fcmBrichtAb = true
+        compose.onNode(isToggleable()).performClick()
+        compose.waitForIdle()
+        fcmBrichtAb = false
         compose.onNode(isToggleable()).performClick()
         wartetAufAn()
     }

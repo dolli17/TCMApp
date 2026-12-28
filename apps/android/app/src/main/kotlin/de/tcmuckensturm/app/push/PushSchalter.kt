@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import de.tcmuckensturm.app.TcmApp
 import de.tcmuckensturm.app.bildschirme.SchalterZeile
+import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import kotlinx.coroutines.launch
@@ -46,16 +47,28 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null, zentrale
     val scope = rememberCoroutineScope()
     var an by remember { mutableStateOf(false) }
     var laeuft by remember { mutableStateOf(false) }
-    var meldung by remember { mutableStateOf<String?>(null) }
+    var ergebnis by remember { mutableStateOf<Ergebnis?>(null) }
+
+    /** Die offene Frage nach dem Stand beim Server, zuerst die beim Oeffnen; null, wenn wir ihn kennen. */
+    var frage by remember { mutableStateOf<Any?>(Unit) }
 
     val schalten: (Boolean) -> Unit = { ziel ->
         laeuft = true
         // Ausschalten laeuft auch ohne die Seite zu Ende. Einschalten endet mit ihr, sonst traefe es noch das naechste Konto.
         (if (ziel) scope else TcmApp.aus(context).appScope).launch {
-            val r = if (ziel) zentrale.anmelden(konto) else zentrale.abmelden(konto)
-            laeuft = false
-            meldung = r.meldung.ifEmpty { null }
-            if (r.ok) an = ziel
+            try {
+                val r = if (ziel) zentrale.anmelden(konto) else zentrale.abmelden(konto)
+                ergebnis = r
+                if (r.ok) {
+                    an = ziel
+                    frage = null
+                } else if (r.ohneAntwort) {
+                    // Ob es doch geklappt hat, weiss nur der Server. Eine Absage dagegen aendert nichts.
+                    frage = Any()
+                }
+            } finally {
+                laeuft = false
+            }
         }
     }
     val erlaubnis = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ja ->
@@ -63,28 +76,29 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null, zentrale
             schalten(true)
         } else {
             laeuft = false
-            meldung = PushZentrale.OHNE_ERLAUBNIS
+            ergebnis = Ergebnis.fehler(PushZentrale.OHNE_ERLAUBNIS)
         }
     }
 
-    // Auch nach dem Umschalten: Ob es ohne Antwort geklappt hat, weiss nur der Server. Umschalten bricht die Frage ab.
-    LaunchedEffect(zentrale, laeuft) {
-        val stand = if (laeuft) an else zentrale.istAngemeldet(konto, sonst = an)
-        // Hat es doch geklappt, gilt auch die Meldung vom Fehlschlag nicht mehr.
-        if (stand != an) meldung = null
+    LaunchedEffect(zentrale, frage) {
+        val meine = frage ?: return@LaunchedEffect
+        val stand = zentrale.istAngemeldet(konto, sonst = an)
+        if (meine != frage) return@LaunchedEffect
+        // Hat es doch geklappt, gilt auch die Meldung ueber die fehlende Antwort nicht mehr.
+        if (stand != an && ergebnis?.ohneAntwort == true) ergebnis = null
         an = stand
     }
 
     PushSchalterAnsicht(
         an = an,
         laeuft = laeuft,
-        meldung = meldung ?: PushZentrale.NICHT_EINGERICHTET.takeUnless { zentrale.verfuegbar },
+        meldung = ergebnis?.meldung?.ifEmpty { null } ?: PushZentrale.NICHT_EINGERICHTET.takeUnless { zentrale.verfuegbar },
         gesperrt = !zentrale.verfuegbar,
         symbol = symbol,
         beschreibung = beschreibung,
     ) { ziel ->
         if (!laeuft) {
-            meldung = null
+            ergebnis = null
             val fragen = ziel && Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             if (fragen) {

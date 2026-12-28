@@ -273,11 +273,9 @@ class Sitzung(
     suspend fun abmelden() {
         val gemeint = kontoAufDemGeraet()
         nacheinander {
-            // Meldete inzwischen ein Link nachweislich ein anderes Konto an, gilt das nicht ihm.
-            val jetzt = kontoAufDemGeraet()
-            val anderes = gemeint != null && jetzt != null && jetzt != gemeint
-            // Wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
-            if (!anderes) abmeldenJetzt(SignOutScope.GLOBAL)
+            // Meldete inzwischen ein Link ein anderes Konto an, gilt das nicht ihm. Ist niemand mehr da, war es ein
+            // zweiter Tipp. Sonst wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
+            if (gemeint == null || gemeint == kontoAufDemGeraet()) abmeldenJetzt(SignOutScope.GLOBAL)
         }
     }
 

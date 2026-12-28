@@ -24,12 +24,14 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserSession
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -480,6 +483,36 @@ class SitzungTest {
         server.ohneNetz = true
         s.abmelden()
         s.wartetAuf(StartZiel.Anmelden)
+        assertNull(client!!.auth.currentSessionOrNull())
+    }
+
+    /** Zwei Tipps, etwa im Onboarding: Der zweite hat nichts mehr zu tun und haelt die naechste Anmeldung nicht auf. */
+    @Test
+    fun zweimalAbmeldenOhneNetz() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
+        val zweiter = CompletableDeferred<Unit>()
+        var versuche = 0
+        val push = zentrale(object : Markenquelle {
+            override suspend fun marke() = "fcm-1"
+            override suspend fun verwerfen() {
+                versuche++
+                zweiter.await()
+                throw IOException("SERVICE_NOT_AVAILABLE")
+            }
+        })
+        val s = sitzung(push = push)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        assertTrue(push.anmelden(Pushdaten(client!!)).ok)
+        server.ohneNetz = true
+        val erster = scope.launch { s.abmelden() }
+        warteBis("Marke wird verworfen") { versuche == 1 }
+        val nochmal = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.abmelden() }
+        zweiter.complete(Unit)
+        joinAll(erster, nochmal)
+        assertEquals(1, versuche)
         assertNull(client!!.auth.currentSessionOrNull())
     }
 

@@ -10,17 +10,23 @@ import de.tcmuckensturm.app.daten.Pushkonto
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,9 +37,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PushZentraleTest {
     private class Quelle(var marke: String?) : Markenquelle {
+        /** So lange braucht FCM fuer die Marke. */
+        var dauert = Duration.ZERO
         var verworfen = 0
         var ohneNetz = false
-        override suspend fun marke() = marke
+        override suspend fun marke() = marke.also { delay(dauert) }
         override suspend fun verwerfen() {
             if (ohneNetz) throw IOException("SERVICE_NOT_AVAILABLE")
             verworfen++
@@ -70,6 +78,8 @@ class PushZentraleTest {
         var haengt = false
         /** Es kommt gar nichts an. */
         var ohneNetz = false
+        /** So lange braucht die Antwort auf die Frage nach dem Stand; der Server beantwortet sie zuletzt. */
+        var frageDauert = Duration.ZERO
 
         fun konto(person: String) = object : Pushkonto {
             override val nutzer = person
@@ -88,7 +98,30 @@ class PushZentraleTest {
                 if (haengt) awaitCancellation()
                 return Ergebnis.erfolg("")
             }
-            override suspend fun aktiv(marke: String) = besitzer[marke] == person
+            override suspend fun aktiv(marke: String): Boolean {
+                delay(frageDauert)
+                return besitzer[marke] == person
+            }
+        }
+    }
+
+    /** Der Speicher des Handys, wenn er nicht mitspielt. */
+    private class Speicher(private val echt: DataStore<Preferences>) : DataStore<Preferences> {
+        var voll = false
+        var schreibenHaengt = false
+        /** Das naechste Lesen kommt erst danach zurueck, auch wenn es laengst abgebrochen ist. */
+        var lesenHaengt: CompletableDeferred<Unit>? = null
+        override val data = flow {
+            lesenHaengt?.let { tor ->
+                lesenHaengt = null
+                withContext(NonCancellable) { tor.await() }
+            }
+            emitAll(echt.data)
+        }
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            if (voll) throw IOException("No space left on device")
+            if (schreibenHaengt) awaitCancellation()
+            return echt.updateData(transform)
         }
     }
 
@@ -274,6 +307,141 @@ class PushZentraleTest {
         z.abmelden(marken.konto("anna")) { beendet = currentTime }
         assertTrue("nach ${beendet - beginn} ms", beendet - beginn <= 15_000)
         assertEquals(emptyMap<String, String>(), marken.besitzer)
+    }
+
+    /** Auf das Abmelden wartet niemand, der nur fragt oder auf FCM wartet: Legt man die App gleich weg, ginge es sonst nicht mehr hinaus. */
+    @Test
+    fun abmeldenGehtSofortHinaus() = runTest {
+        val vorarbeiten = listOf<suspend PushZentrale.(Pushkonto) -> Unit>(
+            { istAngemeldet(it) },
+            { anmelden(it) },
+            { auffrischen(it) },
+            { neueMarke("fcm-2", it) },
+        )
+        for (vorarbeit in vorarbeiten) {
+            val marken = Marken(backgroundScope)
+            val quelle = Quelle("fcm-1")
+            val speicher = speicher(backgroundScope)
+            // Ohne Besitzer, damit auch `neueMarke` erst fragt.
+            speicher.edit { it[stringPreferencesKey(PushZentrale.MARKE_SCHLUESSEL)] = "fcm-1" }
+            marken.besitzer["fcm-1"] = "anna"
+            val z = PushZentrale(speicher, quelle, { true }, "Pixel von Anna")
+            quelle.dauert = 10.seconds
+            marken.frageDauert = 9.seconds
+            backgroundScope.launch { z.vorarbeit(marken.konto("anna")) }
+            runCurrent()
+            val beginn = currentTime
+            z.abmelden(marken.konto("anna")) {}
+            assertEquals(beginn, currentTime)
+            assertEquals(emptyMap<String, String>(), marken.besitzer)
+            delay(30.seconds)
+            assertEquals(emptyMap<String, String>(), marken.besitzer)
+        }
+    }
+
+    /** Der Speicher ist voll oder haengt: Das Geraet meldet sich trotzdem ab, und die Sitzung endet. */
+    @Test
+    fun abmeldenMitGestoertemSpeicher() = runTest {
+        for (stoerung in listOf<Speicher.() -> Unit>({ schreibenHaengt = true }, { voll = true })) {
+            val marken = Marken(backgroundScope)
+            val speicher = Speicher(speicher(backgroundScope))
+            val quelle = Quelle("fcm-1")
+            val z = PushZentrale(speicher, quelle, { true }, "Pixel von Anna")
+            z.anmelden(marken.konto("anna"))
+            speicher.stoerung()
+            var beendet = 0
+            z.abmelden(marken.konto("anna")) { beendet++ }
+            assertEquals(emptyMap<String, String>(), marken.besitzer)
+            assertEquals(1, beendet)
+        }
+    }
+
+    /** Kommt beim Server nichts an, bleibt noch FCM. */
+    @Test
+    fun abmeldenOhneServerMitVollemSpeicher() = runTest {
+        val marken = Marken(backgroundScope)
+        val speicher = Speicher(speicher(backgroundScope))
+        val quelle = Quelle("fcm-1")
+        val z = PushZentrale(speicher, quelle, { true }, "Pixel von Anna")
+        z.anmelden(marken.konto("anna"))
+        marken.ohneNetz = true
+        speicher.voll = true
+        assertFalse(z.abmelden(marken.konto("anna")).ok)
+        assertEquals(1, quelle.verworfen)
+    }
+
+    /** Google bricht das Verwerfen der Marke von sich aus ab. Das ist nicht das Ende des Abmeldens. */
+    @Test
+    fun abbruchVonFcmBeendetDieSitzungTrotzdem() = runTest {
+        val marken = Marken(backgroundScope)
+        val quelle = object : Markenquelle {
+            override suspend fun marke() = "fcm-1"
+            override suspend fun verwerfen() = throw CancellationException("Task abgebrochen")
+        }
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        var beendet = 0
+        launch { z.abmelden(marken.konto("anna")) { beendet++ } }.join()
+        assertEquals(1, beendet)
+    }
+
+    /** Ein Schritt davor laesst sich nicht abbrechen. Darauf wartet auch das naechste Konto nicht. */
+    @Test
+    fun festhaengenderSchrittHaeltDieSitzungNichtFest() = runTest {
+        val marken = Marken(backgroundScope)
+        val speicher = Speicher(speicher(backgroundScope))
+        val z = PushZentrale(speicher, Quelle("fcm-1"), { true }, "Pixel von Anna")
+        z.anmelden(marken.konto("anna"))
+        val tor = CompletableDeferred<Unit>()
+        speicher.lesenHaengt = tor
+        backgroundScope.launch { z.neueMarke("fcm-2", marken.konto("anna")) }
+        runCurrent()
+        val beginn = currentTime
+        var beendet = 0
+        backgroundScope.launch { z.abmelden(marken.konto("anna")) { beendet++ } }
+        delay(16.seconds)
+        assertEquals("nach ${currentTime - beginn} ms", 1, beendet)
+        assertTrue(z.anmelden(marken.konto("ben")).ok)
+        tor.complete(Unit)
+        delay(5.seconds)
+        assertEquals(1, beendet)
+        assertEquals(mapOf("fcm-1" to "ben"), marken.besitzer)
+    }
+
+    /** Auch der Schalter wartet nicht darauf, dass FCM beim Start antwortet. */
+    @Test
+    fun auffrischenHaeltDenSchalterNichtAuf() = runTest {
+        val marken = Marken(backgroundScope)
+        val quelle = Quelle("fcm-1")
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        quelle.dauert = 14.seconds
+        backgroundScope.launch { z.auffrischen(marken.konto("anna")) }
+        runCurrent()
+        val beginn = currentTime
+        assertTrue(z.istAngemeldet(marken.konto("anna")))
+        z.abmelden(marken.konto("anna"))
+        assertEquals(beginn, currentTime)
+        // Wieder an, mit neuer Marke. Die, auf die das Auffrischen noch wartet, ist ueberholt.
+        quelle.dauert = Duration.ZERO
+        quelle.marke = "fcm-2"
+        z.anmelden(marken.konto("anna"))
+        delay(20.seconds)
+        assertEquals(setOf("fcm-2"), marken.besitzer.keys)
+    }
+
+    /** Waehrend der Frage nach der alten Marke loest die neue sie ab: Push ist an, nicht aus. */
+    @Test
+    fun frageWaehrendDesMarkenwechsels() = runTest {
+        val marken = Marken(backgroundScope)
+        val z = zentrale(backgroundScope, Quelle("fcm-1"))
+        z.anmelden(marken.konto("anna"))
+        marken.frageDauert = 2.seconds
+        val stand = async { z.istAngemeldet(marken.konto("anna")) }
+        runCurrent()
+        z.neueMarke("fcm-2", marken.konto("anna"))
+        assertEquals(setOf("fcm-2"), marken.besitzer.keys)
+        assertTrue(stand.await())
     }
 
     /** Annas Sitzung endete ohne Abmelden (etwa auf einem anderen Geraet beendet), die Marke blieb gemerkt. Ben hat nichts eingeschaltet. */
