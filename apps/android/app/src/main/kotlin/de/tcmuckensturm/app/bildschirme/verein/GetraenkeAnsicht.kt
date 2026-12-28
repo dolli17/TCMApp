@@ -27,6 +27,7 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
+import android.os.SystemClock
 import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -65,6 +66,7 @@ import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.RUECKGAENGIG_FRIST
 import de.tcmuckensturm.app.bildschirme.RueckgaengigLeiste
 import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.bildschirme.schluckeTipps
@@ -123,6 +125,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -183,8 +186,13 @@ sealed interface Hervorhebung {
     }
 }
 
-/** Was "Rückgängig" zuruecknimmt: genau die eben angelegten Entnahmen, je Kennung der Posten ("2× Wasser"). */
-data class Rueckgaengig(val text: String, val entnahmen: Map<String, String>, val nummer: Long = System.nanoTime())
+/**
+ * Was "Rückgängig" zuruecknimmt: genau die eben angelegten Entnahmen, je Kennung der Posten ("2× Wasser").
+ * `bis`: Ende der Frist (uptimeMillis); null, solange noch niemand die Leiste gesehen hat.
+ */
+data class Rueckgaengig(val entnahmen: Map<String, String>, val nummer: Long = System.nanoTime(), val bis: Long? = null) {
+    val text: String get() = "Eingetragen: ${entnahmen.values.joinToString()}."
+}
 
 data class GetraenkeStand(
     val inhalt: GetraenkeInhalt? = null,
@@ -253,14 +261,15 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
             return
         }
         viewModelScope.launch {
-            if (!hole(art)) return@launch
-            vorgaenge.alle.forEach {
-                // Wer selbst neu laedt, hat ein Nein gelesen. Was offen ist, bleibt, bis er bei den Entnahmen war.
-                val gelesen = gesehen || art == Ladeart.NACHLADEN && it.grund?.ohneAntwort != true
-                // Nur, was schon am Knopf stand: Unter "Zuletzt" sieht man die Gruende der Karte nicht.
-                if (gelesen && it.steht === it.grund) {
-                    it.hinfaellig()
-                    if (it === vorgaenge.eintragen) offen = emptyList()
+            hole(art) {
+                vorgaenge.alle.forEach {
+                    // Wer selbst neu laedt, hat ein Nein gelesen. Was offen ist, bleibt, bis er bei den Entnahmen war.
+                    val gelesen = gesehen || art == Ladeart.NACHLADEN && it.grund?.ohneAntwort != true
+                    // Nur, was schon am Knopf stand: Unter "Zuletzt" sieht man die Gruende der Karte nicht.
+                    if (gelesen && it.steht === it.grund) {
+                        it.hinfaellig()
+                        if (it === vorgaenge.eintragen) offen = emptyList()
+                    }
                 }
             }
         }
@@ -269,10 +278,9 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
     /** Nach einer Aktion. Scheitert es, faellt das nur auf, wenn ohne neue Liste etwas fehlt. */
     private fun ladeNach(): Job = viewModelScope.launch { hole(Ladeart.STILL, leise = true) }
 
-    /** True, wenn die Entnahmen neu dastehen. */
-    private suspend fun hole(art: Ladeart, leise: Boolean = false): Boolean {
+    /** `gezeigt` laeuft, sobald die Entnahmen neu dastehen: Bis die Karte kommt, kann schon wieder etwas offen sein. */
+    private suspend fun hole(art: Ladeart, leise: Boolean = false, gezeigt: () -> Unit = {}) {
         val nummer = ++anfrage
-        var gezeigt = false
         if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
         viewModelScope.launch { ladeName(zustand, daten::meinName) }
         try {
@@ -282,7 +290,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
                 if (nummer != anfrage) return@supervisorScope
                 // Die Entnahmen gelten sofort, auch wenn die Karte haengt oder nicht laedt.
                 zeige(buchungen)
-                gezeigt = true
+                gezeigt()
                 val neu = karte.await()
                 if (nummer != anfrage) return@supervisorScope
                 zustand.karte = neu
@@ -298,13 +306,13 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         } finally {
             if (nummer == anfrage) stand = stand.copy(laedt = false, aktualisiert = false)
         }
-        return gezeigt
     }
 
     private fun zeige(buchungen: List<EigenesGetraenk>) {
         stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen))
         vorlaeufig = false
-        unbestaetigt.clear()
+        // Was in der Liste fehlt, etwa aus dem Monat davor, bleibt offen.
+        unbestaetigt -= buchungen.map { it.id }.toSet()
         buchungen.forEach { if (it.storniertAm != null) vorgaenge.zeilen[it.id]?.hinfaellig() }
     }
 
@@ -316,7 +324,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
 
     /** Auf dem Weg zu den Entnahmen. Neu geladen wird nur, wenn dort etwas nachzusehen ist. */
     fun nachsehen() {
-        if (vorgaenge.alle.any { it.grund != null }) laden(Ladeart.STILL, gesehen = true)
+        if (unbestaetigt.isNotEmpty() || vorgaenge.alle.any { it.grund != null }) laden(Ladeart.STILL, gesehen = true)
     }
 
     fun aendern(id: String, um: Int) {
@@ -398,7 +406,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
                 vorgaenge.rueckgaengig.grund != null -> melde(true, bericht.text)
                 else -> {
                     // „Rückgängig“ gilt nur fuer bestaetigte Entnahmen und nur, wenn alles geklappt hat.
-                    stand = stand.copy(rueckgaengig = Rueckgaengig(bericht.text, neue))
+                    stand = stand.copy(rueckgaengig = Rueckgaengig(neue))
                     // Ein Balken, der noch nicht da war, kommt nicht mehr: Die Leiste geht gerade.
                     if (vorgaenge.eintragen.mitBalken) Knopfstand.Erfolg else Knopfstand.Ruhe
                 }
@@ -408,9 +416,10 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
 
     /** "Rückgängig" steht da: Erst jetzt laufen die acht Sekunden, und nach einem Neuaufbau laufen sie weiter. */
     fun gezeigt() {
-        if (vorgaenge.rueckgaengig.laeuft || rueckgaengigAus?.isActive == true) return
+        val r = stand.rueckgaengig?.takeIf { it.bis == null } ?: return
+        stand = stand.copy(rueckgaengig = r.copy(bis = SystemClock.uptimeMillis() + RUECKGAENGIG_FRIST))
         rueckgaengigAus = viewModelScope.launch {
-            delay(8_000)
+            delay(RUECKGAENGIG_FRIST)
             stand = stand.copy(rueckgaengig = null)
         }
     }
@@ -440,7 +449,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         tun(vorgang) {
             val fehler = storniere(id)
             if (fehler == null) {
-                stand = stand.copy(rueckgaengig = stand.rueckgaengig?.takeIf { id !in it.entnahmen })
+                stand = stand.copy(rueckgaengig = stand.rueckgaengig?.let { it.copy(entnahmen = it.entnahmen - id) }?.takeIf { it.entnahmen.isNotEmpty() })
                 markiere(Hervorhebung.Eine(id))
                 return@tun melde(true, "Zurückgenommen.")
             }
@@ -685,7 +694,14 @@ private fun Leiste(
     val gewaehlt = summe.count > 0
     val lebt by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // Mit grosser Schrift passt nicht alles ins Bild. Dann scrollt die Leiste in sich, und die Karte bleibt erreichbar.
-    val enger = if (etwasUnten(stand, summe, vorgaenge)) Modifier.hoechstensZweiDrittel().verticalScroll(rememberScrollState()).padding(top = 8.dp) else Modifier
+    val scroll = rememberScrollState()
+    val enger = if (etwasUnten(stand, summe, vorgaenge)) Modifier.hoechstensZweiDrittel().verticalScroll(scroll).padding(top = 8.dp) else Modifier
+    // "Jetzt eintragen" steht ganz unten. Kommt es dazu, ist es auch zu sehen.
+    LaunchedEffect(gewaehlt) {
+        if (!gewaehlt) return@LaunchedEffect
+        withFrameNanos {}
+        scroll.scrollTo(scroll.maxValue)
+    }
     Column(modifier.then(enger).padding(bottom = 8.dp)) {
         KnopfGruppe(vorgaenge.rueckgaengig, inLeiste = true) { bild ->
             EntnahmenAnsehen(bild.amKnopf != null && eintragen.grund?.ohneAntwort != true, bild, aktionen.zuletzt)
@@ -701,7 +717,7 @@ private fun Leiste(
                             eintragen.spueren(haptik)
                         }
                         val laeuft = vorgaenge.rueckgaengig.laeuft
-                        RueckgaengigLeiste(r.text, laeuft, gesperrt = stand.laeuft, vorlesen = neu, rueckgaengig = aktionen.rueckgaengig)
+                        RueckgaengigLeiste(r.text, laeuft, r.bis, gesperrt = stand.laeuft, vorlesen = neu, rueckgaengig = aktionen.rueckgaengig)
                     }
                 }
             }

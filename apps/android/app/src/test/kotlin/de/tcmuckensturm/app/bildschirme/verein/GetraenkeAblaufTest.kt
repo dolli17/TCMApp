@@ -78,12 +78,16 @@ class GetraenkeAblaufTest {
 
         /** Haelt das Laden an; was danach kommt, ist der Stand von davor. */
         var wartet: CompletableDeferred<Unit>? = null
+        var karteWartet: CompletableDeferred<Unit>? = null
 
         fun zurueck(id: String) {
             liste = liste.map { if (it.id == id) it.copy(storniertAm = "2026-10-20T10:01:00Z") else it }
         }
 
-        override suspend fun getraenkekarte() = if (karteLadbar) KARTE else throw Meldung("Die Karte lädt nicht.")
+        override suspend fun getraenkekarte(): List<Getraenk> {
+            karteWartet?.await()
+            return if (karteLadbar) KARTE else throw Meldung("Die Karte lädt nicht.")
+        }
         override suspend fun eigeneGetraenke(): List<EigenesGetraenk> {
             val jetzt = liste
             wartet?.await()
@@ -179,6 +183,7 @@ class GetraenkeAblaufTest {
     /** Fuer die Fristen im Modell; die Compose-Uhr steht dabei. */
     private fun vergehen(millis: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        compose.waitForIdle()
         warte(500)
     }
 
@@ -440,6 +445,25 @@ class GetraenkeAblaufTest {
         assertEquals(1, nein)
     }
 
+    /** Die Entnahmen waren schon da, nur die Karte haengt noch: Auch das weiss nichts von dem, was danach geschah. */
+    @Test
+    fun haengendeKarteBeantwortetNichts() {
+        val q = Datenbank(entnahme("w"))
+        zeigeZuletzt(q)
+        val karte = CompletableDeferred<Unit>().also { q.karteWartet = it }
+        ziehen(gesehen = true)
+        q.karteWartet = null
+        q.ladbar = false
+        tippe("Wasser zurücknehmen")
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        steht(VereinLogik.ZURUECKNEHMEN_OFFEN)
+        compose.runOnUiThread { karte.complete(Unit) }
+        compose.waitForIdle()
+        warte(1_000)
+        steht(VereinLogik.ZURUECKNEHMEN_OFFEN)
+    }
+
     /** Den Betrag legt die Datenbank fest: Bis zum Laden zaehlt der Preis der Karte, scheitert es, gibt es keine Summe. */
     @Test
     fun gebuchtStimmtDieSummeSofort() {
@@ -534,6 +558,16 @@ class GetraenkeAblaufTest {
         steht("Rückgängig", 0)
     }
 
+    /** Nach Mitternacht am Monatsletzten fehlt sie in der neuen Liste. Das heisst nicht, dass sie noch dasteht. */
+    @Test
+    fun imNeuenMonatBleibtOffenWasFehlt() {
+        val q = Datenbank()
+        zeigeRueckgaengig(q)
+        q.liste = emptyList()
+        q.antworte(ohneAntwort)
+        steht("2× Wasser ist vielleicht schon zurückgenommen.")
+    }
+
     /** Die acht Sekunden laufen erst, wenn man es sieht. */
     @Test
     fun rueckgaengigWartetBisManEsSieht() {
@@ -587,15 +621,19 @@ class GetraenkeAblaufTest {
         q.antworte(nein("Das geht nicht."))
         // Einzeln zurueckgenommen, ist es nicht mehr eingetragen.
         tippe("Wasser: eins mehr")
+        tippe("Bier: eins mehr")
         tippe(EINTRAGEN)
         zu(Ort.ZULETZT)
         q.bucheEin("w")
+        q.bucheEin("b2", "Bier")
         tippe("Wasser zurücknehmen")
         q.zurueck("w")
         q.antworte(Schreibergebnis.Ok(""))
         zu(Ort.KARTE)
         warte(500)
-        steht("Eingetragen:", 0)
+        steht("Eingetragen: 1× Bier.")
+        tippe("Rückgängig")
+        assertEquals("b2", q.storniert.last())
     }
 
     // ---- Zuruecknehmen --------------------------------------------------------------
@@ -737,6 +775,15 @@ class GetraenkeAblaufTest {
         warte(1_000)
         steht("Das geht nicht.", 0)
         assertEquals(1, nein)
+        // Blieb es offen, sieht der Weg zu den Entnahmen nach.
+        q.ladbar = false
+        tippe("Wasser zurücknehmen")
+        zu(Ort.KARTE)
+        q.antworte(ohneAntwort)
+        q.zurueck("w")
+        q.ladbar = true
+        tippe("Summe diesen Monat")
+        steht(Geld.formatCents(0))
     }
 
     // ---- Neuaufbau und Platz ----------------------------------------------------------
@@ -814,6 +861,18 @@ class GetraenkeAblaufTest {
                 assertTrue("$name bei $h: $rand", rand.height >= ganz.size.height - 1 && rand.bottom <= seite.bottom)
             }
         }
+        // Kommt die Korbleiste erst nach dem Grund dazu, ist sie gleich zu sehen.
+        hoehe = 560.dp
+        val q = Datenbank()
+        compose.mainClock.autoAdvance = true
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        tippe("Bier: eins mehr")
+        warte(500)
+        val rand = knopf(EINTRAGEN).rand()
+        assertTrue("$rand", rand.height >= knopf(EINTRAGEN).fetchSemanticsNode().size.height - 1)
     }
 
     private fun SemanticsNodeInteraction.rand(): Rect = fetchSemanticsNode().boundsInRoot

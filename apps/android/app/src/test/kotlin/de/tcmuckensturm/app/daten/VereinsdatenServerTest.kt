@@ -59,7 +59,7 @@ class VereinsdatenServerTest : ServerTest() {
     @Test
     fun getraenkeOhneAntwort() = runBlocking {
         val gateway = Antwort(504, """{"message":"The upstream server is timing out"}""")
-        for (antwort in Antwort.KEINE_KENNUNG + gateway) {
+        for (antwort in listOf(gateway, Antwort(200, ""))) {
             server.rpc("entnahme_buchen", antwort)
             assertTrue("$antwort", (daten.bucheGetraenk("d1", 1) as Schreibergebnis.Fehler).ohneAntwort)
         }

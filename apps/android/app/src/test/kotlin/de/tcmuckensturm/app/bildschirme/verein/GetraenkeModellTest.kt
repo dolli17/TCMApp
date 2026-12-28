@@ -87,31 +87,14 @@ class GetraenkeModellTest : ServerTest() {
 
     // ---- Zuruecknehmen: Was gilt, sagt die Entnahme ----------------------------------
 
-    private var storniert = setOf<String>()
-
-    private fun entnahmen(vararg ids: String) = server.rpc("meine_entnahmen") {
-        Antwort(
-            200,
-            ids.joinToString(",", "[", "]") { id ->
-                val zurueck = if (id in storniert) "\"2026-10-20T10:01:00Z\"" else "null"
-                """{"id":"$id","getraenk_name":"Wasser","menge":1,"summe_cent":150,"storniert_am":$zurueck,"stornierbar_bis":"2099-01-01T10:00:00Z"}"""
-            },
-        )
-    }
-
-    private fun GetraenkeModell.nimmZurueck(id: String) {
-        zuruecknehmen(id)
-        warteBis("Ende des Zurücknehmens") { !stand.laeuft }
-    }
-
     /** Der erste Versuch hat gewirkt, das Fenster ist abgelaufen: Die Datenbank prueft es vor "schon storniert". */
     @Test
     fun neinNachAblaufDesFenstersIstKeinFehlschlag() {
         val modell = mitKarte()
-        entnahmen(WASSER)
-        storniert = setOf(WASSER)
+        server.rpc("meine_entnahmen", """[{"id":"$WASSER","getraenk_name":"Wasser","menge":1,"summe_cent":150,"storniert_am":"2026-10-20T10:01:00Z"}]""")
         server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
-        modell.nimmZurueck(WASSER)
+        modell.zuruecknehmen(WASSER)
+        warteBis("Ende des Zurücknehmens") { !modell.stand.laeuft }
         assertEquals("Zurückgenommen.", modell.stand.meldung?.text)
     }
 

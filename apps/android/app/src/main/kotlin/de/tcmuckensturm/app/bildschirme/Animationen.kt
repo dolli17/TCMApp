@@ -8,6 +8,7 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -52,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.retain.retain
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.R
 import de.tcmuckensturm.app.theme.TcmTheme
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** Sind Animationen abgeschaltet ("Animationen entfernen")? In Vorschauen und Bildschirmfotos nie. */
@@ -237,9 +236,13 @@ fun LogoBall(groesse: Dp, modifier: Modifier = Modifier) {
 
 // ---- Rueckgaengig -------------------------------------------------------------------
 
+/** So lange steht "Rückgängig" da, in Millisekunden. */
+const val RUECKGAENGIG_FRIST = 8_000L
+
 /**
  * Dunkle Leiste nach dem Eintragen: was eingetragen ist, "Rückgängig",
- * darunter eine Linie, die in acht Sekunden ablaeuft. Ob die Ruecknahme noch
+ * darunter eine Linie, die bis zum Ende der Frist ablaeuft (`bis` in
+ * uptimeMillis; null: sie laeuft noch nicht). Ob die Ruecknahme noch
  * geht, entscheidet die Datenbank (entnahme_stornieren). `gesperrt`: Etwas
  * anderes laeuft gerade. `vorlesen` nur beim ersten Mal, nicht nach dem Drehen.
  */
@@ -247,7 +250,7 @@ fun LogoBall(groesse: Dp, modifier: Modifier = Modifier) {
 fun RueckgaengigLeiste(
     text: String,
     laeuft: Boolean,
-    dauer: Int = 8000,
+    bis: Long?,
     modifier: Modifier = Modifier,
     gesperrt: Boolean = laeuft,
     vorlesen: Boolean = true,
@@ -255,8 +258,9 @@ fun RueckgaengigLeiste(
 ) {
     val f = TcmTheme.farben
     val still = ruhig()
-    val rest = retain { Animatable(1f) }
-    LaunchedEffect(Unit) { if (!still) rest.animateTo(0f, tween((dauer * rest.value).roundToInt(), easing = LinearEasing)) }
+    val frist = { if (bis == null) RUECKGAENGIG_FRIST else maxOf(bis - SystemClock.uptimeMillis(), 0L) }
+    val rest = remember { Animatable(frist() / RUECKGAENGIG_FRIST.toFloat()) }
+    LaunchedEffect(bis) { if (bis != null && !still) rest.animateTo(0f, tween(frist().toInt(), easing = LinearEasing)) }
     Column(
         modifier
             .fillMaxWidth()
