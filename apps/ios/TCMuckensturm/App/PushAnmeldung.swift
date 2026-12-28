@@ -88,7 +88,7 @@ final class PushZentrale {
     /**
      * An- und Abmeldungen dieses iPhones, eine nach der anderen in der Reihenfolge der Aufrufe: Waeren zwei zugleich
      * unterwegs, gaelte, was zuletzt beim Server ankommt. Ein Schritt laeuft weiter, auch wenn sein Aufrufer abbricht.
-     * Nur `abmelden` bricht ab, und zwar alle Schritte vor sich.
+     * Ausnahmen: `abmelden` bricht alle Schritte vor sich ab, und `anmelden` endet mit dem Konto (`Sitzung.imKonto`).
      */
     private func nacheinander(_ schritt: @escaping @MainActor () async -> Ergebnis) -> Task<Ergebnis, Never> {
         let vorher = letzter
@@ -102,11 +102,12 @@ final class PushZentrale {
 
     /// Erlaubnis holen, Marke besorgen, in der Datenbank anmelden.
     func anmelden(_ daten: Pushdaten) async -> Ergebnis {
-        await nacheinander { [self] in
+        let aufgabe = nacheinander { [self] in
             guard await erlaubnisHolen() else { return .fehler("Ohne Erlaubnis des Geräts geht es nicht.") }
             guard let marke = await markeHolen() else { return .fehler("Das Gerät hat keine Kennung geliefert.") }
             return await senden(marke, daten)
-        }.value
+        }
+        return await withTaskCancellationHandler { await aufgabe.value } onCancel: { aufgabe.cancel() }
     }
 
     /// Nur innerhalb von `nacheinander`. Die Marke ist vor dem Senden gemerkt: Fehlt die Antwort, kann sie angemeldet sein.

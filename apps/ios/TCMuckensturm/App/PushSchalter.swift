@@ -68,7 +68,7 @@ struct PushSchalter: View {
         guard !laeuft else { return }
         laeuft = true
         let daten = daten
-        Task {
+        sitzung.imKonto {
             let r = ziel ? await zentrale.anmelden(daten) : await zentrale.abmelden(daten)
             laeuft = false
             meldung = r.meldung.isEmpty ? nil : r.meldung

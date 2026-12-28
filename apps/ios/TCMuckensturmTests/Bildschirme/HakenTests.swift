@@ -308,12 +308,17 @@ final class HakenTests: BildschirmTestfall {
         neu.enter()
         a.setze("person_aendern", .sobald(antwort, "", status: 204))
         await sende("Speichern", "person_aendern", a)
+        func knoepfe() -> [String] { buehne.knoten().filter { $0.merkmale.contains(.button) }.map(\.label) }
         for blatt in [KontoBlatt.daten, .notfall, .tennis, .mandat] {
+            // Erst ganz zurueck: Auch das Blatt davor zeigt nur "Zurück".
             zustand.pfad = []
-            await buehne.atme(0.7)
+            let zurueck = await buehne.warte { !knoepfe().contains("Zurück") }
+            XCTAssertTrue(zurueck, "\(blatt): \(knoepfe())")
             zustand.pfad = [.blatt(blatt)]
+            let da = await buehne.warte { knoepfe() == ["Zurück"] }
+            XCTAssertTrue(da, "\(blatt): \(knoepfe())")
             await buehne.atme(0.7)
-            XCTAssertEqual(buehne.knoten().filter { $0.merkmale.contains(.button) }.map(\.label), ["Zurück"], "\(blatt)")
+            XCTAssertEqual(knoepfe(), ["Zurück"], "\(blatt)")
         }
         zustand.pfad = []
         await buehne.atme(0.7)
@@ -819,6 +824,8 @@ final class HakenTests: BildschirmTestfall {
         await bisZumGrund()
         XCTAssertTrue(buehne.enthaelt(KontoLogik.zuruecknehmenOhneAntwort), "\(buehne.texte())")
         XCTAssertTrue(buehne.tippe("Schließen"))
+        let zu = await buehne.warte { !self.buehne.enthaelt(KontoLogik.zuruecknehmenOhneAntwort) }
+        XCTAssertTrue(zu)
         await buehne.atme(0.8)
         XCTAssertFalse(buehne.enthaelt(KontoLogik.zuruecknehmenOhneAntwort))
         XCTAssertFalse(buehne.enthaelt(Kuendigung.titel), "\(buehne.texte())")
@@ -1096,7 +1103,8 @@ final class HakenTests: BildschirmTestfall {
             XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
             await buehne.atme(0.6)
             zustand.pfad = [.einstellungen]
-            await buehne.atme(0.7)
+            let zurueck = await buehne.warte { !self.buehne.enthaelt("Allergien") }
+            XCTAssertTrue(zurueck, "\(buehne.texte())")
             zustand.pfad.append(.blatt(.einwilligungen))
             await buehne.atme(0.7)
             XCTAssertFalse(buehne.enthaelt("Allergien"), "\(buehne.texte())")
