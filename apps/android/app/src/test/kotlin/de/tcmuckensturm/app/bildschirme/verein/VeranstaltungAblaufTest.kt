@@ -508,16 +508,27 @@ class VeranstaltungAblaufTest {
         blattOffen(false)
     }
 
-    /** Angefasst, aber gewaehlt ist, was schon gilt: Zu aendern gibt es nichts, die Bestaetigung steht auf der Seite. */
+    /** Mitten im Tippen gleicht der Text dem ersten Versuch: Das Blatt nimmt den Rest nicht weg. */
     @Test
-    fun hinUndZurueckGewaehltSchliesstAuch() {
-        langsamNachgeladen(bemerkung = "vegetarisch") {
+    fun schonAngemeldetMittenImTippen() {
+        val q = langsamNachgeladen(bemerkung = "vegan") { bemerke("vegan") }
+        warte(1_500)
+        bemerke("vegan und glutenfrei")
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 0, "vegan und glutenfrei"), q.gesendet.last())
+    }
+
+    /** Angefasst, aber gewaehlt ist, was schon gilt: Das Blatt bleibt, und sein Knopf ist nicht gesperrt. */
+    @Test
+    fun hinUndZurueckGewaehltBleibtTippbar() {
+        val q = langsamNachgeladen(bemerkung = "vegetarisch") {
             tippe("Eine Begleitperson mehr")
             tippe("Eine Begleitperson weniger")
         }
         warte(1_500)
-        blattOffen(false)
-        zaehle("Du bist angemeldet.").assertCountEquals(1)
+        drehen()
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 0, "vegetarisch"), q.gesendet.last())
     }
 
     /** Nach dem Abmelden liefert die Datenbank die alten Angaben weiter: Auch wer genau sie waehlt, hat gewaehlt. */
@@ -1042,33 +1053,62 @@ class VeranstaltungAblaufTest {
         zaehle("Für dich war kein Platz mehr frei. Du stehst auf der Warteliste.").assertCountEquals(1)
     }
 
+    private fun zeigeImFenster(q: Datenbank, breite: Int, hoehe: Int, schrift: Float) {
+        val m = modell(q)
+        gezeigt = {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = schrift)) {
+                Box(Modifier.size(breite.dp, hoehe.dp)) {
+                    VeranstaltungSeite(m, { jetzt }, zurueck = {}, mitglied = true, nurMitglieder = {})
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = true
+        setzeInhalt()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    /** Am Ende der Seite ist der Knopf zu sehen. */
+    private fun amEndeZuSehen(name: String, fenster: String) {
+        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+        compose.waitForIdle()
+        warte(1_000)
+        val hoch = knopf(name).fetchSemanticsNode().boundsInRoot.height / compose.density.density
+        assertTrue("$name, $fenster: $hoch dp", hoch >= 48f)
+    }
+
     /** Wenig Platz und grosse Schrift: Der Grund drueckt den Knopf nicht weg. */
     @Test
     fun abmeldenBleibtBeiGrosserSchriftErreichbar() {
         for ((breite, hoehe) in listOf(404 to 232, 320 to 340)) {
             val q = Datenbank(angemeldet)
-            val m = modell(q)
-            gezeigt = {
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
-                    Box(Modifier.size(breite.dp, hoehe.dp)) {
-                        VeranstaltungSeite(m, { jetzt }, zurueck = {}, mitglied = true, nurMitglieder = {})
-                    }
-                }
-            }
-            compose.mainClock.autoAdvance = true
-            setzeInhalt()
-            compose.waitForIdle()
-            compose.mainClock.autoAdvance = false
+            zeigeImFenster(q, breite, hoehe, schrift = 2f)
             abmelden()
             q.antworte(ohneAntwort)
             warte(1_500)
             zaehle(VereinLogik.ABMELDEN_OFFEN).assertCountEquals(1)
-            compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
-            compose.waitForIdle()
-            warte(1_000)
-            val hoch = knopf("Abmelden").fetchSemanticsNode().boundsInRoot.height / compose.density.density
-            assertTrue("$breite x $hoehe: $hoch dp", hoch >= 48f)
+            amEndeZuSehen("Abmelden", "$breite x $hoehe")
         }
+    }
+
+    /** Neben dem Knopf ist dann kein Platz: Preis und Frist stehen darueber. */
+    @Test
+    fun anmeldenBleibtBeiGrosserSchriftErreichbar() {
+        for (schrift in listOf(1.5f, 2f)) for ((breite, hoehe) in listOf(320 to 232, 320 to 340, 404 to 232)) {
+            for ((e, name) in listOf(voll to "Auf die Warteliste", mitPreis to "Anmelden")) {
+                zeigeImFenster(Datenbank(e), breite, hoehe, schrift)
+                amEndeZuSehen(name, "$breite x $hoehe, $schrift")
+            }
+        }
+    }
+
+    /** Auf dem Telefon bleiben Preis und Frist bei normaler Schrift neben dem Knopf, auch neben dem laengsten. */
+    @Test
+    fun fristStehtNebenDemKnopf() {
+        zeigeImFenster(Datenbank(voll.copy(art = "arbeitseinsatz", stunden = 2.0)), 360, 780, schrift = 1f)
+        val frist = compose.onNode(hasText("Anmeldeschluss 30.10.", substring = true)).fetchSemanticsNode().boundsInRoot
+        val knopf = knopf("Auf die Warteliste").fetchSemanticsNode().boundsInRoot
+        assertTrue("$frist $knopf", frist.right <= knopf.left && frist.center.y > knopf.top)
     }
 
     /** Auch das Nachsehen scheitert: ein Grund, nicht noch eine Karte oben. */

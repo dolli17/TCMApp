@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -72,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -560,8 +561,8 @@ private fun Fuss(e: MitgliedEvent, jetzt: Instant, vorgang: Knopfvorgang, aender
             }
         }
     } else {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        NebenOderUeberKnopf {
+            Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(VereinLogik.fussTitel(e), style = Entwurf.schrift(18.sp, FontWeight.Bold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (e.mitAnmeldung == true) {
                     Text(
@@ -581,6 +582,22 @@ private fun Fuss(e: MitgliedEvent, jetzt: Instant, vorgang: Knopfvorgang, aender
                 aktion = anmelden,
             )
         }
+    }
+}
+
+/** Erst der Text, dann der Knopf. Ist neben ihm zu wenig Platz, etwa bei grosser Schrift, steht der Text darueber. */
+@Composable
+private fun NebenOderUeberKnopf(inhalt: @Composable () -> Unit) = Layout(inhalt) { (text, knopf), grenzen ->
+    val breite = grenzen.maxWidth
+    val rest = breite - knopf.maxIntrinsicWidth(grenzen.maxHeight) - 14.dp.roundToPx()
+    // Etwa so breit wie "Anmeldeschluss".
+    val neben = rest >= 13.sp.roundToPx() * 7
+    val k = knopf.measure(Constraints(minWidth = if (neben) 0 else breite, maxWidth = breite))
+    val t = text.measure(Constraints.fixedWidth(if (neben) rest else breite))
+    val hoehe = if (neben) maxOf(t.height, k.height) else t.height + 12.dp.roundToPx() + k.height
+    layout(breite, hoehe) {
+        t.placeRelative(0, if (neben) Alignment.CenterVertically.align(t.height, hoehe) else 0)
+        k.placeRelative(breite - k.width, if (neben) Alignment.CenterVertically.align(k.height, hoehe) else hoehe - k.height)
     }
 }
 
@@ -922,17 +939,15 @@ fun AnmeldeBlattInhalt(
         blatt.weg()
     }
     val a = Anmeldung(neu = !aendern, begleitung, bemerkung.trim())
-    // Ein Versuch von davor kam an, auch nach einem Prozessende. Steht hier schon anderes, aendert das Blatt ihn.
+    // Ein Versuch von davor kam an, auch nach einem Prozessende. Wer hier schon etwas angefasst hat, aendert ihn.
     LaunchedEffect(e) {
         if (!VereinLogik.dabei(e)) return@LaunchedEffect
-        // Unberuehrte Felder zeigen, was jetzt gilt: Sonst schriebe das Blatt den Stand von davor zurueck.
-        val personen = if (begleitungGewaehlt) begleitung else e.meineBegleitpersonen ?: 0
-        val text = if (bemerkungGetippt) bemerkung else e.meineBemerkung.orEmpty()
-        val steht = personen == (e.meineBegleitpersonen ?: 0) && text.trim() == e.meineBemerkung.orEmpty().trim()
-        if (!aendern && vorgang.stand == Knopfstand.Ruhe && steht) return@LaunchedEffect blatt.weg()
+        val unberuehrt = !begleitungGewaehlt && !bemerkungGetippt
+        if (!aendern && vorgang.stand == Knopfstand.Ruhe && unberuehrt) return@LaunchedEffect blatt.weg()
         aendern = true
-        begleitung = personen
-        bemerkung = text
+        // Unberuehrte Felder zeigen, was jetzt gilt: Sonst schriebe das Blatt den Stand von davor zurueck.
+        if (!begleitungGewaehlt) begleitung = e.meineBegleitpersonen ?: 0
+        if (!bemerkungGetippt) bemerkung = e.meineBemerkung.orEmpty()
     }
 
     val absenden: () -> Unit = {
@@ -945,7 +960,8 @@ fun AnmeldeBlattInhalt(
             KnopfGruppe(vorgang, inLeiste = true) {
                 GrossKnopf(
                     if (aendern) "Änderung speichern" else Veranstaltungen.eventAnmeldenKnopf(e, begleitung),
-                    gesperrt = aendern && !geaendert && !offen,
+                    // Wurde aus dem Anmelden ein Aendern, sperrt er nicht unter den Fingern.
+                    gesperrt = art == AnmeldeArt.AENDERN && !geaendert && !offen,
                     bild = it,
                     aktion = absenden,
                 )
