@@ -41,6 +41,7 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Switch
@@ -641,11 +642,19 @@ fun OnboardingRahmen(
             }
         }
         if (mitKnoepfen) {
-            SeiteMitLeiste({ platz.inhalt?.invoke() }, Modifier.weight(1f), inhalt = seite)
+            SeiteMitLeiste({ Box(Modifier.wieDerInhalt()) { platz.inhalt?.invoke() } }, Modifier.weight(1f), inhalt = seite)
         } else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = seite)
         }
     }
+}
+
+/** Die Knoepfe sind so breit wie der Inhalt, die Leiste hat 4 dp mehr Rand. Oben zaehlt ihre Linie hier mit. */
+private fun Modifier.wieDerInhalt(): Modifier = layout { messbar, grenzen ->
+    val mehr = 4.dp.roundToPx()
+    val p = messbar.measure(grenzen.copy(minWidth = 0, maxWidth = grenzen.maxWidth + 2 * mehr))
+    val linie = 1.dp.roundToPx()
+    layout(grenzen.maxWidth, p.height + linie) { p.place(-mehr, linie) }
 }
 
 /** Datenschutz und Impressum; "Abmelden" steht oben rechts. */
@@ -687,11 +696,7 @@ fun OnboardingKnoepfe(
 ) {
     val f = TcmTheme.farben
     val knoepfe: @Composable () -> Unit = {
-        // Ein Punkt mehr: Die Linie der Leiste liegt auf ihrem Rand.
-        Column(
-            Modifier.padding(top = 1.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             KnopfGruppe(k.vorgang, inLeiste = true) { bild ->
                 GrossKnopf(weiterText, Modifier.ruht(k.knoepfe.ueberspringen), gesperrt = gesperrt, bild = bild) { k.senden(haken, speichern) }
             }
