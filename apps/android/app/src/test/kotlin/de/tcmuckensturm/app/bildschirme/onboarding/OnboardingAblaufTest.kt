@@ -48,7 +48,6 @@ import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.daten.Zustimmung
-import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Lk
 import de.tcmuckensturm.kern.OnboardingSchrittKey
@@ -641,11 +640,11 @@ class OnboardingAblaufTest {
         tippe("Weiter")
         antworte(ohneAntwort)
         warte(1_500)
-        steht(PasswortTexte.PASSWORT_OFFEN)
+        steht(OnboardingLogik.PASSWORT_OFFEN)
         q.ladbar = false
         tippe("Weiter")
         warte(1_500)
-        steht(PasswortTexte.PASSWORT_OFFEN)
+        steht(OnboardingLogik.PASSWORT_OFFEN)
         knopf("Weiter").assertIsEnabled()
         q.ladbar = true
         q.erledige(PASSWORT)

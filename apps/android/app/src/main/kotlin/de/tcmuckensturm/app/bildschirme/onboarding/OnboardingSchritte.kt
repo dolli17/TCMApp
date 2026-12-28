@@ -184,14 +184,14 @@ fun SchrittPasswort(k: OnboardingKontext) {
         // Kam es ohne Antwort doch an, lehnte der Server dasselbe Passwort jetzt ab. Nach einem anderen dazwischen
         // weiss die App nicht, welches gilt.
         if (unbeantwortet.isNotEmpty()) {
-            val stand = k.neuLaden() ?: return@knoepfe Knopffehler(PasswortTexte.PASSWORT_OFFEN, ohneAntwort = true)
+            val stand = k.neuLaden() ?: return@knoepfe Knopffehler(OnboardingLogik.PASSWORT_OFFEN, ohneAntwort = true)
             if (stand.erledigt(OnboardingSchrittKey.PASSWORT)) {
                 return@knoepfe if (unbeantwortet == setOf(passwort)) null else inzwischen(OnboardingLogik.PASSWORT_INZWISCHEN)
             }
         }
         val r = k.aktionen.passwortSpeichern(passwort)
         if (r.ohneAntwort) unbeantwortet += passwort
-        r.fehler(offen = PasswortTexte.PASSWORT_OFFEN)
+        r.fehler(offen = OnboardingLogik.PASSWORT_OFFEN)
     }
 }
 

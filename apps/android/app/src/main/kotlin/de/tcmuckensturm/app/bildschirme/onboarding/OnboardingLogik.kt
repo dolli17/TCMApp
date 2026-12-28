@@ -211,6 +211,9 @@ object OnboardingLogik {
     /** Ohne Antwort. Von selbst sieht die App vor dem naechsten Senden nach ([OnboardingModell.nachsehen]). */
     const val MANDAT_OFFEN = "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Beim nächsten Versuch sieht die App zuerst nach."
 
+    /** Wie [MANDAT_OFFEN]. Der Passwortlink kann nicht nachsehen und schickt deshalb zur Anmeldung. */
+    const val PASSWORT_OFFEN = "Keine Antwort erhalten. Dein Passwort gilt vielleicht schon. Beim nächsten Versuch sieht die App zuerst nach."
+
     /** Beim Nachsehen steht schon ein Mandat da. Ob mit den Angaben von eben, weiss die App nicht. */
     const val MANDAT_INZWISCHEN = "Es liegt schon ein Mandat vor, vielleicht mit anderen Angaben. Prüfe sie später im Konto."
 
