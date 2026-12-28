@@ -193,8 +193,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Bis dahin ruht das Blatt, ohne grau zu werden: Tippen und weitere Klicks ändern nichts. ✕, Escape und der Klick
     daneben schließen sofort und ohne Rückfrage; `danach` entfällt, damit es kein neu geöffnetes Blatt schließt.
   - Der neue Stand ist mit der Antwort schon geladen. Was sich dadurch im Blatt oder in der Karte ändern würde (Knopfname,
-    Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Das geht nur, solange die Seite das Bauteil selbst stehen lässt: Ob
-    es noch etwas zu zeigen gibt, entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite.
+    Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
+    entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite: Sie nähme es zu früh weg.
   - Gibt die Aktion `mehr` zurück, kommt nach dem Haken der Toast. `sofort` heißt: anders als erwartet („Keine
     Änderungen.“, nur zum Teil gelungen), gleich weiter ohne Haken.
   - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
