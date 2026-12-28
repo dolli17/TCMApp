@@ -593,6 +593,19 @@ class GetraenkeAblaufTest {
         assertEquals(stelle, knopf("Wasser: eins mehr").rand())
     }
 
+    /** Leert sich der Korb, sinkt der Grund an seinen Platz, statt dorthin zu springen. */
+    @Test
+    fun nichtsSpringtWennDieLeisteGeht() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(120)
+        val weg = List(60) { warte(16); knopf("Entnahmen ansehen").rand().bottom }.zipWithNext { a, b -> b - a }
+        val (gesamt, erlaubt) = with(compose.density) { 60.dp.toPx() to 16.dp.toPx() }
+        assertTrue("$weg", weg.sum() >= gesamt && weg.all { it < erlaubt })
+    }
+
     /** Auch mit grosser Schrift auf kleinem Bild ist alles zu erreichen, und die Karte bleibt sichtbar. */
     @Test
     fun grosseSchriftAufKleinemBild() {

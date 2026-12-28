@@ -277,11 +277,9 @@ fun RueckgaengigLeiste(
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (laeuft) {
-                    CircularProgressIndicator(color = f.gold, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                } else {
-                    Text("Rückgängig", style = Entwurf.schrift(15.sp, FontWeight.Bold), color = f.gold)
-                }
+                // Unsichtbar, aber mit seinem Platz: Sonst braeche der Text daneben beim Laden neu um.
+                Text("Rückgängig", style = Entwurf.schrift(15.sp, FontWeight.Bold), color = if (laeuft) Color.Transparent else f.gold)
+                if (laeuft) CircularProgressIndicator(color = f.gold, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
             }
         }
         Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth().height(3.dp)) {

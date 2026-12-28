@@ -70,6 +70,7 @@ import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.bildschirme.schluckeTipps
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.GrauFlaeche
@@ -656,7 +657,11 @@ private fun Leiste(
                 AnimatedContent(
                     targetState = summe.takeIf { gewaehlt },
                     contentKey = { it != null },
-                    transitionSpec = { (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null) },
+                    transitionSpec = {
+                        // Erst blendet sie an ihrem Platz aus und faengt den zweiten Tipp ab, dann sinkt, was darueber steht.
+                        val hoehe = if (targetState == null) SizeTransform(clip = false) { _, _ -> tween(dauer, dauer) } else null
+                        (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(hoehe)
+                    },
                     label = "Auswahl",
                 ) { auswahl ->
                     if (auswahl != null) {
