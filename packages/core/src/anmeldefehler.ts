@@ -102,7 +102,10 @@ export function passwortFehlerText(error: AuthLikeError | null | undefined): str
     return "Das Passwort ist zu schwach. Bitte wähle ein längeres.";
   }
   // Aus session_not_found macht auth-js AuthSessionMissingError.
-  if (error.name === "AuthSessionMissingError" || error.code === "session_not_found" || error.code === "session_expired") {
+  if (
+    error.name === "AuthSessionMissingError" || error.code === "session_not_found" || error.code === "session_expired" ||
+    error.status === 401
+  ) {
     return LINK_ABGELAUFEN_TEXT;
   }
   return "Das Passwort ließ sich nicht speichern. Bitte versuche es erneut.";

@@ -44,7 +44,8 @@ beforeEach(() => {
     },
   };
   vi.stubGlobal("document", document);
-  vi.stubGlobal("window", { document, location: { href: "https://tcm.example.com/passwort-setzen" }, addEventListener() {}, removeEventListener() {} });
+  // Den Listener meldet auth-js am Ende seines Starts an. Bis es die Sitzung liest, vergehen hier zwei Sekunden.
+  vi.stubGlobal("window", { document, location: { href: "https://tcm.example.com/passwort-setzen" }, addEventListener: () => vi.setSystemTime(Date.now() + 2_000), removeEventListener() {} });
   vi.stubGlobal("fetch", async (ziel: string, init: RequestInit) => {
     if (init.method !== "PUT") {
       erneuert++;
@@ -83,8 +84,11 @@ describe("passwortSpeichern", () => {
   });
 
   it("nimmt die neue Sitzung desselben Kontos, wenn ein anderer Tab sie beim Erneuern der alten bekommt", async () => {
-    for (const fuerDieAlte of [abgesagt, () => abgesagt("session_not_found"), () => antwort(sitzung(ICH, { nr: 3 }))]) {
-      imBrowser(sitzung(ICH, { sekunden: 60 }));
+    for (const [sekunden, fuerDieAlte] of [
+      [60, abgesagt], [60, () => abgesagt("session_not_found")], [60, () => antwort(sitzung(ICH, { nr: 3 }))],
+      [91, abgesagt], // erneuert wird ab 90 Sekunden, hier also nicht beim Start, sondern erst beim Lesen
+    ] as const) {
+      imBrowser(sitzung(ICH, { sekunden }));
       erneuern = () => {
         imBrowser(sitzung(ICH, { nr: 2 }));
         return fuerDieAlte();

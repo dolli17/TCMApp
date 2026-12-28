@@ -8,11 +8,12 @@ import { createClient } from "./client";
  * `gesendet`: Nur dann kann das Passwort trotz Fehler schon gelten.
  */
 export async function passwortSpeichern(passwort: string, konto?: string): Promise<{ error: AuthError | null; gesendet: boolean }> {
-  // Je Versuch ein eigener Client: auth-js merkt sich eine gescheiterte Erneuerung 60 Sekunden lang. Eine bald
-  // ablaufende Sitzung erneuert er schon beim Start. getSession liest danach neu und sieht auch die aus einem anderen Tab.
+  // Je Versuch ein eigener Client: auth-js merkt sich eine gescheiterte Erneuerung 60 Sekunden lang.
   const { auth } = createClient({ linkSelbstEinloesen: true });
   try {
-    const { data: { session }, error } = await auth.getSession();
+    let { data: { session }, error } = await auth.getSession();
+    // Vielleicht hat ein anderer Tab die Sitzung inzwischen ersetzt. Ist es noch dieselbe, fragt auth-js nicht noch einmal nach.
+    if (error) ({ data: { session }, error } = await auth.getSession());
     if (error) return { error, gesendet: false };
     // Das Konto aus dem Zugangstoken, denn danach richtet sich Auth.
     if (!session || !konto || kontoAus(session.access_token) !== konto) return { error: new AuthSessionMissingError(), gesendet: false };

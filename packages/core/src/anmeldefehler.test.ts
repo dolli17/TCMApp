@@ -54,7 +54,7 @@ describe("passwortFehlerText", () => {
   it("bittet ohne gültige Sitzung um einen neuen Link", () => {
     expect(passwortFehlerText({ name: "AuthSessionMissingError", status: 400 })).toBe(LINK_ABGELAUFEN_TEXT);
     expect(passwortFehlerText({ status: 403, code: "session_not_found" })).toBe(LINK_ABGELAUFEN_TEXT);
-    expect(passwortFehlerText({ status: 401 })).toContain("versuche es erneut"); // sagt nichts über die Sitzung
+    expect(passwortFehlerText({ status: 401 })).toBe(LINK_ABGELAUFEN_TEXT); // wie in den Apps
   });
 
   it("zeigt keinen englischen Rohtext", () => {
