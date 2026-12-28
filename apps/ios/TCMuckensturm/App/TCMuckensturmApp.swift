@@ -115,7 +115,8 @@ struct StartAnsicht: View {
             case let .keinZugang(grund):
                 KeinZugangBildschirm(grund: grund)
             case .onboarding:
-                OnboardingBildschirm()
+                // Solange die Seite noch ausblendet, uebernaehme SwiftUI sonst ihren Stand fuer das naechste Konto.
+                OnboardingBildschirm().id(sitzung.kontoRunde)
             case .tabs:
                 HauptTabs()
             }

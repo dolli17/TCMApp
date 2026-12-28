@@ -65,8 +65,18 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         a.anfragen.filter { $0.kopf["Authorization"] == zugang }.compactMap(\.rpc)
     }
 
-    /// Clara steht bei ihrem eigenen Schritt, und mit ihrem Zugang ging nur hinaus, was ihr eigener Start liest.
-    private func pruefeClara(_ fall: String, line: UInt = #line) async {
+    /// Clara ist da, erst jetzt kommt Noahs `antwort`. Sie steht trotzdem bei ihrem eigenen Schritt, und mit ihrem Zugang ging
+    /// nur hinaus, was ihr eigener Start liest.
+    private func pruefeClara(_ fall: String, nach antwort: DispatchGroup, line: UInt = #line) async {
+        await buehne.warte { self.s.ziel == .onboarding && self.s.passwort == nil }
+        antwort.leave()
+        // Noahs Seite blendet erst noch aus. Auch darauf erscheint nichts mehr.
+        var meldung = false
+        await buehne.warte {
+            meldung = meldung || self.buehne.enthaelt("Keine Verbindung")
+            return !self.buehne.enthaelt("Noah")
+        }
+        XCTAssertFalse(meldung, fall, line: line)
         await buehne.atme(0.5)
         XCTAssertEqual(
             aufrufe(Self.clara).sorted(), ["ich", "mein_onboarding", "mein_profil", "meine_merkmale", "meine_zustimmungen"], fall, line: line
@@ -86,9 +96,7 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
             await buehne.warte { self.s.ziel == .anmelden }
             let absage = await s.anmelden(email: "clara@example.com", passwort: "geheim123")
             XCTAssertNil(absage)
-            _ = await buehne.warteAuf(["Clara"])
-            antwort.leave()
-            await pruefeClara(rpc)
+            await pruefeClara(rpc, nach: antwort)
         }
     }
 
@@ -105,9 +113,7 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         let absage = await s.passwortSpeichern("neuesPasswort1")
         XCTAssertNil(absage)
         s.passwortSchliessen()
-        _ = await buehne.warteAuf(["Clara"])
-        antwort.leave()
-        await pruefeClara("Link")
+        await pruefeClara("Link", nach: antwort)
     }
 
     /// Solange Noah angemeldet ist, laeuft sein Schritt weiter: hinter der Rueckfrage zu einem Link und waehrend das Abmelden
