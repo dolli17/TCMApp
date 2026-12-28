@@ -17,6 +17,7 @@
 import Foundation
 import SwiftUI
 import Observation
+import os
 import Supabase
 
 @MainActor
@@ -56,6 +57,7 @@ final class Sitzung {
     /// Die Anmeldung, die laeuft oder wartet; ein Link, der eingeloest wird, bricht auch sie ab.
     @ObservationIgnored private var anmeldung: Task<Absage?, Never>?
     /// Der letzte Schritt der Reihe und wie viele noch laufen (siehe `nacheinander`).
+    /// Die Anmeldung zaehlt nicht mit: Auf sie wartet niemand, der einen Link schliesst.
     @ObservationIgnored private var letzterSchritt: Task<Void, Never>?
     @ObservationIgnored private var schritte = 0
     /// Das neue Passwort ist unterwegs: scheitert es, sagt "Passwort festlegen" es selbst.
@@ -176,20 +178,24 @@ final class Sitzung {
         anmeldungLaeuft = true
         // Ab dem Tippen: Laeuft noch ein Abmelden, dreht der Ladekreis schon.
         let ende = ContinuousClock.now + frist
-        let aufgabe = nacheinander { [self] () -> Absage? in
+        let aufgabe = nacheinander(zaehlt: false) { [self] () -> Absage? in
             let auth = client.auth
+            // Ist signIn durch, meldet signedIn das der Weiche - auch wenn im selben Augenblick die Frist ablief.
+            let durch = OSAllocatedUnfairLock(initialState: false)
             do {
                 try Task.checkCancellation()
                 let rest = ContinuousClock.now.duration(to: ende)
                 guard rest > .zero else { throw Zeitueberschreitung() }
                 // Mit Passwort angemeldet: ein frueherer Link zaehlt nicht mehr.
                 sperre.loesen()
-                _ = try await mitFrist(rest) {
+                try await mitFrist(rest) {
                     try await auth.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: passwort)
+                    durch.withLock { $0 = true }
                 }
                 try Task.checkCancellation()
                 return nil
             } catch {
+                if error is Zeitueberschreitung, !Task.isCancelled, durch.withLock({ $0 }) { return nil }
                 anmeldungLaeuft = false
                 if Task.isCancelled {
                     // Ein Link kam dazwischen. War die Antwort schon da, zaehlt sie trotzdem nicht mehr.
@@ -349,13 +355,13 @@ final class Sitzung {
      * und jeder Schritt hat eine Frist, damit keiner die naechsten aufhaelt.
      */
     @discardableResult
-    private func nacheinander<T: Sendable>(_ schritt: @escaping @MainActor () async -> T) -> Task<T, Never> {
+    private func nacheinander<T: Sendable>(zaehlt: Bool = true, _ schritt: @escaping @MainActor () async -> T) -> Task<T, Never> {
         let vorher = letzterSchritt
-        schritte += 1
+        if zaehlt { schritte += 1 }
         let aufgabe = Task {
             await vorher?.value
             let ergebnis = await schritt()
-            schritte -= 1
+            if zaehlt { schritte -= 1 }
             return ergebnis
         }
         letzterSchritt = Task { _ = await aufgabe.value }
