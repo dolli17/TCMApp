@@ -1,13 +1,14 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState } from "react";
 import { berlinDay, formatCents, isoDateLabel, schluesselStand, type AkteMitgliedschaft } from "@tcm/core";
 import { pfandAbhaken, schluesselAusgeben, schluesselZuruecknehmen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { PfandAbhakenFrage } from "@/components/PfandAbhakenFrage";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { meldungZeigen, mitAntwort, Rueckmeldung, type Ergebnis } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /**
  * Schlüssel und Pfand einer Mitgliedschaft (TCM-134): ausgeben, zurücknehmen
@@ -16,7 +17,7 @@ import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/compone
  */
 export function SchluesselKarte({
   personId,
-  mitgliedschaft,
+  mitgliedschaft: geladen,
   pfandCent,
   frueher = false,
 }: {
@@ -28,12 +29,9 @@ export function SchluesselKarte({
   frueher?: boolean;
 }) {
   const [offen, setOffen] = useState<"ausgeben" | "zuruecknehmen" | "abhaken" | null>(null);
-  const nochDa = useNochOffen();
-  const jetztOffen = useRef(offen);
-  jetztOffen.current = offen;
   const [vorApp, setVorApp] = useState(false);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  const mitgliedschaft = useGehalten(geladen, meldung);
 
   const titel = frueher ? `Schlüssel, Mitgliedschaft bis ${isoDateLabel(mitgliedschaft.ende ?? "")}` : "Schlüssel";
   const stand = schluesselStand(mitgliedschaft, berlinDay(new Date()));
@@ -41,16 +39,14 @@ export function SchluesselKarte({
 
   function oeffnen(was: typeof offen) {
     setVorApp(false);
-    setFehler(null);
+    setMeldung(null);
     setOffen(was);
   }
 
-  function tun(aktion: () => Promise<{ ok: boolean; meldung: string }>) {
+  /** Aus einer Rückfrage: Sie geht immer zu, das Ergebnis kommt als Toast. */
+  function tun(aktion: () => Promise<Ergebnis>) {
     starte(async () => {
       const e = await mitAntwort(aktion());
-      // Das Blatt bleibt bei einem Fehler offen, eine Rückfrage geht immer zu.
-      // Hat es inzwischen jemand geschlossen, kommt der Fehler als Toast.
-      if (!e.ok && nochDa.current && jetztOffen.current === "ausgeben") return setFehler(e.meldung);
       setOffen(null);
       meldungZeigen({ ok: e.ok, text: e.meldung });
     });
@@ -89,7 +85,7 @@ export function SchluesselKarte({
       {/* Neben der Karte: Sonst gälten im Blatt deren Regeln für Formulare. */}
       {offen === "ausgeben" && (
         <FensterKnopf titel="Schlüssel ausgeben" offen onSchliessen={() => setOffen(null)}>
-          {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
+          {meldung && <Rueckmeldung meldung={meldung} />}
           <p className="gruppen-fuss blatt-einleitung">
             {stand.kein_neues_pfand ?? (!mitPfand
               ? "Zurzeit verlangt der Verein kein Pfand."
@@ -110,9 +106,9 @@ export function SchluesselKarte({
               type="button"
               className="knopf haupt block"
               disabled={laeuft}
-              onClick={() => tun(() => schluesselAusgeben(personId, mitgliedschaft.id, mitPfand && vorApp))}
+              onClick={() => abschicken(() => schluesselAusgeben(personId, mitgliedschaft.id, mitPfand && vorApp), () => setOffen(null))}
             >
-              <KnopfInhalt laedt={laeuft} ladetext="Wird ausgegeben…">Ausgeben</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird ausgegeben…">Ausgeben</KnopfInhalt>
             </button>
           </div>
         </FensterKnopf>

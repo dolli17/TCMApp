@@ -46,6 +46,9 @@ let fokus: Element | null = null; // beim letzten Klick
  */
 export const ausgeloest = (k: HTMLElement) => !geklickt?.getClientRects().length || k.contains(geklickt);
 
+/** Der Knopf, der gerade etwas abschickt, auch nach Enter im Feld (das klickt ihn). Nur im Handler selbst fragen. */
+export const ausloeser = () => geklickt?.closest("button");
+
 /** Chrome nimmt einem Knopf den Fokus, sobald React ihn sperrt. Hatte er ihn beim Klick, bekommt er ihn zurück. */
 export function fokusZurueck(k: HTMLElement) {
   if (fokus === k && document.activeElement === document.body) k.focus({ preventScroll: true });

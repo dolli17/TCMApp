@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import {
   beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDAT_INHABER_HINWEIS, MANDATSSTAND,
   normalizeIban, type GeldTon, type PersonFinanzen,
@@ -12,6 +12,7 @@ import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Ton einer Beschriftung des Kerns für Listenzeile: gelb wird gold, grau wird leise. */
 function ton(t: GeldTon): HinweisTon {
@@ -33,13 +34,13 @@ function ton(t: GeldTon): HinweisTon {
  */
 export function BankUndMandatKarte({
   personId,
-  finanzen,
+  finanzen: geladen,
 }: {
   personId: string;
   finanzen: PersonFinanzen;
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  const finanzen = useGehalten(geladen, meldung);
   const [iban, setIban] = useState("");
   /** Den Fehler erst nach dem ersten Verlassen zeigen, sonst meldet er sich beim ersten Zeichen. */
   const [ibanVerlassen, setIbanVerlassen] = useState(false);
@@ -51,16 +52,10 @@ export function BankUndMandatKarte({
   const ibanGeprueft = ibanRoh.length === 0 ? null : isValidIban(ibanRoh);
   const heute = berlinDay(new Date());
 
-  function erfassen(fd: FormData) {
-    starte(async () => {
-      const e = await mandatErfassen(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) {
-        setOffen(false);
-        setIban("");
-        setIbanVerlassen(false);
-      }
-    });
+  function zu() {
+    setOffen(false);
+    setIban("");
+    setIbanVerlassen(false);
   }
 
   function widerrufen(mandatId: string) {
@@ -204,7 +199,7 @@ export function BankUndMandatKarte({
           Mandat erfassen
         </button>
       ) : (
-        <form action={erfassen}>
+        <form action={(fd) => abschicken(() => mandatErfassen(fd), zu)}>
           <input type="hidden" name="person" value={personId} />
           <div className="formraster">
             <HinweisFeld
@@ -243,20 +238,11 @@ export function BankUndMandatKarte({
           </p>
 
           <div className="detailkopf aktionen">
-            <button
-              type="button"
-              className="knopf leise"
-              disabled={laeuft}
-              onClick={() => {
-                setOffen(false);
-                setIban("");
-                setIbanVerlassen(false);
-              }}
-            >
+            <button type="button" className="knopf leise" disabled={laeuft} onClick={zu}>
               Abbrechen
             </button>
             <button className="knopf haupt" disabled={laeuft || ibanGeprueft !== true}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Mandat erfassen</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Mandat erfassen</KnopfInhalt>
             </button>
           </div>
         </form>

@@ -3,6 +3,21 @@
 import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { Rueckfrage } from "./Rueckfrage";
 
+/** Der Teil eines Blatts, der für sich gespeichert wird. An ihm steht, dass etwas eingegeben ist. */
+const teil = (el: Element) => el.closest<HTMLElement>("form, section, dialog");
+const GEAENDERT = "[data-geaendert]";
+
+function vergessen(wo: HTMLElement | null | undefined) {
+  if (wo) for (const el of [wo, ...wo.querySelectorAll<HTMLElement>(GEAENDERT)]) delete el.dataset.geaendert;
+}
+
+/** Gespeichert, also gibt es im Teil dieses Knopfs nichts mehr zu verwerfen. Eine Rückfrage steht für alles, worüber sie liegt. */
+export function istGespeichert(k: Element) {
+  const frage = k.closest(".rueckfrage-blatt")?.parentElement;
+  if (frage) vergessen(teil(frage));
+  else delete teil(k)?.dataset.geaendert;
+}
+
 /**
  * Schutz vor verlorenen Eingaben in einem Fenster (U60)
  *
@@ -17,8 +32,6 @@ import { Rueckfrage } from "./Rueckfrage";
  * eingesetzt.
  */
 export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, onClose: () => void) {
-  // Ein Ref statt Zustand: jede Eingabe neu zu rendern wäre unnötig.
-  const geaendert = useRef(false);
   const [frage, setFrage] = useState(false);
   // Der Fokus landet auf dem harmlosen Knopf, Enter verwirft also nichts.
   const zurueck = useRef<HTMLButtonElement>(null);
@@ -28,8 +41,9 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
   }, [frage]);
 
   function schliessenVersuchen() {
-    if (geaendert.current) setFrage(true);
-    else dialog.current?.close();
+    const d = dialog.current;
+    if (d?.matches(GEAENDERT) || d?.querySelector(GEAENDERT)) setFrage(true);
+    else d?.close();
   }
 
   const fenster = {
@@ -39,17 +53,16 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
       // Fenster mit.
       if (e.target !== dialog.current) return;
       // Das nächste Öffnen beginnt leer.
-      geaendert.current = false;
+      vergessen(dialog.current);
       setFrage(false);
       onClose();
     },
-    onInput: () => {
-      geaendert.current = true;
+    onInput: (e: SyntheticEvent) => {
+      const wo = teil(e.target as Element);
+      if (wo) wo.dataset.geaendert = "";
     },
     // Abgeschickt ist nicht verloren: React leert das Formular danach ohnehin.
-    onSubmit: () => {
-      geaendert.current = false;
-    },
+    onSubmit: () => vergessen(dialog.current),
     onClick: (e: SyntheticEvent) => {
       // Das Ziel ist nur dann der Dialog selbst, wenn wirklich daneben
       // geklickt wurde.

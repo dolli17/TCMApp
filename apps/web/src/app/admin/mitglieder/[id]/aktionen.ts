@@ -142,7 +142,7 @@ export async function mitgliedschaftBeenden(formData: FormData): Promise<Aktions
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden(id);
-  return { ok: true, meldung: "Das Ende ist eingetragen. Offene Forderungen bleiben bestehen." };
+  return { ok: true, meldung: "Das Ende ist eingetragen. Offene Forderungen bleiben bestehen.", mehr: true };
 }
 
 /** Ein eingetragenes Ende wieder aufheben, solange der Austritt nicht vollzogen ist. */

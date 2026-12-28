@@ -7,6 +7,21 @@ export interface Meldung {
   text: string;
   /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still, solange der Haken zu sehen ist (`verdeckt`). */
   amKnopf?: boolean;
+  /**
+   * Danach geht es weiter: Das Blatt geht zu, oder der Knopf weicht. Er zeigt nur den Haken, dann ruft KnopfInhalt
+   * das hier einmal auf und meldet, was der Haken nicht sagt. `false`: Es ist schon jemand gegangen, nichts mehr wechseln.
+   */
+  danach?: (jetzt: boolean) => void;
+}
+
+/** Was eine Server-Aktion antwortet. */
+export interface Ergebnis {
+  ok: boolean;
+  meldung: string;
+  /** Die Meldung sagt mehr als „hat geklappt“ und bleibt deshalb. */
+  mehr?: boolean;
+  /** Anders als erwartet (nichts zu tun, nur zum Teil gelungen): sofort weiter, ohne Haken. */
+  sofort?: boolean;
 }
 
 /** Eine Aktion im Toast, etwa „Rückgängig“. Gibt die Meldung danach zurück. */
@@ -134,7 +149,7 @@ export function ToastOrt() {
  * Wartet auf eine Server-Aktion. Reißt die Verbindung ab, wirft sie; ohne das
  * hier ersetzte dann die Fehlerseite das Blatt samt den Eingaben.
  */
-export async function mitAntwort(aktion: Promise<{ ok: boolean; meldung: string }>): Promise<{ ok: boolean; meldung: string }> {
+export async function mitAntwort<E extends Ergebnis>(aktion: Promise<E>): Promise<E | Ergebnis> {
   try {
     return await aktion;
   } catch {
@@ -182,7 +197,7 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
   const ort = useRef<HTMLSpanElement>(null);
   const [imFenster, setImFenster] = useState(bleibt);
   const gezeigt = useRef(0);
-  const still = !!meldung?.ok && !!meldung.amKnopf;
+  const still = !!meldung?.ok && !!(meldung.amKnopf || meldung.danach);
   useEffect(() => {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);

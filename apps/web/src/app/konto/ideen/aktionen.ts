@@ -13,6 +13,7 @@ import paket from "../../../../../../package.json";
 export interface RueckmeldungErgebnis {
   ok: boolean;
   meldung: string;
+  mehr?: boolean;
 }
 
 /** Version des Webs aus der Root-package.json, wie sie der Release hochzählt. */
@@ -43,6 +44,7 @@ export async function rueckmeldungAnlegen(fd: FormData): Promise<RueckmeldungErg
   if (art === "idee") revalidatePath("/konto/ideen");
   return {
     ok: true,
+    mehr: true, // der Dank
     meldung: art === "idee" ? "Danke, deine Idee steht jetzt in der Liste." : "Danke, dein Fehler ist beim Vorstand angekommen.",
   };
 }

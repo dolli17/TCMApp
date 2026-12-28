@@ -14,6 +14,7 @@ import { kontoLoeschen, kuendigungEinreichen, kuendigungZuruecknehmen } from "@/
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 type Meldung = { ok: boolean; text: string } | null;
 
@@ -27,26 +28,17 @@ type Meldung = { ok: boolean; text: string } | null;
  *
  * Die Rückfrage steht auf der Seite selbst statt in einem Browser-Dialog.
  */
-export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
-  const router = useRouter();
+export function KuendigungKarte(props: { stand: KuendigungStand }) {
   const [grund, setGrund] = useState("");
   const [rueckfrage, setRueckfrage] = useState(false);
-  const [meldung, setMeldung] = useState<Meldung>(null);
-  const [laeuft, starte] = useTransition();
-
-  function ausfuehren(aktion: () => Promise<{ ok: boolean; meldung: string }>) {
-    starte(async () => {
-      const e = await aktion();
-      setRueckfrage(false);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) router.refresh();
-    });
-  }
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const { stand } = useGehalten(props, meldung);
+  const zu = () => setRueckfrage(false);
 
   function einreichen() {
     const fd = new FormData();
     fd.set("grund", grund);
-    ausfuehren(() => kuendigungEinreichen(fd));
+    abschicken(() => kuendigungEinreichen(fd), zu, zu);
   }
 
   return (
@@ -87,7 +79,7 @@ export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
             <Rueckfrage name="Rückfrage" gefahr onAbbrechen={() => setRueckfrage(false)}>
               <p><b>{K.bestaetigungFrage}</b></p>
               <button type="button" className="knopf gefahr gross block" onClick={einreichen} disabled={laeuft}>
-                <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">{K.bestaetigen}</KnopfInhalt>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">{K.bestaetigen}</KnopfInhalt>
               </button>
               <button data-laden type="button" className="knopf leise gross block" onClick={() => setRueckfrage(false)} disabled={laeuft}>
                 {K.abbrechen}
@@ -116,8 +108,8 @@ export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
         rueckfrage ? (
           <Rueckfrage name="Rückfrage" onAbbrechen={() => setRueckfrage(false)}>
             <p><b>{K.zuruecknehmenFrage}</b></p>
-            <button type="button" className="knopf haupt gross block" onClick={() => ausfuehren(kuendigungZuruecknehmen)} disabled={laeuft}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">{K.zuruecknehmenBestaetigen}</KnopfInhalt>
+            <button type="button" className="knopf haupt gross block" onClick={() => abschicken(kuendigungZuruecknehmen, zu, zu)} disabled={laeuft}>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">{K.zuruecknehmenBestaetigen}</KnopfInhalt>
             </button>
             <button data-laden type="button" className="knopf leise gross block" onClick={() => setRueckfrage(false)} disabled={laeuft}>
               {K.abbrechen}

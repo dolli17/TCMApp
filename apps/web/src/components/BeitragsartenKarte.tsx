@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { berlinDay, formatCents, isoDateLabel, type AktePartner } from "@tcm/core";
 import {
   beitragsartZuordnen, beitragsgemeinschaftAufloesen, beitragszuordnungEntfernen,
@@ -13,6 +13,7 @@ import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile aus beitragszuordnungen(p_mitgliedschaft_id). */
 export interface BeitragsZeile {
@@ -41,9 +42,8 @@ export interface BeitragsZeile {
 export function BeitragsartenKarte({
   personId,
   mitgliedschaftId,
-  zeilen,
   beitragsarten,
-  gemeinschaft,
+  ...stand
 }: {
   personId: string;
   mitgliedschaftId: string | null;
@@ -58,8 +58,9 @@ export function BeitragsartenKarte({
     paarArten: Beitragsart[];
   };
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  // Die neue Zeile kommt erst, wenn das Formular geht: Sonst rutschte es unter dem Haken weg.
+  const { zeilen, gemeinschaft } = useGehalten(stand, meldung);
   const [offen, setOffen] = useState(false);
   const [korrektur, setKorrektur] = useState(false);
   const [gemeinschaftOffen, setGemeinschaftOffen] = useState<"bilden" | "aufloesen" | null>(null);
@@ -68,14 +69,6 @@ export function BeitragsartenKarte({
   const heute = berlinDay(new Date());
   const naechsterJanuar = `${Number(heute.slice(0, 4)) + 1}-01-01`;
   const laufend = zeilen.find((z) => z.gueltig_ab <= heute && (!z.gueltig_bis || z.gueltig_bis >= heute));
-
-  function abschicken(fd: FormData) {
-    starte(async () => {
-      const e = await beitragsartZuordnen(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) setOffen(false);
-    });
-  }
 
   function entfernen(id: string) {
     starte(async () => {
@@ -164,7 +157,7 @@ export function BeitragsartenKarte({
             {laufend ? "Beitragsart wechseln" : "Beitragsart zuordnen"}
           </button>
         ) : (
-          <form action={abschicken}>
+          <form action={(fd) => abschicken(() => beitragsartZuordnen(fd), () => setOffen(false))}>
             <input type="hidden" name="person" value={personId} />
             <input type="hidden" name="mitgliedschaft" value={mitgliedschaftId} />
             <div className="formraster">
@@ -209,7 +202,7 @@ export function BeitragsartenKarte({
                 Abbrechen
               </button>
               <button className="knopf haupt" disabled={laeuft}>
-                <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
               </button>
             </div>
           </form>

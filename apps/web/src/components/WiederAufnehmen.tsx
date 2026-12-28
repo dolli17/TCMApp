@@ -1,13 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { formatCents } from "@tcm/core";
+import { useState } from "react";
+import { formatCents, isoDateLabel } from "@tcm/core";
 import { wiederAufnehmen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 import type { Beitragsart } from "@/lib/beitragsarten";
 
 /**
@@ -16,45 +16,38 @@ import type { Beitragsart } from "@/lib/beitragsarten";
  * Ein Blatt mit Beginn und Beitragsart; die Regeln (Beginn nach dem alten
  * Ende, Beitragsart passend) prüft mitgliedschaft_anlegen. Jede Person zahlt
  * selbst (TCM-129).
+ *
+ * Nach dem Speichern ist niemand mehr ausgetreten. Die Karte bringt das Blatt
+ * deshalb selbst mit und bleibt stehen, bis es zu ist (useGehalten).
  */
-export function WiederAufnehmen({
-  personId,
-  name,
-  heute,
-  fruehestens,
-  beitragsarten,
-}: {
+export function WiederAufnehmen(props: {
   personId: string;
   name: string;
   heute: string;
+  /** Letzter Tag der alten Mitgliedschaft; null, solange eine läuft. */
+  ende: string | null;
   /** Der Tag nach dem Ende der letzten Mitgliedschaft. */
   fruehestens: string;
   beitragsarten: Beitragsart[];
 }) {
-  const router = useRouter();
   const [offen, setOffen] = useState(false);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const { personId, name, heute, ende, fruehestens, beitragsarten } = useGehalten(props, meldung);
+  if (!ende) return null;
 
-  function abschicken(fd: FormData) {
-    starte(async () => {
-      const e = await wiederAufnehmen(personId, String(fd.get("beginn") ?? ""), String(fd.get("beitragsart") ?? ""));
-      if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
-      setMeldung(null);
-      setOffen(false);
-      meldungZeigen({ ok: true, text: e.meldung });
-      router.refresh();
-    });
-  }
+  const aufnehmen = (fd: FormData) =>
+    abschicken(() => wiederAufnehmen(personId, String(fd.get("beginn") ?? ""), String(fd.get("beitragsart") ?? "")), () => setOffen(false));
 
   return (
-    <>
-      <button type="button" className="knopf haupt breit wieder-aufnehmen" onClick={() => setOffen(true)}>
+    <section className="akte-karte wieder-karte" aria-labelledby="h-akte-wieder">
+      <h2 id="h-akte-wieder">Ausgetreten</h2>
+      <p className="geld-info">Mitglied bis {isoDateLabel(ende)}</p>
+      <button type="button" className="knopf haupt breit wieder-aufnehmen" onClick={() => { setMeldung(null); setOffen(true); }}>
         Wieder aufnehmen
       </button>
       {offen && (
         <FensterKnopf titel="Wieder aufnehmen" unterzeile={name} offen onSchliessen={() => setOffen(false)}>
-          <form action={abschicken}>
+          <form action={aufnehmen}>
             <p className="gruppen-fuss blatt-einleitung">
               {name} bekommt eine neue Mitgliedschaft mit neuer Nummer. Die Texte für Mitglieder bestätigt
               die Person danach im Onboarding erneut.
@@ -82,12 +75,12 @@ export function WiederAufnehmen({
             </div>
             <div className="fenster-fuss haftend">
               <button className="knopf haupt block" disabled={laeuft}>
-                <KnopfInhalt laedt={laeuft} ladetext="Wird aufgenommen…">Wieder aufnehmen</KnopfInhalt>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgenommen…">Wieder aufnehmen</KnopfInhalt>
               </button>
             </div>
           </form>
         </FensterKnopf>
       )}
-    </>
+    </section>
   );
 }

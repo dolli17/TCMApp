@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import type { MandatVorschau } from "@tcm/core";
 import { mandatSpeichern } from "@/app/konto/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { MandatFelder, useMandatEingabe } from "@/components/MandatFelder";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 interface BlattProps {
   /** „Mandat hinzufügen“ oder „Mandat wechseln“ (mandatAktion im Kern). */
@@ -22,9 +23,12 @@ interface BlattProps {
  * /konto/bank und das Blatt dazu, mit den Feldern des Onboardings. Über
  * ?mandat=neu steht es gleich offen; dorthin führt die rote Karte im Konto.
  */
-export function MandatBlatt({ offen: anfangsOffen, ...props }: BlattProps & { offen: boolean }) {
+export function MandatBlatt({ offen: anfangsOffen, ...stand }: BlattProps & { offen: boolean }) {
   const router = useRouter();
   const [offen, setOffen] = useState(anfangsOffen);
+  const abschluss = useAbschluss();
+  // Aus „hinzufügen“ wird mit dem Speichern „wechseln“, aber erst, wenn das Blatt zu ist.
+  const props = useGehalten(stand, abschluss.meldung);
 
   function schliessen() {
     setOffen(false);
@@ -34,46 +38,33 @@ export function MandatBlatt({ offen: anfangsOffen, ...props }: BlattProps & { of
 
   return (
     <>
-      <button type="button" className="knopf haupt breit" onClick={() => setOffen(true)}>{props.titel}</button>
+      <button type="button" className="knopf haupt breit" onClick={() => { abschluss.setMeldung(null); setOffen(true); }}>{props.titel}</button>
       {offen && (
         <FensterKnopf titel={props.titel} offen onSchliessen={schliessen}>
-          <Formular
-            {...props}
-            fertig={(text) => {
-              schliessen();
-              meldungZeigen({ ok: true, text });
-              router.refresh();
-            }}
-          />
+          <Formular {...props} {...abschluss} fertig={schliessen} />
         </FensterKnopf>
       )}
     </>
   );
 }
 
-function Formular({ titel, vorschau, hinweise, fertig }: BlattProps & { fertig: (text: string) => void }) {
+function Formular({ titel, vorschau, hinweise, meldung, laeuft, abschicken, fertig }: BlattProps & ReturnType<typeof useAbschluss> & { fertig: () => void }) {
   const form = useMandatEingabe();
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, starte] = useTransition();
 
   return (
     <form
       className="mandat-formular"
       onSubmit={(e) => {
         e.preventDefault();
-        starte(async () => {
-          const r = await mandatSpeichern(form.eingabe);
-          if (r.ok) fertig(r.meldung);
-          else setFehler(r.meldung);
-        });
+        abschicken(() => mandatSpeichern(form.eingabe), fertig);
       }}
     >
       {hinweise.map((h) => <p key={h} className="hinweis">{h}</p>)}
-      {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
+      {meldung && <Rueckmeldung meldung={meldung} />}
       <MandatFelder mandatstext={vorschau.mandatstext ?? ""} form={form} />
       <div className="fenster-fuss haftend">
         <button className="knopf haupt block" disabled={laeuft || !form.bereit}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">{titel}</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">{titel}</KnopfInhalt>
         </button>
       </div>
     </form>

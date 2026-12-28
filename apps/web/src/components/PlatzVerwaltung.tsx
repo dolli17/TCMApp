@@ -12,6 +12,7 @@ import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile aus plaetze_uebersicht. */
 export type PlatzZeile = Database["public"]["Functions"]["plaetze_uebersicht"]["Returns"][number];
@@ -275,7 +276,7 @@ function Sperrformular({
 }
 
 function Platzliste({
-  plaetze, zustand, laeuft, starte, melde,
+  plaetze: geladen, zustand, laeuft: andereLaeuft, starte, melde,
 }: {
   plaetze: PlatzZeile[];
   zustand: Props["zustand"];
@@ -285,19 +286,11 @@ function Platzliste({
 }) {
   const [form, setForm] = useState(LEERER_PLATZ);
   const [offen, setOffen] = useState(false);
+  const { meldung, setMeldung, laeuft: speichert, abschicken } = useAbschluss();
+  const laeuft = andereLaeuft || speichert;
+  const plaetze = useGehalten(geladen, meldung);
   const index = plaetze.findIndex((p) => p.id === form.id);
   const bearbeitet = index >= 0 ? plaetze[index]! : null;
-
-  function speichern() {
-    starte(async () => {
-      const e = await platzSpeichern(form);
-      melde(e);
-      if (e.ok) {
-        setForm(LEERER_PLATZ);
-        setOffen(false);
-      }
-    });
-  }
 
   /** Der nächste Platz derselben Liste (aktiv bzw. stillgelegt) in dieser Richtung. */
   function nachbar(i: number, richtung: -1 | 1): number {
@@ -319,6 +312,7 @@ function Platzliste({
 
   function oeffnen(p: PlatzZeile | null) {
     setForm(p ? { id: p.id, name: p.name, kurzname: p.kurzname, zusatz: p.zusatz ?? "" } : LEERER_PLATZ);
+    setMeldung(null);
     setOffen(true);
   }
 
@@ -400,6 +394,7 @@ function Platzliste({
           offen
           onSchliessen={() => setOffen(false)}
         >
+          {meldung && <Rueckmeldung meldung={meldung} />}
           <div className="formraster">
             <label>
               <span>Name</span>
@@ -430,13 +425,13 @@ function Platzliste({
               )}
             </HinweisFeld>
           </div>
-          <button data-laden
+          <button
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === "" || form.kurzname.trim() === ""}
-            onClick={speichern}
+            onClick={() => abschicken(() => platzSpeichern(form), () => setOffen(false))}
           >
-            {form.id ? "Änderungen speichern" : "Platz anlegen"}
+            <KnopfInhalt laedt={speichert} erfolg={meldung} ladetext="Wird gespeichert…">{form.id ? "Änderungen speichern" : "Platz anlegen"}</KnopfInhalt>
           </button>
           {!laeuft && (
             <SperrGrund
@@ -488,10 +483,13 @@ const LEERE_ART = {
 };
 
 function Artenliste({
-  arten, laeuft, starte, melde,
+  arten: geladen, laeuft: andereLaeuft, starte, melde,
 }: { arten: ArtZeile[]; laeuft: boolean; starte: Starter; melde: Melder }) {
   const [form, setForm] = useState(LEERE_ART);
   const [offen, setOffen] = useState(false);
+  const { meldung, setMeldung, laeuft: speichert, abschicken } = useAbschluss();
+  const laeuft = andereLaeuft || speichert;
+  const arten = useGehalten(geladen, meldung);
   const vorhanden = arten.some((a) => a.schluessel === form.schluessel);
 
   function oeffnen(a: ArtZeile | null) {
@@ -510,6 +508,7 @@ function Artenliste({
           }
         : LEERE_ART,
     );
+    setMeldung(null);
     setOffen(true);
   }
 
@@ -585,6 +584,7 @@ function Artenliste({
           offen
           onSchliessen={() => setOffen(false)}
         >
+          {meldung && <Rueckmeldung meldung={meldung} />}
           <div className="formraster">
             <label>
               <span>Code</span>
@@ -677,19 +677,13 @@ function Artenliste({
               <span>Aktiv – wird zur Auswahl angeboten</span>
             </label>
           </div>
-          <button data-laden
+          <button
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.schluessel.trim() === "" || form.name.trim() === ""}
-            onClick={() =>
-              starte(async () => {
-                const e = await buchungsartSpeichern(form);
-                melde(e);
-                if (e.ok) setOffen(false);
-              })
-            }
+            onClick={() => abschicken(() => buchungsartSpeichern(form), () => setOffen(false))}
           >
-            Speichern
+            <KnopfInhalt laedt={speichert} erfolg={meldung} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
           </button>
           {!laeuft && (
             <SperrGrund
