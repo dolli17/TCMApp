@@ -99,7 +99,6 @@ struct SchrittPasswort: View {
 
 struct SchrittStammdaten: View {
     let k: OnboardingKontext
-    let zeigeFeld: (String) -> Void
     @Environment(\.dynamicTypeSize) private var schrift
 
     @State private var werte: [String: String] = [:]
@@ -151,18 +150,13 @@ struct SchrittStammdaten: View {
             switch OnboardingLogik.pruefeStammdaten(werte) {
             case let .fehler(f):
                 fehler = f
-                zeigeFeld(f.feld)
                 return .fehler(f.meldung, feld: f.feld)
             case let .ok(geburtstag):
                 senden["geburtsdatum"] = geburtstag
             }
             let r = await k.daten.speichereStammdaten(senden)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if !r.ok {
-                guard let feld = r.feld, OnboardingLogik.stammdatenFelder.contains(feld) else { return .fehler(r.meldung) }
-                zeigeFeld(feld)
-                return r
-            }
+            if !r.ok { return r.feld.map(OnboardingLogik.stammdatenFelder.contains) == true ? r : .fehler(r.meldung) }
             return await k.weiter()
         })
         .onAppear { if werte.isEmpty { werte = OnboardingLogik.stammdatenWerte(k.zustand.profil) } }

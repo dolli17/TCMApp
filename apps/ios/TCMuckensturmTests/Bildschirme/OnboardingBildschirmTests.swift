@@ -127,24 +127,23 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         }) { assistent(a) }
     }
 
-    /// Auf dem kleinen Geraet oder mit grosser Schrift liegt das Feld ausserhalb: Die Seite rollt zu seinem Fehler.
+    /// Auf dem kleinen Geraet laege der Fehler am Telefon unter der Leiste: Die Seite rollt zu ihm.
     func testFeldfehlerRolltInsBild() async {
         let a = Attrappe()
         a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
             for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
         })
-        buehne.zeige(assistent(a), schrift: .accessibility5)
-        let da = await buehne.warte { self.buehne.enthaelt("Weiter") }
-        XCTAssertTrue(da)
+        // So viel laesst die Tastatur auf dem kleinen Geraet.
+        buehne.zeige(assistent(a).frame(width: 375, height: 364))
+        await buehne.warteAuf(["Weiter"])
         let name = await buehne.tippeText("Eva", feld: "Name")
         XCTAssertTrue(name, "Feld Name")
-        await buehne.rolle()
-        let bild = buehne.fenster.bounds
-        func fehler() -> CGRect? { buehne.knoten().last { $0.label == Profil.notfallPaarText }?.objekt.accessibilityFrame }
+        func lage(_ text: String) -> CGRect { buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame ?? .null }
+        XCTAssertGreaterThan(lage("Telefon").maxY, lage("Weiter").minY, "Das Feld ist schon zu sehen")
         XCTAssertTrue(buehne.tippe("Weiter"))
-        let gerollt = await buehne.warte { fehler().map { $0.minY > 0 && $0.minY < bild.maxY } == true }
-        XCTAssertTrue(gerollt, "\(String(describing: fehler())) in \(bild)")
+        let gerollt = await buehne.warte { !lage(Profil.notfallPaarText).isNull && lage(Profil.notfallPaarText).maxY <= lage("Weiter").minY }
+        XCTAssertTrue(gerollt, "\(lage(Profil.notfallPaarText)) unter \(lage("Weiter"))")
     }
 
     /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung

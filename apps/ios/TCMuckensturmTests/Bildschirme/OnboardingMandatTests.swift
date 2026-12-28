@@ -574,17 +574,26 @@ final class OnboardingMandatTests: BildschirmTestfall {
 
     /// Der Haken steht schon. Trotzdem wechselt und meldet er nichts mehr.
     func testAbmeldenWaehrendDesHakens() async {
+        await abgemeldetWaehrendDesHakens { XCTAssertTrue(self.buehne.tippe("Abmelden")) }
+        XCTAssertEqual(haptik, [])
+    }
+
+    /// Endet die Sitzung ohne den Knopf, verschwindet nur die Seite, und der Wechsel kommt sofort. Er sagt nichts mehr an.
+    func testSitzungEndetWaehrendDesHakens() async {
+        await abgemeldetWaehrendDesHakens { await self.s.abmelden() }
+    }
+
+    private func abgemeldetWaehrendDesHakens(_ abmelden: () async -> Void) async {
         let uhr = stelleUhr()
         await ausgefuelltInDerApp()
         XCTAssertTrue(buehne.tippe(Self.knopf))
         await uhr.bis(340)
-        XCTAssertTrue(buehne.tippe("Abmelden"))
+        await abmelden()
         await uhr.vor(340)
         await uhr.vor(240)
         await erreicht("Abgemeldet") { self.s.ziel == .anmelden }
         await buehne.atme(0.5)
         XCTAssertEqual(s.ziel, .anmelden)
-        XCTAssertEqual(haptik, [])
         XCTAssertEqual(angesagt, [])
     }
 }
