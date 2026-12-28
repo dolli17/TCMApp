@@ -99,8 +99,9 @@ export function ansagen(text: string) {
 }
 
 /**
- * Gespeichert ist gespeichert: Bis zum Wechsel ändern Eingaben und weitere Klicks nichts mehr, ohne dass etwas
- * grau wird. Weggehen geht immer: Escape, der Klick neben das Blatt, ✕ und „Abbrechen“ in einer Rückfrage.
+ * Gespeichert ist gespeichert: Bis zum Wechsel ändern Eingaben und weitere Klicks im Blatt oder in der Karte nichts
+ * mehr, ohne dass etwas grau wird. Weggehen geht immer: Escape, der Klick neben das Blatt, ✕ und „Abbrechen“ in
+ * einer Rückfrage.
  */
 function stilllegen(wo: HTMLElement) {
   const halt = (e: Event) => {
@@ -277,7 +278,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
       uhren.splice(0).forEach(clearTimeout);
       const voll = !still && performance.now() - seit > BALKEN_AB ? 180 : 0;
       if (text === null) {
-        const auf = stilllegen(k.closest("dialog") ?? k.closest("form") ?? k);
+        const auf = stilllegen(k.closest("dialog") ?? k.closest("section") ?? k.closest("form") ?? k);
         ruht = true;
         oeffnen = () => { ruht = false; auf(); k.removeAttribute("aria-disabled"); };
       } else oeffnen = sperren(k);

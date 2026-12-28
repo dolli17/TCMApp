@@ -76,7 +76,7 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
     const v = vorgang.current;
     const danach = erfolg.danach;
     if (!v && !ausgeloest(k)) return; // das Ergebnis eines Nachbarn
-    istGespeichert(k);
+    if (v) istGespeichert(k); // sonst war es vielleicht doch ein Nachbar, der inzwischen weg ist
     if (!danach) return;
     // Beginnt mit der Antwort und nicht erst, wenn `laedt` endet: Das wartet auf die neu geladene Seite.
     const weiter = (gesehen: boolean, jetzt = true) => {
