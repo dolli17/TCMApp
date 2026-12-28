@@ -29,6 +29,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -513,7 +514,9 @@ class VeranstaltungAblaufTest {
     fun schonAngemeldetMittenImTippen() {
         val q = langsamNachgeladen(bemerkung = "vegan") { bemerke("vegan") }
         warte(1_500)
-        bemerke("vegan und glutenfrei")
+        compose.onNode(hasSetTextAction()).performTextInput(" und glutenfrei")
+        compose.waitForIdle()
+        warte(64)
         tippe(speichern)
         assertEquals(Anmeldung(neu = false, 0, "vegan und glutenfrei"), q.gesendet.last())
     }
