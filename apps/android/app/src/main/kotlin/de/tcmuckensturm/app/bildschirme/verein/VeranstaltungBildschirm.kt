@@ -36,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +44,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -55,17 +55,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.movableContentWithReceiverOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,13 +71,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -91,6 +86,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,14 +96,24 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
+import de.tcmuckensturm.app.bildschirme.Ansage
+import de.tcmuckensturm.app.bildschirme.BLATT_ZU
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattAblauf
+import de.tcmuckensturm.app.bildschirme.BlattFenster
+import de.tcmuckensturm.app.bildschirme.BlattSchutz
 import de.tcmuckensturm.app.bildschirme.Entwurf
-import de.tcmuckensturm.app.bildschirme.Erledigt
-import de.tcmuckensturm.app.bildschirme.ErledigtStil
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopfaufschrift
+import de.tcmuckensturm.app.bildschirme.Knopfbild
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.KreisArt
 import de.tcmuckensturm.app.bildschirme.NamensKreis
 import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
@@ -116,93 +122,214 @@ import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
-import de.tcmuckensturm.app.bildschirme.knopf
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.eingabenStehen
+import de.tcmuckensturm.app.bildschirme.eintauchen
+import de.tcmuckensturm.app.bildschirme.ladezustand
 import de.tcmuckensturm.app.bildschirme.mitTrennung
+import de.tcmuckensturm.app.bildschirme.plaetze.NACHSEHEN
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
+import de.tcmuckensturm.app.daten.Anmeldung
 import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.daten.VeranstaltungDetail
+import de.tcmuckensturm.app.daten.VeranstaltungQuelle
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
 import java.time.Instant
 import de.tcmuckensturm.kern.Zeit
-import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class VeranstaltungStand(
     val detail: VeranstaltungDetail? = null,
     val fehler: String? = null,
     val laedt: Boolean = true,
     val aktualisiert: Boolean = false,
-    /** Hier statt in der Anmeldung: die baut sich nach einer Aenderung neu auf, die Meldung bleibt. */
-    val meldung: Vereinsdaten.Ergebnis? = null,
-    val laeuft: Boolean = false,
+    /** Nur, was der Haken nicht zeigen konnte. Hier statt in der Anmeldung: die baut sich nach einer Aenderung neu auf. */
+    val meldung: String? = null,
+    /** Noch nicht vorgelesen. */
+    val ansage: String? = null,
 )
 
-class VeranstaltungModell(private val daten: Vereinsdaten, private val id: String) : ViewModel() {
+class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id: String) : ViewModel() {
     var stand by mutableStateOf(VeranstaltungStand())
         private set
+
+    /** Der Knopf "Abmelden" unten. Hier, damit er Drehen uebersteht; nach dem Wechsel beginnt ein neuer. */
+    var abmelden by mutableStateOf(Blatt())
+        private set
+
+    /** Was hinausging und ohne Antwort blieb, mit dem angekuendigten Stand: Es gilt vielleicht schon oder kommt noch an. */
+    private var offen = emptyMap<Anmeldung, String?>()
+    private var abmeldenOffen = false
+
+    /** Der eigene Stand in einem Satz, wie ihn die Datenbank zuletzt bestaetigt hat. */
+    private var bestaetigt: String? = null
     private var anfrage = 0
 
     init {
         laden(nachladen = false)
     }
 
-    fun laden(nachladen: Boolean) {
-        viewModelScope.launch { ladenUndWarten(nachladen) }
+    override fun onCleared() = abmelden.vorgang.beenden()
+
+    /** `wiederDa`: Von selbst beim Zurueckkommen; ein Nein am Knopf hat da vielleicht noch niemand gelesen. */
+    fun laden(nachladen: Boolean, wiederDa: Boolean = false) {
+        // Solange der Knopf sendet, sieht er selbst nach; dazwischen zaehlte seine Antwort nicht mehr.
+        if (nachladen && abmelden.laeuft) return
+        val vorher = abmelden.vorgang.stand
+        val bleibt = wiederDa && (vorher as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == false
+        viewModelScope.launch {
+            // Der Grund am Knopf hat sich damit beantwortet, ausser er kam erst unterwegs.
+            if (holen(nachladen) && !bleibt && abmelden.vorgang.stand === vorher) abmelden.vorgang.fehlerVerwerfen()
+        }
     }
 
-    private suspend fun ladenUndWarten(nachladen: Boolean) {
+    /** Ob die Seite jetzt zeigt, was in der Datenbank steht. `still`: Den Fehler zeigt schon der Knopf. */
+    private suspend fun holen(nachladen: Boolean = false, still: Boolean = false): Boolean {
         // Eine späte Antwort darf keine neuere Zusage oder Abmeldung überschreiben.
         val nummer = ++anfrage
         if (nachladen) stand = stand.copy(aktualisiert = true)
-        stand = try {
+        try {
             val neu = daten.veranstaltung(id)
-            if (nummer != anfrage) return
-            val nachgerueckt = stand.detail?.event?.meinStand == "wartend" && neu?.event?.meinStand == "angemeldet"
-            stand.copy(detail = neu, fehler = null, meldung = if (nachgerueckt) null else stand.meldung)
+            if (nummer != anfrage) return false
+            val spaet = neu?.event?.let(::angekommen)
+            val satz = spaet ?: neu?.event?.let(VereinLogik::standSatz)
+            // Nachgerueckt, abgesagt oder ausgetragen: Was davor gemeldet war, gilt nicht mehr.
+            val anders = stand.detail?.let { VereinLogik.standSatz(it.event) != satz } == true
+            stand = stand.copy(
+                detail = neu,
+                fehler = null,
+                meldung = if (anders) spaet else stand.meldung,
+                ansage = if (anders) satz else stand.ansage,
+            )
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (nummer != anfrage) return
-            stand.copy(fehler = Meldung.aus(e).text)
+            if (nummer == anfrage && !still) stand = stand.copy(fehler = Meldung.aus(e).text)
+            return false
+        } finally {
+            if (nummer == anfrage) stand = stand.copy(laedt = false, aktualisiert = false)
         }
-        stand = stand.copy(laedt = false, aktualisiert = false)
+    }
+
+    /** Was ohne Antwort blieb und jetzt dasteht, ist angekommen: der Satz dazu. Spaeter beweist es nichts mehr. */
+    private fun angekommen(e: MitgliedEvent): String? {
+        if (abmeldenOffen && e.meinStand == "abgemeldet") {
+            abmeldenOffen = false
+            return VereinLogik.ABGEMELDET
+        }
+        val (a, erwartet) = offen.entries.firstOrNull { it.key.steht(e) } ?: return null
+        offen -= a
+        return VereinLogik.anmeldeSatz(a, e.meinStand.orEmpty(), erwartet)
+    }
+
+    /** Was jetzt in der Datenbank steht. Null: Es laesst sich nicht laden, also ist nichts bewiesen. */
+    private suspend fun nachsehen(): MitgliedEvent? =
+        if (withTimeoutOrNull(NACHSEHEN) { holen(still = true) } == true) stand.detail?.event else null
+
+    /** Hat der Haken es gezeigt, steht auf der Seite nichts mehr dazu; vorgelesen wird es immer. */
+    fun melden(text: String, gesehen: Boolean) {
+        // Kam waehrend des Hakens etwas Neueres, etwa eine Absage, ist es schon gemeldet.
+        if (stand.detail?.event?.let(VereinLogik::standSatz) != bestaetigt) return
+        stand = stand.copy(meldung = if (gesehen) null else text, ansage = text)
     }
 
     fun meldungWeg() {
         stand = stand.copy(meldung = null)
     }
 
-    /** Anmelden oder aendern aus dem Blatt: das Ergebnis geht an das Blatt zurueck, die Seite laedt erst mit `fertig`. */
-    fun schicke(neu: Boolean, begleitpersonen: Int, bemerkung: String, ergebnis: (Vereinsdaten.Ergebnis) -> Unit) {
-        viewModelScope.launch {
-            ergebnis(if (neu) daten.meldeAn(id, begleitpersonen, bemerkung) else daten.aendereAnmeldung(id, begleitpersonen, bemerkung))
-        }
+    fun angesagt() {
+        stand = stand.copy(ansage = null)
     }
 
-    /** Das Blatt ist zu: die Meldung steht auf der Seite, der eigene Stand wird neu geladen. */
-    fun fertig(r: Vereinsdaten.Ergebnis) {
-        stand = stand.copy(meldung = r)
-        laden(nachladen = false)
+    /**
+     * Anmelden oder aendern aus dem Blatt. Kam keine Antwort, zaehlt, was in der Datenbank steht; nach einem Nein nur,
+     * wenn genau das schon einmal ohne Antwort hinausging. `erwartet` ist der Stand, den das Blatt angekuendigt hat:
+     * Kommt es anders, geht es sofort und ohne Haken weiter, und die Seite sagt es.
+     */
+    suspend fun schicke(a: Anmeldung, erwartet: String?): Knopfstand {
+        // Steht genau das schon da, beweist Nachsehen nichts: Ein frueherer Versuch kann noch ankommen.
+        val schon = stand.detail?.event?.let(a::steht) == true
+        val nochmal = a in offen
+        val r = daten.sende(id, a)
+        val dabei = when (r) {
+            is Schreibergebnis.Ok -> r.wert
+            is Schreibergebnis.Fehler -> {
+                if (r.ohneAntwort && !schon) offen += a to erwartet
+                // Auch nach einem Nein: Kam ein anderer Versuch an, aendert das Blatt von da an diese Anmeldung.
+                val da = if (r.ohneAntwort || nochmal || offen.isNotEmpty()) nachsehen() else null
+                // Kam ein frueherer Versuch an, geht es jetzt um eine Aenderung.
+                val neu = a.neu && da?.let(VereinLogik::dabei) != true
+                da?.takeIf { (r.ohneAntwort || nochmal) && !schon && a.steht(it) }?.meinStand ?: return Knopfstand.Gescheitert(
+                    if (!r.ohneAntwort) Knopffehler(r.meldung)
+                    else Knopffehler(if (neu) VereinLogik.ANMELDEN_OFFEN else VereinLogik.AENDERN_OFFEN, erneut = true, ohneAntwort = true),
+                )
+            }
+        }
+        // Ein Grund am Knopf "Abmelden" galt der Anmeldung von davor, auch wenn ihn noch niemand lesen konnte.
+        abmelden = Blatt()
+        geschafft(r.ok) { it.copy(meinStand = dabei, meineBegleitpersonen = a.begleitpersonen, meineBemerkung = a.bemerkung, meineGebuehrCent = null) }
+        val text = VereinLogik.anmeldeSatz(a, dabei, erwartet)
+        if (dabei == erwartet) return Knopfstand.Geschafft(text)
+        melden(text, gesehen = false)
+        return Knopfstand.Erfolg
     }
 
     fun meldeAb() {
-        if (stand.laeuft) return
-        stand = stand.copy(laeuft = true)
-        viewModelScope.launch {
+        abmelden.vorgang.senden {
+            meldungWeg()
+            val nochmal = abmeldenOffen
             val r = daten.meldeAb(id)
-            stand = stand.copy(laeuft = false, meldung = r)
-            if (r.ok) ladenUndWarten(nachladen = false)
+            val ohneAntwort = r is Schreibergebnis.Fehler && r.ohneAntwort
+            if (ohneAntwort) abmeldenOffen = true
+            when {
+                r.ok || (ohneAntwort || nochmal) && nachsehen()?.meinStand == "abgemeldet" -> {
+                    geschafft(r.ok) { it.copy(meinStand = "abgemeldet") }
+                    Knopfstand.Geschafft(VereinLogik.ABGEMELDET)
+                }
+                ohneAntwort -> Knopfstand.Gescheitert(Knopffehler(VereinLogik.ABMELDEN_OFFEN, ohneAntwort = true))
+                else -> Knopfstand.Gescheitert(Knopffehler((r as Schreibergebnis.Fehler).meldung))
+            }
         }
+    }
+
+    /**
+     * Die Datenbank hat es bestaetigt. Mit `antwort` gilt `neu`, auch wenn sich die Seite danach nicht laden laesst;
+     * ohne hat [nachsehen] sie gerade geladen.
+     */
+    private fun geschafft(antwort: Boolean, neu: (MitgliedEvent) -> MitgliedEvent) {
+        offen = emptyMap()
+        abmeldenOffen = false
+        stand = stand.copy(
+            detail = if (antwort) stand.detail?.let { VeranstaltungDetail(neu(it.event), wartePlatz = null, belegungGilt = false) } else stand.detail,
+            meldung = null,
+            ansage = null,
+        )
+        bestaetigt = stand.detail?.event?.let(VereinLogik::standSatz)
+        if (antwort) laden(nachladen = false)
+    }
+
+    /** Nach dem Haken: Die Seite zeigt den neuen Stand. */
+    fun abgemeldet() {
+        abmelden = Blatt()
+    }
+
+    /** Das Anmeldeblatt ist zu. Was ohne Antwort blieb, ist inzwischen vielleicht angekommen. */
+    fun blattZu() {
+        if (offen.isNotEmpty() || abmeldenOffen) laden(nachladen = false)
     }
 }
 
@@ -210,33 +337,54 @@ class VeranstaltungModell(private val daten: Vereinsdaten, private val id: Strin
 class VeranstaltungAktionen(
     val zurueck: () -> Unit = {},
     val nachladen: () -> Unit = {},
+    val wiederDa: () -> Unit = {},
     val meldungWeg: () -> Unit = {},
-    /** Neu (true) oder aendern, Begleitpersonen, Bemerkung; das Ergebnis geht ans Blatt. */
-    val schicke: (Boolean, Int, String, (Vereinsdaten.Ergebnis) -> Unit) -> Unit = { _, _, _, _ -> },
-    val fertig: (Vereinsdaten.Ergebnis) -> Unit = {},
+    val melden: (text: String, gesehen: Boolean) -> Unit = { _, _ -> },
+    val angesagt: () -> Unit = {},
+    val schicke: Absenden = { _, _ -> Knopfstand.Ruhe },
+    val blattZu: () -> Unit = {},
     val meldeAb: () -> Unit = {},
+    val abgemeldet: () -> Unit = {},
 )
+
+/** Was das Anmeldeblatt zum Senden aufruft: die Anmeldung und der Stand, den es angekuendigt hat. */
+typealias Absenden = suspend (Anmeldung, String?) -> Knopfstand
 
 @Composable
 fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
     val sitzung = LocalSitzung.current
     val modell = viewModel(key = "veranstaltung-$id") { VeranstaltungModell(Vereinsdaten(sitzung.client), id) }
     val ich by sitzung.ich.collectAsState()
-    VeranstaltungSeite(
-        stand = modell.stand,
-        jetzt = Instant.now(),
-        aktionen = VeranstaltungAktionen(
-            zurueck = zurueck,
-            nachladen = { modell.laden(nachladen = true) },
-            meldungWeg = modell::meldungWeg,
-            schicke = modell::schicke,
-            fertig = modell::fertig,
-            meldeAb = modell::meldeAb,
-        ),
-        mitglied = ich?.mitglied,
-        nurMitglieder = { NurFuerMitglieder(it) },
-    )
+    VeranstaltungSeite(modell, Instant::now, zurueck, mitglied = ich?.mitglied, nurMitglieder = { NurFuerMitglieder(it) })
 }
+
+/** `uhr`: Mit jedem neuen Stand zaehlt die neue Uhrzeit, sonst bliebe der Anmeldeschluss auf der offenen Seite stehen. */
+@Composable
+internal fun VeranstaltungSeite(
+    modell: VeranstaltungModell,
+    uhr: () -> Instant,
+    zurueck: () -> Unit,
+    mitglied: Boolean?,
+    nurMitglieder: @Composable (String) -> Unit,
+) = VeranstaltungSeite(
+    stand = modell.stand,
+    uhrzeit = uhr(),
+    aktionen = VeranstaltungAktionen(
+        zurueck = zurueck,
+        nachladen = { modell.laden(nachladen = true) },
+        wiederDa = { modell.laden(nachladen = true, wiederDa = true) },
+        meldungWeg = modell::meldungWeg,
+        melden = modell::melden,
+        angesagt = modell::angesagt,
+        schicke = modell::schicke,
+        blattZu = modell::blattZu,
+        meldeAb = modell::meldeAb,
+        abgemeldet = modell::abgemeldet,
+    ),
+    abmelden = modell.abmelden,
+    mitglied = mitglied,
+    nurMitglieder = nurMitglieder,
+)
 
 /** Welches Blatt offen ist: neu anmelden oder die bestehende Anmeldung aendern. */
 enum class AnmeldeArt { NEU, AENDERN }
@@ -244,21 +392,32 @@ enum class AnmeldeArt { NEU, AENDERN }
 @Composable
 fun VeranstaltungSeite(
     stand: VeranstaltungStand,
-    jetzt: Instant,
+    uhrzeit: Instant,
     aktionen: VeranstaltungAktionen,
+    /** Der Knopf "Abmelden". Bis er weicht, bleibt die Seite, wie sie beim Absenden war. */
+    abmelden: Blatt = remember { Blatt() },
     /** false: kein Mitglied, etwa aus einem geteilten Link. Dann der Weg zum Antrag. */
     mitglied: Boolean? = null,
     nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
 ) {
     val f = TcmTheme.farben
     val context = LocalContext.current
-    val e = stand.detail?.event
+    val (d, jetzt) = abmelden.fest(stand.detail to uhrzeit)
+    val e = d?.event
+    // Mit alten Zahlen verspricht der Knopf keine Warteliste; kommt es anders, sagt es die Antwort.
+    val angebot = d?.angebot
+    // Was das Nachladen waehrenddessen meldet, sagt gleich der Knopf.
+    val sendet = abmelden.vorgang.gesperrt
     var blatt by rememberSaveable { mutableStateOf<AnmeldeArt?>(null) }
     var frage by rememberSaveable { mutableStateOf(false) }
 
+    BlattAblauf(abmelden, aktionen.melden, aktionen.abgemeldet)
+    // Inzwischen abgesagt oder ausgetragen: Den Knopf gibt es nicht mehr, also auch keinen Platz fuer sein Ergebnis.
+    val abmeldbar = e != null && Veranstaltungen.eventAbmeldbar(e, jetzt)
+    LaunchedEffect(abmeldbar) { if (!abmeldbar) frage = false }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !stand.laeuft && blatt == null) {
-            aktionen.nachladen()
+        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !sendet && blatt == null) {
+            aktionen.wiederDa()
         }
     }
 
@@ -271,45 +430,54 @@ fun VeranstaltungSeite(
             }
         }
         TennisAktualisieren(stand.aktualisiert, aktionen.nachladen, Modifier.weight(1f)) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp, bottom = 28.dp),
-            ) {
-                val d = stand.detail
-                val fehler = stand.fehler.takeIf { mitglied != false }
-                fehler?.let {
-                    FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
-                    Spacer(Modifier.height(16.dp))
-                }
-                when {
-                    mitglied == false -> nurMitglieder(NurMitglieder.VERANSTALTUNGEN)
-                    stand.laedt && d == null -> Ladekreis()
-                    d != null -> Inhalt(d, jetzt, stand.meldung)
-                    fehler == null -> GrauFlaeche {
-                        Text("Diese Veranstaltung gibt es nicht (mehr).", style = Entwurf.body, color = f.ink2)
+            val scroll = rememberScrollState()
+            val inhalt by rememberUpdatedState<@Composable ColumnScope.() -> Unit> {
+                Column(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 28.dp)) {
+                    val fehler = stand.fehler.takeIf { mitglied != false }
+                    fehler?.let {
+                        FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    when {
+                        mitglied == false -> nurMitglieder(NurMitglieder.VERANSTALTUNGEN)
+                        stand.laedt && d == null -> Ladekreis()
+                        // Laedt es nach einer eigenen Aenderung nicht, stimmt die Zahl der freien Plaetze nicht mehr.
+                        d != null -> Inhalt(d, jetzt, stand.meldung.takeUnless { sendet }, belegung = d.belegungGilt || stand.fehler == null)
+                        fehler == null -> GrauFlaeche {
+                            Text("Diese Veranstaltung gibt es nicht (mehr).", style = Entwurf.body, color = f.ink2)
+                        }
                     }
                 }
             }
-        }
-        // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
-        e?.let {
-            Fuss(
-                it,
-                jetzt,
-                stand.laeuft,
-                aendern = {
-                    aktionen.meldungWeg()
-                    blatt = AnmeldeArt.AENDERN
-                },
-                abmelden = { frage = true },
-                anmelden = {
-                    aktionen.meldungWeg()
-                    blatt = AnmeldeArt.NEU
-                },
-            )
+            // Mit oder ohne Leiste dieselbe Seite: Bei einer Absage blendet die Karte um, statt zu springen.
+            val seite = remember { movableContentWithReceiverOf<ColumnScope> { inhalt() } }
+            // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden". Wird es eng, scrollt es mit.
+            if (angebot != null && hatFuss(angebot, jetzt)) {
+                SeiteMitLeiste(
+                    leiste = {
+                        Fuss(
+                            angebot,
+                            jetzt,
+                            abmelden.vorgang,
+                            aendern = {
+                                aktionen.meldungWeg()
+                                blatt = AnmeldeArt.AENDERN
+                            },
+                            abmelden = { frage = true },
+                            anmelden = {
+                                aktionen.meldungWeg()
+                                blatt = AnmeldeArt.NEU
+                            },
+                        )
+                    },
+                    scroll = scroll,
+                    inhalt = seite,
+                )
+            } else {
+                Column(Modifier.fillMaxSize().verticalScroll(scroll), content = seite)
+            }
+            // Hinter einem offenen Blatt hoerte es niemand.
+            Ansage(stand.ansage.takeUnless { sendet || blatt != null }, warten = BLATT_ZU, gesagt = aktionen.angesagt)
         }
     }
 
@@ -325,8 +493,15 @@ fun VeranstaltungSeite(
         )
     }
     val art = blatt
-    if (art != null && e != null) {
-        AnmeldeBlatt(e, art, aktionen.schicke, fertig = aktionen.fertig) { blatt = null }
+    if (art != null && angebot != null) {
+        // Mit Aenderungen schliesst Wischen das Blatt nicht; erst die Rueckfrage.
+        BlattFenster(
+            aktionen.melden,
+            weg = {
+                blatt = null
+                aktionen.blattZu()
+            },
+        ) { AnmeldeBlattInhalt(angebot, art, aktionen.schicke, it) }
     }
 }
 
@@ -367,89 +542,97 @@ private fun inKarten(context: Context, ort: String) {
 
 // ---- Fussleiste ----------------------------------------------------------------
 
+private fun hatFuss(e: MitgliedEvent, jetzt: Instant): Boolean =
+    if (VereinLogik.dabei(e)) Veranstaltungen.eventAenderbar(e, jetzt) || Veranstaltungen.eventAbmeldbar(e, jetzt)
+    else Veranstaltungen.eventAnmeldbar(e, jetzt)
+
 @Composable
-private fun Fuss(e: MitgliedEvent, jetzt: Instant, laeuft: Boolean, aendern: () -> Unit, abmelden: () -> Unit, anmelden: () -> Unit) {
+private fun Fuss(e: MitgliedEvent, jetzt: Instant, vorgang: Knopfvorgang, aendern: () -> Unit, abmelden: () -> Unit, anmelden: () -> Unit) {
     val f = TcmTheme.farben
-    val dabei = VereinLogik.dabei(e)
-    val aenderbar = dabei && Veranstaltungen.eventAenderbar(e, jetzt)
-    val abmeldbar = dabei && Veranstaltungen.eventAbmeldbar(e, jetzt)
-    if (dabei && (aenderbar || abmeldbar)) {
-        Leiste {
+    if (VereinLogik.dabei(e)) {
+        KnopfGruppe(vorgang, inLeiste = true, rot = true) { bild ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (aenderbar) {
-                    KapselKnopf("Anmeldung ändern", f.blueInk, f.blueSoft, Modifier.weight(1f), aktion = aendern)
+                if (Veranstaltungen.eventAenderbar(e, jetzt)) {
+                    KapselKnopf("Anmeldung ändern", f.blueInk, f.blueSoft, Modifier.weight(1f), gesperrt = vorgang.gesperrt, aktion = aendern)
                 }
-                if (abmeldbar) {
-                    KapselKnopf("Abmelden", f.redInk, f.red.copy(alpha = 0.1f), Modifier.weight(1f), laeuft = laeuft, aktion = abmelden)
+                if (Veranstaltungen.eventAbmeldbar(e, jetzt)) {
+                    KapselKnopf("Abmelden", f.redInk, f.red.copy(alpha = 0.1f), Modifier.weight(1f), bild = bild, aktion = abmelden)
                 }
             }
         }
-    } else if (!dabei && Veranstaltungen.eventAnmeldbar(e, jetzt)) {
-        Leiste {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(VereinLogik.fussTitel(e), style = Entwurf.schrift(18.sp, FontWeight.Bold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (e.mitAnmeldung == true) {
-                        Text(
-                            "Anmeldeschluss ${Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e))}",
-                            style = Entwurf.footnote,
-                            color = f.ink2,
-                        )
-                    }
+    } else {
+        NebenOderUeberKnopf {
+            Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(VereinLogik.fussTitel(e), style = Entwurf.schrift(18.sp, FontWeight.Bold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (e.mitAnmeldung == true) {
+                    Text(
+                        "Anmeldeschluss ${Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e))}",
+                        style = Entwurf.footnote,
+                        color = f.ink2,
+                    )
                 }
-                KapselKnopf(
-                    if (Veranstaltungen.eventNurWarteliste(e, 0)) "Auf die Warteliste" else "Anmelden",
-                    f.onBrand,
-                    f.blue,
-                    Modifier,
-                    breit = 30.dp,
-                    fett = true,
-                    aktion = anmelden,
-                )
             }
+            KapselKnopf(
+                if (Veranstaltungen.eventNurWarteliste(e, 0)) "Auf die Warteliste" else "Anmelden",
+                f.onBrand,
+                f.blue,
+                Modifier,
+                breit = 30.dp,
+                fett = true,
+                aktion = anmelden,
+            )
         }
     }
 }
 
+/** Erst der Text, dann der Knopf. Ist neben ihm zu wenig Platz, etwa bei grosser Schrift, steht der Text darueber. */
 @Composable
-private fun Leiste(inhalt: @Composable () -> Unit) {
-    val f = TcmTheme.farben
-    Column(Modifier.fillMaxWidth().background(f.bg)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-        Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp)) { inhalt() }
+private fun NebenOderUeberKnopf(inhalt: @Composable () -> Unit) = Layout(inhalt) { (text, knopf), grenzen ->
+    val breite = grenzen.maxWidth
+    val rest = breite - knopf.maxIntrinsicWidth(grenzen.maxHeight) - 14.dp.roundToPx()
+    // Etwa so breit wie "Anmeldeschluss".
+    val neben = rest >= 13.sp.roundToPx() * 7
+    val k = knopf.measure(Constraints(minWidth = if (neben) 0 else breite, maxWidth = breite))
+    val t = text.measure(Constraints.fixedWidth(if (neben) rest else breite))
+    val hoehe = if (neben) maxOf(t.height, k.height) else t.height + 12.dp.roundToPx() + k.height
+    layout(breite, hoehe) {
+        t.placeRelative(0, if (neben) Alignment.CenterVertically.align(t.height, hoehe) else 0)
+        k.placeRelative(breite - k.width, if (neben) Alignment.CenterVertically.align(k.height, hoehe) else hoehe - k.height)
     }
 }
 
+/** `bild`: Der Knopf zeigt Laden und Ergebnis selbst, getoent wie sein Grund. */
 @Composable
 private fun KapselKnopf(
     text: String,
     vorne: Color,
     hinten: Color,
     modifier: Modifier,
-    laeuft: Boolean = false,
+    gesperrt: Boolean = false,
     breit: Dp = 12.dp,
     fett: Boolean = false,
+    bild: Knopfbild? = null,
     aktion: () -> Unit,
 ) {
+    val druck = rememberKnopfdruck(gesperrt, vorgang = bild?.vorgang)
+    val stil = Entwurf.schrift(17.sp, if (fett) FontWeight.Bold else FontWeight.SemiBold)
     Box(
         modifier
             .heightIn(min = 52.dp)
-            .knopf(CircleShape, hinten, gesperrt = laeuft, aktion = aktion)
+            .druckbar(druck, aktion)
+            .eintauchen(druck, CircleShape, hinten, bild = bild, getoent = vorne)
+            .then(if (bild != null) Modifier.ladezustand(bild) else Modifier)
             .padding(horizontal = breit),
         contentAlignment = Alignment.Center,
     ) {
-        if (laeuft) {
-            CircularProgressIndicator(color = vorne, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-        } else {
-            Text(text, style = Entwurf.schrift(17.sp, if (fett) FontWeight.Bold else FontWeight.SemiBold), color = vorne, maxLines = 1)
-        }
+        if (bild != null) Knopfaufschrift(text, vorne, bild, stil) else Text(text, style = stil, color = vorne, maxLines = 1)
     }
 }
 
 // ---- Inhalt --------------------------------------------------------------------
 
 @Composable
-private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten.Ergebnis?) {
+private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?, belegung: Boolean) {
     val f = TcmTheme.farben
     val e = d.event
     val dabei = VereinLogik.dabei(e)
@@ -479,23 +662,21 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
         }
     }
 
-    meldung?.let { m ->
+    meldung?.let {
+        // Warteliste statt Zusage: ein gruener Haken saehe nach dem aus, was gerade nicht geklappt hat.
+        val wartet = e.meinStand == "wartend"
+        val farbe = if (wartet) f.ink2 else f.greenInk
         Row(
-            Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(
-                if (m.ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                contentDescription = null,
-                tint = if (m.ok) f.greenInk else f.redInk,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(m.meldung, style = Entwurf.subheadline, color = if (m.ok) f.greenInk else f.redInk)
+            Icon(if (wartet) Symbol.sanduhr else Icons.Filled.CheckCircle, contentDescription = null, tint = farbe, modifier = Modifier.size(18.dp))
+            Text(it, style = Entwurf.subheadline, color = farbe)
         }
     }
 
-    Eckdaten(e, jetzt, Modifier.padding(top = 14.dp))
+    Eckdaten(d, jetzt, belegung, Modifier.padding(top = 14.dp))
 
     val text = e.beschreibung?.trim()
     if (!text.isNullOrEmpty()) {
@@ -507,7 +688,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
         Spacer(Modifier.height(22.dp))
         GrauFlaeche { Text(VereinLogik.nichtsZuTun(e, jetzt), style = Entwurf.body, color = f.ink2) }
     } else if (Veranstaltungen.eventAnmeldbar(e, jetzt)) {
-        Veranstaltungen.eventGebuehrHinweis(e)?.let {
+        Veranstaltungen.eventGebuehrHinweis(d.angebot)?.let {
             Text(it, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(top = 22.dp))
         }
     }
@@ -598,7 +779,8 @@ private fun StatusKarte(symbol: ImageVector, titel: String, zeilen: List<String>
             .background(grund, form)
             .then(if (rand != null) Modifier.border(1.5.dp, rand, form) else Modifier)
             .padding(16.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            // Vorgelesen wird ein neuer Stand einmal von der Seite, nicht noch von hier ([VeranstaltungStand.ansage]).
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = if (zeilen.isEmpty()) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -641,8 +823,9 @@ private fun MeinStand(d: VeranstaltungDetail, jetzt: Instant) {
 
 /** Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, dazwischen eine feine Linie. */
 @Composable
-private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, modifier: Modifier) {
+private fun Eckdaten(d: VeranstaltungDetail, jetzt: Instant, belegung: Boolean, modifier: Modifier) {
     val context = LocalContext.current
+    val e = d.event
     val abgesagt = e.stand == "abgesagt"
     val (tag, uhr) = VereinLogik.tagUndUhr(e)
     Column(modifier.fillMaxWidth()) {
@@ -654,7 +837,7 @@ private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, modifier: Modifier) {
         val fee = e.gebuehrCent
         if (fee != null && fee != 0) {
             Trennlinie(38.dp)
-            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e, jetzt))
+            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(d.angebot, jetzt))
         }
         val h = e.stunden
         if (e.art == "arbeitseinsatz" && h != null) {
@@ -672,7 +855,7 @@ private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, modifier: Modifier) {
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
                 if (!abgesagt && (e.gebuehrCent ?: 0) != 0 && e.meinStand == "angemeldet") "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
-            if (!abgesagt) {
+            if (!abgesagt && belegung) {
                 Trennlinie(38.dp)
                 Eckzeile(Symbol.raster, VereinLogik.platzText(e))
             }
@@ -718,75 +901,77 @@ private const val MAX_BEMERKUNG = 500
 /**
  * Anmelden oder die Anmeldung aendern als Blatt: Kicker, gross der Titel,
  * rund ✕; "Wer kommt", die Bemerkung, unten der grosse Knopf. Schlaegt es
- * fehl, bleibt das Blatt offen und zeigt den Grund; klappt es, wird der Knopf
- * gelb (grau auf der Warteliste), dann schliesst das Blatt.
+ * fehl, bleibt das Blatt offen und zeigt den Grund am Knopf; klappt es, zeigt
+ * der Knopf den Haken, dann schliesst das Blatt. So, ohne das Blatt selbst,
+ * zeichnen es auch die Bildschirmfotos.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AnmeldeBlatt(
-    e: MitgliedEvent,
-    art: AnmeldeArt,
-    schicke: (Boolean, Int, String, (Vereinsdaten.Ergebnis) -> Unit) -> Unit,
-    fertig: (Vereinsdaten.Ergebnis) -> Unit,
-    schliessen: () -> Unit,
-) {
-    val f = TcmTheme.farben
-    var sperre by remember { mutableStateOf(false) }
-    val sperrt by rememberUpdatedState(sperre)
-    val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !sperrt })
-    ModalBottomSheet(
-        onDismissRequest = schliessen,
-        sheetState = zustand,
-        containerColor = f.bg,
-        contentColor = f.ink,
-        shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
-    ) {
-        AnmeldeBlattInhalt(e, art, schicke, fertig, schliessen, gesperrt = { sperre = it })
-    }
-}
-
-/** Der Inhalt des Blatts, ohne das Blatt selbst - so zeichnen ihn auch die Bildschirmfotos. */
 @Composable
 fun AnmeldeBlattInhalt(
-    e: MitgliedEvent,
+    aktuell: MitgliedEvent,
     art: AnmeldeArt,
-    schicke: (Boolean, Int, String, (Vereinsdaten.Ergebnis) -> Unit) -> Unit,
-    fertig: (Vereinsdaten.Ergebnis) -> Unit,
-    schliessen: () -> Unit,
-    gesperrt: (Boolean) -> Unit = {},
+    schicke: Absenden,
+    blatt: Blatt,
 ) {
     val f = TcmTheme.farben
+    val vorgang = blatt.vorgang
+    // Dahinter ist nach dem Absenden schon neu geladen.
+    val e = blatt.fest(aktuell)
     val arbeitsdienst = e.art == "arbeitseinsatz"
-    val aendern = art == AnmeldeArt.AENDERN
+    var aendern by rememberSaveable { mutableStateOf(art == AnmeldeArt.AENDERN) }
     var begleitung by rememberSaveable { mutableIntStateOf(if (aendern) e.meineBegleitpersonen ?: 0 else 0) }
     var bemerkung by rememberSaveable { mutableStateOf(if (aendern) e.meineBemerkung ?: "" else "") }
-    var fehler by remember { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
-    var erledigt by remember { mutableStateOf<Erledigt?>(null) }
-    var ergebnis by remember { mutableStateOf<Vereinsdaten.Ergebnis?>(null) }
-    var verwerfen by remember { mutableStateOf(false) }
+    // Was man in diesem Blatt angefasst hat, bleibt, auch wenn es zufaellig dem Stand von davor gleicht.
+    var begleitungGewaehlt by rememberSaveable { mutableStateOf(false) }
+    var bemerkungGetippt by rememberSaveable { mutableStateOf(false) }
     val geaendert = if (aendern) {
-        begleitung != (e.meineBegleitpersonen ?: 0) || bemerkung != (e.meineBemerkung ?: "")
+        begleitung != (e.meineBegleitpersonen ?: 0) || bemerkung.trim() != e.meineBemerkung.orEmpty().trim()
     } else {
         begleitung != 0 || bemerkung.isNotEmpty()
     }
-    // Mit Aenderungen schliesst Wischen das Blatt nicht; erst die Rueckfrage.
-    LaunchedEffect(geaendert, laeuft, erledigt) { gesperrt(geaendert || laeuft || erledigt != null) }
-    val still = ruhig()
-    LaunchedEffect(erledigt) {
-        val r = ergebnis
-        if (erledigt != null && r != null) {
-            if (!still) delay(250)
-            fertig(r)
-            schliessen()
-        }
+    // Ein Versuch blieb ohne Antwort: Vielleicht gilt schon der, auch wenn die Eingabe wieder zurueck ist.
+    var offen by blatt.merken("offen") { false }
+    BlattSchutz(blatt, ungesichert = geaendert)
+    val haptik = LocalHapticFeedback.current
+    LaunchedEffect(vorgang.stand) {
+        if (vorgang.stand != Knopfstand.Erfolg) return@LaunchedEffect
+        // Es kam anders als angekuendigt: ohne Haken, die Seite sagt es. Zu spueren ist nur eine Zusage.
+        if (aktuell.meinStand == "angemeldet") vorgang.spueren(haptik)
+        blatt.weg()
+    }
+    val a = Anmeldung(neu = !aendern, begleitung, bemerkung.trim())
+    // Ein Versuch von davor kam an, auch nach einem Prozessende. Wer hier schon etwas angefasst hat, aendert ihn.
+    LaunchedEffect(e) {
+        if (!VereinLogik.dabei(e)) return@LaunchedEffect
+        val unberuehrt = !begleitungGewaehlt && !bemerkungGetippt
+        if (!aendern && vorgang.stand == Knopfstand.Ruhe && unberuehrt) return@LaunchedEffect blatt.weg()
+        aendern = true
+        // Unberuehrte Felder zeigen, was jetzt gilt: Sonst schriebe das Blatt den Stand von davor zurueck.
+        if (!begleitungGewaehlt) begleitung = e.meineBegleitpersonen ?: 0
+        if (!bemerkungGetippt) bemerkung = e.meineBemerkung.orEmpty()
     }
 
-    Column(Modifier.fillMaxWidth().imePadding()) {
+    val absenden: () -> Unit = {
+        val erwartet = if (aendern) e.meinStand else if (Veranstaltungen.eventNurWarteliste(e, begleitung)) "wartend" else "angemeldet"
+        vorgang.senden { schicke(a, erwartet).also { if ((it as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == true) offen = true } }
+    }
+
+    SeiteMitLeiste(
+        leiste = {
+            KnopfGruppe(vorgang, inLeiste = true) {
+                GrossKnopf(
+                    if (aendern) "Änderung speichern" else Veranstaltungen.eventAnmeldenKnopf(e, begleitung),
+                    // Wurde aus dem Anmelden ein Aendern, sperrt er nicht unter den Fingern.
+                    gesperrt = art == AnmeldeArt.AENDERN && !geaendert && !offen,
+                    bild = it,
+                    aktion = absenden,
+                )
+            }
+        },
+        modifier = Modifier.imePadding(),
+        fuellt = false,
+    ) {
         Column(
             Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(top = 12.dp, bottom = 20.dp),
         ) {
@@ -805,26 +990,9 @@ fun AnmeldeBlattInhalt(
                     )
                     Text(Veranstaltungen.eventZeitText(e.beginn, e.ende), style = Entwurf.schrift(16.sp), color = f.ink2)
                 }
-                RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2) {
-                    if (geaendert && erledigt == null) verwerfen = true else schliessen()
-                }
+                RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2, gesperrt = blatt.laeuft, aktion = blatt::zurueck)
             }
             Spacer(Modifier.height(24.dp))
-
-            fehler?.let {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(f.red.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                        .padding(14.dp)
-                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
-                    Text(it, style = Entwurf.subheadline, color = f.redInk)
-                }
-                Spacer(Modifier.height(16.dp))
-            }
 
             AbschnittKopf("Wer kommt", Modifier.padding(bottom = 6.dp))
             // Gelb heisst "deins": der eigene Kreis mit "Du".
@@ -840,7 +1008,7 @@ fun AnmeldeBlattInhalt(
             if (e.begleitpersonenErlaubt == true) {
                 Trennlinie(0.dp)
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    Modifier.fillMaxWidth().eingabenStehen(vorgang).padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -859,7 +1027,11 @@ fun AnmeldeBlattInhalt(
                         minusAus = begleitung <= 0,
                         plusAus = begleitung >= MAX_BEGLEITUNG,
                         zahlFarbe = f.blueInk,
-                    ) { begleitung = (begleitung + it).coerceIn(0, MAX_BEGLEITUNG) }
+                        aendern = vorgang.eingabe {
+                            begleitung = (begleitung + it).coerceIn(0, MAX_BEGLEITUNG)
+                            begleitungGewaehlt = true
+                        },
+                    )
                 }
             }
             if (!aendern && Veranstaltungen.eventNurWarteliste(e, begleitung)) {
@@ -869,8 +1041,11 @@ fun AnmeldeBlattInhalt(
             RahmenFeld(
                 "Bemerkung (freiwillig)",
                 bemerkung,
-                { bemerkung = it.take(MAX_BEMERKUNG) },
-                Modifier.padding(top = 22.dp),
+                vorgang.eingabe {
+                    bemerkung = it.take(MAX_BEMERKUNG)
+                    bemerkungGetippt = true
+                },
+                Modifier.eingabenStehen(vorgang).padding(top = 22.dp),
                 hinweis = if (arbeitsdienst) "z. B. komme erst um 10 Uhr" else "z. B. vegetarisch",
                 stil = FeldStil.GRAU,
                 zeilen = 1..4,
@@ -924,46 +1099,5 @@ fun AnmeldeBlattInhalt(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            GrossKnopf(
-                if (aendern) "Änderung speichern" else Veranstaltungen.eventAnmeldenKnopf(e, begleitung),
-                Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp),
-                laeuft = laeuft,
-                gesperrt = aendern && !geaendert,
-                erledigt = erledigt,
-            ) {
-                if (laeuft || erledigt != null) return@GrossKnopf
-                laeuft = true
-                fehler = null
-                schicke(!aendern, begleitung, bemerkung) { r ->
-                    laeuft = false
-                    if (r.ok) {
-                        // Ob angemeldet oder Warteliste, sagt die Antwort der Datenbank.
-                        ergebnis = r
-                        erledigt = when {
-                            aendern -> Erledigt("Gespeichert")
-                            r.warteliste -> Erledigt("Auf der Warteliste", ErledigtStil.WARTELISTE)
-                            else -> Erledigt("Angemeldet", ErledigtStil.GELB)
-                        }
-                    } else {
-                        fehler = r.meldung
-                    }
-                }
-            }
-        }
-    }
-
-    if (verwerfen) {
-        Rueckfrage(
-            titel = "Änderungen verwerfen?",
-            aktion = "Verwerfen",
-            abbrechenText = "Weiter bearbeiten",
-            abbrechen = { verwerfen = false },
-            bestaetigen = {
-                verwerfen = false
-                schliessen()
-            },
-        )
     }
 }

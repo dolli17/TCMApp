@@ -109,7 +109,7 @@ nur den grünen Kreis mit Haken (Schritte 1 und 2), ohne Kapsel und Text. Rote A
   ankam, weiß die App nicht. Dasselbe gilt, wenn nur antwortet, was vor dem Server steht: ein
   Gateway (408, 502–504, 520–530, 544) oder eine Seite statt JSON, gleich mit welchem Status.
   „Erneut versuchen“ heißt der Knopf, wenn danach derselbe Stand gilt: Anmelden, Profil
-  speichern, Suche ändern, Mitspieler speichern, Veranstaltungsanmeldung ändern,
+  speichern, Suche ändern, Mitspieler speichern, Veranstaltungsanmeldung senden und ändern,
   Serienvorschau. Sonst bleibt der Name, und der Grund sagt, was zuerst zu prüfen ist:
   beim Passwortlink das Postfach, beim neuen Passwort die Anmeldung damit. Bei zu vielen
   Versuchen (429) heißt es beim Anmelden erst warten, auch von einem Gateway: Der Name bleibt.
