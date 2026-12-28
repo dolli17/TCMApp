@@ -61,9 +61,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.movableContentWithReceiverOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -402,7 +404,7 @@ fun VeranstaltungSeite(
     val (d, jetzt) = abmelden.fest(stand.detail to uhrzeit)
     val e = d?.event
     // Mit alten Zahlen verspricht der Knopf keine Warteliste; kommt es anders, sagt es die Antwort.
-    val angebot = if (d?.belegungGilt == false) e?.copy(plaetze = null) else e
+    val angebot = d?.angebot
     // Was das Nachladen waehrenddessen meldet, sagt gleich der Knopf.
     val sendet = abmelden.vorgang.gesperrt
     var blatt by rememberSaveable { mutableStateOf<AnmeldeArt?>(null) }
@@ -428,7 +430,7 @@ fun VeranstaltungSeite(
         }
         TennisAktualisieren(stand.aktualisiert, aktionen.nachladen, Modifier.weight(1f)) {
             val scroll = rememberScrollState()
-            val seite: @Composable ColumnScope.() -> Unit = {
+            val inhalt by rememberUpdatedState<@Composable ColumnScope.() -> Unit> {
                 Column(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 28.dp)) {
                     val fehler = stand.fehler.takeIf { mitglied != false }
                     fehler?.let {
@@ -446,6 +448,8 @@ fun VeranstaltungSeite(
                     }
                 }
             }
+            // Mit oder ohne Leiste dieselbe Seite: Bei einer Absage blendet die Karte um, statt zu springen.
+            val seite = remember { movableContentWithReceiverOf<ColumnScope> { inhalt() } }
             // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden". Wird es eng, scrollt es mit.
             if (angebot != null && hatFuss(angebot, jetzt)) {
                 SeiteMitLeiste(
@@ -655,7 +659,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?, bel
         }
     }
 
-    Eckdaten(e, jetzt, belegung, Modifier.padding(top = 14.dp))
+    Eckdaten(d, jetzt, belegung, Modifier.padding(top = 14.dp))
 
     val text = e.beschreibung?.trim()
     if (!text.isNullOrEmpty()) {
@@ -667,7 +671,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?, bel
         Spacer(Modifier.height(22.dp))
         GrauFlaeche { Text(VereinLogik.nichtsZuTun(e, jetzt), style = Entwurf.body, color = f.ink2) }
     } else if (Veranstaltungen.eventAnmeldbar(e, jetzt)) {
-        Veranstaltungen.eventGebuehrHinweis(e)?.let {
+        Veranstaltungen.eventGebuehrHinweis(d.angebot)?.let {
             Text(it, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(top = 22.dp))
         }
     }
@@ -802,8 +806,9 @@ private fun MeinStand(d: VeranstaltungDetail, jetzt: Instant) {
 
 /** Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, dazwischen eine feine Linie. */
 @Composable
-private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, belegung: Boolean, modifier: Modifier) {
+private fun Eckdaten(d: VeranstaltungDetail, jetzt: Instant, belegung: Boolean, modifier: Modifier) {
     val context = LocalContext.current
+    val e = d.event
     val abgesagt = e.stand == "abgesagt"
     val (tag, uhr) = VereinLogik.tagUndUhr(e)
     Column(modifier.fillMaxWidth()) {
@@ -815,7 +820,7 @@ private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, belegung: Boolean, modifi
         val fee = e.gebuehrCent
         if (fee != null && fee != 0) {
             Trennlinie(38.dp)
-            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e, jetzt))
+            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(d.angebot, jetzt))
         }
         val h = e.stunden
         if (e.art == "arbeitseinsatz" && h != null) {
@@ -920,12 +925,14 @@ fun AnmeldeBlattInhalt(
     // Ein Versuch von davor kam an, auch nach einem Prozessende. Steht hier schon anderes, aendert das Blatt ihn.
     LaunchedEffect(e) {
         if (!VereinLogik.dabei(e)) return@LaunchedEffect
-        val fertig = !(begleitungGewaehlt || bemerkungGetippt) || a.steht(e)
-        if (!aendern && vorgang.stand == Knopfstand.Ruhe && fertig) return@LaunchedEffect blatt.weg()
-        aendern = true
         // Unberuehrte Felder zeigen, was jetzt gilt: Sonst schriebe das Blatt den Stand von davor zurueck.
-        if (!begleitungGewaehlt) begleitung = e.meineBegleitpersonen ?: 0
-        if (!bemerkungGetippt) bemerkung = e.meineBemerkung.orEmpty()
+        val personen = if (begleitungGewaehlt) begleitung else e.meineBegleitpersonen ?: 0
+        val text = if (bemerkungGetippt) bemerkung else e.meineBemerkung.orEmpty()
+        val steht = personen == (e.meineBegleitpersonen ?: 0) && text.trim() == e.meineBemerkung.orEmpty().trim()
+        if (!aendern && vorgang.stand == Knopfstand.Ruhe && steht) return@LaunchedEffect blatt.weg()
+        aendern = true
+        begleitung = personen
+        bemerkung = text
     }
 
     val absenden: () -> Unit = {

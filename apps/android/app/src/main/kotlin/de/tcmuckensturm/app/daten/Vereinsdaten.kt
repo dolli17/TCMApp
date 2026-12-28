@@ -60,7 +60,10 @@ data class VeranstaltungDetail(
     val wartePlatz: Int?,
     /** false: Seitdem hat man selbst etwas geaendert, und neu geladen ist noch nicht. */
     val belegungGilt: Boolean = true,
-)
+) {
+    /** Womit man rechnet: Gilt die Belegung nicht mehr, ohne Grenze, also ohne Warteliste. */
+    val angebot: MitgliedEvent get() = if (belegungGilt) event else event.copy(plaetze = null)
+}
 
 /** Was beim Anmelden (`neu`) und beim Aendern hinausgeht. Ohne Raender, wie die Datenbank es ablegt. */
 data class Anmeldung(val neu: Boolean, val begleitpersonen: Int, val bemerkung: String) {

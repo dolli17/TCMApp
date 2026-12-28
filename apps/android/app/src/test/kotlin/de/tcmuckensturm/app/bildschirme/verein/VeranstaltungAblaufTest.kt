@@ -465,15 +465,18 @@ class VeranstaltungAblaufTest {
     }
 
     /** Das Nachladen nach dem Schliessen dauert, und das Blatt ist schon wieder offen. `dann` passiert vor dessen Ende. */
-    private fun langsamNachgeladen(dann: () -> Unit): Datenbank {
+    private fun langsamNachgeladen(bemerkung: String? = null, dann: () -> Unit): Datenbank {
         val q = Datenbank(mitPreis)
         zeigeAnmelden(q)
+        bemerkung?.let(::bemerke)
         tippe(absenden)
         q.antworte(ohneAntwort)
         warte(1_500)
-        q.dabei("angemeldet")
+        q.dabei("angemeldet", bemerkung = bemerkung)
         val langsam = CompletableDeferred<Unit>().also { q.wartet = it }
         tippe("Schließen")
+        warte(1_000)
+        if (bemerkung != null) tippe("Verwerfen")
         warte(1_000)
         oeffne("Anmelden")
         dann()
@@ -503,6 +506,18 @@ class VeranstaltungAblaufTest {
         q.antworte(ja("angemeldet"))
         warte(1_500)
         blattOffen(false)
+    }
+
+    /** Angefasst, aber gewaehlt ist, was schon gilt: Zu aendern gibt es nichts, die Bestaetigung steht auf der Seite. */
+    @Test
+    fun hinUndZurueckGewaehltSchliesstAuch() {
+        langsamNachgeladen(bemerkung = "vegetarisch") {
+            tippe("Eine Begleitperson mehr")
+            tippe("Eine Begleitperson weniger")
+        }
+        warte(1_500)
+        blattOffen(false)
+        zaehle("Du bist angemeldet.").assertCountEquals(1)
     }
 
     /** Nach dem Abmelden liefert die Datenbank die alten Angaben weiter: Auch wer genau sie waehlt, hat gewaehlt. */
@@ -1010,16 +1025,18 @@ class VeranstaltungAblaufTest {
     /** Der volle Termin hat nach dem Abmelden wieder Platz, aber die Seite laedt nicht: Sie rechnet nicht mit alten Zahlen. */
     @Test
     fun abgemeldetVomVollenTerminOhneNachladen() {
-        val q = Datenbank(angemeldet.copy(personen = 80))
+        val q = Datenbank(angemeldet.copy(personen = 80, gebuehrCent = 1800))
         zeige(q)
-        abmelden()
+        abmelden("Abmelden (bis 30.10. kostenlos)")
         q.ladbar = false
         q.antworte(ja(""))
         warte(1_500)
         zaehle("Warteliste").assertCountEquals(0)
+        zaehle("nachrückst").assertCountEquals(0)
         oeffne("Anmelden")
         zaehle("Warteliste").assertCountEquals(0)
-        tippeImBlatt("Anmelden")
+        zaehle("nachrückst").assertCountEquals(0)
+        tippe(absenden)
         q.antworte(ja("wartend"))
         warte(1_000)
         zaehle("Für dich war kein Platz mehr frei. Du stehst auf der Warteliste.").assertCountEquals(1)
@@ -1122,6 +1139,19 @@ class VeranstaltungAblaufTest {
         warte(1_000)
         ansage("Du bist abgemeldet.").assertCountEquals(1)
         assertNull("kein gruener Haken fuer etwas, das man nicht selbst getan hat", m.stand.meldung)
+    }
+
+    /** Mit der Absage faellt die Leiste weg. Die Karte blendet trotzdem um. */
+    @Test
+    fun abgesagtBlendetUm() {
+        val q = Datenbank(angemeldet)
+        val m = zeige(q)
+        q.e = angemeldet.copy(stand = "abgesagt")
+        m.neuLaden()
+        zaehle("Diese Veranstaltung ist abgesagt.").assertCountEquals(1)
+        zaehle("Du bist angemeldet").assertCountEquals(1)
+        warte(1_000)
+        zaehle("Du bist angemeldet").assertCountEquals(0)
     }
 
     /** Die Seite steht lange offen: Nach dem Neuladen gilt auch die neue Uhrzeit. */
