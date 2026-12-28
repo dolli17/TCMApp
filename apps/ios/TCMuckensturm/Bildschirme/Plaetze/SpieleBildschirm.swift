@@ -339,9 +339,14 @@ private struct TerminZeile: View {
         }
     }
 
+    /// Einzeln statt mit `ForEach`: In `ViewThatFits` ruft SwiftUI dessen Closure neben dem Hauptfaden auf, solange etwas
+    /// animiert (der Balken in "Mitspielen"). Dann stuerzt die App ab.
     @ViewBuilder private func kreise(_ mit: [String]) -> some View {
+        let text = mit.map(SpieleLogik.initialen)
         NamensKreis(art: .du, groesse: 28)
-        ForEach(mit.prefix(3), id: \.self) { NamensKreis(text: SpieleLogik.initialen($0), groesse: 28) }
+        if text.count > 0 { NamensKreis(text: text[0], groesse: 28) }
+        if text.count > 1 { NamensKreis(text: text[1], groesse: 28) }
+        if text.count > 2 { NamensKreis(text: text[2], groesse: 28) }
     }
 
     private func namen(_ mit: [String]) -> some View {

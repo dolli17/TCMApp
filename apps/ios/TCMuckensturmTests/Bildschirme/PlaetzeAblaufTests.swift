@@ -493,22 +493,33 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         })
     }
 
+    private nonisolated static let meineMitJulia = Beispiel.veraendert("meine_buchungen") { zeilen in
+        zeilen + [zeilen[1].merging(["belegung_id": "b0000000-0000-4000-8000-000000000021"]) { $1 }]
+    }
+
     private func liste(_ spiele: Attrappe.Antwort = offene(dabei: false), gross: Bool = false, line: UInt = #line) async -> String {
         a.setze("offene_spiele", spiele)
-        zustand.oeffne(.spiele(offeneZuerst: true))
+        zustand.oeffne(.spiele(offeneZuerst: false))
         zeige(gross: gross)
         await erreicht("Mitspielen", line: line) { self.buehne.knoten().contains { $0.label.hasPrefix("Mitspielen: ") } }
         await buehne.atme(0.3)
         return buehne.knoten().first { $0.label.hasPrefix("Mitspielen: ") }?.label ?? ""
     }
 
+    /// Das Spiel steht danach auch in „Deine Termine“. Diese Zeile kommt dazu, waehrend der Balken noch laeuft.
     func testMitspielenInDerListe() async {
-        a.setze("buchung_mitspielen") { [a] _ in
-            a.setze("offene_spiele", Self.offene(dabei: true))
-            return .leer
-        }
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("buchung_mitspielen", .sobald(antwort, "", status: 204))
         let knopf = await liste()
         await sende(knopf, "buchung_mitspielen")
+        await uhr.ablauf(300)
+        await buehne.atme(0.3)
+        a.setze("offene_spiele", Self.offene(dabei: true))
+        a.setze("meine_buchungen", json: Self.meineMitJulia)
+        antwort.leave()
+        // Ohne erzwungenes Layout: Nur dann zeichnet SwiftUI die neue Zeile neben dem Hauptfaden, wie auf dem Geraet.
+        try? await Task.sleep(for: .seconds(1))
         await sieht("Du bist eingetragen. Viel Spaß!")
         await erreicht("Marke statt Knopf") { !self.buehne.enthaelt("Mitspielen: ") }
         XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
@@ -517,11 +528,8 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
     /// Ohne Antwort entscheiden die neu geladenen Listen, und jede zaehlt fuer sich. Laden sie nicht, bleiben die alten stehen.
     func testMitspielenInDerListeOhneAntwort() async {
         let nichts = Attrappe.Antwort.netzfehler(.timedOut)
-        let meine = Beispiel.veraendert("meine_buchungen") { zeilen in
-            zeilen + [zeilen[1].merging(["belegung_id": "b0000000-0000-4000-8000-000000000021"]) { $1 }]
-        }
         for (antwort, offene, eigene, dabei) in [
-            (.netzfehler(.networkConnectionLost), Self.offene(dabei: true), nichts, true), (Self.html, nichts, .json(meine), true),
+            (.netzfehler(.networkConnectionLost), Self.offene(dabei: true), nichts, true), (Self.html, nichts, .json(Self.meineMitJulia), true),
             (.netzfehler(.networkConnectionLost), Self.offene(dabei: false), nichts, false), (Self.html, nichts, nichts, false),
         ] as [(Attrappe.Antwort, Attrappe.Antwort, Attrappe.Antwort, Bool)] {
             a.setze("meine_buchungen", json: Beispiel.text("meine_buchungen")!)
