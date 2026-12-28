@@ -63,6 +63,11 @@ final class Sitzung {
     /// Das neue Passwort ist unterwegs: scheitert es, sagt "Passwort festlegen" es selbst.
     @ObservationIgnored private var speichert = false
 
+    /// Zaehlt die Abmeldungen; das Onboarding beginnt damit bei jedem Konto von vorn.
+    private(set) var kontoRunde = 0
+    /// Was gerade in `imKonto` laeuft.
+    @ObservationIgnored private var vorgaenge: [UUID: Task<Void, Never>] = [:]
+
     /// Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx).
     static let frist = Duration.seconds(15)
     @ObservationIgnored private let frist: Duration
@@ -95,22 +100,29 @@ final class Sitzung {
                 case .initialSession, .signedIn:
                     await self.entscheiden(angemeldet: sitzung != nil)
                 case .signedOut:
-                    // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
-                    WidgetBruecke.vergessen(umgebung: self.umgebung)
-                    self.runde += 1
-                    // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
-                    withAnimation(.smooth(duration: 0.55)) {
-                        self.anmeldungLaeuft = false
-                        self.abmeldenBlende = false
-                        self.ziel = StartLogik.nachAbmelden(aktuell: self.ziel)
-                        // Ohne Sitzung kein neues Passwort. Gibt es schon eine neue, war das die Abmeldung davor.
-                        if auth.currentSession == nil, !self.speichert { self.festlegenSchliessen() }
-                    }
+                    self.abgemeldet()
                 default:
                     // Token erneuert, Nutzer geaendert usw.: kein Wechsel des Bildschirms.
                     break
                 }
             }
+        }
+    }
+
+    /// Es ist kein Konto mehr angemeldet: beenden, was noch laeuft, und zur Anmeldung.
+    private func abgemeldet() {
+        // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
+        WidgetBruecke.vergessen(umgebung: umgebung)
+        vorgaenge.values.forEach { $0.cancel() }
+        runde += 1
+        // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
+        withAnimation(.smooth(duration: 0.55)) {
+            anmeldungLaeuft = false
+            abmeldenBlende = false
+            kontoRunde += 1
+            ziel = StartLogik.nachAbmelden(aktuell: ziel)
+            // Ohne Sitzung kein neues Passwort. Gibt es schon eine neue, war das die Abmeldung davor.
+            if client.auth.currentSession == nil, !speichert { festlegenSchliessen() }
         }
     }
 
@@ -165,6 +177,19 @@ final class Sitzung {
             return ich
         } catch {
             return nil
+        }
+    }
+
+    /**
+     * Startet `arbeit` fuer das angemeldete Konto (`ImKonto` in der Android-App). Sie laeuft auch ohne ihre Seite weiter und
+     * bricht erst ab, wenn sich das Konto abmeldet: Jeder Aufruf nimmt den Zugang, der gerade gilt, und traefe sonst das
+     * naechste Konto.
+     */
+    func imKonto(_ arbeit: @escaping () async -> Void) {
+        let id = UUID()
+        vorgaenge[id] = Task {
+            await arbeit()
+            vorgaenge[id] = nil
         }
     }
 
@@ -399,6 +424,9 @@ final class Sitzung {
         if vorherAbmelden { await abmeldenJetzt() }
         // Waehrend des Wartens kam ein neuer Link oder "Abbrechen": dieser verfaellt uneingeloest.
         guard meine == linkRunde else { return }
+        // Steht hier noch die Seite des alten Kontos, kam kein signedOut: Das Widget loescht eine Sitzung, die es nicht mehr
+        // erneuern kann. In den anderen Faellen entscheidet die Weiche noch, und ein Formular kaeme zu frueh.
+        if ziel == .onboarding || ziel == .tabs { abgemeldet() }
         let auth = client.auth
         do {
             // Vor dem Einloesen: danach ist man angemeldet, auch wenn die App jetzt endet.
