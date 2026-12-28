@@ -46,6 +46,13 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Faellt nur der Tagesplan aus, behauptet keine Zeile, ihr Platz sei frei. Stillgelegt ist Platz 9 trotzdem.
+    func testOhneTagesplanIstKeinPlatzFrei() async {
+        let a = attrappe()
+        a.setze("tagesplan", .fehler("P0001", "Kaputt."))
+        await pruefe("verwaltung-ohne-tagesplan", erwartet: ["Platz 1", "stillgelegt", "unbekannt"], nicht: ["frei"]) { verwaltung(a) }
+    }
+
     func testLaedt() async {
         let a = attrappe()
         a.allesHaengt()

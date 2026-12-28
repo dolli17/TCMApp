@@ -40,6 +40,28 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(neu.ueber(nil), neu)
     }
 
+    /// Der alte Plan bleibt stehen, aber nicht als frisch: Er nennt weiter, wann er geladen wurde.
+    func testOhneTagesplanBleibtDerPlanMitSeinemStand() throws {
+        let ablage = WidgetAblage(datei: FileManager.default.temporaryDirectory.appending(path: "widget-test-\(UUID().uuidString).json"))
+        defer { ablage.loeschen() }
+        let alt = WidgetSchnappschuss.beispiel(jetzt: jetzt)
+        try ablage.speichern(alt)
+        // Eine Datei von vorher kennt das Feld nicht und bleibt lesbar.
+        XCTAssertFalse(try String(contentsOf: ablage.datei, encoding: .utf8).contains("planStand"))
+        XCTAssertEqual(ablage.lesen(), alt)
+        // Zwei Ausfaelle hintereinander, dazwischen wird aus der Datei gelesen.
+        for stunden in [1.0, 2.0] {
+            let spaeter = jetzt.addingTimeInterval(stunden * 3600)
+            try ablage.speichern(WidgetSchnappschuss(stand: spaeter, termine: [], plan: nil, veranstaltungen: []))
+            let s = try XCTUnwrap(ablage.lesen())
+            XCTAssertEqual(s.stand, spaeter)
+            XCTAssertEqual(s.plan, alt.plan)
+            XCTAssertEqual(s.planStand, jetzt)
+        }
+        let wieder = try ablage.speichern(.beispiel(jetzt: jetzt.addingTimeInterval(3 * 3600)))
+        XCTAssertNil(wieder.planStand, "frisch geladen gilt wieder `stand`")
+    }
+
     func testGleicherInhaltOhneZeitpunkt() {
         let a = WidgetSchnappschuss.beispiel(jetzt: jetzt)
         var b = a
@@ -47,6 +69,24 @@ final class WidgetTests: XCTestCase {
         XCTAssertTrue(WidgetBruecke.gleicherInhalt(a, b))
         b.termine = []
         XCTAssertFalse(WidgetBruecke.gleicherInhalt(a, b))
+    }
+
+    /// Ein Ausfall des Tagesplans zeichnet die Widgets nicht neu, das verschoebe ihren naechsten Abruf. Ein neuer Plan schon.
+    func testAusfallDesTagesplansGiltAlsGleich() {
+        let geladen = WidgetSchnappschuss.beispiel(jetzt: jetzt)
+        func ausfall(nach minuten: Double, ueber alt: WidgetSchnappschuss) -> WidgetSchnappschuss {
+            WidgetSchnappschuss(
+                stand: jetzt.addingTimeInterval(minuten * 60), termine: alt.termine, plan: nil, veranstaltungen: alt.veranstaltungen
+            ).ueber(alt)
+        }
+        let erster = ausfall(nach: 20, ueber: geladen)
+        XCTAssertEqual(erster.planStand, jetzt)
+        XCTAssertTrue(WidgetBruecke.gleicherInhalt(geladen, erster), "erster Ausfall")
+        XCTAssertTrue(WidgetBruecke.gleicherInhalt(erster, ausfall(nach: 40, ueber: erster)), "zweiter Ausfall")
+        // Derselbe Plan, frisch geladen: Die alte Standangabe muss weg.
+        var wieder = geladen
+        wieder.stand = jetzt.addingTimeInterval(60 * 60)
+        XCTAssertFalse(WidgetBruecke.gleicherInhalt(erster, wieder), "wieder geladen")
     }
 
     func testAblage() throws {

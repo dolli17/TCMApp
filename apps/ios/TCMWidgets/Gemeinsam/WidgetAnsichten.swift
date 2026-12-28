@@ -254,7 +254,7 @@ struct PlaetzeWidgetAnsicht: View {
 
     var body: some View {
         if case let .daten(s) = zustand {
-            inhalt(WidgetInhalt.plaetze(s.plan, jetzt: jetzt), stand: s.stand)
+            inhalt(WidgetInhalt.plaetze(s.plan, jetzt: jetzt), stand: s.planStand ?? s.stand)
         } else {
             WidgetHinweis(titel: "Plätze jetzt", zustand: zustand, familie: familie)
         }

@@ -74,7 +74,8 @@ struct VerwaltungsStand: Equatable, Sendable {
     /// Aktive Sperrarten fuer Sperren und Serien, nach position
     var blockungsarten: [Buchungsart]
     var serien: [Serie]
-    var zustand: [String: PlatzJetzt]
+    /// Was jetzt auf den Plaetzen liegt; nil, wenn der Tagesplan nicht geladen werden konnte.
+    var zustand: [String: PlatzJetzt]?
     /// "HH:MM"
     var oeffnung: String
     var schluss: String
@@ -104,8 +105,8 @@ struct Verwaltungsdaten: Sendable {
 
     /**
      * Plaetze, Arten, Serien, Regeln und der Tagesplan von heute.
-     * Die Plaetze tragen die Seite; faellt nur der Tagesplan aus, fehlt bloss
-     * der Zustand "gesperrt bis ...".
+     * Die Plaetze tragen die Seite; faellt nur der Tagesplan aus, ist ihr
+     * Zustand unbekannt.
      */
     func laden(jetzt: Date = Date()) async throws -> VerwaltungsStand {
         async let plaetze = plaetze()
@@ -120,7 +121,7 @@ struct Verwaltungsdaten: Sendable {
             plaetze: p,
             blockungsarten: try await arten,
             serien: try await serien,
-            zustand: VerwaltungLogik.zustandJetzt(await plan ?? [], jetzt: jetzt),
+            zustand: await plan.map { VerwaltungLogik.zustandJetzt($0, jetzt: jetzt) },
             oeffnung: VerwaltungLogik.uhrzeit(e?.oeffnung, ersatz: "08:00"),
             schluss: VerwaltungLogik.uhrzeit(e?.schluss, ersatz: "21:00")
         )
