@@ -186,6 +186,7 @@ test("Knopf: Haken, dann geht die Leiste „Ungespeicherte Änderungen“", asyn
     await feld.fill(eingabe);
     await k.click();
     await haken.steht();
+    await expect(k.locator("svg")).toHaveCSS("width", "18px"); // die Knöpfe hier haben keine Klasse .knopf
     await expect(page.getByRole("button", { name: "Verwerfen" })).toBeEnabled(); // fertig geladen
     await expect(feld).toHaveValue(eingabe);
     await feld.press("9");

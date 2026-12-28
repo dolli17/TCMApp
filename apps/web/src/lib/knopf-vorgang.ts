@@ -184,11 +184,18 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
 
   /**
    * Schreibt das letzte Bild ins DOM. Nur das kennt das Abbild, mit dem ein Blatt hinausgleitet (BlattGeist):
-   * Dort stünde sonst wieder der blaue Knopf.
+   * Dort stünde sonst wieder der blaue Knopf. Nicht mit commitStyles: Safari schreibt den Anfang fest, wenn das
+   * Ende dem Wert ohne Bewegung gleicht, und der Haken fehlte.
    */
   function festhalten() {
     steht = true;
-    for (const a of [...bewegungen, verdeckt]) try { a?.commitStyles(); } catch { /* nicht mehr gezeichnet */ }
+    for (const a of [...bewegungen, verdeckt]) {
+      const e = a?.effect as KeyframeEffect | undefined, el = e?.target as HTMLElement | undefined;
+      if (!e || !el) continue;
+      for (const was of Object.keys(e.getKeyframes()[0]!) as "opacity"[]) {
+        if (!/^(offset|computedOffset|easing|composite)$/.test(was)) el.style[was] = getComputedStyle(el)[was];
+      }
+    }
   }
 
   /** Alles weg, der Knopf ist wieder er selbst. */
