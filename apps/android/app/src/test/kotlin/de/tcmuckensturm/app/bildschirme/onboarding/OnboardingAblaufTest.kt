@@ -1,0 +1,605 @@
+package de.tcmuckensturm.app.bildschirme.onboarding
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.daten.Abschluss
+import de.tcmuckensturm.app.daten.Ergebnis
+import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.OnboardingZustand
+import de.tcmuckensturm.app.daten.Zustimmung
+import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.OnboardingSchrittKey
+import de.tcmuckensturm.kern.OnboardingSchrittKey.EINSTELLUNGEN
+import de.tcmuckensturm.kern.OnboardingSchrittKey.EINWILLIGUNGEN
+import de.tcmuckensturm.kern.OnboardingSchrittKey.MANDAT
+import de.tcmuckensturm.kern.OnboardingSchrittKey.NOTFALLKONTAKT
+import de.tcmuckensturm.kern.OnboardingSchrittKey.RECHTLICHES
+import de.tcmuckensturm.kern.OnboardingSchrittKey.STAMMDATEN
+import de.tcmuckensturm.kern.OnboardingSchrittKey.TENNIS
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Das Onboarding vom Tipp bis zum naechsten Schritt, mit gestellter Uhr: was am Knopf steht, zu spueren und zu hoeren ist. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class OnboardingAblaufTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** Haelt jedes Schreiben an, bis der Test antwortet. */
+    private class Datenbank(var zustand: OnboardingZustand) : OnboardingAktionen {
+        val gesendet = mutableListOf<String>()
+        private val antworten = mutableListOf<CompletableDeferred<Ergebnis>>()
+        var ladbar = true
+
+        /** Haelt das Laden an. */
+        var wartet: CompletableDeferred<Unit>? = null
+        var abschluss = Ergebnis.erfolg("")
+
+        fun erledige(vararg k: OnboardingSchrittKey) { zustand = OnboardingBeispiel.erledigt(zustand, *k) }
+        fun antworte(r: Ergebnis) = assertTrue("wartet niemand auf diese Antwort", antworten.last().complete(r))
+        private suspend fun sende(was: String): Ergebnis {
+            gesendet += was
+            return CompletableDeferred<Ergebnis>().also { antworten += it }.await()
+        }
+
+        override suspend fun laden(): OnboardingZustand? {
+            wartet?.await()
+            return if (ladbar) zustand else throw Meldung(OHNE_NETZ, ohneAntwort = true)
+        }
+        override suspend fun schliesseAb() = Abschluss(abschluss.also { gesendet += "abschluss" })
+        override suspend fun speichereStammdaten(werte: Map<String, String>) = sende("stammdaten")
+        override suspend fun akzeptiereDokumente(texte: List<Zustimmung>) = sende("dokumente")
+        override suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String) = sende("notfall $name")
+        override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = sende("mandat $kontoinhaber")
+        override suspend fun speichereTennis(lk: String, nuligaId: String) = sende("tennis $lk")
+        override suspend fun setzeMerkmal(code: String, option: String) = sende("$code=$option")
+        override suspend fun entferneMerkmal(code: String) = sende("$code weg")
+        override suspend fun passwortSpeichern(neu: String) = sende("passwort")
+    }
+
+    private val speicher = ViewModelStore()
+    private lateinit var m: OnboardingModell
+    private lateinit var q: Datenbank
+    private var verlassen = 0
+    private val gemeldet = mutableListOf<Pair<String, Boolean>>()
+    private var breite by mutableStateOf(412.dp)
+    private var hoehe by mutableStateOf(915.dp)
+    private var schrift by mutableStateOf(1f)
+
+    private val impulse = mutableListOf<HapticFeedbackType>()
+    private val ja get() = impulse.count { it == HapticFeedbackType.Confirm }
+    private val nein get() = impulse.count { it == HapticFeedbackType.Reject }
+    private val fuehler = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { impulse += hapticFeedbackType }
+    }
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+
+    private fun setzeInhalt() = compose.runOnUiThread {
+        compose.activity.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides fuehler, LocalDensity provides Density(LocalDensity.current.density, schrift)) {
+                TcmTheme(dunkel = false) {
+                    Box(Modifier.size(breite, hoehe)) {
+                        val stand by m.stand.collectAsStateWithLifecycle()
+                        OnboardingAnsicht(
+                            stand, q, m::senden, m::zurueck, erneut = m::erstesLaden, webLink = { null }, abmelden = {}, pushSchalter = {},
+                            nachsehen = m::nachsehen, neuLaden = m::neuLaden, gefeiert = m::gefeiert, verlassen = { verlassen++ },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun zeige(schritt: OnboardingSchrittKey, zustand: OnboardingZustand = OnboardingBeispiel.erwachsen) {
+        q = Datenbank(zustand)
+        compose.runOnUiThread {
+            m = OnboardingModell(q, melden = { gemeldet += it.text to it.still }, verlassen = { verlassen++ }).also { speicher.put("modell", it) }
+            m.starten()
+            m.zurueck(schritt)
+        }
+        setzeInhalt()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    /** Wie [zeige], aber mit schon freigeschaltetem Konto. */
+    private fun zeigeFrei(schritt: OnboardingSchrittKey) {
+        zeige(MANDAT)
+        q.erledige(MANDAT)
+        compose.runOnUiThread { m.senden(MANDAT, false) { null } }
+        compose.runOnUiThread { m.gefeiert(schritt) }
+        compose.waitForIdle()
+        warte(500)
+        impulse.clear()
+        q.gesendet.clear()
+    }
+
+    private fun drehen() {
+        compose.activityRule.scenario.recreate()
+        setzeInhalt()
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun knopf(name: String): SemanticsNodeInteraction = compose.onNode(hasText(name) and hasClickAction())
+    private fun tippe(name: String) {
+        knopf(name).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun feld(name: String) = compose.onNode(hasContentDescription(name))
+    private fun fuelle(name: String, wert: String) {
+        feld(name).performTextReplacement(wert)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private val zustimmung get() = compose.onNode(hasContentDescription("Ich erteile dieses Mandat", substring = true))
+    private fun fuelleMandat() {
+        fuelle("Kontoinhaber", "Nora Neumitglied")
+        fuelle("IBAN", "DE89370400440532013000")
+        zustimmung.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun antworte(r: Ergebnis = Ergebnis.erfolg("")) {
+        compose.runOnUiThread { q.antworte(r) }
+        compose.waitForIdle()
+    }
+
+    private fun erteilt() {
+        q.erledige(MANDAT)
+        antworte()
+    }
+
+    private fun zurueck() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun steht(text: String, mal: Int = 1) = compose.onAllNodes(hasText(text, substring = true)).assertCountEquals(mal)
+    private val laedt = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
+    private fun vorgelesen(text: String, mal: Int) =
+        compose.onAllNodes(hasContentDescription(text) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).assertCountEquals(mal)
+    private fun SemanticsNodeInteraction.rand(): Rect = fetchSemanticsNode().boundsInRoot
+    private val schritt get() = m.stand.value.schritt
+    private val ohneAntwort = Ergebnis.fehler(OHNE_NETZ, ohneAntwort = true)
+
+    // ---- Mandat und Freischaltung -----------------------------------------------------
+
+    /** Haken und Seite sind zusammen einmal zu spueren und einmal zu hoeren, auch wenn man in jeder Phase dreht. */
+    @Test
+    fun mandatVomTippBisZurFreischaltung() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        warte(600)
+        compose.onAllNodes(laedt).assertCountEquals(1)
+        drehen()
+        knopf(ERTEILEN).assertIsNotEnabled()
+        erteilt()
+        assertEquals(listOf("mandat Nora Neumitglied", "abschluss"), q.gesendet)
+        warte(500)
+        // Der Haken steht noch, dahinter wechselt noch nichts.
+        knopf(ERTEILEN).assertIsNotEnabled()
+        steht("Für dich liegt ein SEPA-Mandat vor", 0)
+        assertEquals("mit dem Haken zu spüren", 1, ja)
+        warte(150)
+        steht(FREI)
+        warte(64)
+        vorgelesen(FREI, 1)
+        drehen()
+        warte(1_000)
+        steht(FREI)
+        vorgelesen(FREI, 0)
+        assertEquals(1 to 0, ja to nein)
+        assertEquals("beim Drehen nicht noch einmal gesendet", 2, q.gesendet.size)
+        // Von hier an ohne Haken.
+        tippe("Weiter")
+        assertEquals(EINWILLIGUNGEN, schritt)
+        tippe("Weiter")
+        assertEquals(TENNIS, schritt)
+        assertEquals(1, ja)
+    }
+
+    @Test
+    fun drehenBeimHaken() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        erteilt()
+        warte(400)
+        drehen()
+        warte(700)
+        steht(FREI)
+        vorgelesen(FREI, 1)
+        assertEquals(1, ja)
+        assertEquals(2, q.gesendet.size)
+    }
+
+    /** Im Hintergrund sieht den Haken niemand: Beim Zurueckkommen steht die Seite da und ist einmal zu spueren. */
+    @Test
+    fun antwortImHintergrund() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        erteilt()
+        assertEquals(0, ja)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        warte(500)
+        steht(FREI)
+        assertEquals(1, ja)
+    }
+
+    /** Das Mandat gab es schon: ein Schritt ohne Haken, die Freischaltung ist auf ihrer Seite zu spueren. */
+    @Test
+    fun mitErledigtemMandatOhneHaken() {
+        zeige(MANDAT, OnboardingBeispiel.erledigt(OnboardingBeispiel.erwachsen, MANDAT))
+        steht("Für dich liegt ein SEPA-Mandat vor")
+        tippe("Weiter")
+        steht(FREI)
+        warte(500)
+        assertEquals(listOf("abschluss"), q.gesendet)
+        assertEquals(1, ja)
+        drehen()
+        warte(500)
+        assertEquals(1, ja)
+    }
+
+    @Test
+    fun abgelehntStehtUeberDemKnopf() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        antworte(Ergebnis.fehler("Der Verein zieht gerade nicht ein."))
+        warte(1_000)
+        val grund = "Der Verein zieht gerade nicht ein."
+        steht(grund)
+        assertTrue(compose.onNode(hasText(grund)).rand().bottom <= knopf(ERTEILEN).rand().top)
+        assertEquals(0 to 1, ja to nein)
+        feld("Kontoinhaber").assertTextContains("Nora Neumitglied")
+        drehen()
+        warte(500)
+        steht(grund)
+        assertEquals(1, nein)
+        zustimmung.assertIsOn()
+        fuelle("Kontoinhaber", "Kim Neumitglied")
+        warte(500)
+        steht(grund, 0)
+        tippe(ERTEILEN)
+        assertEquals(listOf("mandat Nora Neumitglied", "mandat Kim Neumitglied"), q.gesendet)
+    }
+
+    @Test
+    fun ibanFehlerStehtAmFeld() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        antworte(Ergebnis.fehler("Die IBAN stimmt nicht.", "iban"))
+        warte(1_000)
+        steht("Die IBAN stimmt nicht.")
+        fuelle("Kontoinhaber", "Kim")
+        steht("Die IBAN stimmt nicht.")
+        fuelle("IBAN", "DE")
+        steht("Die IBAN stimmt nicht.", 0)
+    }
+
+    /** Ohne Antwort laedt nichts zum Wiederholen ein. Vor dem zweiten Senden muss der neue Stand da sein. */
+    @Test
+    fun mandatOhneAntwort() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        q.ladbar = false
+        antworte(ohneAntwort)
+        warte(1_500)
+        steht(OnboardingLogik.MANDAT_OFFEN)
+        knopf(ERTEILEN).assertIsEnabled()
+        tippe(ERTEILEN)
+        warte(1_500)
+        steht(OHNE_NETZ)
+        assertEquals("ungeprüft geht nichts hinaus", 1, q.gesendet.size)
+        q.ladbar = true
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals("nachweislich keins da", 2, q.gesendet.size)
+        erteilt()
+        warte(700)
+        steht(FREI)
+        assertEquals(1, ja)
+    }
+
+    /** Es gibt inzwischen eins, aber mit anderen Angaben als zuletzt eingegeben: Das wird nicht als Erfolg verkauft. */
+    @Test
+    fun inzwischenEinAnderesMandat() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        q.ladbar = false
+        antworte(ohneAntwort)
+        warte(1_500)
+        fuelle("Kontoinhaber", "Kim Neumitglied")
+        q.ladbar = true
+        q.erledige(MANDAT)
+        tippe(ERTEILEN)
+        warte(1_500)
+        steht(OnboardingLogik.MANDAT_INZWISCHEN)
+        steht("Für dich liegt ein SEPA-Mandat vor")
+        assertEquals(1, q.gesendet.size)
+        assertEquals(0, ja)
+        tippe("Weiter")
+        steht(FREI)
+    }
+
+    @Test
+    fun ohneLastschriftDesVereins() {
+        val v = OnboardingBeispiel.erwachsen
+        zeige(MANDAT, v.copy(onboarding = v.onboarding.copy(mandatVorschau = v.mandat!!.copy(moeglich = false))))
+        steht(OnboardingLogik.LASTSCHRIFT_FEHLT)
+        knopf("Weiter").assertIsNotEnabled()
+        // Ohne Vorgang fuehrt Zurueck weiter in den Schritt davor.
+        zurueck()
+        assertEquals(NOTFALLKONTAKT, schritt)
+    }
+
+    // ---- Zurueck ------------------------------------------------------------------------
+
+    @Test
+    fun zurueckInJederPhaseDesMandats() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        zurueck()
+        compose.onNode(hasContentDescription("Zurück")).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("die Antwort gehört zu diesem Schritt", MANDAT, schritt)
+        erteilt()
+        warte(100)
+        zurueck()
+        steht(FREI)
+        warte(1_000)
+        steht(FREI)
+        assertEquals(1, ja)
+        zurueck()
+        assertEquals(EINWILLIGUNGEN, schritt)
+        steht(FREI, 0)
+        assertEquals(0, verlassen)
+    }
+
+    @Test
+    fun zurueckNachEinemFehlerNimmtIhnMit() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        antworte(Ergebnis.fehler("Der Verein zieht gerade nicht ein."))
+        zurueck()
+        assertEquals(NOTFALLKONTAKT, schritt)
+        warte(1_000)
+        steht("Der Verein zieht gerade nicht ein.", 0)
+        assertEquals(1, nein)
+        // Vorwaerts beginnt das Mandat von vorn.
+        tippe("Überspringen")
+        warte(1_000)
+        assertEquals(MANDAT, schritt)
+        steht("Der Verein zieht gerade nicht ein.", 0)
+        assertEquals(1, nein)
+    }
+
+    // ---- Fertig ---------------------------------------------------------------------------
+
+    @Test
+    fun fertigZeigtDenHakenUndFuehrtInDieTabs() {
+        zeigeFrei(EINSTELLUNGEN)
+        tippe("keine")
+        tippe("Fertig")
+        antworte()
+        warte(450)
+        assertEquals(0, verlassen)
+        assertEquals(1, ja)
+        warte(200)
+        assertEquals(1, verlassen)
+        assertEquals(listOf(OnboardingLogik.EINGERICHTET to true), gemeldet)
+        drehen()
+        warte(1_000)
+        assertEquals("einmal", 1, verlassen)
+        assertEquals(1, ja)
+        assertEquals(1, q.gesendet.size)
+    }
+
+    @Test
+    fun zurueckBeimHakenVonFertig() {
+        zeigeFrei(EINSTELLUNGEN)
+        tippe("keine")
+        tippe("Fertig")
+        antworte()
+        warte(200)
+        zurueck()
+        assertEquals(TENNIS, schritt)
+        warte(1_000)
+        assertEquals("der geplante Wechsel entfällt", 0, verlassen)
+        assertEquals(listOf(OnboardingLogik.EINGERICHTET to false), gemeldet)
+    }
+
+    @Test
+    fun fertigOhneAntwortLaedtZumWiederholenEin() {
+        zeigeFrei(EINSTELLUNGEN)
+        tippe("keine")
+        tippe("Fertig")
+        antworte(ohneAntwort)
+        warte(1_000)
+        steht(OHNE_NETZ)
+        // Es kam doch an: Denselben Wert nimmt die Datenbank nicht noch einmal.
+        q.zustand = q.zustand.copy(onboarding = q.zustand.onboarding.copy(mailbenachrichtigung = "keine"))
+        tippe(ERNEUT_VERSUCHEN)
+        warte(700)
+        assertEquals(1, verlassen)
+        assertEquals(1, q.gesendet.size)
+    }
+
+    // ---- Zwei Knoepfe -----------------------------------------------------------------------
+
+    @Test
+    fun ueberspringenZeigtNurSeinEigenes() {
+        zeige(NOTFALLKONTAKT)
+        q.wartet = CompletableDeferred()
+        tippe("Überspringen")
+        warte(600)
+        compose.onNode(laedt).assertTextContains("Überspringen")
+        knopf("Weiter").assertIsNotEnabled()
+        drehen()
+        compose.onNode(laedt).assertTextContains("Überspringen")
+        q.ladbar = false
+        compose.runOnUiThread { q.wartet!!.complete(Unit) }
+        compose.waitForIdle()
+        warte(1_000)
+        steht(OHNE_NETZ)
+        knopf("Weiter").assertIsEnabled()
+        val grund = compose.onNode(hasText(OHNE_NETZ)).rand()
+        assertTrue("zwischen den Knöpfen", grund.top >= knopf("Weiter").rand().bottom && grund.bottom <= knopf(ERNEUT_VERSUCHEN).rand().top)
+        q.ladbar = true
+        q.wartet = null
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals(MANDAT, schritt)
+        steht(OHNE_NETZ, 0)
+        assertEquals(0 to 1, ja to nein)
+        assertEquals(emptyList<String>(), q.gesendet)
+    }
+
+    /** Was man beim Laden tippt, gilt nicht und ist auch danach nicht halb da. */
+    @Test
+    fun eingabenBeimLadenAendernNichts() {
+        zeigeFrei(EINWILLIGUNGEN)
+        val schalter = compose.onNode(isToggleable())
+        schalter.performTouchInput { click() }
+        warte(64)
+        schalter.assertIsOn()
+        tippe("Weiter")
+        schalter.performTouchInput { click() }
+        schalter.performSemanticsAction(SemanticsActions.OnClick)
+        warte(64)
+        schalter.assertIsOn()
+        antworte(ohneAntwort)
+        warte(1_000)
+        schalter.assertIsOn()
+        schalter.performTouchInput { click() }
+        warte(64)
+        schalter.assertIsOff()
+        steht(OHNE_NETZ, 0)
+        assertEquals(1, q.gesendet.size)
+    }
+
+    // ---- Platz ----------------------------------------------------------------------------
+
+    /** Knopf und Grund liegen ganz im Bild, auch wo die Leiste mitscrollt. */
+    @Test
+    fun grosseSchriftAufKleinenBildern() {
+        schrift = 2f
+        for ((b, h) in listOf(320.dp to 568.dp, 568.dp to 320.dp, 412.dp to 915.dp)) {
+            breite = b
+            hoehe = h
+            compose.mainClock.autoAdvance = true
+            zeige(MANDAT)
+            fuelleMandat()
+            tippe(ERTEILEN)
+            q.ladbar = false
+            antworte(ohneAntwort)
+            warte(3_000)
+            ganzImBild(hasText(OnboardingLogik.MANDAT_OFFEN), "$b x $h")
+            ganzImBild(hasText(ERTEILEN) and hasClickAction(), "$b x $h")
+
+            compose.mainClock.autoAdvance = true
+            zeige(NOTFALLKONTAKT)
+            fuelle("Name", "Kim")
+            tippe("Weiter")
+            antworte(Ergebnis.fehler("Das ging nicht."))
+            warte(3_000)
+            ganzImBild(hasText("Das ging nicht."), "$b x $h")
+            ganzImBild(hasText("Weiter") and hasClickAction(), "$b x $h")
+            q.ladbar = false
+            tippe("Überspringen")
+            warte(3_000)
+            ganzImBild(hasText(OHNE_NETZ), "$b x $h")
+        }
+    }
+
+    /** Mit Tastatur ist der Grund allein so hoch wie das Bild. Dann scrollt die Leiste mit, und der Knopf ist erreichbar. */
+    @Test
+    fun grosseSchriftMitTastatur() {
+        schrift = 2f
+        breite = 320.dp
+        hoehe = 300.dp
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        q.ladbar = false
+        antworte(ohneAntwort)
+        warte(3_000)
+        assertTrue(compose.onNode(hasText(OnboardingLogik.MANDAT_OFFEN)).rand().height > 0)
+        compose.mainClock.autoAdvance = true
+        knopf(ERTEILEN).performScrollTo()
+        ganzImBild(hasText(ERTEILEN) and hasClickAction(), "320 x 300")
+    }
+
+    private fun ganzImBild(was: SemanticsMatcher, wo: String) = compose.onNode(was).let {
+        val rand = it.rand()
+        assertTrue("$wo: ${was.description} liegt bei $rand", rand.height >= it.fetchSemanticsNode().size.height - 1)
+    }
+
+    private companion object {
+        const val ERTEILEN = "Mandat erteilen"
+        const val OHNE_NETZ = "Keine Verbindung zum Server."
+        val FREI = OnboardingLogik.FREIGESCHALTET_TITEL
+    }
+}
