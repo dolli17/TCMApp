@@ -17,9 +17,12 @@ struct PushSchalter: View {
     var beschreibung: String?
     /// In einer gruppierten Liste: blaue Kachel, Systemschrift, die Liste gibt den Rand.
     var inListe = false
+    var zentrale = PushZentrale.shared
 
     @State private var an = false
     @State private var laeuft = false
+    /// Seit der Frage nach dem Stand hat jemand geschaltet: Die Antwort ist ueberholt.
+    @State private var geschaltet = false
     @State private var meldung: String?
 
     static let titel = "Mitteilungen aufs Handy"
@@ -54,15 +57,18 @@ struct PushSchalter: View {
         .padding(.vertical, inListe ? 0 : 12)
         .frame(minHeight: inListe ? 0 : 56)
         .accessibilityElement(children: .contain)
-        .task { an = await PushZentrale.shared.istAngemeldet(daten) }
+        .task {
+            geschaltet = laeuft
+            let stand = await zentrale.istAngemeldet(daten)
+            if !geschaltet { an = stand }
+        }
     }
 
     private func umschalten(_ ziel: Bool) {
         guard !laeuft else { return }
-        laeuft = true
+        (laeuft, geschaltet) = (true, true)
         let daten = daten
         Task {
-            let zentrale = PushZentrale.shared
             let r = ziel ? await zentrale.anmelden(daten) : await zentrale.abmelden(daten)
             laeuft = false
             meldung = r.meldung.isEmpty ? nil : r.meldung

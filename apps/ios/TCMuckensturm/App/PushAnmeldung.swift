@@ -87,16 +87,17 @@ final class PushZentrale {
 
     /**
      * An- und Abmeldungen dieses iPhones, eine nach der anderen in der Reihenfolge der Aufrufe: Waeren zwei zugleich
-     * unterwegs, gaelte, was zuletzt beim Server ankommt. Wer abgebrochen wird, bricht auch alle vor sich ab.
+     * unterwegs, gaelte, was zuletzt beim Server ankommt. Ein Schritt laeuft weiter, auch wenn sein Aufrufer abbricht.
+     * Nur `abmelden` bricht ab, und zwar alle Schritte vor sich.
      */
-    private func nacheinander(_ schritt: @escaping @MainActor () async -> Ergebnis) async -> Ergebnis {
+    private func nacheinander(_ schritt: @escaping @MainActor () async -> Ergebnis) -> Task<Ergebnis, Never> {
         let vorher = letzter
         let aufgabe = Task {
             await withTaskCancellationHandler { _ = await vorher?.value } onCancel: { vorher?.cancel() }
             return await schritt()
         }
         letzter = aufgabe
-        return await withTaskCancellationHandler { await aufgabe.value } onCancel: { aufgabe.cancel() }
+        return aufgabe
     }
 
     /// Erlaubnis holen, Marke besorgen, in der Datenbank anmelden.
@@ -105,7 +106,7 @@ final class PushZentrale {
             guard await erlaubnisHolen() else { return .fehler("Ohne Erlaubnis des Geräts geht es nicht.") }
             guard let marke = await markeHolen() else { return .fehler("Das Gerät hat keine Kennung geliefert.") }
             return await senden(marke, daten)
-        }
+        }.value
     }
 
     /// Nur innerhalb von `nacheinander`. Die Marke ist vor dem Senden gemerkt: Fehlt die Antwort, kann sie angemeldet sein.
@@ -118,18 +119,18 @@ final class PushZentrale {
             if !r.ohneAntwort { moeglicheMarken = vorher }
             return r
         }
-        gespeicherteMarke = marke
-        _ = await entfernen(daten)
-        // Einmal genuegt, die alten gelten bei APNs nicht mehr. Nur wenn `abmelden` dazwischenkam, nimmt es sie noch mit.
-        if !Task.isCancelled { moeglicheMarken = [marke] }
+        // Die alten gelten bei APNs nicht mehr. Gemerkt schalteten sie Push nach dem Ausschalten wieder ein (`auffrischen`),
+        // deshalb werden sie vergessen und nur einmal abgemeldet, ob es klappt oder nicht.
+        (moeglicheMarken, gespeicherteMarke) = ([marke], marke)
+        _ = await entfernen(vorher.filter { $0 != marke }, daten)
         return r
     }
 
-    /// Meldet alle Marken ausser der gespeicherten ab, zugleich: Haengt eine, gehen die anderen trotzdem hinaus. Vergessen
-    /// wird nur, was der Server wirklich geloescht hat. Sonst gehoert die Marke vielleicht noch dem Konto davor.
-    private func entfernen(_ daten: Pushdaten) async -> Ergebnis {
+    /// Meldet die Marken ab, zugleich: Haengt eine, gehen die anderen trotzdem hinaus. Vergessen wird nur, was der Server
+    /// wirklich geloescht hat. Sonst gehoert die Marke vielleicht noch dem Konto davor.
+    private func entfernen(_ marken: [String], _ daten: Pushdaten) async -> Ergebnis {
         await withTaskGroup(of: (String, (Ergebnis, Bool)).self) { gruppe in
-            for marke in moeglicheMarken where marke != gespeicherteMarke { gruppe.addTask { (marke, await daten.abmelden(marke: marke)) } }
+            for marke in marken { gruppe.addTask { (marke, await daten.abmelden(marke: marke)) } }
             var ergebnis = Ergebnis.erfolg("")
             for await (marke, (r, geloescht)) in gruppe {
                 if geloescht { moeglicheMarken.removeAll { $0 == marke } }
@@ -147,11 +148,12 @@ final class PushZentrale {
     func abmelden(_ daten: Pushdaten) async -> Ergebnis {
         letzter?.cancel()
         markeAngekommen(nil)
-        return await nacheinander { [self] in
+        let aufgabe = nacheinander { [self] in
             // Auch ohne Antwort nicht mehr bestaetigt: Sonst schaltete der naechste Start Push fuer das naechste Mitglied ein.
             (moeglicheMarken, gespeicherteMarke) = (moeglicheMarken, nil)
-            return await entfernen(daten)
+            return await entfernen(moeglicheMarken, daten)
         }
+        return await withTaskCancellationHandler { await aufgabe.value } onCancel: { aufgabe.cancel() }
     }
 
     /// Ist auf diesem Geraet gerade ein Empfang angemeldet - und erlaubt das Geraet ihn noch?
@@ -169,7 +171,7 @@ final class PushZentrale {
             guard an, Self.erlaubt(await geraet.status()), let neu = await markeHolen(),
                   neu != gespeicherteMarke else { return .erfolg("") }
             return await senden(neu, daten)
-        }
+        }.value
     }
 
     nonisolated static func erlaubt(_ status: UNAuthorizationStatus) -> Bool {
