@@ -46,19 +46,18 @@ import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.daten.Zustimmung
+import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import de.tcmuckensturm.kern.OnboardingSchrittKey.EINSTELLUNGEN
 import de.tcmuckensturm.kern.OnboardingSchrittKey.EINWILLIGUNGEN
 import de.tcmuckensturm.kern.OnboardingSchrittKey.MANDAT
 import de.tcmuckensturm.kern.OnboardingSchrittKey.NOTFALLKONTAKT
-import de.tcmuckensturm.kern.OnboardingSchrittKey.RECHTLICHES
+import de.tcmuckensturm.kern.OnboardingSchrittKey.PASSWORT
 import de.tcmuckensturm.kern.OnboardingSchrittKey.STAMMDATEN
 import de.tcmuckensturm.kern.OnboardingSchrittKey.TENNIS
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -486,6 +485,26 @@ class OnboardingAblaufTest {
         warte(700)
         assertEquals(1, verlassen)
         assertEquals(1, q.gesendet.size)
+    }
+
+    // ---- Passwort --------------------------------------------------------------------------
+
+    /** Dasselbe Passwort lehnte der Server ein zweites Mal ab. Steht es schon, geht es ohne neues Senden weiter. */
+    @Test
+    fun passwortOhneAntwort() {
+        val z = OnboardingBeispiel.erwachsen
+        zeige(PASSWORT, z.copy(onboarding = z.onboarding.copy(schritte = z.schritte.map { if (it.key == PASSWORT) it.copy(erledigt = false) else it })))
+        fuelle("Neues Passwort", "Testbeispiel-123")
+        fuelle("Passwort wiederholen", "Testbeispiel-123")
+        tippe("Weiter")
+        antworte(ohneAntwort)
+        warte(1_500)
+        steht(PasswortTexte.PASSWORT_OFFEN)
+        knopf("Weiter").assertIsEnabled()
+        q.erledige(PASSWORT)
+        tippe("Weiter")
+        assertEquals(STAMMDATEN, schritt)
+        assertEquals(listOf("passwort"), q.gesendet)
     }
 
     // ---- Zwei Knoepfe -----------------------------------------------------------------------
