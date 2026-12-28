@@ -215,12 +215,11 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Auch „Einladung erneut senden“, weil der Knopf stehen bleibt und die Meldung mehr sagt, und Schalter ohne Rückfrage
     (Rolle „Platzwart“).
   - **Finanzen:** Der Toast nennt Person und Betrag oder die Beitragsart: Er steht oft neben einer anderen Ansicht.
-    Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“, beim Klären einer Rückgabe (gilt
-    für die ganze Lastschrift) und bei beiden Läufen. Im Detail genügt der Haken, danach stehen dort neuer Stand und
-    Verlauf. Sofort und ohne Haken kommt er, wenn beim Nachziehen andere Forderungen entstehen als angekündigt oder welche
-    ohne Preis ausfallen, und wenn das Blatt der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein
-    Entwurf steht. Tabelle, Leiste und der Hinweis über dem Knopf wechseln erst mit dem Haken (`useGehalten`).
-  - Noch mit Toast: Lastschrift-Einzug, Anträge, Rückmeldungen.
+    Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“ und beim Klären einer Rückgabe (gilt
+    für die ganze Lastschrift). Im Detail genügt der Haken, danach stehen dort neuer Stand und Verlauf. Sofort und ohne
+    Haken kommt er, wenn das Blatt der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht.
+    Tabelle und Leiste wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg.
+  - Noch mit Toast: Beitragslauf und Monatslauf, Lastschrift-Einzug, Anträge, Rückmeldungen.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
   prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart). Der Satz kommt dann auch, wenn die

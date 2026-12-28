@@ -190,7 +190,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
 
     await karte.getByRole("button", { name: "Jetzt nachziehen" }).click();
     await bestaetigen.click();
-    await expect(erfolgIn(karte)).toContainText(/^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugt/, { timeout: 20_000 });
+    await expect(erfolgIn(karte)).toContainText(/^\d+ Forderung(en)? erzeugt/, { timeout: 20_000 });
 
     // Ein zweiter Lauf fände nichts mehr: die Karte bietet ihn gar nicht erst an.
     await page.reload();
