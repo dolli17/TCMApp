@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { translateDbError, type Database } from "@tcm/core";
 
 type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
+import type { Ergebnis } from "@/components/Rueckmeldung";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -168,7 +169,8 @@ export async function sperren(daten: {
   };
 }
 
-export async function serieBeenden(serieId: string): Promise<AktionsErgebnis> {
+/** `angekuendigt`: wie viele Termine der Knopf genannt hat. */
+export async function serieBeenden(serieId: string, angekuendigt: number): Promise<Ergebnis> {
   const supabase = await createServerSupabase();
 
   const { data, error } = await supabase.rpc("serie_beenden", { p_id: serieId });
@@ -185,6 +187,8 @@ export async function serieBeenden(serieId: string): Promise<AktionsErgebnis> {
       weg > 0
         ? `Serie beendet. ${weg} künftige ${weg === 1 ? "Termin wurde" : "Termine wurden"} abgesagt.`
         : "Serie beendet. Es standen keine Termine mehr aus.",
+    mehr: true,
+    sofort: weg === 0 || weg !== angekuendigt,
   };
 }
 
@@ -200,8 +204,9 @@ export async function serieAendern(daten: {
   ende: string;
   titel: string;
   gueltigBis: string | null;
-  verdraengen: boolean;
-}): Promise<AktionsErgebnis & { kollisionen?: number }> {
+  /** Wie viele Buchungen der Knopf genannt hat; null: keine verdrängen. */
+  verdraengen: number | null;
+}): Promise<Ergebnis & { kollisionen?: number }> {
   const supabase = await createServerSupabase();
 
   const { data, error } = await supabase.rpc("serie_aendern", {
@@ -210,7 +215,7 @@ export async function serieAendern(daten: {
     p_ende: daten.ende,
     p_titel: daten.titel,
     p_gueltig_bis: daten.gueltigBis ?? undefined,
-    p_verdraengen: daten.verdraengen,
+    p_verdraengen: daten.verdraengen !== null,
   });
 
   if (error) {
@@ -234,6 +239,8 @@ export async function serieAendern(daten: {
       verdraengt > 0
         ? `Serie geändert: ${neu} Termine neu angelegt, ${verdraengt} Buchungen verdrängt. Die Betroffenen wurden benachrichtigt.`
         : `Serie geändert: ${neu} künftige ${neu === 1 ? "Termin steht" : "Termine stehen"} in der neuen Lage.`,
+    mehr: true,
+    sofort: neu === 0 || verdraengt !== (daten.verdraengen ?? 0),
   };
 }
 

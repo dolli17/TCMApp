@@ -23,17 +23,20 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.theme.TcmTheme
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,7 +122,7 @@ class StartAnsichtTest {
         test.anmeldungGelingt()
         test.server.rpc(
             "ich",
-            """{"zugang":true,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"},"rollen":["vorstand"],"volle_rechte":true}""",
+            """{"zugang":true,"mitglied":false,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"},"rollen":["vorstand"],"volle_rechte":true}""",
         )
         zeige()
         anmelden()
@@ -131,9 +134,70 @@ class StartAnsichtTest {
         }
     }
 
+    private val keinMitglied = """{"zugang":true,"mitglied":false,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}"""
+
+    /** ich() faellt beim Start aus, offen ist das Konto. Danach antwortet der Server wieder: kein Mitglied. */
+    private fun ohneRechteGestartet() {
+        test.anmeldungGelingt()
+        test.server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
+        zeige()
+        anmelden()
+        compose.bis("Tabs") { tabDa("Start") }
+        tab("Konto").performClick()
+        compose.bisText("Abmelden")
+        test.server.rpc("ich", keinMitglied)
+    }
+
+    /** Laedt eine Seite, die ich() ohnehin fragt, kennen danach alle die Antwort. Die Tabs bleiben, auch mit offenem Onboarding. */
+    private fun holtDieRechteNach(titel: String) {
+        ohneRechteGestartet()
+        assertNull(test.sitzung.ich.value)
+        tab(titel).performClick()
+        compose.bis("Rechte") { test.sitzung.ich.value?.mitglied == false }
+        assertEquals(StartZiel.Tabs, test.sitzung.ziel.value)
+    }
+
+    @Test
+    fun dieStartseiteHoltDieRechteNach() = holtDieRechteNach("Start")
+
+    @Test
+    fun diePlaetzeHolenDieRechteNach() {
+        ohneRechteGestartet()
+        // Ohne Mitgliedschaft lehnt die Datenbank alles andere ab, und das schneller, als ich() antwortet.
+        test.server.sonst = { Antwort.dbFehler("permission denied", code = "42501", status = 403) }
+        val rechte = CountDownLatch(1)
+        test.server.rpc("ich") {
+            rechte.await(20, TimeUnit.SECONDS)
+            Antwort(200, keinMitglied)
+        }
+        tab("Plätze").performClick()
+        compose.bisText("Noch einmal")
+        rechte.countDown()
+        compose.bisText(NurMitglieder.BUCHEN)
+    }
+
+    @Test
+    fun derVereinHoltDieRechteNach() {
+        holtDieRechteNach("Verein")
+        compose.bisText(NurMitglieder.GETRAENKE)
+    }
+
+    /** Zurueck in der App: auch auf einer Seite, die selbst nicht fragt, und nur, solange die Antwort fehlt. */
+    @Test
+    fun dieRueckkehrHoltDieRechteNach() {
+        ohneRechteGestartet()
+        val vorher = test.server.rpcs("ich").size
+        repeat(2) {
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.bis("Rechte") { test.sitzung.ich.value?.mitglied == false }
+        }
+        assertEquals(vorher + 1, test.server.rpcs("ich").size)
+    }
+
     @Test
     fun keinZugang() {
-        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.anmeldungGelingt("""{"zugang":false,"mitglied":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         zeige()
         anmelden()
         compose.bisText("Kein Zugang mehr")
@@ -147,7 +211,7 @@ class StartAnsichtTest {
     /** Zurueck, waehrend die Weiche noch blendet: Dieselbe Anmeldung steht wieder da und laesst sich benutzen. */
     @Test
     fun vonKeinZugangSofortZurueck() {
-        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.anmeldungGelingt("""{"zugang":false,"mitglied":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         zeige()
         compose.bisText("Willkommen zurück auf dem Platz.")
         compose.mainClock.autoAdvance = false
@@ -187,7 +251,7 @@ class StartAnsichtTest {
         test.anmeldungGelingt()
         test.server.rpc("ich") {
             tor.await()
-            Antwort(200, """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+            Antwort(200, """{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         }
         try {
             zeige()
@@ -230,7 +294,7 @@ class StartAnsichtTest {
     /** Die Abmeldung des Kontos ohne Zugang haengt noch. Meldet sich inzwischen ein anderes an, beendet sie dessen Sitzung nicht mit. */
     private fun spaeteAbmeldung(drehen: Boolean) {
         val tor = CountDownLatch(1)
-        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.anmeldungGelingt("""{"zugang":false,"mitglied":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         test.server.auth("logout") {
             tor.await()
             Antwort.LEER
@@ -283,7 +347,7 @@ class StartAnsichtTest {
 
     @Test
     fun offenesOnboarding() {
-        test.anmeldungGelingt("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.anmeldungGelingt("""{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         // Ohne Antwort mit Person verliesse das Onboarding sich gleich wieder (wie beim Kiosk).
         test.server.rpc("mein_onboarding", """{"person_id":"m1","schritte":[{"schluessel":"passwort","pflicht":true,"erledigt":false}]}""")
         zeige()
@@ -297,7 +361,7 @@ class StartAnsichtTest {
     /** Auch ohne Drehen baut Android die Seite neu auf, etwa wenn das Handy abends auf dunkel wechselt. */
     @Test
     fun drehenBehaeltDieEingabenImOnboarding() {
-        test.anmeldungGelingt("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.anmeldungGelingt("""{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         test.server.rpc("mein_onboarding", """{"person_id":"m1","schritte":[{"schluessel":"stammdaten","pflicht":true,"erledigt":false}]}""")
         test.server.rpc("mein_profil", """{"id":"m1","vorname":"Max","nachname":"Muster"}""")
         zeige()
@@ -312,7 +376,7 @@ class StartAnsichtTest {
     /** Der Link aus der E-Mail legt "Passwort setzen" ueber alles andere. */
     @Test
     fun passwortLink() {
-        test.server.rpc("ich", """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.server.rpc("ich", """{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
         test.server.auth("user") { Antwort(200, Antwort.nutzer("erika@tcm.local")) }
         zeige()
@@ -411,7 +475,7 @@ class StartAnsichtTest {
         prozess = Testsitzung()
         try {
             prozess.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
-            prozess.server.rpc("ich", """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+            prozess.server.rpc("ich", """{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
             wieder.emulateSavedInstanceStateRestore()
             prozess.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
             compose.bis("eingelöst") { prozess.sitzung.passwort.value is PasswortZustand.Bereit }

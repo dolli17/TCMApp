@@ -42,7 +42,13 @@ import org.robolectric.annotation.GraphicsMode
 class PushNavigationTest {
     @get:Rule val compose = createComposeRule()
 
-    private val test by lazy { Testsitzung().also { it.sonstLeer() } }
+    private val test by lazy {
+        Testsitzung().also {
+            it.sonstLeer()
+            // Leer hiesse "kein Mitglied", und die Veranstaltung waere gesperrt, sobald die Startseite ich() geladen hat.
+            it.server.rpc("ich", """{"zugang":true,"mitglied":true}""")
+        }
+    }
     private val push by lazy { TcmApp.aus(ApplicationProvider.getApplicationContext()).push }
     private lateinit var nav: NavHostController
 

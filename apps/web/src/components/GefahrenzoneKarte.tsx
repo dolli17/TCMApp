@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { kontoLoeschen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung } from "@/components/Rueckmeldung";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 interface Props {
   mitgliedId: string;
@@ -30,10 +30,10 @@ interface Props {
  *
  * Als Rückfrage tippt man den Nachnamen, wie bei GitHub den Repo-Namen.
  */
-export function GefahrenzoneKarte(props: Props) {
-  const router = useRouter();
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+export function GefahrenzoneKarte(stand: Props) {
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  // Mit der Antwort ist auch der Name schon unkenntlich. Bis zum Haken bleibt die Rückfrage, wie sie war.
+  const props = useGehalten(stand, meldung);
   const [offen, setOffen] = useState(false);
   const [grund, setGrund] = useState("");
   const [tippName, setTippName] = useState("");
@@ -42,22 +42,17 @@ export function GefahrenzoneKarte(props: Props) {
     return (
       <section className="karte einstellungen gefahrenzone" aria-label="Konto löschen">
         <h2 className="dpl">Konto gelöscht</h2>
-        {meldung && <Rueckmeldung bleibt meldung={meldung} />}
         <p className="unterzeile">Die Personendaten sind unkenntlich gemacht. Buchungen und Forderungen bleiben ohne Namen.</p>
       </section>
     );
   }
 
-  function loeschen() {
-    starte(async () => {
-      const e = await kontoLoeschen(props.mitgliedId, grund);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) {
-        setOffen(false);
-        router.refresh();
-      }
-    });
-  }
+  const zu = () => setOffen(false);
+  // Beide mit Namen: Wer derweil eine andere Akte öffnet, liest es dort.
+  const loeschen = () => abschicken(() => mitAntwort(
+    kontoLoeschen(props.mitgliedId, grund).then((e) => (e.ok ? { ...e, meldung: `Das Konto von ${props.name} ist gelöscht.` } : e)),
+    `Sieh in der Akte von ${props.name} nach: Steht dort „Konto gelöscht“, ist es schon passiert.`,
+  ), zu);
 
   return (
     <section className="karte einstellungen gefahrenzone" aria-label="Konto löschen">
@@ -67,12 +62,24 @@ export function GefahrenzoneKarte(props: Props) {
         dann im Verein bekannt.
       </p>
 
-      {meldung && <Rueckmeldung bleibt meldung={meldung} rolle={meldung.ok ? "status" : "alert"} />}
-
       {props.selbst ? (
         <p className="beschreibung">Das eigene Konto löschst du unter Konto.</p>
-      ) : offen ? (
-        <Rueckfrage name="Konto löschen" gefahr onAbbrechen={() => setOffen(false)}>
+      ) : (
+        <button
+          className="knopf gefahr"
+          onClick={() => {
+            setMeldung(null);
+            setTippName("");
+            setOffen(true);
+          }}
+          {...gesperrt(laeuft)}
+        >
+          Konto löschen …
+        </button>
+      )}
+
+      {offen && (
+        <Rueckfrage name="Konto löschen" gefahr onAbbrechen={zu}>
           <span>
             Gelöscht wird das Konto von <b>{props.name}</b>. Name, Adresse, Kontakt und Bankdaten werden unkenntlich gemacht, die Anmeldung gelöscht. Das lässt sich
             nicht rückgängig machen. Spricht etwas dagegen, sagt es die Meldung, und es passiert nichts.
@@ -85,8 +92,10 @@ export function GefahrenzoneKarte(props: Props) {
             <span>Zur Bestätigung den Nachnamen tippen: {props.nachname}</span>
             <input type="text" value={tippName} autoComplete="off" onChange={(e) => setTippName(e.target.value)} />
           </label>
+          {/* Hier und nicht in der Karte: Die Rückfrage bleibt mit den Eingaben offen und läge darüber. */}
+          {meldung && <Rueckmeldung meldung={meldung} rolle="alert" />}
           <span className="knopfreihe">
-            <button className="knopf leise klein" disabled={laeuft} onClick={() => setOffen(false)} autoFocus>
+            <button className="knopf leise klein" onClick={zu} autoFocus {...gesperrt(laeuft, meldung)}>
               Abbrechen
             </button>
             <button
@@ -94,22 +103,10 @@ export function GefahrenzoneKarte(props: Props) {
               disabled={laeuft || tippName.trim() !== props.nachname.trim()}
               onClick={loeschen}
             >
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gelöscht…">Endgültig löschen</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gelöscht…">Endgültig löschen</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>
-      ) : (
-        <button
-          className="knopf gefahr"
-          disabled={laeuft}
-          onClick={() => {
-            setMeldung(null);
-            setTippName("");
-            setOffen(true);
-          }}
-        >
-          Konto löschen …
-        </button>
       )}
     </section>
   );

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, PERSON_ID, testName, erfolgIn } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, PERSON_ID, testName } from "./hilfen";
 import { antragsLink, warteAufMails } from "./mailpit";
 import { gefahrenzone, mitgliedAnlegen, mitgliedLoeschen } from "./verwaltung-hilfen";
 
@@ -54,12 +54,11 @@ test.describe("Person: Bank, Zugang und Konto löschen", () => {
 
     await karte.getByRole("button", { name: "Zugang sperren" }).click();
     await frage.getByRole("button", { name: "Wirklich sperren" }).click();
-    await expect(erfolgIn(karte)).toContainText("gesperrt", { timeout: 20_000 });
+    await expect(karte.locator(".marke-klein.rot")).toContainText("gesperrt", { timeout: 20_000 });
 
     await page.reload();
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
-    await expect(erfolgIn(karte)).toContainText("aufgehoben", { timeout: 20_000 });
-    await expect(karte.getByRole("button", { name: "Zugang sperren" })).toBeVisible();
+    await expect(karte.getByRole("button", { name: "Zugang sperren" })).toBeVisible({ timeout: 20_000 });
 
     await mitgliedLoeschen(page, adresse, nachname);
   });

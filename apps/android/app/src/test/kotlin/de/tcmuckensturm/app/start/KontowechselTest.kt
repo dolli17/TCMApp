@@ -76,7 +76,7 @@ class KontowechselTest {
 
     private fun alsA(rechte: String = "", onboarding: Boolean = false) {
         test.sonstLeer()
-        test.anmeldungGelingt("""{"zugang":true,"onboarding_offen":$onboarding,"person":{"id":"m1","vorname":"Max","nachname":"Muster","mitglied":false}$rechte}""")
+        test.anmeldungGelingt("""{"zugang":true,"mitglied":false,"onboarding_offen":$onboarding,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}$rechte}""")
         server.auth("verify") { Antwort.sitzung("zugang-b", "erika@tcm.local", "22222222-2222-4333-8444-555555555555") }
         compose.runOnUiThread { compose.activity.setContent { StartAnsicht(test.sitzung) } }
         compose.bisText("Willkommen zurück auf dem Platz.")

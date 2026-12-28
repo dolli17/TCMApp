@@ -35,12 +35,14 @@ private fun nurGateway(fehler: RestException): Boolean {
         fehler.response.contentType()?.match(ContentType.Application.Json) != true
 }
 
+/** Das Token gehoert zu keiner Sitzung (mehr), oder sie laesst sich nicht erneuern: fuer die Anzeige wie session_not_found. */
+private val OHNE_SITZUNG = setOf("bad_jwt", "refresh_token_not_found", "refresh_token_already_used")
+
 /** Was supabase-kt wirft, in die Form von auth-js gebracht. */
 fun authFehlerForm(fehler: Throwable): AuthFehlerForm = when {
     fehler is RestException && nurGateway(fehler) ->
         AuthFehlerForm(status = fehler.statusCode, nachricht = fehler.description, ohneAntwort = true)
-    // bad_jwt: das Token gehoert zu keiner Sitzung (mehr) - fuer die Anzeige wie session_not_found
-    fehler is AuthRestException && fehler.error == "bad_jwt" ->
+    fehler is AuthRestException && fehler.error in OHNE_SITZUNG ->
         AuthFehlerForm(code = "session_not_found", status = fehler.statusCode, nachricht = fehler.errorDescription)
     fehler is AuthRestException ->
         AuthFehlerForm(code = fehler.error, status = fehler.statusCode, nachricht = fehler.errorDescription)

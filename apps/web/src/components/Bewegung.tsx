@@ -359,6 +359,7 @@ function BlattGeist() {
       g.inert = true;
       d.childNodes.forEach((c) => g.appendChild(c.cloneNode(true)));
       g.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
+      g.querySelectorAll("dialog").forEach((e) => e.remove());
       g.style.cssText = `${l.stil}left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;max-height:none;`;
       let grund: HTMLDivElement | null = null;
       if (l.modal) {
@@ -378,6 +379,7 @@ function BlattGeist() {
       );
       grund?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dauer, easing: "ease-in" });
       a.onfinish = a.oncancel = () => { g.remove(); grund?.remove(); };
+      d.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach(geist); // die Rückfrage darüber, von ihrem eigenen Platz
     };
     const zu = (e: Event) => { if (e.target instanceof HTMLDialogElement) geist(e.target); };
     const mo = new MutationObserver((eintraege) => {

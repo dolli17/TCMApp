@@ -121,7 +121,7 @@ import kotlinx.coroutines.launch
 fun PlaetzeBildschirm() {
     val sitzung = LocalSitzung.current
     val client = sitzung.client
-    val m = viewModel { PlaetzeModell(quelle = Platzdaten(client)) }
+    val m = viewModel { PlaetzeModell(quelle = Platzdaten(client, sitzung.startdaten)) }
     val spiele = viewModel { SpieleModell(SpieleDaten(Startdaten(client), Platzdaten(client))) }
     val ich by sitzung.ich.collectAsState()
     PlaetzeInhalt(

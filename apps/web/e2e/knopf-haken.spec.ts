@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { KUENDIGUNG_TEXT as K } from "@tcm/core";
-import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten } from "./hilfen";
+import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten, tagIn } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
 /**
@@ -123,7 +123,7 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     await speichern(d).click();
     await aktion.antworte();
     await haken.steht();
-    await expect(d.locator(".hinweis")).toHaveCount(0);
+    await expect(d.locator(".hinweis:visible")).toHaveCount(0);
     await haken.weiter();
     await expect(d).toHaveCount(0);
   });
@@ -239,6 +239,12 @@ const BLAETTER: { konto: string; pfad: string; auf: string; ab: string; ausfuell
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Platz 7 bearbeiten", ab: "Änderungen speichern" },
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Doppel bearbeiten", ab: "Speichern" },
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/theke", auf: "Theke Clubheim", ab: "Änderungen speichern" },
+  { konto: NUTZER.vorstand, pfad: "/admin/plaetze?ansicht=serien", auf: "Jugendtraining", ab: "Änderung speichern" },
+  { konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.clara}?teil=zugang`, auf: "Zugang sperren", ab: "Wirklich sperren" },
+  {
+    konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.widerruf}?teil=austritt`, auf: "Konto löschen …", ab: "Endgültig löschen",
+    ausfuellen: (d) => d.getByLabel(/Nachnamen tippen/).fill("Widerruf"),
+  },
   {
     konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.ausgetreten}`, auf: "Wieder aufnehmen", ab: "Wieder aufnehmen",
     ausfuellen: (d) => d.getByLabel("Beitragsart").selectOption({ index: 1 }),
@@ -274,8 +280,8 @@ test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht no
       await d.getByRole("button", { name: ab, exact: true }).click();
       await aktion.unterwegs();
       // „Abbrechen“ in der Rückfrage sähe aus, als ließe sich das Abgeschickte noch stoppen.
-      const abbrechen = d.getByRole("button", { name: "Abbrechen", exact: true });
-      if (await abbrechen.count()) {
+      const abbrechen = d.getByRole("button", { name: "Abbrechen", exact: true }), rueckfrage = (await abbrechen.count()) > 0;
+      if (rueckfrage) {
         await expect(abbrechen).toBeDisabled();
         await abbrechen.press("Enter");
         await abbrechen.click({ force: true });
@@ -283,7 +289,7 @@ test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht no
       await expect(d).toHaveCount(1);
       await page.keyboard.press("Escape");
       await expect(d).toHaveCount(0);
-      if (auf !== K.absenden) await expect(ausloeser).toBeFocused(); // auch gesperrt; dieser eine ist weg, solange die Rückfrage offen ist
+      if (!rueckfrage) await expect(ausloeser).toBeFocused(); // auch gesperrt; eine Rückfrage gibt den Fokus nie zurück
       await expect(ausloeser).toBeDisabled();
       await ausloeser.click({ force: true });
       await expect(d).toHaveCount(0);
@@ -316,6 +322,57 @@ test("Knopf: Was nicht mit abgeschickt ist, geht mit Escape nicht verloren", asy
   await expect(d).toHaveCount(0);
   await aktion.verliere();
   await expect(page.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
+});
+
+test("Knopf: Ein Passwortentwurf übersteht das Speichern von Name und Ort", async ({ page }) => {
+  const zurueck = () => sqlLokal("update public.kiosk_geraete set name = 'Theke Clubheim' where name = 'Theke Clubheim ZZ'", "Theke zurücksetzen");
+  await anmelden(page, NUTZER.vorstand);
+  await page.goto("/admin/einstellungen/theke");
+  await page.getByRole("button", { name: "Theke Clubheim" }).click();
+  const d = page.getByRole("dialog"), k = d.getByRole("button", { name: "Änderungen speichern" });
+  try {
+    await d.getByLabel("Name", { exact: true }).fill("Theke Clubheim ZZ");
+    await d.getByLabel("Passwort").fill("nur ein Entwurf");
+    await k.click();
+    await expect(d.locator(".hinweis.erfolg")).toHaveText("Thekengerät gespeichert. Das neue Passwort ist noch nicht gesetzt.");
+    await expect(blatt(page, "Theke Clubheim ZZ")).toBeVisible();
+    await expect(d.getByLabel("Passwort")).toHaveValue("nur ein Entwurf");
+    await page.keyboard.press("Escape");
+    await blatt(page, "Eingaben verwerfen?").getByRole("button", { name: "Weiter bearbeiten" }).click();
+
+    // Ohne Entwurf geht das Blatt zu wie sonst.
+    await d.getByLabel("Passwort").fill("");
+    await k.click();
+    await expect(d).toHaveCount(0);
+  } finally {
+    zurueck();
+  }
+});
+
+test("Knopf: „Preis setzen“ lässt den nächsten Betrag stehen, den jemand derweil tippt", async ({ page }) => {
+  await anmelden(page, NUTZER.vorstand);
+  await page.goto("/admin/einstellungen/getraenke");
+  const aktion = await aktionenHalten(page);
+  await page.getByRole("list", { name: "Getränke" }).getByRole("button").first().click();
+  const preis = page.getByRole("region", { name: "Preis" }), feld = preis.getByLabel("Neuer Preis");
+  const geplant = preis.locator(".getraenk-preis-geplant"), k = preis.getByRole("button", { name: "Preis setzen" });
+  await preis.getByLabel("Gültig ab").fill(tagIn(12));
+  await feld.fill("9,97");
+  await k.click();
+  await aktion.unterwegs();
+  await feld.fill("9,96");
+  await aktion.antworte();
+  await expect(geplant).toContainText("9,97");
+  await expect(feld).toHaveValue("9,96");
+  await expect(k).toBeEnabled();
+
+  await k.click();
+  await aktion.antworte();
+  await expect(geplant).toContainText("9,96");
+  await expect(feld).toHaveValue("");
+  await geplant.getByRole("button", { name: "Zurücknehmen" }).click();
+  await aktion.antworte();
+  await expect(geplant).toHaveCount(0);
 });
 
 test("Knopf: Nach einer Ablehnung sind die Eingaben gleich wieder geschützt, nicht erst mit der neuen Seite", async ({ page }) => {

@@ -69,7 +69,7 @@ class OnboardingServerAblaufTest {
 
     private fun beginne(vararg schritte: String = arrayOf("passwort", "stammdaten", "rechtliches", "mandat", "tennis", "einstellungen")) {
         test.sonstLeer()
-        test.anmeldungGelingt("""{"zugang":true,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster","mitglied":true}}""")
+        test.anmeldungGelingt("""{"zugang":true,"mitglied":false,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         server.rpc("mein_onboarding") {
             if (ladenHaengt) check(antwort.await(20, TimeUnit.SECONDS))
             if (ladenScheitert > 0) {

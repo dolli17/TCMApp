@@ -313,7 +313,7 @@ class AnmeldungTest {
         val tor = CountDownLatch(1)
         t.server.rpc("ich") {
             tor.await()
-            Antwort(200, """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+            Antwort(200, """{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         }
         val laedt = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
         try {

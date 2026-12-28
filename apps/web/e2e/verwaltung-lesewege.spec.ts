@@ -299,7 +299,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
 
       await blatt(page).getByRole("button", { name: "Veröffentlichen" }).click();
       await frage.getByRole("button", { name: "Veröffentlichen" }).click();
-      await expect(erfolgIn(page)).toHaveText("Die neue Fassung gilt jetzt.");
+      await expect(blatt(page)).toHaveCount(0);
       const gilt = ordnung.getByRole("listitem").filter({ hasText: "gilt" });
       await expect(gilt).toContainText("Fassung 2");
       await expect(gilt).toContainText("Niemand hat zugestimmt");
@@ -308,7 +308,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await ordnung.getByRole("button", { name: "Beitragsordnung: Text bearbeiten" }).click();
       await blatt(page).getByLabel("Titel").fill("Beitragsordnung ZZTest");
       await blatt(page).getByRole("button", { name: "Speichern" }).click();
-      await expect(erfolgIn(page)).toHaveText("Text gespeichert.");
+      await expect(blatt(page)).toHaveCount(0);
       // Wer Fassung 2 noch vor sich hat, soll nicht dem geänderten Text zustimmen.
       await expect(gilt).toContainText("Fassung 3");
       await gilt.getByRole("button").click();
