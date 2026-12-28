@@ -218,8 +218,11 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
   prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“). Der Satz kommt dann auch, wenn die Verbindung erst
-  zwischen Server und Datenbank abreißt. Die Aktion lädt die Seite dann nicht neu: Schlägt das auch fehl, nähme die
-  Fehlerseite Grund und Eingaben mit.
+  zwischen Server und Datenbank abreißt.
+  - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
+    neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
+    lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
+  - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“ nennt deshalb die Person.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst
   rutschte der Knopf nach oben. Kann das Blatt lang werden, steht der Grund im haftenden Fuß (Rechtstexte), sonst läge er
   außerhalb des Bilds.

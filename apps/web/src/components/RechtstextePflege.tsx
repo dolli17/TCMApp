@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   isoDateLabel, RECHTSTEXT_KREIS_TEXT, rechtstextGruppen, zustimmungenText,
   type Database, type RechtstextGruppe, type RechtstextKreis,
@@ -101,12 +102,13 @@ export function RechtstextePflege({ fassungen }: { fassungen: Fassung[] }) {
 }
 
 /** Neue Fassung (mit Rückfrage vor dem Veröffentlichen) oder die geltende berichtigen. */
-function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung, laeuft, abschicken }, onSchliessen }: {
+function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung, laeuft, starte, abschicken }, onSchliessen }: {
   gruppe: Gruppe;
   bearbeitet?: Fassung;
   abschluss: ReturnType<typeof useAbschluss>;
   onSchliessen: () => void;
 }) {
+  const router = useRouter();
   const [titel, setTitel] = useState(gruppe.aktiv?.titel ?? gruppe.name);
   const [text, setText] = useState(gruppe.aktiv?.text_md ?? "");
   const [giltFuer, setGiltFuer] = useState<RechtstextKreis>(gruppe.gilt_fuer);
@@ -124,7 +126,11 @@ function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung,
       unterzeile={gruppe.name}
       offen
       breit
-      onSchliessen={onSchliessen}
+      onSchliessen={() => {
+        onSchliessen();
+        // Vielleicht ist es trotz Fehler gespeichert. Bis der neue Stand da ist, geht kein Blatt mehr auf (gesperrt).
+        if (laeuft || meldung?.ok === false) starte(() => router.refresh());
+      }}
     >
       <form
         onSubmit={(e) => {

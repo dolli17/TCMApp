@@ -48,9 +48,10 @@ export function GefahrenzoneKarte(stand: Props) {
   }
 
   const zu = () => setOffen(false);
+  // Beide mit Namen: Wer derweil eine andere Akte öffnet, liest es dort.
   const loeschen = () => abschicken(() => mitAntwort(
-    kontoLoeschen(props.mitgliedId, grund),
-    "Lade die Seite neu: Steht dort „Konto gelöscht“, ist es schon passiert.",
+    kontoLoeschen(props.mitgliedId, grund).then((e) => (e.ok ? { ...e, meldung: `Das Konto von ${props.name} ist gelöscht.` } : e)),
+    `Sieh in der Akte von ${props.name} nach: Steht dort „Konto gelöscht“, ist es schon passiert.`,
   ), zu);
 
   return (

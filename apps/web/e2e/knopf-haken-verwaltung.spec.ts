@@ -1,6 +1,8 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmeldedienstSatz, VERBINDUNGSFEHLER_TEXT } from "@tcm/core";
-import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten, tagIn, testName } from "./hilfen";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { anmeldedienstSatz } from "@tcm/core";
+import {
+  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten, serverMitAbriss, tagIn, testName,
+} from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
 
@@ -9,6 +11,12 @@ import { alsKonto } from "./verwaltung-hilfen";
  * Abschnitt 3). Der Baustein selbst steht in knopf-haken.spec.ts; hier geht es um die Fälle dieser Karten: eine
  * Rückfrage über einem Blatt, Aktionen, die man nicht einfach wiederholen darf, und Ergebnisse, die abweichen.
  */
+
+let abriss: Awaited<ReturnType<typeof serverMitAbriss>>;
+test.use({ baseURL: ABRISS_URL });
+test.beforeAll(async () => { abriss = await serverMitAbriss(); });
+test.beforeEach(() => abriss.verliere(""));
+test.afterAll(() => abriss?.ende());
 
 const toast = (page: Page) => page.locator(".toast-ort .hinweis");
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
@@ -185,8 +193,9 @@ test.describe("Knopf: Haken bei Serien", () => {
     await expect(blatt.getByLabel("Titel")).toHaveValue(TITEL);
 
     // Dasselbe, wenn sie erst zwischen Server und Datenbank abreißt: Angelegt ist sie da schon.
+    abriss.verliere("serie_anlegen");
     await knopf(blatt, "1 Termin anlegen").click();
-    await aktion.antworte([/"ok":true,"meldung":"[^"]*"/, `"ok":false,"meldung":"${VERBINDUNGSFEHLER_TEXT}"`]);
+    await aktion.antworte();
     await expect(knopf(blatt, "1 Termin anlegen")).toBeEnabled();
     await expect(fehler).toHaveText(nachsehen);
     expect([termine(), aktion.anzahl()]).toEqual(["1", 2]);
@@ -266,6 +275,59 @@ test.describe("Knopf: Haken bei Rechtstexten", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(toast(page)).toHaveText("Die neue Fassung gilt jetzt.");
     expect([fassungen(), aktion.anzahl()]).toEqual(["2", 2]);
+  });
+
+  test("reißt die Verbindung nach dem Speichern ab, geht das nächste Blatt erst mit dem neuen Text auf", async ({ page }) => {
+    neueFassung();
+    const { ausloeser, d } = await oeffnen(page, "Text bearbeiten");
+    const neu = knopf(page, "Beitragsordnung: Neue Fassung"), text = dialog(page, "Neue Fassung").locator("textarea");
+    const aktion = await aktionenHalten(page), laden: Route[] = [];
+    await page.route("**/rechtstexte?*", (r) => {
+      const kopf = r.request().headers();
+      return kopf["rsc"] && !kopf["next-action"] && !kopf["next-router-prefetch"] ? void laden.push(r) : r.fallback();
+    });
+    /** Ohne Blatt lädt die Seite neu, und erst danach geht „Neue Fassung“ auf, mit dem, was die Datenbank schon hat. */
+    const danach = async (stand: string) => {
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect.poll(() => laden.length).toBe(1);
+      await expect(neu).toBeDisabled();
+      await laden.pop()!.continue();
+      await neu.click();
+      await expect(text).toHaveValue(stand);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    };
+    abriss.verliere("rechtstext_aendern");
+    await knopf(d, "Speichern").click();
+    await aktion.antworte();
+    await expect(d.locator(".hinweis.fehler")).toHaveText("Es kam keine Antwort. Der Text kann trotzdem schon gespeichert sein: Sieh in einem neuen Tab nach, bevor du ihn noch einmal speicherst.");
+    await expect(d.locator("textarea")).toHaveValue(TEXT);
+    await page.keyboard.press("Escape");
+    await knopf(dialog(page, "Eingaben verwerfen?"), "Verwerfen").click();
+    await danach(TEXT);
+
+    // Dasselbe, wenn das Blatt beim Senden schon zugeht.
+    await ausloeser.click();
+    await d.locator("textarea").fill("## ZZTest zwei");
+    await knopf(d, "Speichern").click();
+    await aktion.unterwegs();
+    await page.keyboard.press("Escape");
+    await expect(d).toHaveCount(0);
+    await aktion.antworte();
+    await expect(toast(page)).toContainText("Es kam keine Antwort.");
+    await danach("## ZZTest zwei");
+
+    // Und bei einer neuen Fassung.
+    abriss.verliere("rechtstext_anlegen");
+    await neu.click();
+    await text.fill("## ZZTest drei");
+    await knopf(dialog(page, "Neue Fassung"), "Veröffentlichen").click();
+    await knopf(dialog(page, "Neue Fassung veröffentlichen?"), "Veröffentlichen").click();
+    await aktion.antworte();
+    await expect(dialog(page, "Neue Fassung").locator(".hinweis.fehler")).toContainText("Die neue Fassung kann trotzdem schon gelten");
+    await page.keyboard.press("Escape");
+    await knopf(dialog(page, "Eingaben verwerfen?"), "Verwerfen").click();
+    await danach("## ZZTest drei");
   });
 
   test("berichtigen: abgelehnt bleibt der Text gleich geschützt, sonst Haken", async ({ page }) => {
@@ -401,7 +463,7 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
 
     await knopf(karte, "Einladen").click();
     await aktion.verliere();
-    await expect(karte.locator(".hinweis.fehler")).toHaveText(keineMail);
+    await expect(toast(page)).toHaveText(keineMail);
     await knopf(karte, "Einladen").dblclick();
     await aktion.antworte([ohneMail, anmeldedienstSatz.eingeladen(email)]); // an Testadressen geht keine Mail
     await haken.steht();
@@ -455,6 +517,53 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     await expect(karte).toContainText("aktiv");
   });
 
+  test("reißt die Verbindung hinter dem Server ab, zeigt die Karte, was gilt, und der Grund bleibt stehen", async ({ page }) => {
+    const adresse = await person(testName("HakenAbriss"));
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`${adresse}?teil=zugang`);
+    const karte = page.getByRole("region", { name: "Zugang" });
+    // Der Anmeldedienst antwortet gar nicht mehr, auch nicht mit dem Stand für die Karte.
+    abriss.verliere("member-login");
+    await knopf(karte, "Einladen").click();
+    await expect(page.getByText("Der Stand des Zugangs ließ sich nicht laden.")).toBeVisible();
+    await expect(toast(page)).toContainText("Es kam keine Antwort. Die Mail kann trotzdem unterwegs sein");
+
+    abriss.verliere("person_sperren");
+    await page.reload();
+    await knopf(karte, "Zugang sperren").click();
+    await knopf(dialog(page, "Zugang sperren"), "Wirklich sperren").click();
+    await expect(toast(page)).toContainText("Keine Verbindung zum Server.");
+    await expect(karte.locator(".marke-klein.rot")).toHaveText("gesperrt");
+    await knopf(karte, "Sperre aufheben").click();
+    await expect(knopf(karte, "Zugang sperren")).toBeEnabled();
+    await expect(karte.locator(".marke-klein.gruen")).toHaveText("aktiv");
+    await expect(toast(page)).toContainText("Keine Verbindung zum Server.");
+  });
+
+  test("Konto löschen: Wer derweil weitergeht, liest auch bei jemand anderem, um wen es geht", async ({ page }) => {
+    const nachname = testName("HakenWechsel"), adresse = await person(nachname), frage = dialog(page, "Konto löschen");
+    await anmelden(page, NUTZER.admin);
+    const aktion = await aktionenHalten(page);
+    const abschickenUndGehen = async () => {
+      await page.goto(`${adresse}?teil=austritt`);
+      await page.getByRole("button", { name: /^Konto löschen/ }).click();
+      await frage.getByLabel(/Nachnamen tippen/).fill(nachname);
+      await knopf(frage, "Endgültig löschen").click();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
+      await page.getByRole("link", { name: "Mitglieder", exact: true }).click(); // wechselt erst mit der Antwort
+    };
+    await abschickenUndGehen();
+    await aktion.verliere();
+    await page.locator(`a[href="/admin/mitglieder/${PERSON_ID.clara}"]`).click();
+    await expect(page.getByRole("heading", { level: 1, name: /Clara/ })).toBeVisible();
+    await expect(toast(page)).toHaveText(`Es kam keine Antwort. Sieh in der Akte von Test ${nachname} nach: Steht dort „Konto gelöscht“, ist es schon passiert.`);
+    await abschickenUndGehen();
+    await aktion.antworte();
+    await expect(toast(page)).toHaveText(`Das Konto von Test ${nachname} ist gelöscht.`);
+    await expect(page).toHaveURL(/\/admin\/mitglieder$/);
+  });
+
   test("Konto löschen: abgelehnt steht der Grund in der Rückfrage, sonst Haken bis zum neuen Stand", async ({ page }) => {
     const nachname = testName("HakenWeg"), adresse = await person(nachname);
     const haken = await hakenHalten(page);
@@ -474,7 +583,7 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     await expect(grund).toHaveValue("ZZTest Wunsch");
     await loeschen.click();
     await aktion.verliere();
-    await expect(frage.locator(".hinweis.fehler")).toHaveText("Es kam keine Antwort. Lade die Seite neu: Steht dort „Konto gelöscht“, ist es schon passiert.");
+    await expect(frage.locator(".hinweis.fehler")).toHaveText("Es kam keine Antwort. Sieh in der Akte von Anna Aufschlag nach: Steht dort „Konto gelöscht“, ist es schon passiert.");
 
     await page.goto(`${adresse}?teil=austritt`);
     await zone.getByRole("button", { name: /^Konto löschen/ }).click();

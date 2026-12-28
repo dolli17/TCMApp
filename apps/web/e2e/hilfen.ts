@@ -1,3 +1,8 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
 /**
@@ -263,12 +268,31 @@ export async function aktionenHalten(page: Page) {
     anzahl: () => gesamt,
     unterwegs: () => expect.poll(() => offen.length).toBeGreaterThan(0),
     /** Antwort und neu geladene Seite kommen zusammen an, auf Wunsch mit einem anderen Satz. */
-    async antworte(statt?: [alt: string | RegExp, neu: string]) {
+    async antworte(statt?: [alt: string, neu: string]) {
       const route = await naechste(), response = await route.fetch();
       await route.fulfill({ response, body: statt && (await response.text()).replace(...statt) });
     },
     verliere: async () => (await naechste()).abort("connectionreset"),
   };
+}
+
+/** Hier läuft der Server aus serverMitAbriss: `test.use({ baseURL: ABRISS_URL })`. */
+export const ABRISS_URL = "http://localhost:3137";
+
+/**
+ * Startet denselben Build ein zweites Mal, mit abriss.mjs. Nach `verliere("person_sperren")` kommt jede Anfrage mit
+ * diesem Stück in der Adresse noch in der Datenbank an, ihre Antwort aber nicht mehr beim Server. Mit "" ist alles heil.
+ */
+export async function serverMitAbriss() {
+  const datei = join(mkdtempSync(join(tmpdir(), "abriss-")), "wo"), web = join(__dirname, "..");
+  const verliere = (wo: string) => writeFileSync(datei, wo);
+  verliere("");
+  const server = spawn(process.execPath, [join(web, "node_modules/next/dist/bin/next"), "start", "-p", new URL(ABRISS_URL).port], {
+    cwd: web, stdio: "ignore",
+    env: { ...process.env, ABRISS: datei, NODE_OPTIONS: `--import=${pathToFileURL(join(__dirname, "abriss.mjs")).href}` },
+  });
+  await expect.poll(() => fetch(`${ABRISS_URL}/login`).then((r) => r.ok, () => false), { timeout: 40_000 }).toBe(true);
+  return { verliere, ende: () => server.kill() };
 }
 
 /**

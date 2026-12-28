@@ -55,7 +55,7 @@ export function LoginKarte({
   /** Nur bei offenem Onboarding: wo die Einladung steht. */
   einladung?: EinladungsStatus | null;
 }) {
-  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const { meldung, laeuft, abschicken } = useAbschluss();
   // Mit der Antwort wechseln die Knöpfe. Der geklickte zeigt vorher den Haken.
   const { zustand, einladung } = useGehalten(stand, meldung);
   // Sperren und Zurücksetzen wirken nach außen, deshalb mit Rückfrage.
@@ -63,7 +63,6 @@ export function LoginKarte({
   const [frage, setFrage] = useState<"sperren" | "zuruecksetzen" | null>(null);
 
   const frageZu = () => setFrage(null);
-  const fragen = (was: typeof frage) => { setMeldung(null); setFrage(was); };
 
   function fuehreAus(aktion: LoginAktion) {
     const mail = aktion !== "sperren" && aktion !== "entsperren";
@@ -75,7 +74,7 @@ export function LoginKarte({
       // Es gab schon einen Zugang, oder an eine Testadresse geht keine Mail.
       const sofort = aktion === "einladung_erneut" || (aktion === "einladen" && e.meldung !== anmeldedienstSatz.eingeladen(zustand.email ?? ""));
       return { ...e, sofort };
-    }, frageZu, frage ? undToast(frageZu) : undefined);
+    }, frageZu, undToast(frageZu)); // immer als Toast: Ist der Anmeldedienst weg, geht auch die Karte
   }
 
   const zu = zustand.gesperrt;
@@ -140,7 +139,7 @@ export function LoginKarte({
             </button>
           )}
           {zustand.hat_zugang && !zu && (
-            <button className="knopf leise" onClick={() => fragen("zuruecksetzen")} {...gesperrt(laeuft)}>
+            <button className="knopf leise" onClick={() => setFrage("zuruecksetzen")} {...gesperrt(laeuft)}>
               Passwort zurücksetzen lassen
             </button>
           )}
@@ -152,7 +151,7 @@ export function LoginKarte({
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgehoben…">Sperre aufheben</KnopfInhalt>
             </button>
           ) : (
-            <button className="knopf gefahr-leise" onClick={() => fragen("sperren")} {...gesperrt(laeuft)}>
+            <button className="knopf gefahr-leise" onClick={() => setFrage("sperren")} {...gesperrt(laeuft)}>
               Zugang sperren
             </button>
           )}
