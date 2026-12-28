@@ -373,7 +373,7 @@ function Platzliste({
           <h2 id="h-plaetze">Plätze</h2>
           <p className="unterzeile">Reihenfolge wie in der Belegung. Ziehen zum Sortieren.</p>
         </div>
-        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(laeuft)}>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(speichert)}>
           <span aria-hidden="true">+</span> Platz
         </button>
       </header>
@@ -522,7 +522,7 @@ function Artenliste({
           <h2 id="h-arten">Buchungsarten</h2>
           <p className="unterzeile">Der Code bleibt nach dem Anlegen fest – er steht in bestehenden Buchungen.</p>
         </div>
-        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(laeuft)}>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(speichert)}>
           <span aria-hidden="true">+</span> Buchungsart
         </button>
       </header>

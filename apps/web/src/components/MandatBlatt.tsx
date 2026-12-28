@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MandatVorschau } from "@tcm/core";
 import { mandatSpeichern } from "@/app/konto/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
@@ -30,11 +30,12 @@ export function MandatBlatt({ offen: anfangsOffen, ...stand }: BlattProps & { of
   // Aus „hinzufügen“ wird mit dem Speichern „wechseln“, aber erst, wenn das Blatt zu ist.
   const props = useGehalten(stand, abschluss.meldung);
 
-  function schliessen() {
-    setOffen(false);
-    // Ohne den Parameter öffnet ein Neuladen das Blatt nicht noch einmal.
-    if (anfangsOffen) router.replace("/konto/bank", { scroll: false });
-  }
+  const schliessen = () => setOffen(false);
+
+  // Ohne den Parameter öffnet ein Neuladen das Blatt nicht noch einmal. Er geht erst nach der Antwort: Wechselt die
+  // Adresse vorher, verwirft Next mit ihr auch die neuen Werte, und der Knopf hieße weiter „Mandat hinzufügen“.
+  const erledigt = anfangsOffen && !offen && !abschluss.laeuft;
+  useEffect(() => { if (erledigt) router.replace("/konto/bank", { scroll: false }); }, [erledigt, router]);
 
   return (
     <>

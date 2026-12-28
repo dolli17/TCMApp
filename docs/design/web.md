@@ -190,8 +190,17 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   aus einem anderen Tab zurück). Dann sagt es der Toast. Nur für Knöpfe mit `KnopfInhalt`, sonst löst es niemand aus.
   - Ein `<form>` bekommt `onSubmit={absenden(aktion, danach)}`, nie `action`: Damit leerte React die Felder auch nach
     einem Fehler.
-  - Bis dahin ruht das Blatt, ohne grau zu werden: Tippen und weitere Klicks ändern nichts. ✕, Escape und der Klick
-    daneben schließen sofort und ohne Rückfrage; `danach` entfällt, damit es kein neu geöffnetes Blatt schließt.
+  - Vom Abschicken bis dahin ruht das Blatt, ohne grau zu werden: Tippen und weitere Klicks ändern nichts, sonst stünde
+    der Haken neben Eingaben, die niemand gespeichert hat. Nach einem Fehler geht es mit denselben Eingaben weiter. ✕,
+    Escape, der Klick daneben und Links gehen immer, sofort und ohne Rückfrage; `danach` entfällt, damit es kein neu
+    geöffnetes Blatt schließt. „Abbrechen“ in einer Rückfrage geht erst wieder mit dem Haken: Vorher sähe es aus, als
+    ließe sich das Abgeschickte noch stoppen.
+  - Solange `laeuft` gilt, geht dasselbe Blatt nicht noch einmal auf: Sein Auslöser bekommt `{...gesperrt(laeuft)}`
+    (`Listenzeile` und `GruppenZeile`: `gesperrt`). Frei wird er erst mit den neu geladenen Werten. Mit den alten
+    überschriebe das nächste Speichern, was gerade gespeichert wurde. Der Hook gehört deshalb zum Auslöser, nicht ins Blatt.
+    So lange wechselt das Blatt auch die Adresse nicht (`MandatBlatt`): Next verwirft sonst mit der Antwort die neuen Werte.
+  - Geht mit einem Fehler die Rückfrage zu, kommt der Grund als Toast (`undToast`): Die Karte dahinter kann weit außerhalb
+    des Bilds liegen. Nur die Kündigung zeigt ihn in ihrer Karte.
   - Der neue Stand ist mit der Antwort schon geladen. Was sich dadurch im Blatt oder in der Karte ändern würde (Knopfname,
     Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
     entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite: Sie nähme es zu früh weg.
@@ -199,8 +208,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Änderungen.“, nur zum Teil gelungen), gleich weiter ohne Haken.
   - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
   - Noch mit Toast: Serien, Rechtstexte, Rollen, Zugang, Finanzen, Anträge, Rückmeldungen.
-- Nach jedem bestätigten Erfolg am Knopf gelten die Eingaben als gespeichert (`istGespeichert`): Escape fragt nicht mehr
-  „Eingaben verwerfen?“, bis jemand wieder tippt.
+- „Eingaben verwerfen?“ fragt nur nach dem, was noch nicht abgeschickt ist (`vermerken`). Was jemand in einem Formular mit
+  Kapsel tippt, während es speichert, bleibt also geschützt, und nach einem Fehler wieder alles.
 - Der Text der Kapsel entsteht aus dem `ladetext`: „Wird eingetragen…“ wird „Eingetragen“. Der Ladetext selbst
   ist nur noch zu hören.
 - Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus

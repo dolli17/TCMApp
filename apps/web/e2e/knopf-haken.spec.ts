@@ -266,6 +266,10 @@ test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht no
       await ausfuellen?.(d);
       await d.getByRole("button", { name: ab, exact: true }).click();
       await aktion.unterwegs();
+      // „Abbrechen“ in der Rückfrage sähe aus, als ließe sich das Abgeschickte noch stoppen.
+      const abbrechen = d.getByRole("button", { name: "Abbrechen", exact: true });
+      if (await abbrechen.count()) await abbrechen.click({ force: true });
+      await expect(d).toHaveCount(1);
       await page.keyboard.press("Escape");
       await expect(d).toHaveCount(0);
       if (auf !== K.absenden) await expect(ausloeser).toBeFocused(); // auch gesperrt; dieser eine ist weg, solange die Rückfrage offen ist

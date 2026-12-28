@@ -67,8 +67,11 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
       const wo = teil(e.target as Element);
       if (wo) wo.dataset.geaendert = "";
     },
-    // Abgeschickt ist nicht verloren: React leert das Formular danach ohnehin.
-    onSubmit: () => geaendert().forEach((el) => { el.dataset.geaendert = "abgeschickt"; }),
+    // Abgeschickt ist nicht verloren. Ein Formular mit `action` leert React danach sogar, auch nach einem Fehler.
+    onSubmit: (e: SyntheticEvent) => geaendert().forEach((el) => {
+      if (e.isDefaultPrevented()) el.dataset.geaendert = "abgeschickt";
+      else delete el.dataset.geaendert;
+    }),
     onClick: (e: SyntheticEvent) => {
       // Das Ziel ist nur dann der Dialog selbst, wenn wirklich daneben
       // geklickt wurde.

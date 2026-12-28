@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { MANDAT_FEHLT, MANDAT_INHABER_HINWEIS } from "@tcm/core";
-import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
+import { aktionenHalten, anmelden, NUTZER, PERSON_ID } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
 /**
@@ -38,7 +38,7 @@ const zuruecksetzen = () => sqlLokal(ZURUECK, "Clara zurücksetzen");
 const karte = (page: Page) => page.locator(".konto-geld");
 const blatt = (page: Page, titel: string) => page.getByRole("dialog", { name: titel });
 
-async function erteilen(page: Page, titel: string, iban: string, kontoinhaber = "Clara Cross") {
+async function abschicken(page: Page, titel: string, iban: string, kontoinhaber = "Clara Cross") {
   const d = blatt(page, titel);
   const knopf = d.getByRole("button", { name: titel });
   const inhaber = d.getByLabel("Kontoinhaber");
@@ -52,8 +52,10 @@ async function erteilen(page: Page, titel: string, iban: string, kontoinhaber = 
   await inhaber.fill(kontoinhaber);
   await expect(knopf).toBeEnabled();
   await knopf.click();
-  await expect(d).toHaveCount(0);
+  return d;
 }
+
+const erteilen = async (...was: Parameters<typeof abschicken>) => expect(await abschicken(...was)).toHaveCount(0);
 
 test.describe("Mandat im Konto", () => {
   test.beforeEach(zuruecksetzen);
@@ -93,6 +95,22 @@ test.describe("Mandat im Konto", () => {
       }
     });
   }
+
+  test("über ?mandat=neu geöffnet und beim Speichern geschlossen: danach steht das neue Mandat da", async ({ page }) => {
+    await anmelden(page, NUTZER.clara);
+    await page.goto("/konto/bank?mandat=neu");
+    const aktion = await aktionenHalten(page);
+    const d = await abschicken(page, "Mandat hinzufügen", IBAN_1);
+    await aktion.unterwegs();
+    await page.keyboard.press("Escape");
+    await expect(d).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mandat hinzufügen" })).toBeDisabled();
+    await aktion.antworte();
+    // Ginge die Adresse schon vorher weiter, verwürfe Next mit der Antwort auch die neuen Werte.
+    await expect(page.getByRole("button", { name: "Mandat wechseln" })).toBeEnabled();
+    await expect(page.locator("dl.mandat")).toContainText("•••• 3000");
+    await expect(page).toHaveURL(/\/konto\/bank$/);
+  });
 
   test("wechseln: das alte wird widerrufen, der laufende Einzug geht noch darüber", async ({ page }) => {
     await anmelden(page, NUTZER.clara);

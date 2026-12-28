@@ -153,7 +153,7 @@ export async function mitAntwort<E extends Ergebnis>(aktion: Promise<E>): Promis
   try {
     return await aktion;
   } catch {
-    return { ok: false, meldung: "Es kam keine Antwort. Bitte prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst." };
+    return { ok: false, meldung: "Es kam keine Antwort. Bitte lade die Seite neu und prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst." };
   }
 }
 
