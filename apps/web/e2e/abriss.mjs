@@ -10,6 +10,6 @@ globalThis.fetch = async (wohin, optionen) => {
   const [, statt, wo] = /^(502 )?(.*)$/.exec(readFileSync(process.env.ABRISS, "utf8"));
   if (!wo || !String(wohin.url ?? wohin).includes(wo)) return antwort;
   await antwort.arrayBuffer();
-  if (statt) return new globalThis.Response("<html><h1>502 Bad Gateway</h1></html>", { status: 502 });
+  if (statt) return globalThis.Response.json({ code: 502, message: "Bad Gateway" }, { status: 502 });
   throw new TypeError("fetch failed");
 };

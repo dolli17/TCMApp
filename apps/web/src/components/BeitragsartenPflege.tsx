@@ -13,7 +13,7 @@ import { SperrGrund } from "@/components/SperrGrund";
 import { StaffelEditor } from "@/components/StaffelEditor";
 import { mitAntwort, Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
 import { useAbschluss, useGehalten } from "@/lib/abschluss";
-import { neuLaden } from "@/lib/finanzen";
+import { istAlt, neuLaden } from "@/lib/finanzen";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -74,6 +74,7 @@ export function BeitragsartenPflege({
   const bearbeitet = useGehalten(arten.find((a) => a.id === form.id) ?? null, meldung);
 
   function oeffnen(a: BeitragsartZeile | null) {
+    if (istAlt()) return;
     setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
     setPreis("");
     setStaffelGeaendert(false);
@@ -114,8 +115,7 @@ export function BeitragsartenPflege({
     }, (fehler) => {
       if (bleibt || abschnitt !== "aktiv") return setMeldung(fehler);
       // Ohne Entwurf gleich zu: Die Zeile hieße sonst vielleicht noch nach dem alten Stand.
-      setBlattOffen(false);
-      starte(neuLaden);
+      schliessen();
       return toast(fehler);
     });
   }

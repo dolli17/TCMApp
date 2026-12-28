@@ -219,7 +219,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     für die ganze Lastschrift). Im Detail genügt der Haken, danach stehen dort neuer Stand und Verlauf. Sofort und ohne
     Haken kommt er, wenn das Blatt der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht.
     Tabelle und Leiste wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht
-    über dem Knopf: Darunter läge er in langen Ansichten oft außerhalb des Bilds.
+    anders als sonst (`bewegung.md`, Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
   - Noch mit Toast: Beitragslauf und Monatslauf, Lastschrift-Einzug, Anträge, Rückmeldungen.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
@@ -229,9 +229,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
   - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
-    `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Das Detail einer Forderung lädt nach
-    jeder Antwort auch die Akte neu, denn nach ihr richten sich die Handgriffe. Ist sie nicht zu holen, ruhen sie bis
-    „Erneut versuchen“, und der Grund kommt als Toast.
+    `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt
+    der nächste Klick auf ein Blatt die ganze Seite (`istAlt`). Das Detail einer Forderung lädt nach jeder Antwort auch
+    die Akte neu. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Grund als Toast.
   - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“, Zugang und Rollen nennen
     deshalb die Person.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst

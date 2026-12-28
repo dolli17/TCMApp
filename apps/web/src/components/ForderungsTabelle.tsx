@@ -326,8 +326,8 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
     forderungAkteLaden(geladen.id).catch(() => ({ ok: false, meldung: VERBINDUNGSFEHLER_TEXT }));
 
   function akteZeigen(e: AkteAntwort) {
-    // Ohne Akte bleibt nichts vom alten Stand stehen.
-    setZuletzt(e.ok ? { akte: e.akte, akteFehler: null } : { akte: null, akteFehler: e.meldung });
+    // Ohne Akte bleibt nichts vom alten Stand stehen, nur eine jüngere.
+    setZuletzt((z) => (e.ok ? { akte: e.akte, akteFehler: null } : z.akte !== akte ? z : { akte: null, akteFehler: e.meldung }));
     // „weiter“ und „erneut“ gibt es nur beim passenden Stand.
     if (e.ok) setWeg((w) => (w === "weiter" || w === "erneut" ? ersterWeg(e.akte.stand) : w));
   }
@@ -448,7 +448,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
         )}
 
         {handgriff({ stand: jetzt }) && (
-          <fieldset className={`fz-weiter ${jetzt === "ruecklaeufer" || jetzt === "zur_klaerung" ? "rot" : ""}`} disabled={akteFehler !== null}>
+          <fieldset className={`fz-weiter ${jetzt === "ruecklaeufer" || jetzt === "zur_klaerung" ? "rot" : ""}`} disabled={!akte}>
             <legend>Wie geht es weiter?</legend>
             {jetzt === "ruecklaeufer" && (
               <label className={weg === "weiter" ? "an" : undefined}>

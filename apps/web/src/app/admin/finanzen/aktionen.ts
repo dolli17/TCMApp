@@ -35,9 +35,9 @@ export async function finanzenNeuLaden() {
   frisch();
 }
 
-/** Ohne Code kam die Absage nicht von der Datenbank, sondern von unterwegs (502, Zeit abgelaufen): Gebucht sein kann es trotzdem. */
+/** Ohne Code von Postgres oder PostgREST kam die Absage von unterwegs (502, Zeit abgelaufen): Gebucht sein kann es trotzdem. */
 const absage = (error: { code?: string; message: string }): AktionsErgebnis =>
-  ({ ok: false, meldung: error.code ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
+  ({ ok: false, meldung: /^(PGRST[1-9]\d\d|[0-9A-Z]{5})$/.test(error.code ?? "") ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
 
 function anzahl(n: number, eins: string, mehr: string): string {
   return `${n} ${n === 1 ? eins : mehr}`;
@@ -294,7 +294,7 @@ export async function rueckgabeAufloesen(
     ok: true,
     meldung:
       folge === "erneut"
-        ? "Geklärt. Alles, was von der Lastschrift noch offen ist, geht in den nächsten Einzug."
+        ? "Geklärt. Was von der Lastschrift noch offen ist, lässt sich wieder einziehen."
         : folge === "bezahlt"
           ? "Geklärt: als bezahlt vermerkt."
           : "Geklärt: storniert.",

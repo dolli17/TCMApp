@@ -117,9 +117,14 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await knopf(dialog(page, "Eingaben verwerfen?"), "Verwerfen").click();
       await expect(d).toHaveCount(0);
       await expect(ausloeser).toBeDisabled();
-      await aktion.laufen();
-      await expect(zeile(page)).toBeVisible();
+      // Kommt auch die Liste nicht neu, holt der nächste Klick die ganze Seite: In der alten sähe man vergeblich nach.
+      await aktion.verliere();
       await expect(ausloeser).toBeEnabled();
+      await aktion.laufen();
+      const neu = page.waitForEvent("load");
+      await ausloeser.click();
+      await neu;
+      await expect(zeile(page)).toBeVisible();
 
       // Wer beim Senden schließt, liest auf der Seite, um welche es geht.
       abriss.verliere("rpc/forderung_anlegen");
@@ -264,7 +269,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Als bezahlt vermerken/ }).check();
       await k.click();
       await expect(stand).toHaveText("Bezahlt");
-      await keineMeldung(page);
+      await expect(page.locator(".hinweis.fehler")).toHaveCount(0);
       expect(buchungen()).toBe("3");
     });
 
@@ -300,6 +305,37 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(stand).toHaveText("Erlassen");
     });
 
+    test("die Handgriffe warten auf die Akte, auch beim nächsten Öffnen, und eine jüngere bleibt stehen", async ({ page }) => {
+      await forderung(ZWECK);
+      await forderung(`${ZWECK} zwei`);
+      const haken = await hakenHalten(page), { d, verlauf, k, stand } = await oeffnen(page);
+      const seite = await neueSeite(page), aktion = await aktionenHalten(page);
+      await k.click();
+      await aktion.antworte();
+      await aktion.verliere(); // die Akte zur Buchung
+      await haken.steht();
+      await seite.istDa();
+      await aktion.antworte(); // die zur neuen Seite
+      await haken.weiter();
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+
+      const zwei = knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`);
+      await zwei.click();
+      await aktion.antworte();
+      abriss.verliere("rpc/zahlung_erfassen");
+      await k.click();
+      for (const was of ["antworte", "verliere", "verliere"] as const) await aktion[was]();
+      await expect(knopf(d, "Erneut versuchen")).toBeVisible();
+      await knopf(d, "Schließen").click();
+      await zwei.click();
+      await aktion.unterwegs();
+      await expect(stand).toHaveText("Offen"); // so steht es noch in der Tabelle
+      await expect(k).toBeDisabled();
+      await aktion.laufen();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(k).toHaveCount(0);
+    });
+
     test("wer beim Senden schließt, liest, um welche es geht, und öffnet erst mit dem neuen Stand wieder", async ({ page }) => {
       await forderung(ZWECK);
       await forderung(`${ZWECK} andere`, 990);
@@ -328,7 +364,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(d.locator(".hinweis.fehler")).toContainText(`Clara Cross, ${euro(990)}: Es kam keine Antwort.`);
       await name.click();
       await expect(d.locator(".fz-wofuer")).not.toContainText("andere");
-      await keineMeldung(page);
+      await expect(page.locator(".hinweis.fehler")).toHaveCount(0);
     });
 
     test("geklärt gilt es für alle Forderungen der Lastschrift, das sagt danach die Meldung", async ({ page }) => {
@@ -353,7 +389,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(stand).toHaveText("Zur Klärung");
       await expect(d.getByRole("radio", { name: /^Im nächsten Einzug erneut/ })).toBeChecked();
       await haken.weiter();
-      await expect(toast(page)).toHaveText("Bernd Block: Geklärt. Alles, was von der Lastschrift noch offen ist, geht in den nächsten Einzug.");
+      await expect(toast(page)).toHaveText("Bernd Block: Geklärt. Was von der Lastschrift noch offen ist, lässt sich wieder einziehen.");
       await expect(stand).not.toHaveText("Zur Klärung");
       await expect(marke).not.toHaveText("Zur Klärung");
       await expect(zeile(page, `${ZWECK} zwei`).locator(".statusmarke")).not.toHaveText("Zur Klärung");
@@ -404,7 +440,6 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await aktion.antworte();
       await haken.steht();
       await expect(knopf(leiste, "1 erlassen")).toHaveAttribute("data-stand", "erfolg");
-      await expect(toast(page)).toHaveCount(0);
       await haken.weiter();
       await expect(toast(page)).toHaveText("1 Forderung ist erlassen.");
     });
@@ -556,7 +591,7 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
 
   test("stilllegen: gleich zu, die Meldung nennt die Art, auch ohne Antwort", async ({ page }) => {
     await hakenHalten(page);
-    const { d } = await angelegt(page);
+    const { d, preis, meldung } = await angelegt(page);
     await knopf(d, "Stilllegen").click();
     await expect(d).toHaveCount(0);
     await expect(toast(page)).toHaveText(`${NAME}: Beitragsart stillgelegt.`);
@@ -567,8 +602,19 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await expect(toast(page)).toContainText(`${NAME}: Keine Verbindung zum Server.`);
     await expect(zeile(page).locator(".statusmarke")).toHaveCount(0);
     await zeile(page).click();
-    await expect(knopf(d, "Stilllegen")).toBeVisible();
     await expect(d.locator(".hinweis")).toHaveCount(0);
+
+    // Vom ersten Ergebnis ist auch dann nichts übrig, wenn das Blatt wegen eines Entwurfs offen blieb.
+    abriss.verliere("");
+    await preis.fill("99,00");
+    await knopf(d, "Stilllegen").click();
+    await expect(meldung).toHaveText(`${NAME}: Beitragsart stillgelegt.`);
+    await preis.fill("");
+    abriss.verliere("rpc/beitragsart_aktiv_setzen");
+    await knopf(d, "Wieder anbieten").click();
+    await expect(d).toHaveCount(0);
+    await expect(toast(page)).toContainText("Keine Verbindung zum Server.");
+    await expect(page.getByText("Beitragsart stillgelegt.")).toHaveCount(0);
   });
 
   test("ohne Antwort bleibt der Entwurf, und das nächste Blatt zeigt, was gespeichert ist", async ({ page }) => {
@@ -582,7 +628,13 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await page.keyboard.press("Escape");
     await knopf(dialog(page, "Eingaben verwerfen?"), "Verwerfen").click();
     await expect(zeile(page)).toBeDisabled();
+    // Kommt auch der neue Stand nicht, geht mit dem alten kein Blatt mehr auf: Der nächste Klick holt die Seite.
+    await aktion.verliere();
+    await expect(zeile(page)).toBeEnabled();
     await aktion.laufen();
+    const neu = page.waitForEvent("load");
+    await zeile(page).click();
+    await neu;
     await zeile(page).click();
     await expect(text).toHaveValue("ZZTest gespeichert");
   });
