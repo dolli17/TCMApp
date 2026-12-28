@@ -19,7 +19,7 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
     /// Noah steht bei seinen Stammdaten.
     private func noahImOnboarding() async {
         a = Attrappe()
-        for rpc in ["ich", "mein_onboarding", "mein_profil"] { a.setze(rpc) { Self.antwort(rpc, $0) } }
+        for rpc in ["ich", "mein_onboarding", "mein_profil", "onboarding_abschliessen"] { a.setze(rpc) { Self.antwort(rpc, $0) } }
         var nutzer: [String: Any] = [:]
         let sitzung = Beispiel.objekt("auth-token") {
             nutzer = $0["user"] as! [String: Any]
@@ -42,6 +42,7 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
             $0["schritte"] = [["schluessel": "stammdaten", "pflicht": true, "erledigt": false]]
         })
         case "mein_profil": .json(Beispiel.objekt(rpc) { if anfrage.kopf["Authorization"] == clara { $0["vorname"] = "Clara" } })
+        case "onboarding_abschliessen": .json(#""2026-12-28T10:00:00+00:00""#)
         default: .leer
         }
     }
@@ -89,8 +90,9 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         XCTAssertEqual(s.ziel, .onboarding, fall, line: line)
         XCTAssertTrue(buehne.enthaelt("Clara"), "\(fall): \(buehne.texte())", line: line)
         XCTAssertFalse(buehne.enthaelt("Noah"), "\(fall): \(buehne.texte())", line: line)
-        // Damit auch keine Vibration: Sie haengt an demselben `versuche` (OnboardingAktionen).
-        XCTAssertEqual(angesagt, [], fall, line: line)
+        // Dass Noahs Knopf laedt, war vor Clara schon zu hoeren.
+        XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, [], fall, line: line)
+        XCTAssertEqual(haptik, [], fall, line: line)
     }
 
     func testAbgemeldetWaehrendEinSchrittLaeuft() async {
@@ -137,9 +139,19 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         await pruefeClara("Ohne Sitzung", nach: antwort)
     }
 
-    /// Solange Noah angemeldet ist, laeuft sein Schritt weiter: hinter der Rueckfrage zu einem Link und waehrend das Abmelden
-    /// noch auf den Server wartet.
-    func testBeimSelbenKontoLaeuftDerSchrittWeiter() async {
+    /// Solange Noah angemeldet ist, laeuft sein Schritt weiter, auch hinter der Rueckfrage zu einem Link.
+    func testHinterDerRueckfrageLaeuftDerSchrittWeiter() async {
+        await noahImOnboarding()
+        let antwort = await weiterBis("onboarding_stammdaten_speichern")
+        s.linkOeffnen(link)
+        guard case .rueckfrage = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
+        await erreicht("Rueckfrage liegt darueber") { !self.buehne.enthaelt("Noah") }
+        antwort.leave()
+        await erreicht("Noahs Schritt laeuft zu Ende") { self.aufrufe(Self.noah).contains("onboarding_abschliessen") }
+    }
+
+    /// Mit dem Tipp auf "Abmelden" endet der Schritt, auch wenn die Abmeldung noch auf den Server wartet.
+    func testAbmeldenBeendetDenSchrittBeimTipp() async {
         UserDefaults.standard.set("ab01", forKey: PushZentrale.markeSchluessel)
         addTeardownBlock {
             for schluessel in [PushZentrale.markeSchluessel, PushZentrale.moeglicheSchluessel] { UserDefaults.standard.removeObject(forKey: schluessel) }
@@ -149,15 +161,12 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         geraet.enter()
         a.setze("push_geraet_abmelden", .sobald(geraet, "true"))
         let antwort = await weiterBis("onboarding_stammdaten_speichern")
-        s.linkOeffnen(link)
-        guard case .rueckfrage = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
-        await erreicht("Rueckfrage liegt darueber") { !self.buehne.enthaelt("Noah") }
-        s.passwortSchliessen()
-        await erreicht("Noahs Schritt steht wieder da") { self.buehne.enthaelt("Noah") }
         XCTAssertTrue(buehne.tippe("Abmelden"))
         await erreicht("Abmelden wartet auf den Server") { self.aufrufe(Self.noah).contains("push_geraet_abmelden") }
+        let bisher = aufrufe(Self.noah)
         antwort.leave()
-        await erreicht("Noahs Schritt laeuft zu Ende") { self.aufrufe(Self.noah).contains("onboarding_abschliessen") }
+        await buehne.atme(0.5)
+        XCTAssertEqual(aufrufe(Self.noah), bisher, "Es geht nichts mehr hinaus.")
         geraet.leave()
         await erreicht("abgemeldet") { self.s.ziel == .anmelden }
     }

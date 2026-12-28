@@ -152,7 +152,10 @@ struct OnboardingBildschirm: View {
 
     /// Nach dem Speichern eines Schritts gleich zum naechsten.
     private func weiter(von aktuell: OnboardingSchrittKey) async -> Ergebnis {
-        switch await naechstes(von: aktuell) {
+        let danach = await naechstes(von: aktuell)
+        // Abgemeldet: Die Seite blendet nur noch aus, und wohin es geht, entscheidet schon das naechste Konto.
+        guard !Task.isCancelled else { return .erfolg("") }
+        switch danach {
         case let .gescheitert(grund, neu):
             if let neu { zeige(neu, in: aktuell) }
             return grund
