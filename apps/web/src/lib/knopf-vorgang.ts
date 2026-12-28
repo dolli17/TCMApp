@@ -100,11 +100,11 @@ export function ansagen(text: string) {
 
 /**
  * Gespeichert ist gespeichert: Bis zum Wechsel ändern Eingaben und weitere Klicks nichts mehr, ohne dass etwas
- * grau wird. Weggehen geht immer: Escape, der Klick neben das Blatt und ✕.
+ * grau wird. Weggehen geht immer: Escape, der Klick neben das Blatt, ✕ und „Abbrechen“ in einer Rückfrage.
  */
 function stilllegen(wo: HTMLElement) {
   const halt = (e: Event) => {
-    if (e.target === wo && wo.matches("dialog") || (e.target as Element).closest(".blatt-zu")) return;
+    if (e.target === wo && wo.matches("dialog") || (e.target as Element).closest(".blatt-zu, .rueckfrage-blatt .leise")) return;
     if (e instanceof KeyboardEvent && (e.key === "Escape" || e.key === "Tab")) return;
     e.preventDefault();
     e.stopImmediatePropagation();

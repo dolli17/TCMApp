@@ -28,9 +28,8 @@ export function useAbschluss() {
         return setMeldung(neu);
       }
       if (e.sofort) {
-        setMeldung(null);
         danach();
-        return meldungZeigen(neu);
+        return setMeldung(neu); // Toast der Rueckmeldung, die dafür stehen bleiben muss: Beim nächsten Ergebnis geht er wieder
       }
       setMeldung({ ...neu, amKnopf: !e.mehr, danach: (jetzt) => { setMeldung(null); if (jetzt) danach(); } });
     });
@@ -39,6 +38,7 @@ export function useAbschluss() {
   /** Dasselbe als `onSubmit`. Nicht als `action`: React leerte die Felder danach auch bei einem Fehler. */
   const absenden = (aktion: (fd: FormData) => Promise<Ergebnis>, danach: () => void) => (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
+    ev.stopPropagation(); // sonst hielte das Fenster die Eingaben auch nach einem Fehler für gespeichert (useVerwerfenFrage)
     const fd = new FormData(ev.currentTarget);
     abschicken(() => aktion(fd), danach);
   };

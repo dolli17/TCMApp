@@ -737,7 +737,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Geplanten Wechsel entfernen" }).click();
     await expect(erfolgIn(karte)).toContainText("entfernt");
 
-    await aufraeumen(page, adresse, nachname);
+    await aufraeumen(await page.context().newPage(), adresse, nachname); // dort hält niemand den Haken an
   });
 
   test("Anlegen mit Adresse lädt ein; sperren und entsperren geht in der Karte Zugang", async ({ page }) => {

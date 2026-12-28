@@ -194,6 +194,7 @@ test("Knopf: Haken, dann geht die Leiste „Ungespeicherte Änderungen“", asyn
     await feld.fill(eingabe);
     await k.click();
     await haken.steht();
+    await expect(toast(page)).toHaveCount(0, { timeout: 1500 }); // auch „Keine Änderungen.“ ist weg, bevor es von selbst ginge
     await expect(k.locator("svg")).toHaveCSS("width", "18px"); // die Knöpfe hier haben keine Klasse .knopf
     await expect(page.getByRole("button", { name: "Verwerfen" })).toBeEnabled(); // fertig geladen
     await expect(feld).toHaveValue(eingabe);
