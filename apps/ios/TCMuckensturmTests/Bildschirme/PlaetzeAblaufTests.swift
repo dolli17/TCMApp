@@ -70,45 +70,57 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         ].merging(anders) { $1 }
     }
 
-    private func zeige(schrift: DynamicTypeSize? = nil) {
-        buehne.zeige(PlaetzeBildschirm().environment(zustand).environment(a.sitzung()), schrift: schrift)
+    private func zeige(gross: Bool = false) {
+        // Am Fenster: Ein Blatt uebernimmt die Schriftgroesse der Ansicht darunter nicht.
+        buehne.fenster.traitOverrides.preferredContentSizeCategory = gross ? .accessibilityExtraExtraExtraLarge : .large
+        buehne.zeige(PlaetzeBildschirm().environment(zustand).environment(a.sitzung()), schrift: gross ? .accessibility5 : nil)
     }
 
     /// Das Blatt "Platz 5, morgen 10 Uhr" mit einem Gast.
-    private func buchungsblatt(gast: Bool = true, line: UInt = #line) async {
+    private func buchungsblatt(gast: Bool = true, gross: Bool = false, line: UInt = #line) async {
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
-        zeige()
-        await sieht("Platz 5 buchen", line: line)
+        zeige(gross: gross)
+        await sieht("10:00 – 11:00", line: line)
         await buehne.atme(0.6)
         guard gast else { return }
+        if gross { await rolleZu("Gast hinzufügen", line: line) }
         XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false), line: line)
+        // In grosser Schrift steht der Knopf nicht unten fest, sondern am Ende des Inhalts.
+        if gross { await rolleZu("Platz 5 buchen", line: line) }
         await erreicht("Knopf frei", line: line) { self.frei("Platz 5 buchen") }
     }
 
     /// Das Blatt eines Eintrags im Plan von morgen, gesucht nach dem, was VoiceOver vorliest.
-    private func karte(_ eintrag: String, platzrechte: Bool = false, knopf: String, line: UInt = #line) async {
+    private func karte(
+        _ eintrag: String, platzrechte: Bool = false, knopf: String, gross: Bool = false, line: UInt = #line
+    ) async {
         if platzrechte { a.setze("ich", json: Beispiel.text("ich-admin")!) }
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen)))
-        zeige()
+        zeige(gross: gross)
         await sieht(eintrag, line: line)
         await buehne.atme(0.3)
         XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
         await erreicht("Karte", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
         await buehne.atme(0.6)
-        await rolleImBlatt()
-        await sieht(knopf, line: line)
+        await rolleZu(knopf, line: line)
     }
 
-    /// Die Liste im Blatt ans Ende oder an den Anfang: Sie legt nur an, was sichtbar ist.
-    private func rolleImBlatt(ansEnde: Bool = true) async {
+    /// Rollt die Liste im Blatt von oben bis zu `text`: Sie legt nur an, was sichtbar ist.
+    private func rolleZu(_ text: String, line: UInt = #line) async {
         func rollen(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(rollen) }
         let blatt = buehne.fenster.rootViewController?.presentedViewController?.view
-        guard let liste = blatt.map(rollen)?.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return XCTFail("Kein Blatt offen") }
-        for _ in 0..<3 {
-            let ende = max(0, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom)
-            liste.setContentOffset(CGPoint(x: 0, y: ansEnde ? ende : -liste.adjustedContentInset.top), animated: false)
-            await buehne.atme()
+        guard let liste = blatt.map(rollen)?.max(by: { $0.contentSize.height < $1.contentSize.height }) else {
+            return XCTFail("Kein Blatt offen", line: line)
         }
+        var y = -liste.adjustedContentInset.top
+        for _ in 0..<40 {
+            liste.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+            await buehne.atme()
+            let lage = buehne.knoten().last { $0.label.contains(text) }?.objekt.accessibilityFrame
+            if let lage, lage.midY < liste.convert(liste.bounds, to: nil).maxY - 40 { return }
+            y = min(y + 160, max(y, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom))
+        }
+        XCTFail("\(text) fehlt in \(buehne.texte())", line: line)
     }
 
     /// Tippt und wartet, bis die Anfrage draussen ist.
@@ -116,7 +128,13 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         await erreicht("\(knopf) frei", line: line) { self.frei(knopf) }
         let bisher = a.aufrufe(rpc).count
         XCTAssertTrue(buehne.tippe(knopf), knopf, line: line)
-        if let dialog { await erreicht("Rückfrage \(dialog)", line: line) { self.buehne.tippeImDialog(dialog) } }
+        if let dialog {
+            await erreicht("Rückfrage \(dialog)", line: line) { self.buehne.tippeImDialog(dialog) }
+            // Ihr Knopf heisst meist wie der im Blatt.
+            await erreicht("Rückfrage weg", line: line) {
+                !(self.buehne.fenster.rootViewController?.presentedViewController?.presentedViewController is UIAlertController)
+            }
+        }
         await erreicht(rpc, line: line) { self.a.aufrufe(rpc).count > bisher }
     }
 
@@ -241,10 +259,10 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
     func testSucheGehtNichtMitWennAllesBesetztIst() async {
         a.setze("buchung_anlegen", json: Self.kennung)
         await buchungsblatt(gast: false)
-        await rolleImBlatt()
+        await rolleZu("Mitspieler gesucht")
         XCTAssertTrue(buehne.tippe("Mitspieler gesucht", genau: false), "\(buehne.texte())")
         await sieht("Platz 5 buchen · 1 gesucht")
-        await rolleImBlatt(ansEnde: false)
+        await rolleZu("Gast hinzufügen")
         XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false))
         await erreicht("Knopf ohne Suche") { self.frei("Platz 5 buchen") }
         await sende("Platz 5 buchen", "buchung_anlegen")
@@ -368,6 +386,34 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
+    /// Knopf und Grund liegen nach einer fehlenden Antwort im Bild, auch in der groessten Schrift.
+    func testGrundUndKnopfImBild() async throws {
+        let x = Self.absagen[0]
+        a.setze("buchung_anlegen", .netzfehler(.timedOut))
+        a.setze(x.rpc, .netzfehler(.timedOut))
+        for gross in [false, true] {
+            await buchungsblatt(gross: gross)
+            await sende("Platz 5 buchen", "buchung_anlegen")
+            try await imBild("Platz 5 buchen", Self.buchenOffen, gross ? "buchen-gross" : "buchen")
+            await karte(x.eintrag, knopf: x.knopf, gross: gross)
+            await sende(x.knopf, x.rpc, dialog: x.dialog)
+            try await imBild(x.knopf, "Keine Antwort erhalten. \(x.offen) Schließe das Blatt, lade neu und sieh zuerst nach.", gross ? "absagen-gross" : "absagen")
+        }
+    }
+
+    private func imBild(_ knopf: String, _ grund: String, _ name: String, line: UInt = #line) async throws {
+        await bisZumGrund()
+        await sieht(grund, line: line)
+        await buehne.atme(0.5)
+        haengeAn(buehne.bild(), name: "plaetze-\(name)")
+        for text in [knopf, grund] {
+            let lage = try XCTUnwrap(buehne.knoten().last { $0.label == text }, text, line: line).objekt.accessibilityFrame
+            XCTAssertGreaterThanOrEqual(lage.minY, buehne.fenster.safeAreaInsets.top, "\(name): \(text)", line: line)
+            XCTAssertLessThan(lage.minY, Buehne.groesse.height * 0.9, "\(name): \(text)", line: line)
+        }
+        buehne.raeumeAb()
+    }
+
     // MARK: - Mitspielen im Blatt
 
     private static let julia = "Doppel sucht noch 2 Mitspieler"
@@ -449,6 +495,7 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
                 if dabei == true {
                     await sieht("Du bist eingetragen. Viel Spaß!")
                 } else {
+                    await bisZumGrund()
                     await sieht("\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.")
                     await erreicht("\(fall): Knopf wieder frei", hoechstens: 10) { self.frei(knopf) }
                 }
@@ -462,6 +509,7 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         let knopf = await liste()
         let geladen = a.aufrufe("offene_spiele").count
         await sende(knopf, "buchung_mitspielen")
+        await bisZumGrund()
         await sieht("Es ist kein Platz mehr frei.")
         await erreicht("neu geladen") { self.a.aufrufe("offene_spiele").count > geladen }
         XCTAssertFalse(buehne.enthaelt("Du bist eingetragen."))
