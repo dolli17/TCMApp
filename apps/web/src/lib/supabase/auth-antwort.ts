@@ -33,8 +33,8 @@ async function nurMeinKonto(antwort: Response, headers?: HeadersInit): Promise<R
   return id && id === kontoAus(new Headers(headers).get("Authorization")) ? antwort : keine();
 }
 
-/** `sub` aus „Bearer …“. Die Prüfung der Unterschrift ist Sache von Auth. */
-function kontoAus(zugang: string | null): unknown {
+/** `sub` aus einem Zugangstoken. Die Prüfung der Unterschrift ist Sache von Auth. */
+export function kontoAus(zugang: string | null): unknown {
   try {
     return JSON.parse(atob(zugang!.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))).sub;
   } catch {

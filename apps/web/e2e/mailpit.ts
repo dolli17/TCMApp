@@ -64,7 +64,10 @@ export async function warteAufMails(email: string, anzahl = 1): Promise<Mail[]> 
 
 /** Leert das Postfach einer Adresse, damit ein Test bei null beginnt. */
 export async function leerePostfach(email: string): Promise<void> {
-  const ids = await kennungen(email);
+  await loescheMails(await kennungen(email));
+}
+
+export async function loescheMails(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await fetch(`${MAILPIT}/api/v1/messages`, {
     method: "DELETE",

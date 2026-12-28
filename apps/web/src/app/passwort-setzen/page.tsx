@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { PASSWORT_OHNE_ANTWORT_TEXT, ohneAuthAntwort, passwortFehlerText } from "@tcm/core";
+import { LINK_ABGELAUFEN_TEXT, PASSWORT_OHNE_ANTWORT_TEXT, ohneAuthAntwort, passwortFehlerText } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
+import { passwortSpeichern } from "@/lib/supabase/passwort-speichern";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
 
@@ -38,7 +39,8 @@ export default function PasswortSetzenSeite() {
   const [fertig, setFertig] = useState(false);
   // Für welches Konto das Passwort gilt - wer schon als Mitglied angemeldet
   // ist und den Link fürs Admin-Konto öffnet, soll sehen, welches er setzt.
-  const [konto, setKonto] = useState<string | null>(null);
+  // Gespeichert wird auch nur für dieses, egal wer sich in einem anderen Tab anmeldet.
+  const [konto, setKonto] = useState<{ id: string; email?: string } | null>(null);
 
   useEffect(() => {
     const supabase = createClient({ linkSelbstEinloesen: true });
@@ -69,7 +71,7 @@ export default function PasswortSetzenSeite() {
         if (!aktiv) return;
         if (!error) kontoGewechselt();
         setGueltig(!error);
-        setKonto(neu.user?.email ?? null);
+        setKonto(neu.user);
         setBereit(true);
         return;
       }
@@ -113,7 +115,7 @@ export default function PasswortSetzenSeite() {
         // Passwort des Mitgliedskontos.
         if (!error) kontoGewechselt();
         setGueltig(!error);
-        setKonto(neu.user?.email ?? null);
+        setKonto(neu.user);
         setBereit(true);
         return;
       }
@@ -150,7 +152,7 @@ export default function PasswortSetzenSeite() {
         if (!aktiv) return;
         if (!error) kontoGewechselt();
         setGueltig(!error);
-        setKonto(neu.user?.email ?? null);
+        setKonto(neu.user);
         setBereit(true);
         return;
       }
@@ -161,7 +163,7 @@ export default function PasswortSetzenSeite() {
       } = await supabase.auth.getSession();
       if (!aktiv) return;
       setGueltig(Boolean(session));
-      setKonto(session?.user.email ?? null);
+      setKonto(session?.user ?? null);
       setBereit(true);
     })();
 
@@ -194,11 +196,11 @@ export default function PasswortSetzenSeite() {
 
     const gescheitert = versuch();
     setLaeuft(true);
-    const { error } = await createClient().auth.updateUser({ password: passwort });
+    const { error, gesendet } = await passwortSpeichern(passwort, konto?.id);
 
     if (error) {
       const ohneAntwort = ohneAuthAntwort(error);
-      gescheitert({ text: ohneAntwort ? PASSWORT_OHNE_ANTWORT_TEXT : passwortFehlerText(error) }, ohneAntwort);
+      gescheitert({ text: gesendet && ohneAntwort ? PASSWORT_OHNE_ANTWORT_TEXT : passwortFehlerText(error) }, ohneAntwort);
       setLaeuft(false);
       return;
     }
@@ -237,9 +239,9 @@ export default function PasswortSetzenSeite() {
         </div>
       ) : (
         <form noValidate onSubmit={speichern} onInput={nachpruefen}>
-          {konto && (
+          {konto?.email && (
             <p className="anmelde-kopf">
-              Für das Konto <strong>{konto}</strong>
+              Für das Konto <strong>{konto.email}</strong>
             </p>
           )}
           <div className="anmelde-gruppe">
@@ -288,6 +290,9 @@ export default function PasswortSetzenSeite() {
                 <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" fehler={fehler}>Passwort speichern</KnopfInhalt>
               </button>
             </KnopfMitGrund>
+            {fehler?.text === LINK_ABGELAUFEN_TEXT && (
+              <a className="leiser-verweis" href="/passwort-vergessen">Neuen Link anfordern</a>
+            )}
           </div>
         </form>
       )}
