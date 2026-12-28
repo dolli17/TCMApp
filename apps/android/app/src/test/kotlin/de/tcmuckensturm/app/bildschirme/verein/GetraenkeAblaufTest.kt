@@ -630,8 +630,13 @@ class GetraenkeAblaufTest {
                 "Nicht zurückgenommen: 1× Bier. Zurückgenommen: 2× Wasser.",
         )
         assertEquals(listOf("w", "s"), q.storniert)
-        // Das bleibt stehen, bis jemand nachsieht. So lange gibt es daneben kein zweites "Rückgängig".
+        // Das bleibt stehen, bis jemand nachsieht. Ohne neue Liste steht dort noch die von davor.
         warte(1_000)
+        tippe("Entnahmen ansehen")
+        steht("Bisher")
+        zu(Ort.KARTE)
+        warte(500)
+        // So lange gibt es daneben kein zweites "Rückgängig".
         tippe("Wasser: eins mehr")
         tippe(EINTRAGEN)
         q.bucheEin("w2")
