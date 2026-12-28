@@ -297,10 +297,15 @@ class OnboardingAblaufTest {
     fun mitErledigtemMandatOhneHaken() {
         zeige(MANDAT, OnboardingBeispiel.erledigt(OnboardingBeispiel.erwachsen, MANDAT))
         steht("Für dich liegt ein SEPA-Mandat vor")
+        q.abschluss = Ergebnis.fehler("Das ging nicht.")
+        tippe("Weiter")
+        warte(1_000)
+        steht("Das ging nicht.")
+        q.abschluss = Ergebnis.erfolg("")
         tippe("Weiter")
         steht(FREI)
         warte(500)
-        assertEquals(listOf("abschluss"), q.gesendet)
+        assertEquals(listOf("abschluss", "abschluss"), q.gesendet)
         assertEquals(1, ja)
         drehen()
         warte(500)
@@ -570,6 +575,29 @@ class OnboardingAblaufTest {
         assertEquals(listOf("passwort"), q.gesendet)
     }
 
+    /** Das erste kam an, das zweite nicht: "Gesetzt" bestaetigt dann nicht, was zuletzt dastand. */
+    @Test
+    fun einAnderesPasswortNachFehlenderAntwort() {
+        val z = OnboardingBeispiel.erwachsen
+        zeige(PASSWORT, z.copy(onboarding = z.onboarding.copy(schritte = z.schritte.map { if (it.key == PASSWORT) it.copy(erledigt = false) else it })))
+        fuelle("Neues Passwort", "Testbeispiel-123")
+        fuelle("Passwort wiederholen", "Testbeispiel-123")
+        tippe("Weiter")
+        antworte(ohneAntwort)
+        warte(1_500)
+        q.erledige(PASSWORT)
+        fuelle("Neues Passwort", "Testbeispiel-456")
+        fuelle("Passwort wiederholen", "Testbeispiel-456")
+        tippe("Weiter")
+        warte(1_000)
+        assertEquals(PASSWORT, schritt)
+        steht(OnboardingLogik.PASSWORT_INZWISCHEN)
+        steht("Dein Passwort ist gesetzt.")
+        assertEquals(listOf("passwort"), q.gesendet)
+        tippe("Weiter")
+        assertEquals(STAMMDATEN, schritt)
+    }
+
     // ---- Zwei Knoepfe -----------------------------------------------------------------------
 
     @Test
@@ -597,6 +625,34 @@ class OnboardingAblaufTest {
         steht(OHNE_NETZ, 0)
         assertEquals(0 to 1, ja to nein)
         assertEquals(emptyList<String>(), q.gesendet)
+    }
+
+    /** Wer beim Laden auf den anderen Knopf drueckt und erst nach dem Fehler loslaesst, hat ihn nicht gemeint. */
+    @Test
+    fun derNachbarNimmtBeimLadenKeinenFinger() {
+        zeige(NOTFALLKONTAKT)
+        fuelle("Name", "Kim")
+        tippe("Weiter")
+        knopf("Überspringen").performTouchInput { down(center) }
+        warte(200)
+        antworte(Ergebnis.fehler("Das ging nicht."))
+        warte(1_000)
+        knopf("Überspringen").performTouchInput { up() }
+        warte(500)
+        assertEquals(NOTFALLKONTAKT, schritt)
+        steht("Das ging nicht.")
+        // Umgekehrt genauso.
+        q.wartet = CompletableDeferred()
+        tippe("Überspringen")
+        knopf("Weiter").performTouchInput { down(center) }
+        warte(200)
+        q.ladbar = false
+        compose.runOnUiThread { q.wartet!!.complete(Unit) }
+        compose.waitForIdle()
+        warte(1_000)
+        knopf("Weiter").performTouchInput { up() }
+        warte(500)
+        assertEquals(listOf("notfall Kim"), q.gesendet)
     }
 
     /** Was man beim Laden tippt, gilt nicht und ist auch danach nicht halb da. */
@@ -704,6 +760,22 @@ class OnboardingAblaufTest {
         }
         tippe(name)
     }
+
+    /** Zum Knopf musste man ans Ende scrollen. Der naechste Schritt beginnt trotzdem oben. */
+    @Test
+    fun derNaechsteSchrittBeginntOben() {
+        schrift = 2f
+        breite = 320.dp
+        hoehe = 300.dp
+        zeige(NOTFALLKONTAKT)
+        val oben = compose.onNode(hasText(titel(NOTFALLKONTAKT))).rand().top
+        tippeImBild("Überspringen")
+        warte(500)
+        assertEquals(MANDAT, schritt)
+        assertEquals(oben, compose.onNode(hasText(titel(MANDAT))).rand().top)
+    }
+
+    private fun titel(k: OnboardingSchrittKey) = q.zustand.schritte.first { it.key == k }.titel
 
     private fun ganzImBild(was: SemanticsMatcher, wo: String) = compose.onNode(was).let {
         val rand = it.rand()

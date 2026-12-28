@@ -140,6 +140,9 @@ private fun RundHaken(an: Boolean, groesse: Dp = 26.dp) {
     }
 }
 
+/** Der Schritt ist inzwischen erledigt, aber anders als eben eingegeben. Der Knopf fuehrt danach weiter: erst lesen lassen. */
+private fun inzwischen(text: String) = Knopffehler(text, ohneAntwort = true, sofort = true)
+
 // ---- Passwort ---------------------------------------------------------------
 
 @Composable
@@ -177,10 +180,13 @@ fun SchrittPasswort(k: OnboardingKontext) {
         PasswortRegeln.pruefen(passwort, wiederholung)?.let { text ->
             return@knoepfe Knopffehler(text, feld = if (text == PasswortTexte.ZU_KURZ) "passwort" else "wiederholung")
         }
-        // Kam es ohne Antwort doch an, lehnte der Server dasselbe Passwort jetzt ab.
-        if (passwort == unbeantwortet) {
+        // Kam es ohne Antwort doch an, lehnte der Server dasselbe Passwort jetzt ab. Ein anderes hiesse sonst gesetzt,
+        // obwohl das erste gilt.
+        if (unbeantwortet != null) {
             val stand = k.neuLaden() ?: return@knoepfe Knopffehler(PasswortTexte.PASSWORT_OFFEN, ohneAntwort = true)
-            if (stand.erledigt(OnboardingSchrittKey.PASSWORT)) return@knoepfe null
+            if (stand.erledigt(OnboardingSchrittKey.PASSWORT)) {
+                return@knoepfe if (passwort == unbeantwortet) null else inzwischen(OnboardingLogik.PASSWORT_INZWISCHEN)
+            }
         }
         val r = k.aktionen.passwortSpeichern(passwort)
         if (r.ohneAntwort) unbeantwortet = passwort
@@ -424,7 +430,7 @@ fun SchrittMandat(k: OnboardingKontext) {
         k.erledigt -> {
             SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok = true)
             // Mit Haken, wenn hier gerade ein Mandat erteilt wurde und nur noch die Freischaltung fehlt.
-            OnboardingKnoepfe(k, haken = k.knoepfe.gesichert) { null }
+            OnboardingKnoepfe(k, haken = k.knoepfe.hakenOffen) { null }
         }
         // Jede Person zahlt selbst, auch ein Kind (TCM-129); ohne Lastschrift des Vereins geht es nicht.
         !OnboardingLogik.mandatEinrichtbar(m) -> {
@@ -467,8 +473,8 @@ private fun SepaFormular(k: OnboardingKontext) {
         }
         when {
             stand.erledigt(OnboardingSchrittKey.MANDAT) ->
-                return@knoepfe if (angaben == unbeantwortet) null else Knopffehler(OnboardingLogik.MANDAT_INZWISCHEN, sofort = true)
-            bestaetigt && stand.mandat?.mandatstext != zugestimmt -> return@knoepfe Knopffehler(KontoLogik.MANDATSTEXT_NEU)
+                return@knoepfe if (angaben == unbeantwortet) null else inzwischen(OnboardingLogik.MANDAT_INZWISCHEN)
+            stand.mandat?.mandatstext != zugestimmt -> return@knoepfe Knopffehler(KontoLogik.MANDATSTEXT_NEU)
         }
         val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
         if (r.ohneAntwort) {

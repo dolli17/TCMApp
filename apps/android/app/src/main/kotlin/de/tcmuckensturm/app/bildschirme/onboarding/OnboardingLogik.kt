@@ -211,8 +211,11 @@ object OnboardingLogik {
     /** Ohne Antwort. Von selbst sieht die App vor dem naechsten Senden nach ([OnboardingModell.nachsehen]). */
     const val MANDAT_OFFEN = "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Beim nächsten Versuch sieht die App zuerst nach."
 
-    /** Beim Nachsehen steht schon ein Mandat da, aber die Angaben sind inzwischen andere. */
-    const val MANDAT_INZWISCHEN = "Es liegt schon ein Mandat vor. Deine letzten Angaben sind nicht gespeichert."
+    /** Beim Nachsehen steht schon ein Mandat da. Ob mit den Angaben von eben, weiss die App nicht. */
+    const val MANDAT_INZWISCHEN = "Es liegt schon ein Mandat vor, vielleicht mit anderen Angaben. Prüfe sie später im Konto."
+
+    /** Das erste Passwort kam ohne Antwort doch an, inzwischen steht ein anderes da. */
+    const val PASSWORT_INZWISCHEN = "Es gilt schon das Passwort, das du davor eingegeben hast. Ändern kannst du es später im Konto."
 
     /** Der Text aus mandat_vorschau; leer, wenn er fehlt (dann ist mandatEinrichtbar falsch). */
     fun mandatstext(m: MandatVorschau?): String = m?.mandatstext?.takeIf { it.isNotBlank() } ?: ""

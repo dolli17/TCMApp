@@ -94,11 +94,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -203,6 +203,10 @@ class Schrittknoepfe {
 
     /** Der Schritt ist bestaetigt gespeichert, danach scheiterte etwas: Offen ist nur noch der Rest. */
     var gesichert by mutableStateOf(false)
+        internal set
+
+    /** Wie [gesichert], und den Haken zum Gespeicherten gibt es erst mit dem Rest. */
+    var hakenOffen by mutableStateOf(false)
         internal set
 
     internal fun beenden() {
@@ -322,8 +326,12 @@ class OnboardingModell(
                 val m = Meldung.aus(e)
                 Knopfstand.Gescheitert(Knopffehler(m.text, erneut = m.ohneAntwort, ohneAntwort = m.ohneAntwort))
             }
-            if (gespeichert && ergebnis is Knopfstand.Gescheitert) knoepfe.gesichert = true
-            ergebnis
+            if (!gespeichert || ergebnis !is Knopfstand.Gescheitert) return@senden ergebnis
+            // Das Mandat steht, nur die Freischaltung nicht: Ein Teil hat geklappt, also ohne roten Kreis.
+            val teil = haken && !knoepfe.gesichert
+            knoepfe.gesichert = true
+            knoepfe.hakenOffen = haken
+            if (teil) ergebnis.copy(ergebnis.fehler.run { Knopffehler(text, erneut, ohneAntwort = ohneAntwort, sofort = true) }) else ergebnis
         }
     }
 
@@ -654,7 +662,9 @@ fun OnboardingRahmen(
         }
         if (mitKnoepfen) {
             Box(Modifier.weight(1f)) {
-                SeiteMitLeiste({ Box(Modifier.wieDerInhalt()) { platz.inhalt?.invoke() } }, inhalt = seite)
+                // Zum Knopf hat man vielleicht ans Ende gescrollt; der naechste Schritt beginnt oben.
+                val scroll = key(titel) { rememberScrollState() }
+                SeiteMitLeiste({ Box(Modifier.wieDerInhalt()) { platz.inhalt?.invoke() } }, scroll = scroll, inhalt = seite)
                 SnackbarHost(platz.meldungen, Modifier.align(Alignment.BottomCenter).padding(12.dp)) { RueckmeldungAusSnackbar(it) }
             }
         } else {
@@ -697,7 +707,8 @@ private fun Verweis(text: String, aktion: () -> Unit) {
 // ---- Bausteine --------------------------------------------------------------
 
 /**
- * Weiter und Ueberspringen; Zurueck steht oben im Kopf. Jeder zeigt nur, was er selbst tut, gesperrt sind sie zusammen.
+ * Weiter und Ueberspringen; Zurueck steht oben im Kopf. Jeder zeigt nur, was er selbst tut, gesperrt sind sie zusammen;
+ * grau wird der andere dafuer nicht.
  * `haken`: Der Erfolg ist am Knopf zu sehen, bevor es weitergeht.
  */
 @Composable
@@ -713,17 +724,19 @@ fun OnboardingKnoepfe(
     val platz = LocalFussplatz.current
     val knoepfe: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            KnopfGruppe(k.vorgang, inLeiste = true, meldungen = platz?.meldungen) { bild ->
-                GrossKnopf(weiterText, Modifier.ruht(k.knoepfe.ueberspringen), gesperrt = gesperrt, bild = bild) { k.senden(haken, speichern) }
+            // Vorn, weil die Karte hinter "Überspringen" weiter hinausragt, als die beiden auseinanderstehen.
+            KnopfGruppe(k.vorgang, Modifier.zIndex(1f), inLeiste = true, meldungen = platz?.meldungen) { bild ->
+                GrossKnopf(weiterText, gesperrt = gesperrt, laeuft = k.knoepfe.ueberspringen.gesperrt && !gesperrt, bild = bild) {
+                    k.senden(haken, speichern)
+                }
             }
             if (k.freiwillig) {
                 KnopfGruppe(k.knoepfe.ueberspringen, inLeiste = true, meldungen = platz?.meldungen) { bild ->
-                    val druck = rememberKnopfdruck(haptik = false, vorgang = bild.vorgang)
+                    val druck = rememberKnopfdruck(k.vorgang.gesperrt, haptik = false, vorgang = bild.vorgang)
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box(
                             Modifier
                                 .heightIn(min = 48.dp)
-                                .ruht(k.vorgang)
                                 .druckbar(druck) { k.senden(false, null) }
                                 .eintauchen(druck, Kapsel, Color.Transparent, bild = bild, getoent = f.blueInk)
                                 .ladezustand(bild)
@@ -747,9 +760,6 @@ fun OnboardingKnoepfe(
         }
     }
 }
-
-/** Fuer TalkBack abgeschaltet, solange der andere Knopf arbeitet; grau wird er dafuer nicht. */
-private fun Modifier.ruht(anderer: Knopfvorgang): Modifier = semantics { if (anderer.gesperrt) disabled() }
 
 /** Ein Schalter als Karte: fett die Beschriftung, darunter die Erklaerung. Die ganze Karte schaltet. */
 @Composable

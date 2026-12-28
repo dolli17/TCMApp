@@ -188,6 +188,7 @@ class OnboardingModellTest {
         assertEquals(OnboardingSchrittKey.MANDAT, m.stand.value.schritt)
         assertTrue(m.weiter.grund!!.erneut)
         assertTrue("gespeichert ist schon", m.stand.value.knoepfe.gesichert)
+        assertTrue("ein Teil hat geklappt: ohne roten Kreis", m.weiter.grund!!.sofort)
     }
 
     /** Der Haken steht; erst danach geht es weiter, je Versuch einmal. */
