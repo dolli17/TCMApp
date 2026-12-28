@@ -302,19 +302,28 @@ class PushZentraleTest {
         val z = PushZentrale(speicher, Quelle("fcm-2"), { true }, "Pixel von Anna")
         z.auffrischen(marken.konto("ben"))
         assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
-
-        // Annas Sitzung endet, waehrend der Server gefragt wird, und Ben meldet sich an.
-        var person = "anna"
-        z.auffrischen(object : Pushkonto {
-            override val nutzer get() = person
-            override suspend fun anmelden(marke: String, geraet: String?) = marken.konto(person).anmelden(marke, geraet)
-            override suspend fun abmelden(marke: String) = marken.konto(person).abmelden(marke)
-            override suspend fun aktiv(marke: String) = marken.konto(person).aktiv(marke).also { person = "ben" }
-        })
-        assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
-
         z.auffrischen(marken.konto("anna"))
         assertEquals(mapOf("fcm-2" to "anna"), marken.besitzer)
+    }
+
+    /** Annas Sitzung endet waehrend dieser Frage, und Ben meldet sich an: Die Antwort kann beiden gelten und sagt deshalb nichts. */
+    @Test
+    fun kontowechselWaehrendDerFrage() = runTest {
+        for ((gehoert, anderes) in listOf("anna" to "ben", "ben" to "anna")) {
+            val marken = Marken(backgroundScope)
+            val speicher = speicher(backgroundScope)
+            speicher.edit { it[stringPreferencesKey(PushZentrale.MARKE_SCHLUESSEL)] = "fcm-1" }
+            marken.besitzer["fcm-1"] = gehoert
+            val z = PushZentrale(speicher, Quelle("fcm-2"), { true }, "Pixel von Anna")
+            var person = "anna"
+            z.auffrischen(object : Pushkonto by marken.konto("anna") {
+                override val nutzer get() = person
+                override suspend fun anmelden(marke: String, geraet: String?) = marken.konto(person).anmelden(marke, geraet)
+                override suspend fun aktiv(marke: String) = true.also { person = "ben" }
+            })
+            z.auffrischen(marken.konto(anderes))
+            assertEquals(mapOf("fcm-1" to gehoert), marken.besitzer)
+        }
     }
 
     /** Sonst kaemen weiter Nachrichten, der Schalter stuende auf "aus", und noch einmal ausschalten taete nichts. */

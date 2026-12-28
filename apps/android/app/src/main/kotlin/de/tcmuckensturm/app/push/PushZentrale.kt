@@ -185,7 +185,7 @@ class PushZentrale(
         val vorher = speicher.data.first()
         val alt = vorher[schluessel] ?: return
         if (neu == alt) return
-        val seine = vorher[besitzer]?.let { it == nutzer } ?: (konto.aktiv(alt) == true)
+        val seine = vorher[besitzer]?.let { it == nutzer } ?: (konto.aktiv(alt) == true && konto.nutzer == nutzer)
         if (!seine) return
         merken(alt, nutzer, offen = neu)
         // Bis hier kann schon das naechste Konto angemeldet sein.
