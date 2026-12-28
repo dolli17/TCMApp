@@ -25,6 +25,8 @@ import java.time.ZoneOffset
 object OnboardingLogik {
     const val KICKER = "Konto einrichten"
     const val FREIGESCHALTET_TITEL = "Dein Konto ist freigeschaltet."
+    /** Nach "Fertig". Zu sehen nur, wenn der Haken es nicht war. */
+    const val EINGERICHTET = "Dein Konto ist eingerichtet."
     const val FREIGESCHALTET_TEXT = "Du kannst direkt zum Start oder jetzt noch Angaben ergänzen."
 
     /** Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet". */
@@ -205,6 +207,12 @@ object OnboardingLogik {
      * Knopf ist gesperrt. Einen Text erfindet die App nicht.
      */
     fun mandatEinrichtbar(m: MandatVorschau?): Boolean = m != null && m.moeglich && !m.mandatstext.isNullOrBlank()
+
+    /** Ohne Antwort. Von selbst sieht die App vor dem naechsten Senden nach ([OnboardingModell.nachsehen]). */
+    const val MANDAT_OFFEN = "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Beim nächsten Versuch sieht die App zuerst nach."
+
+    /** Beim Nachsehen steht schon ein Mandat da, aber die Angaben sind inzwischen andere. */
+    const val MANDAT_INZWISCHEN = "Es liegt schon ein Mandat vor. Deine letzten Angaben sind nicht gespeichert."
 
     /** Der Text aus mandat_vorschau; leer, wenn er fehlt (dann ist mandatEinrichtbar falsch). */
     fun mandatstext(m: MandatVorschau?): String = m?.mandatstext?.takeIf { it.isNotBlank() } ?: ""

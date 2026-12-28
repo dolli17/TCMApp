@@ -1,11 +1,15 @@
 package de.tcmuckensturm.app.bildschirme.onboarding
 
+import androidx.lifecycle.ViewModelStore
+import de.tcmuckensturm.app.bildschirme.Abschluss as Haken
+import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.daten.Abschluss
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.daten.Zustimmung
 import de.tcmuckensturm.kern.OnboardingSchrittKey
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -15,6 +19,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -29,10 +36,10 @@ class OnboardingModellTest {
         OnboardingAktionen {
         var geladen = 0
         var abgeschlossen = 0
-        var ladefehler: String? = null
+        var ladefehler: Meldung? = null
 
         override suspend fun laden(): OnboardingZustand? {
-            ladefehler?.let { throw Meldung(it) }
+            ladefehler?.let { throw it }
             return zustaende[minOf(geladen++, zustaende.size - 1)]
         }
         override suspend fun schliesseAb(): Abschluss {
@@ -46,10 +53,11 @@ class OnboardingModellTest {
         override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("")
         override suspend fun setzeMerkmal(code: String, option: String) = Ergebnis.erfolg("")
         override suspend fun entferneMerkmal(code: String) = Ergebnis.erfolg("")
-        override suspend fun passwortSpeichern(neu: String): String? = null
+        override suspend fun passwortSpeichern(neu: String) = Ergebnis.erfolg("")
     }
 
     private var verlassen = 0
+    private val gemeldet = mutableListOf<Pair<String, Boolean>>()
 
     @Before
     fun vorher() {
@@ -61,7 +69,13 @@ class OnboardingModellTest {
         Dispatchers.resetMain()
     }
 
-    private fun modell(e: Ersatz) = OnboardingModell(e) { verlassen++ }.also { it.starten() }
+    private fun modell(e: Ersatz) =
+        OnboardingModell(e, melden = { gemeldet += it.text to it.still }, verlassen = { verlassen++ }).also { it.starten() }
+
+    private val OnboardingModell.weiter get() = stand.value.knoepfe.weiter
+
+    private fun OnboardingModell.weiter(von: OnboardingSchrittKey, haken: Boolean = false, fehler: Knopffehler? = null) =
+        senden(von, haken) { fehler }
 
     @Test
     fun ladenZeigtDenAssistenten() {
@@ -80,7 +94,7 @@ class OnboardingModellTest {
 
     @Test
     fun ladefehlerMitErneutVersuchen() {
-        val e = Ersatz(listOf(start)).apply { ladefehler = "Keine Verbindung zum Server." }
+        val e = Ersatz(listOf(start)).apply { ladefehler = Meldung("Keine Verbindung zum Server.", ohneAntwort = true) }
         val m = modell(e)
         assertEquals(OnboardingLaden.Fehler("Keine Verbindung zum Server."), m.stand.value.laden)
         e.ladefehler = null
@@ -106,7 +120,7 @@ class OnboardingModellTest {
         val gespeichert = OnboardingBeispiel.erledigt(start, OnboardingSchrittKey.STAMMDATEN)
         val e = Ersatz(listOf(start, gespeichert))
         val m = modell(e)
-        assertTrue(m.weiter(OnboardingSchrittKey.STAMMDATEN).ok)
+        m.weiter(OnboardingSchrittKey.STAMMDATEN)
         assertEquals(OnboardingSchrittKey.RECHTLICHES, m.stand.value.schritt)
         assertEquals(OnboardingLaden.Da(gespeichert), m.stand.value.laden)
         assertEquals(0, e.abgeschlossen)
@@ -120,11 +134,11 @@ class OnboardingModellTest {
         assertEquals(1, e.abgeschlossen)
         assertTrue(m.stand.value.freigeschaltet)
         // Wie in iOS: erst die Seite "freigeschaltet", kein Hinweis über dem Schritt.
-        assertTrue(m.stand.value.feiern)
+        assertNotNull(m.stand.value.feiern)
         assertEquals(null, m.stand.value.hinweis)
         assertEquals(OnboardingSchrittKey.EINWILLIGUNGEN, m.stand.value.schritt)
         m.gefeiert()
-        assertFalse(m.stand.value.feiern)
+        assertNull(m.stand.value.feiern)
         m.gefeiert(OnboardingSchrittKey.TENNIS)
         assertEquals(OnboardingSchrittKey.TENNIS, m.stand.value.schritt)
 
@@ -144,8 +158,7 @@ class OnboardingModellTest {
             Abschluss(Ergebnis.fehler("Es fehlt noch: Deine Daten.")),
         )
         val m = modell(e)
-        val r = m.weiter(OnboardingSchrittKey.MANDAT)
-        assertTrue(r.ok)
+        m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
         assertEquals(OnboardingSchrittKey.STAMMDATEN, m.stand.value.schritt)
         assertEquals(Ergebnis.fehler("Es fehlt noch: Deine Daten."), m.stand.value.hinweis)
         assertFalse(m.stand.value.freigeschaltet)
@@ -158,10 +171,130 @@ class OnboardingModellTest {
             start,
             OnboardingSchrittKey.STAMMDATEN, OnboardingSchrittKey.RECHTLICHES, OnboardingSchrittKey.NOTFALLKONTAKT, OnboardingSchrittKey.MANDAT,
         )
-        val e = Ersatz(listOf(fertig), Abschluss(Ergebnis.fehler("Keine Verbindung zum Server.")))
+        val e = Ersatz(listOf(fertig), Abschluss(Ergebnis.fehler("Das geht gerade nicht.")))
         val m = modell(e)
-        assertEquals(Ergebnis.fehler("Keine Verbindung zum Server."), m.weiter(OnboardingSchrittKey.MANDAT))
-        assertEquals(null, m.stand.value.schritt)
+        m.weiter(OnboardingSchrittKey.MANDAT)
+        assertEquals("Das geht gerade nicht.", m.weiter.grund?.text)
+        assertFalse(m.weiter.grund!!.erneut)
+        assertEquals(OnboardingSchrittKey.MANDAT, m.stand.value.schritt)
+        assertNull(m.stand.value.hinweis)
+    }
+
+    /** Fehlt nur die Antwort, sagt die Liste nichts darueber, was fehlt: Der Assistent bleibt, wo er ist. */
+    @Test
+    fun abschlussOhneAntwortSpringtNicht() {
+        val m = modell(Ersatz(listOf(start), Abschluss(Ergebnis.fehler("Keine Verbindung zum Server.", ohneAntwort = true))))
+        m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
+        assertEquals(OnboardingSchrittKey.MANDAT, m.stand.value.schritt)
+        assertTrue(m.weiter.grund!!.erneut)
+        assertTrue("gespeichert ist schon", m.stand.value.knoepfe.gesichert)
+    }
+
+    /** Der Haken steht; erst danach geht es weiter, je Versuch einmal. */
+    @Test
+    fun mitHakenGehtEsErstDanachWeiter() {
+        val m = modell(Ersatz(listOf(start)))
+        m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
+        val vorgang = m.weiter
+        assertTrue(vorgang.bestaetigt)
+        assertNull(m.stand.value.feiern)
+        vorgang.abschliessen(Haken.GESEHEN)
+        assertSame(vorgang, m.stand.value.feiern)
+        assertEquals("die Seite sagt es selbst", emptyList<Pair<String, Boolean>>(), gemeldet)
+    }
+
+    /** In den 580 ms zurueck: In die Pflichtschritte fuehrt nach der Freischaltung kein Weg, also sofort weiter. */
+    @Test
+    fun zurueckBeimHakenDesMandatsZeigtDieFreischaltung() {
+        val m = modell(Ersatz(listOf(start)))
+        m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
+        m.zurueck(OnboardingSchrittKey.NOTFALLKONTAKT)
+        assertNotNull(m.stand.value.feiern)
+        assertEquals(OnboardingSchrittKey.EINWILLIGUNGEN, m.stand.value.schritt)
+    }
+
+    @Test
+    fun zurueckBeimHakenVonFertigBleibtImOnboarding() {
+        val gespeichert = start.copy(onboarding = start.onboarding.copy(mailbenachrichtigung = "keine"))
+        val m = modell(Ersatz(listOf(start, start, gespeichert)))
+        m.weiter(OnboardingSchrittKey.MANDAT)
+        m.weiter(OnboardingSchrittKey.EINSTELLUNGEN, haken = true)
+        val vorgang = m.weiter
+        m.zurueck(OnboardingSchrittKey.TENNIS)
+        // Die Seite geht weg: Der geplante Wechsel kommt nicht mehr.
+        vorgang.zuSehen = false
+        assertEquals(0, verlassen)
+        assertEquals(OnboardingSchrittKey.TENNIS, m.stand.value.schritt)
+        assertFalse(m.weiter.gesperrt)
+        assertEquals(OnboardingLaden.Da(gespeichert), m.stand.value.laden)
+        assertEquals(listOf(OnboardingLogik.EINGERICHTET to false), gemeldet)
+    }
+
+    /** Solange gesendet wird, gehoert die Antwort zu diesem Schritt. */
+    @Test
+    fun beimSendenBleibtDerSchritt() {
+        val m = modell(Ersatz(listOf(start)))
+        val antwort = CompletableDeferred<Knopffehler?>()
+        m.senden(OnboardingSchrittKey.RECHTLICHES, false) { antwort.await() }
+        m.zurueck(OnboardingSchrittKey.STAMMDATEN)
+        // Auch der andere Knopf wartet.
+        m.senden(OnboardingSchrittKey.RECHTLICHES, false, null)
+        assertFalse(m.stand.value.knoepfe.ueberspringen.gesperrt)
+        assertEquals(OnboardingSchrittKey.RECHTLICHES, m.stand.value.schritt)
+        antwort.complete(null)
+        assertEquals(OnboardingSchrittKey.NOTFALLKONTAKT, m.stand.value.schritt)
+    }
+
+    /** "Überspringen" zeigt seinen Fehler selbst, und der naechste Schritt erbt nichts davon. */
+    @Test
+    fun jederKnopfUndJederSchrittHatSeinenEigenenStand() {
+        val e = Ersatz(listOf(start))
+        val m = modell(e)
+        e.ladefehler = Meldung("Keine Verbindung zum Server.", ohneAntwort = true)
+        m.senden(OnboardingSchrittKey.NOTFALLKONTAKT, false, null)
+        assertNull(m.weiter.grund)
+        assertTrue(m.stand.value.knoepfe.ueberspringen.grund!!.erneut)
+        assertFalse(m.stand.value.knoepfe.gesichert)
+        // Wer es anders versucht, hat den Grund gelesen.
+        m.weiter(OnboardingSchrittKey.NOTFALLKONTAKT)
+        assertNull(m.stand.value.knoepfe.ueberspringen.grund)
+        assertNotNull(m.weiter.grund)
+        e.ladefehler = null
+        m.weiter(OnboardingSchrittKey.NOTFALLKONTAKT)
+        assertEquals(OnboardingSchrittKey.MANDAT, m.stand.value.schritt)
+        assertNull(m.weiter.grund)
+        assertFalse(m.weiter.gesperrt)
+    }
+
+    /** Ohne freiwillige Schritte geht es gleich in die Tabs. Dort steht, was kein Haken gezeigt hat. */
+    @Test
+    fun ohneFreiwilligeSchritteInDieTabs() {
+        val nurPflicht = start.copy(
+            onboarding = start.onboarding.copy(schritte = start.schritte.filter { it.key !in OnboardingZustand.NACH_ABSCHLUSS }),
+        )
+        modell(Ersatz(listOf(nurPflicht))).weiter(OnboardingSchrittKey.MANDAT)
+        assertEquals(1, verlassen)
+        val m = modell(Ersatz(listOf(nurPflicht)))
+        m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
+        m.weiter.abschliessen(Haken.GESEHEN)
+        assertEquals(2, verlassen)
+        assertEquals(listOf(OnboardingLogik.FREIGESCHALTET_TITEL to false, OnboardingLogik.FREIGESCHALTET_TITEL to true), gemeldet)
+        // Bis die Tabs da sind, fuehrt nichts mehr weg.
+        m.zurueck(OnboardingSchrittKey.NOTFALLKONTAKT)
+        assertEquals(OnboardingSchrittKey.MANDAT, m.stand.value.schritt)
+    }
+
+    /** Endet das Modell mit seinem Konto, waehrend der Haken steht, bringt das niemand anderen in die Tabs. */
+    @Test
+    fun nachDemEndeDesKontosFuehrtDerHakenNirgendsHin() {
+        val speicher = ViewModelStore()
+        val m = modell(Ersatz(listOf(start))).also { speicher.put("m", it) }
+        m.weiter(OnboardingSchrittKey.MANDAT)
+        m.weiter(OnboardingSchrittKey.EINSTELLUNGEN, haken = true)
+        speicher.clear()
+        m.weiter.zuSehen = false
+        assertEquals(0, verlassen)
+        assertEquals(emptyList<Pair<String, Boolean>>(), gemeldet)
     }
 
     @Test

@@ -41,14 +41,10 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.Icons
@@ -77,6 +73,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -94,18 +91,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.Abschluss
+import de.tcmuckensturm.app.bildschirme.Ansage
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattAblauf
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kapsel
-import de.tcmuckensturm.app.bildschirme.knopf
-import de.tcmuckensturm.app.daten.Abschluss
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopfaufschrift
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
+import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.eingabenStehen
+import de.tcmuckensturm.app.bildschirme.eintauchen
+import de.tcmuckensturm.app.bildschirme.ladezustand
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis as Rueckmeldung
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
+import de.tcmuckensturm.app.daten.Abschluss as Freischaltung
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.Meldung
@@ -115,14 +129,15 @@ import de.tcmuckensturm.app.daten.Zustimmung
 import de.tcmuckensturm.app.push.PushSchalter
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.Sitzung
+import de.tcmuckensturm.app.start.StartZiel
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 // ---- Was die Schritte brauchen ----------------------------------------------
@@ -131,7 +146,7 @@ import kotlinx.coroutines.launch
 interface OnboardingAktionen {
     /** Wirft eine Meldung; null ohne Mitglied. */
     suspend fun laden(): OnboardingZustand?
-    suspend fun schliesseAb(): Abschluss
+    suspend fun schliesseAb(): Freischaltung
     suspend fun speichereStammdaten(werte: Map<String, String>): Ergebnis
     suspend fun akzeptiereDokumente(texte: List<Zustimmung>): Ergebnis
     suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String): Ergebnis
@@ -140,14 +155,13 @@ interface OnboardingAktionen {
     suspend fun setzeMerkmal(code: String, option: String): Ergebnis
     suspend fun entferneMerkmal(code: String): Ergebnis
 
-    /** null bei Erfolg, sonst der Text fuer die Anzeige. */
-    suspend fun passwortSpeichern(neu: String): String?
+    suspend fun passwortSpeichern(neu: String): Ergebnis
 }
 
 /** Im Betrieb: Onboardingdaten, Merkmale ueber Kontodaten, das Passwort ueber die Sitzung. */
 class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
     private val daten = Onboardingdaten(sitzung.client)
-    private val konto = Kontodaten(sitzung.client, geprueft = false)
+    private val konto = Kontodaten(sitzung.client)
 
     override suspend fun laden() = daten.laden()
     override suspend fun schliesseAb() = daten.schliesseAb()
@@ -160,7 +174,9 @@ class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
     override suspend fun speichereTennis(lk: String, nuligaId: String) = daten.speichereTennis(lk, nuligaId)
     override suspend fun setzeMerkmal(code: String, option: String) = konto.setzeMerkmal(code, option = option)
     override suspend fun entferneMerkmal(code: String) = konto.entferneMerkmal(code)
-    override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu)?.text
+    override suspend fun passwortSpeichern(neu: String) =
+        sitzung.passwortSpeichern(neu)?.let { Ergebnis.fehler(it.text, "passwort".takeUnless { _ -> it.ohneAntwort }, it.ohneAntwort) }
+            ?: Ergebnis.erfolg("")
 }
 
 // ---- Stand und Ablauf -------------------------------------------------------
@@ -171,6 +187,26 @@ sealed interface OnboardingLaden {
     data class Da(val zustand: OnboardingZustand) : OnboardingLaden
 }
 
+/**
+ * Die Vorgaenge hinter "Weiter" und "Überspringen". Jeder Schritt bekommt beim Betreten neue, damit er weder Laden noch
+ * Grund vom vorigen erbt.
+ */
+@Stable
+class Schrittknoepfe {
+    internal val blatt = Blatt()
+    val weiter: Knopfvorgang get() = blatt.vorgang
+    val ueberspringen = Knopfvorgang()
+
+    /** Der Schritt ist bestaetigt gespeichert, danach scheiterte etwas: Offen ist nur noch der Rest. */
+    var gesichert by mutableStateOf(false)
+        internal set
+
+    internal fun beenden() {
+        weiter.beenden()
+        ueberspringen.beenden()
+    }
+}
+
 data class OnboardingStand(
     val laden: OnboardingLaden = OnboardingLaden.Laeuft,
     /** Der gewaehlte Schritt; null heisst: der erste offene Pflichtschritt. */
@@ -178,12 +214,15 @@ data class OnboardingStand(
     /** In dieser Sitzung freigeschaltet: die freiwilligen Schritte folgen noch, obwohl abgeschlossen_am schon gesetzt ist. */
     val freigeschaltet: Boolean = false,
     val hinweis: Ergebnis? = null,
-    /** Gerade freigeschaltet: die Seite "freigeschaltet" mit den freiwilligen Schritten. */
-    val feiern: Boolean = false,
+    /** Gerade freigeschaltet, von diesem Vorgang: die Seite "freigeschaltet" mit den freiwilligen Schritten. */
+    val feiern: Knopfvorgang? = null,
+    val knoepfe: Schrittknoepfe = Schrittknoepfe(),
 )
 
 class OnboardingModell(
     private val aktionen: OnboardingAktionen,
+    /** Was die Tabs noch sagen muessen, wenn es dort weitergeht. */
+    private val melden: (Rueckmeldung) -> Unit = {},
     /** Fertig oder kein Mitglied: Sitzung.onboardingVerlassen(). */
     private val verlassen: () -> Unit,
 ) : ViewModel() {
@@ -217,86 +256,157 @@ class OnboardingModell(
         }
     }
 
-    /** Neu lesen und im Schritt bleiben; ein Fehler beim Lesen aendert nichts. */
-    suspend fun neuLaden() {
-        try {
-            aktionen.laden()?.let { neu -> _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) } }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-        }
-    }
-
-    /** Weg von der Seite "freigeschaltet": zum naechsten Schritt oder zum angetippten. */
-    fun gefeiert(zu: OnboardingSchrittKey? = null) {
-        _stand.update { it.copy(feiern = false, schritt = zu ?: it.schritt) }
-    }
-
-    fun zurueck(zu: OnboardingSchrittKey) {
-        _stand.update { it.copy(schritt = zu, hinweis = null) }
+    /** Neu lesen und im Schritt bleiben; null, wenn das nicht ging. Zu sehen ist es erst mit dem Ergebnis des Versuchs. */
+    suspend fun neuLaden(): OnboardingZustand? = try {
+        aktionen.laden()?.also { neu -> _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) } }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /**
-     * Nach dem Speichern eines Schritts: neu laden, beim Verlassen des Mandats
-     * freischalten, dann zum naechsten Schritt. Der Zustand wird neu gelesen,
-     * weil sich mit dem Geburtsdatum die Schritte aendern koennen. Laeuft im
-     * Modell weiter, auch wenn der Schritt, der es ausloeste, schon weg ist.
+     * Der Stand, auf dem ein Versuch aufbaut. Ab dem zweiten neu gelesen, denn der vorige kam vielleicht an, auch wenn
+     * die Antwort fehlte. Geht das nicht, scheitert der Versuch, bevor er etwas sendet.
      */
-    suspend fun weiter(von: OnboardingSchrittKey): Ergebnis = viewModelScope.async { weiterIntern(von) }.await()
+    suspend fun nachsehen(): OnboardingZustand {
+        val bisher = (_stand.value.laden as OnboardingLaden.Da).zustand
+        if (_stand.value.knoepfe.weiter.nummer < 2) return bisher
+        return aktionen.laden()?.also { neu -> _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) } } ?: bisher
+    }
 
-    private suspend fun weiterIntern(aktuell: OnboardingSchrittKey): Ergebnis {
-        val neu = try {
-            aktionen.laden()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return Ergebnis.fehler(Meldung.aus(e).text)
+    /** Weg von der Seite "freigeschaltet": zum naechsten Schritt oder zum angetippten. */
+    fun gefeiert(zu: OnboardingSchrittKey? = null) = wechseln { it.copy(feiern = null, schritt = zu ?: it.schritt) }
+
+    /** Solange gesendet wird, bleibt der Schritt: Die Antwort gehoert zu ihm. Steht der Haken, geht es sofort. */
+    fun zurueck(zu: OnboardingSchrittKey) {
+        val s = _stand.value
+        val haken = s.knoepfe.weiter
+        if (haken.laeuft || s.knoepfe.ueberspringen.laeuft || haken.abschluss != null) return
+        val bestaetigt = haken.bestaetigt
+        haken.abschliessen(Abschluss.VERLASSEN)
+        // Gerade freigeschaltet: In die Pflichtschritte fuehrt kein Weg zurueck, der Haken fuehrte schon weiter.
+        if (!bestaetigt || s.freigeschaltet) wechseln { it.copy(schritt = zu, hinweis = null) }
+    }
+
+    private fun wechseln(neu: (OnboardingStand) -> OnboardingStand) = _stand.update { neu(it).copy(knoepfe = Schrittknoepfe()) }
+
+    /**
+     * Ein Tipp auf "Weiter" speichert erst (`speichern` nennt den Fehler oder null), einer auf "Überspringen" geht
+     * gleich weiter. `haken`: Der Knopf zeigt den Erfolg, bevor es weitergeht.
+     */
+    fun senden(von: OnboardingSchrittKey, haken: Boolean, speichern: (suspend () -> Knopffehler?)?) {
+        val knoepfe = _stand.value.knoepfe
+        val vorgang = if (speichern != null) knoepfe.weiter else knoepfe.ueberspringen
+        val anderer = if (speichern != null) knoepfe.ueberspringen else knoepfe.weiter
+        if (anderer.gesperrt) return
+        anderer.fehlerVerwerfen()
+        // Der neue Stand nennt vielleicht einen anderen offenen Schritt. Gewechselt wird erst mit dem Ergebnis.
+        _stand.update { it.copy(schritt = von) }
+        vorgang.senden {
+            var gespeichert = false
+            val ergebnis = try {
+                val fehler = speichern?.invoke()
+                gespeichert = speichern != null && fehler == null
+                fehler?.let(Knopfstand::Gescheitert) ?: weiter(von, vorgang, haken)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val m = Meldung.aus(e)
+                Knopfstand.Gescheitert(Knopffehler(m.text, erneut = m.ohneAntwort, ohneAntwort = m.ohneAntwort))
+            }
+            if (gespeichert && ergebnis is Knopfstand.Gescheitert) knoepfe.gesichert = true
+            ergebnis
         }
+    }
+
+    /**
+     * Nach dem Speichern eines Schritts: neu laden, beim Verlassen des Mandats freischalten, dann zum naechsten
+     * Schritt. Der Zustand wird neu gelesen, weil sich mit dem Geburtsdatum die Schritte aendern koennen.
+     */
+    private suspend fun weiter(von: OnboardingSchrittKey, vorgang: Knopfvorgang, haken: Boolean): Knopfstand {
+        val neu = aktionen.laden()
         if (neu == null) {
             verlassen()
-            return Ergebnis.erfolg("")
+            return Knopfstand.Erfolg
         }
-        _stand.update { it.copy(laden = OnboardingLaden.Da(neu), hinweis = null) }
-
         val liste = neu.schritte
-        val hier = liste.indexOfFirst { it.key == aktuell }.coerceAtLeast(0)
-        val grenze = OnboardingLogik.letzterVorAbschluss(liste)
-
-        if (!_stand.value.freigeschaltet && hier >= grenze) {
-            val abschluss = aktionen.schliesseAb()
-            if (!abschluss.ergebnis.ok) {
+        val hier = liste.indexOfFirst { it.key == von }.coerceAtLeast(0)
+        val schaltetFrei = !_stand.value.freigeschaltet && hier >= OnboardingLogik.letzterVorAbschluss(liste)
+        if (schaltetFrei) {
+            val abschluss = aktionen.schliesseAb().ergebnis
+            if (!abschluss.ok) {
                 // Die Datenbank nennt, was fehlt; der Assistent springt zum ersten offenen Pflichtschritt.
-                val ziel = neu.naechsterPflichtschritt ?: return abschluss.ergebnis
-                _stand.update { it.copy(schritt = ziel, hinweis = abschluss.ergebnis) }
-                return Ergebnis.erfolg("")
+                val ziel = neu.naechsterPflichtschritt?.takeUnless { it == von || abschluss.ohneAntwort }
+                if (ziel == null) {
+                    _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
+                    return Knopfstand.Gescheitert(abschluss.grund())
+                }
+                wechseln { it.copy(laden = OnboardingLaden.Da(neu), schritt = ziel, hinweis = abschluss) }
+                return Knopfstand.Erfolg
             }
-            _stand.update { it.copy(freigeschaltet = true, feiern = hier + 1 < liste.size) }
         }
-
-        if (hier + 1 >= liste.size) {
-            verlassen()
-            return Ergebnis.erfolg("")
+        val naechster = liste.getOrNull(hier + 1)?.key
+        val text = if (schaltetFrei) OnboardingLogik.FREIGESCHALTET_TITEL else OnboardingLogik.EINGERICHTET
+        val wechsel = wechsel@{
+            // Der Haken kann noch enden, wenn schon das naechste Konto da ist.
+            if (!viewModelScope.isActive) return@wechsel
+            _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
+            if (naechster == null && (haken || schaltetFrei)) melden(Rueckmeldung(ok = true, text, still = vorgang.abschluss == Abschluss.GESEHEN))
+            when {
+                // Jemand ging im letzten Schritt zurueck: Dann bleibt das Onboarding offen.
+                vorgang.abschluss == Abschluss.VERLASSEN && !schaltetFrei -> Unit
+                naechster == null -> verlassen()
+                else -> wechseln {
+                    it.copy(
+                        schritt = naechster,
+                        hinweis = null,
+                        freigeschaltet = it.freigeschaltet || schaltetFrei,
+                        feiern = vorgang.takeIf { schaltetFrei },
+                    )
+                }
+            }
         }
-        _stand.update { it.copy(schritt = liste[hier + 1].key) }
-        return Ergebnis.erfolg("")
+        if (haken) return Knopfstand.Geschafft(text, danach = wechsel)
+        wechsel()
+        return Knopfstand.Erfolg
     }
+
+    override fun onCleared() = _stand.value.knoepfe.beenden()
 }
 
 /** Was jeder Schritt braucht (SchrittEigenschaften in onboarding.tsx). */
 class OnboardingKontext(
     val zustand: OnboardingZustand,
     val aktionen: OnboardingAktionen,
-    val weiter: suspend () -> Ergebnis,
-    val zurueck: (() -> Unit)?,
-    val ueberspringen: (suspend () -> Ergebnis)?,
+    val knoepfe: Schrittknoepfe,
+    /** Nichts mehr zu speichern: Der Schritt war schon erledigt oder ist es seit einem Versuch, dessen Rest scheiterte. */
+    val erledigt: Boolean,
+    /** [OnboardingModell.senden] fuer diesen Schritt. */
+    val senden: (haken: Boolean, speichern: (suspend () -> Knopffehler?)?) -> Unit,
+    val freiwillig: Boolean,
     val letzter: Boolean,
     /** "/satzung" -> Adresse im Web; ohne Basisadresse (lokal) null. */
     val webLink: (String) -> String?,
     /** "Mitteilungen aufs Handy" mit Erklaerung; in den Screenshot-Tests ohne Geraet. */
     val pushSchalter: @Composable (beschreibung: String) -> Unit,
-    /** Den Zustand neu lesen, ohne den Schritt zu wechseln (etwa nach einer neuen Fassung). */
-    val neuLaden: suspend () -> Unit = {},
-)
+    /** [OnboardingModell.nachsehen] */
+    val nachsehen: suspend () -> OnboardingZustand,
+    /** [OnboardingModell.neuLaden] */
+    val neuLaden: suspend () -> OnboardingZustand?,
+) {
+    val vorgang: Knopfvorgang get() = knoepfe.weiter
+}
+
+/**
+ * Warum es nicht geklappt hat. `offen`: was ohne Antwort zuerst zu pruefen ist. Ohne Angabe ergibt ein zweiter Versuch
+ * denselben Stand, und der Knopf laedt dazu ein.
+ */
+internal fun Ergebnis.grund(offen: String? = null) =
+    Knopffehler(offen.takeIf { ohneAntwort } ?: meldung, erneut = ohneAntwort && offen == null, feld = feld, ohneAntwort = ohneAntwort)
+
+/** Fuer Schritte ohne mehr als das: null, wenn gespeichert ist. */
+internal fun Ergebnis.fehler(offen: String? = null): Knopffehler? = if (ok) null else grund(offen)
 
 // ---- Bildschirm -------------------------------------------------------------
 
@@ -305,7 +415,14 @@ fun OnboardingBildschirm() {
     val sitzung = LocalSitzung.current
     val scope = rememberCoroutineScope()
     val aktionen = remember(sitzung) { SitzungsOnboarding(sitzung) }
-    val modell = viewModel { OnboardingModell(aktionen) { sitzung.onboardingVerlassen() } }
+    val modell = viewModel {
+        OnboardingModell(
+            aktionen,
+            // Nicht ueber der Anmeldung und nicht ueber einem Link, der inzwischen offen ist.
+            melden = { if (sitzung.ziel.value == StartZiel.Onboarding && sitzung.passwort.value == null) sitzung.melden(it) },
+            verlassen = sitzung::onboardingVerlassen,
+        )
+    }
     val stand by modell.stand.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { modell.starten() }
@@ -315,7 +432,7 @@ fun OnboardingBildschirm() {
         OnboardingAnsicht(
             stand = stand,
             aktionen = aktionen,
-            weiter = modell::weiter,
+            senden = modell::senden,
             zurueck = modell::zurueck,
             erneut = modell::erstesLaden,
             webLink = sitzung.umgebung::webLink,
@@ -324,6 +441,7 @@ fun OnboardingBildschirm() {
             pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
             gefeiert = modell::gefeiert,
             verlassen = sitzung::onboardingVerlassen,
+            nachsehen = modell::nachsehen,
             neuLaden = modell::neuLaden,
         )
     }
@@ -334,14 +452,14 @@ fun OnboardingBildschirm() {
 fun OnboardingAnsicht(
     stand: OnboardingStand,
     aktionen: OnboardingAktionen,
-    weiter: suspend (OnboardingSchrittKey) -> Ergebnis,
+    senden: (OnboardingSchrittKey, haken: Boolean, speichern: (suspend () -> Knopffehler?)?) -> Unit,
     zurueck: (OnboardingSchrittKey) -> Unit,
     erneut: () -> Unit,
     webLink: (String) -> String?,
     abmelden: () -> Unit,
     pushSchalter: @Composable (String) -> Unit,
-    /** Den Zustand neu lesen und im Schritt bleiben. */
-    neuLaden: suspend () -> Unit = {},
+    nachsehen: suspend () -> OnboardingZustand = { (stand.laden as OnboardingLaden.Da).zustand },
+    neuLaden: suspend () -> OnboardingZustand? = { null },
     /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
     gefeiert: (OnboardingSchrittKey?) -> Unit = {},
     verlassen: () -> Unit = {},
@@ -355,20 +473,24 @@ fun OnboardingAnsicht(
             CircularProgressIndicator(color = TcmTheme.farben.blue)
         }
         is OnboardingLaden.Fehler ->
-            OnboardingRahmen(OnboardingLogik.KICKER, "Das hat nicht geklappt", fusszeile = fuss, abmelden = abmelden) {
+            OnboardingRahmen(OnboardingLogik.KICKER, "Das hat nicht geklappt", fusszeile = fuss, abmelden = abmelden, mitKnoepfen = false) {
                 FehlerKarte(laden.text, erneut = erneut)
             }
-        is OnboardingLaden.Da -> if (stand.feiern) {
+        is OnboardingLaden.Da -> if (stand.feiern != null) {
             // Zurueck geht zum naechsten Schritt, nicht aus der App.
             BackHandler { gefeiert(null) }
             FreigeschaltetSeite(
                 OnboardingLogik.freiwillige(laden.zustand),
+                vorgang = stand.feiern,
                 weiter = { gefeiert(null) },
                 oeffnen = { gefeiert(it) },
                 ueberspringen = verlassen,
             )
         } else {
-            val zustand = laden.zustand
+            val knoepfe = stand.knoepfe
+            // Was der eigene Versuch neu liest, zeigt der Schritt erst mit dessen Ergebnis.
+            val zustand = knoepfe.blatt.fest(laden.zustand)
+            BlattAblauf(knoepfe.blatt, melden = { _, _ -> }, weg = {})
             val schritte = zustand.schritte
             val (aktuell, index) = OnboardingLogik.aktuell(stand.schritt, zustand)
             val info = schritte[index]
@@ -378,12 +500,14 @@ fun OnboardingAnsicht(
             val kontext = OnboardingKontext(
                 zustand = zustand,
                 aktionen = aktionen,
-                weiter = { weiter(aktuell) },
-                zurueck = zurueckZu,
-                ueberspringen = if (info.pflicht) null else ({ weiter(aktuell) }),
+                knoepfe = knoepfe,
+                erledigt = zustand.erledigt(aktuell) || knoepfe.gesichert,
+                senden = { haken, speichern -> senden(aktuell, haken, speichern) },
+                freiwillig = !info.pflicht,
                 letzter = index == schritte.size - 1,
                 webLink = webLink,
                 pushSchalter = pushSchalter,
+                nachsehen = nachsehen,
                 neuLaden = neuLaden,
             )
             BackHandler(enabled = zurueckZu != null) { zurueckZu?.invoke() }
@@ -397,7 +521,7 @@ fun OnboardingAnsicht(
                 abmelden = abmelden,
                 zurueck = zurueckZu,
             ) {
-                if (aktuell != OnboardingSchrittKey.PASSWORT || !zustand.erledigt(aktuell)) {
+                if (aktuell != OnboardingSchrittKey.PASSWORT || !kontext.erledigt) {
                     Text(
                         OnboardingLogik.einleitung(aktuell),
                         style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
@@ -407,15 +531,20 @@ fun OnboardingAnsicht(
                 stand.hinweis?.let { Hinweis(it.meldung, ok = it.ok) }
                 // Je Schritt ein frisches Formular.
                 key(aktuell) {
-                    when (aktuell) {
-                        OnboardingSchrittKey.PASSWORT -> SchrittPasswort(kontext)
-                        OnboardingSchrittKey.STAMMDATEN -> SchrittStammdaten(kontext)
-                        OnboardingSchrittKey.RECHTLICHES -> SchrittRechtliches(kontext)
-                        OnboardingSchrittKey.NOTFALLKONTAKT -> SchrittNotfallkontakt(kontext)
-                        OnboardingSchrittKey.MANDAT -> SchrittMandat(kontext)
-                        OnboardingSchrittKey.EINWILLIGUNGEN -> SchrittEinwilligungen(kontext)
-                        OnboardingSchrittKey.TENNIS -> SchrittTennis(kontext)
-                        OnboardingSchrittKey.EINSTELLUNGEN -> SchrittEinstellungen(kontext)
+                    Column(
+                        Modifier.eingabenStehen(knoepfe.weiter).eingabenStehen(knoepfe.ueberspringen),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        when (aktuell) {
+                            OnboardingSchrittKey.PASSWORT -> SchrittPasswort(kontext)
+                            OnboardingSchrittKey.STAMMDATEN -> SchrittStammdaten(kontext)
+                            OnboardingSchrittKey.RECHTLICHES -> SchrittRechtliches(kontext)
+                            OnboardingSchrittKey.NOTFALLKONTAKT -> SchrittNotfallkontakt(kontext)
+                            OnboardingSchrittKey.MANDAT -> SchrittMandat(kontext)
+                            OnboardingSchrittKey.EINWILLIGUNGEN -> SchrittEinwilligungen(kontext)
+                            OnboardingSchrittKey.TENNIS -> SchrittTennis(kontext)
+                            OnboardingSchrittKey.EINSTELLUNGEN -> SchrittEinstellungen(kontext)
+                        }
                     }
                 }
             }
@@ -445,6 +574,7 @@ fun OnboardingRahmen(
     fusszeile: @Composable () -> Unit = {},
     abmelden: (() -> Unit)? = null,
     zurueck: (() -> Unit)? = null,
+    mitKnoepfen: Boolean = true,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -492,29 +622,28 @@ fun OnboardingRahmen(
                 }
             }
         }
-        Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Entwurf.rand)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(kicker.uppercase(), style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.blueInk)
-                Text(
-                    titel,
-                    style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 35.sp),
-                    color = f.ink,
-                    modifier = Modifier.semantics { heading() },
-                )
+        val seite: @Composable ColumnScope.() -> Unit = {
+            Column(
+                Modifier.padding(horizontal = Entwurf.rand).padding(top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(kicker.uppercase(), style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.blueInk)
+                    Text(
+                        titel,
+                        style = Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 35.sp),
+                        color = f.ink,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+                CompositionLocalProvider(LocalFussplatz provides platz) { inhalt() }
+                fusszeile()
             }
-            CompositionLocalProvider(LocalFussplatz provides platz) { inhalt() }
-            fusszeile()
         }
-        platz.inhalt?.let { knoepfe ->
-            Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            Box(Modifier.padding(horizontal = Entwurf.rand).padding(top = 12.dp, bottom = 8.dp)) { knoepfe() }
+        if (mitKnoepfen) {
+            SeiteMitLeiste({ platz.inhalt?.invoke() }, Modifier.weight(1f), inhalt = seite)
+        } else {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), content = seite)
         }
     }
 }
@@ -545,54 +674,44 @@ private fun Verweis(text: String, aktion: () -> Unit) {
 // ---- Bausteine --------------------------------------------------------------
 
 /**
- * Weiter und Ueberspringen; Zurueck steht oben im Kopf. Ein Fehler beim
- * Speichern bleibt hier stehen; geht es weiter, verschwindet der Schritt ohnehin.
+ * Weiter und Ueberspringen; Zurueck steht oben im Kopf. Jeder zeigt nur, was er selbst tut, gesperrt sind sie zusammen.
+ * `haken`: Der Erfolg ist am Knopf zu sehen, bevor es weitergeht.
  */
 @Composable
 fun OnboardingKnoepfe(
     k: OnboardingKontext,
     weiterText: String = "Weiter",
     gesperrt: Boolean = false,
-    speichern: suspend () -> Ergebnis,
+    haken: Boolean = false,
+    speichern: suspend () -> Knopffehler?,
 ) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
-    var laeuft by remember { mutableStateOf(false) }
-    var meldung by remember { mutableStateOf<String?>(null) }
-
-    val los: (suspend () -> Ergebnis) -> Unit = los@{ tun ->
-        if (laeuft) return@los
-        laeuft = true
-        meldung = null
-        scope.launch {
-            val r = tun()
-            laeuft = false
-            if (!r.ok) meldung = r.meldung
-        }
-    }
-
-    val speichernJetzt by rememberUpdatedState(speichern)
     val knoepfe: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            meldung?.let {
-                Row(
-                    Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
-                    Text(it, style = Entwurf.subheadline, color = f.redInk)
-                }
+        // Ein Punkt mehr: Die Linie der Leiste liegt auf ihrem Rand.
+        Column(
+            Modifier.padding(top = 1.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            KnopfGruppe(k.vorgang, inLeiste = true) { bild ->
+                GrossKnopf(weiterText, Modifier.ruht(k.knoepfe.ueberspringen), gesperrt = gesperrt, bild = bild) { k.senden(haken, speichern) }
             }
-            GrossKnopf(weiterText, laeuft = laeuft, gesperrt = gesperrt) { los { speichernJetzt() } }
-            k.ueberspringen?.let { ueberspringen ->
-                Box(
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .knopf(Kapsel, Color.Transparent, gesperrt = laeuft, haptik = false) { los(ueberspringen) }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Überspringen", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.blueInk)
+            if (k.freiwillig) {
+                KnopfGruppe(k.knoepfe.ueberspringen, inLeiste = true) { bild ->
+                    val druck = rememberKnopfdruck(haptik = false, vorgang = bild.vorgang)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .ruht(k.vorgang)
+                                .druckbar(druck) { k.senden(false, null) }
+                                .eintauchen(druck, Kapsel, Color.Transparent, bild = bild, getoent = f.blueInk)
+                                .ladezustand(bild)
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Knopfaufschrift("Überspringen", f.blueInk, bild, stil = Entwurf.schrift(17.sp, FontWeight.SemiBold))
+                        }
+                    }
                 }
             }
         }
@@ -609,6 +728,9 @@ fun OnboardingKnoepfe(
         }
     }
 }
+
+/** Fuer TalkBack abgeschaltet, solange der andere Knopf arbeitet; grau wird er dafuer nicht. */
+private fun Modifier.ruht(anderer: Knopfvorgang): Modifier = semantics { if (anderer.gesperrt) disabled() }
 
 /** Ein Schalter als Karte: fett die Beschriftung, darunter die Erklaerung. Die ganze Karte schaltet. */
 @Composable
@@ -646,13 +768,19 @@ fun OnboardingSchalter(
 @Composable
 fun FreigeschaltetSeite(
     schritte: List<OnboardingLogik.Freiwillig>,
+    /** Der Vorgang, der freigeschaltet hat. War sein Haken schon zu spueren, bleibt es dabei. */
+    vorgang: Knopfvorgang,
     weiter: () -> Unit,
     oeffnen: (OnboardingSchrittKey) -> Unit,
     ueberspringen: () -> Unit,
 ) {
     val f = TcmTheme.farben
     val haptik = LocalHapticFeedback.current
-    LaunchedEffect(Unit) { haptik.performHapticFeedback(HapticFeedbackType.Confirm) }
+    LifecycleResumeEffect(vorgang) {
+        vorgang.spueren(haptik)
+        onPauseOrDispose {}
+    }
+    Ansage(OnboardingLogik.FREIGESCHALTET_TITEL.takeIf { vorgang.angesagt != vorgang.nummer }) { vorgang.angesagt = vorgang.nummer }
     MittelSeite(
         titel = OnboardingLogik.FREIGESCHALTET_TITEL,
         text = AnnotatedString(OnboardingLogik.FREIGESCHALTET_TEXT),

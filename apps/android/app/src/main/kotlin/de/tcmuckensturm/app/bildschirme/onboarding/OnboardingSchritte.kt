@@ -2,9 +2,9 @@
  * Die Schritte des Onboardings (die Schritt-Komponenten in onboarding.tsx,
  * Bildschirme/Onboarding/OnboardingSchritte.swift der iOS-App)
  *
- * Jeder Schritt haelt sein Formular selbst und ruft beim Weiter erst seine
- * RPC, dann `k.weiter`. Ein Fehler mit Feld steht rot am Feld; sobald man
- * dort tippt, verschwindet er (useFeldfehler).
+ * Jeder Schritt haelt sein Formular selbst und speichert beim Weiter ueber
+ * seine RPC; den Rest erledigt das OnboardingModell. Ein Fehler mit Feld steht
+ * rot am Feld, jeder andere am Knopf; sobald man tippt, verschwindet er.
  *
  * Eingaben mit `retain`: Sie ueberstehen eine neu gebaute Activity, kommen aber
  * nie in deren gespeicherten Zustand - den koennte schon das naechste Konto lesen.
@@ -12,9 +12,6 @@
 
 package de.tcmuckensturm.app.bildschirme.onboarding
 
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.runtime.withFrameNanos
 import de.tcmuckensturm.app.bildschirme.WahlFelder
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.Symbol
@@ -84,11 +81,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.HakenZeile
-import de.tcmuckensturm.app.daten.Ergebnis
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.konto.KontoLogik
+import de.tcmuckensturm.app.bildschirme.zeigtFehler
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.Iban
 import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.OnboardingSchrittKey
@@ -143,44 +143,45 @@ private fun RundHaken(an: Boolean, groesse: Dp = 26.dp) {
 
 @Composable
 fun SchrittPasswort(k: OnboardingKontext) {
-    if (k.zustand.erledigt(OnboardingSchrittKey.PASSWORT)) {
+    if (k.erledigt) {
         SchrittHinweis("Dein Passwort ist gesetzt.", ok = true)
-        OnboardingKnoepfe(k, speichern = k.weiter)
+        OnboardingKnoepfe(k) { null }
         return
     }
+    val vorgang = k.vorgang
     var passwort by retain { mutableStateOf("") }
     var wiederholung by retain { mutableStateOf("") }
-    var fehler by remember { mutableStateOf<Profil.Fehler?>(null) }
-
-    val speichern: suspend () -> Ergebnis = speichern@{
-        // Dieselben Regeln wie "Passwort festlegen".
-        PasswortRegeln.pruefen(passwort, wiederholung)?.let { text ->
-            fehler = Profil.Fehler(if (text == PasswortTexte.ZU_KURZ) "passwort" else "wiederholung", text)
-            return@speichern Ergebnis.erfolg("")
-        }
-        k.aktionen.passwortSpeichern(passwort)?.let { text ->
-            fehler = Profil.Fehler("passwort", text)
-            return@speichern Ergebnis.erfolg("")
-        }
-        k.weiter()
-    }
+    var unbeantwortet by retain { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RahmenFeld(
-            "Neues Passwort", passwort, { if (fehler?.feld == "passwort") fehler = null; passwort = it },
+            "Neues Passwort", passwort, vorgang.eingabe { passwort = it },
+            modifier = Modifier.zeigtFehler(vorgang, "passwort"),
             geheim = true, inhaltsTyp = ContentType.NewPassword,
-            fehler = fehler?.takeIf { it.feld == "passwort" }?.meldung,
+            fehler = vorgang.feldfehler("passwort"),
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
         )
         RahmenFeld(
-            "Passwort wiederholen", wiederholung, { if (fehler?.feld == "wiederholung") fehler = null; wiederholung = it },
+            // "Zu kurz" haengt nicht an der Wiederholung.
+            "Passwort wiederholen", wiederholung, vorgang.eingabe("wiederholung") { wiederholung = it },
+            modifier = Modifier.zeigtFehler(vorgang, "wiederholung"),
             geheim = true, inhaltsTyp = ContentType.NewPassword,
-            fehler = fehler?.takeIf { it.feld == "wiederholung" }?.meldung,
+            fehler = vorgang.feldfehler("wiederholung"),
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         )
         Fuss(PasswortTexte.SETZEN_UNTERZEILE)
     }
-    OnboardingKnoepfe(k, speichern = speichern)
+    OnboardingKnoepfe(k) knoepfe@{
+        // Dieselben Regeln wie "Passwort festlegen".
+        PasswortRegeln.pruefen(passwort, wiederholung)?.let { text ->
+            return@knoepfe Knopffehler(text, feld = if (text == PasswortTexte.ZU_KURZ) "passwort" else "wiederholung")
+        }
+        // Kam es ohne Antwort doch an, lehnte der Server dasselbe Passwort jetzt ab.
+        if (passwort == unbeantwortet && k.nachsehen().erledigt(OnboardingSchrittKey.PASSWORT)) return@knoepfe null
+        val r = k.aktionen.passwortSpeichern(passwort)
+        if (r.ohneAntwort) unbeantwortet = passwort
+        r.fehler(offen = PasswortTexte.PASSWORT_OFFEN)
+    }
 }
 
 // ---- Stammdaten -------------------------------------------------------------
@@ -188,21 +189,14 @@ fun SchrittPasswort(k: OnboardingKontext) {
 @Composable
 fun SchrittStammdaten(k: OnboardingKontext) {
     val werte = retain { mutableStateMapOf<String, String>().apply { putAll(OnboardingLogik.stammdatenWerte(k.zustand.profil)) } }
-    var fehler by remember { mutableStateOf<Profil.Fehler?>(null) }
-
-    val felder = remember { OnboardingLogik.stammdatenFelder.associateWith { BringIntoViewRequester() } }
-
-    suspend fun zeigeFehler(f: Profil.Fehler) {
-        fehler = f
-        withFrameNanos { }
-        felder.getValue(f.feld).bringIntoView()
-    }
-
+    val vorgang = k.vorgang
     val setzen: (String, String) -> Unit = { name, wert ->
-        fehler = OnboardingLogik.restfehler(fehler, name, wert)
-        werte[name] = wert
+        if (!vorgang.gesperrt) {
+            val fehler = vorgang.grund?.let { g -> g.feld?.let { Profil.Fehler(it, g.text) } }
+            if (OnboardingLogik.restfehler(fehler, name, wert) == null) vorgang.fehlerVerwerfen()
+            werte[name] = wert
+        }
     }
-    val fehlerText = { name: String -> fehler?.takeIf { it.feld == name }?.meldung }
 
     @Composable
     fun Feld(
@@ -217,9 +211,9 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         label = label,
         wert = werte[name] ?: "",
         aendern = { setzen(name, it) },
-        modifier = modifier.bringIntoViewRequester(felder.getValue(name)),
+        modifier = modifier.zeigtFehler(vorgang, name),
         hinweis = hinweis,
-        fehler = fehlerText(name),
+        fehler = vorgang.feldfehler(name),
         inhaltsTyp = inhalt,
         tastatur = KeyboardOptions(capitalization = gross, keyboardType = tastatur, imeAction = ImeAction.Next),
     )
@@ -236,14 +230,15 @@ fun SchrittStammdaten(k: OnboardingKontext) {
             "Geburtsdatum",
             werte["geburtsdatum"] ?: "",
             { setzen("geburtsdatum", it) },
-            modifier = Modifier.bringIntoViewRequester(felder.getValue("geburtsdatum")),
+            modifier = Modifier.zeigtFehler(vorgang, "geburtsdatum"),
             rahmen = true,
-            fehler = fehlerText("geburtsdatum"),
+            fehler = vorgang.feldfehler("geburtsdatum"),
             vorschlag = LocalDate.of(1970, 1, 1),
             von = LocalDate.of(1900, 1, 1),
             bis = LocalDate.now(ZoneOffset.UTC),
+            vorgang = vorgang,
         )
-        Column(Modifier.bringIntoViewRequester(felder.getValue("geschlecht")), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.zeigtFehler(vorgang, "geschlecht"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 "Geschlecht",
                 style = Entwurf.caption,
@@ -256,7 +251,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
                 { setzen("geschlecht", it) },
                 Modifier.semantics { contentDescription = "Geschlecht" }.selectableGroup(),
             )
-            fehlerText("geschlecht")?.let { Text(it, style = Entwurf.footnote, color = TcmTheme.farben.redInk) }
+            vorgang.feldfehler("geschlecht")?.let { Text(it, style = Entwurf.footnote, color = TcmTheme.farben.redInk) }
         }
 
         KleinKopf("Adresse", Modifier.padding(top = 10.dp))
@@ -275,23 +270,10 @@ fun SchrittStammdaten(k: OnboardingKontext) {
     OnboardingKnoepfe(k) knoepfe@{
         // Erst am Feld zeigen, was fehlt; das Geburtsdatum geht als JJJJ-MM-TT.
         val geburtstag = when (val p = OnboardingLogik.pruefeStammdaten(werte.toMap())) {
-            is OnboardingLogik.Pruefung.Fehler -> {
-                zeigeFehler(p.fehler)
-                return@knoepfe Ergebnis.erfolg("")
-            }
+            is OnboardingLogik.Pruefung.Fehler -> return@knoepfe Knopffehler(p.fehler.meldung, feld = p.fehler.feld)
             is OnboardingLogik.Pruefung.Ok -> p.geburtstag
         }
-        val r = k.aktionen.speichereStammdaten(werte.toMap() + ("geburtsdatum" to geburtstag))
-        fehler = null
-        val feld = r.feld
-        when {
-            r.ok -> k.weiter()
-            feld != null && feld in felder -> {
-                zeigeFehler(Profil.Fehler(feld, r.meldung))
-                Ergebnis.erfolg("")
-            }
-            else -> r
-        }
+        k.aktionen.speichereStammdaten(werte.toMap() + ("geburtsdatum" to geburtstag)).fehler()
     }
 }
 
@@ -318,23 +300,17 @@ fun SchrittRechtliches(k: OnboardingKontext) {
                 link = OnboardingLogik.rechtstextPfad(d.code)?.let(k.webLink),
                 fassung = OnboardingLogik.fassung(d),
                 an = haken[d.code] ?: !d.offen,
-                umschalten = { haken[d.code] = it },
+                umschalten = k.vorgang.eingabe { haken[d.code] = it },
                 gesperrt = !d.offen,
             )
         }
     }
     OnboardingKnoepfe(k) {
         if (dokumente.any { !(haken[it.code] ?: !it.offen) }) {
-            Ergebnis.fehler(OnboardingLogik.ALLE_ZUSTIMMEN)
+            Knopffehler(OnboardingLogik.ALLE_ZUSTIMMEN)
         } else {
-            val r = k.aktionen.akzeptiereDokumente(dokumente.filter { it.offen })
-            if (r.ok) {
-                k.weiter()
-            } else {
-                // Etwa eine neue Fassung inzwischen: neu lesen, die Haken sind dann leer.
-                k.neuLaden()
-                r
-            }
+            // Etwa eine neue Fassung inzwischen: neu lesen, die Haken sind dann leer.
+            k.aktionen.akzeptiereDokumente(dokumente.filter { it.offen }).fehler()?.also { k.neuLaden() }
         }
     }
 }
@@ -419,26 +395,20 @@ fun SchrittNotfallkontakt(k: OnboardingKontext) {
     var name by retain { mutableStateOf(vorbelegt.name) }
     var telefon by retain { mutableStateOf(vorbelegt.telefon) }
     var beziehung by retain { mutableStateOf(vorbelegt.beziehung) }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    val vorgang = k.vorgang
 
+    // "Beides oder keins" haengt an Name und Telefon: Jede Eingabe nimmt den Fehler weg.
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RahmenFeld("Name", name, { fehler = null; name = it }, fehler = fehler, inhaltsTyp = ContentType.PersonFullName,
+        RahmenFeld("Name", name, vorgang.eingabe { name = it }, Modifier.zeigtFehler(vorgang, "notfall_name"),
+            fehler = vorgang.feldfehler("notfall_name"), inhaltsTyp = ContentType.PersonFullName,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
-        RahmenFeld("Telefon", telefon, { telefon = it }, inhaltsTyp = ContentType.PhoneNumber,
+        RahmenFeld("Telefon", telefon, vorgang.eingabe { telefon = it }, Modifier.zeigtFehler(vorgang, "notfall_telefon"),
+            fehler = vorgang.feldfehler("notfall_telefon"), inhaltsTyp = ContentType.PhoneNumber,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next))
-        RahmenFeld("Verhältnis", beziehung, { beziehung = it }, hinweis = "z. B. Mutter, Partner")
+        RahmenFeld("Verhältnis", beziehung, vorgang.eingabe { beziehung = it }, Modifier.zeigtFehler(vorgang, "notfall_beziehung"),
+            hinweis = "z. B. Mutter, Partner", fehler = vorgang.feldfehler("notfall_beziehung"))
     }
-    OnboardingKnoepfe(k) {
-        val r = k.aktionen.speichereNotfallkontakt(name, telefon, beziehung)
-        when {
-            r.feld != null -> {
-                fehler = r.meldung
-                Ergebnis.erfolg("")
-            }
-            r.ok -> k.weiter()
-            else -> r
-        }
-    }
+    OnboardingKnoepfe(k) { k.aktionen.speichereNotfallkontakt(name, telefon, beziehung).fehler() }
 }
 
 // ---- Mandat -----------------------------------------------------------------
@@ -447,14 +417,14 @@ fun SchrittNotfallkontakt(k: OnboardingKontext) {
 fun SchrittMandat(k: OnboardingKontext) {
     val m = k.zustand.mandat
     when {
-        k.zustand.erledigt(OnboardingSchrittKey.MANDAT) -> {
+        k.erledigt -> {
             SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok = true)
-            OnboardingKnoepfe(k, speichern = k.weiter)
+            OnboardingKnoepfe(k) { null }
         }
         // Jede Person zahlt selbst, auch ein Kind (TCM-129); ohne Lastschrift des Vereins geht es nicht.
         !OnboardingLogik.mandatEinrichtbar(m) -> {
             SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)
-            OnboardingKnoepfe(k, gesperrt = true, speichern = k.weiter)
+            OnboardingKnoepfe(k, gesperrt = true) { null }
         }
         else -> SepaFormular(k)
     }
@@ -465,13 +435,36 @@ private fun SepaFormular(k: OnboardingKontext) {
     val m = k.zustand.mandat
     var kontoinhaber by retain { mutableStateOf("") }
     var iban by retain { mutableStateOf("") }
-    var bestaetigt by retain { mutableStateOf(false) }
+    // Der Text (mit dem Glaeubiger), dem jemand zugestimmt hat: Steht ein anderer da, gilt die Zustimmung nicht mehr.
+    var zugestimmt by retain { mutableStateOf<String?>(null) }
+    var unbeantwortet by retain { mutableStateOf<Pair<String, String>?>(null) }
+    val vorgang = k.vorgang
+    val bestaetigt = zugestimmt != null && zugestimmt == m?.mandatstext
 
-    MandatFelder(m, kontoinhaber, { kontoinhaber = it }, iban, { iban = it }, bestaetigt, { bestaetigt = it })
-    // Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer.
-    OnboardingKnoepfe(k, weiterText = "Mandat erteilen", gesperrt = kontoinhaber.isBlank()) {
+    MandatFelder(
+        m,
+        kontoinhaber, vorgang.eingabe("kontoinhaber") { kontoinhaber = it },
+        iban, vorgang.eingabe("iban") { iban = it },
+        bestaetigt, vorgang.eingabe("bestaetigt") { zugestimmt = if (it) m?.mandatstext else null },
+        ibanFehler = vorgang.feldfehler("iban"),
+        ibanModifier = Modifier.zeigtFehler(vorgang, "iban"),
+    )
+    // Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer. `mandat_erteilen` legt jedes Mal ein neues Mandat
+    // an: Vor einem zweiten Versuch und nach fehlender Antwort sagt erst der neue Stand, ob es eins gibt.
+    OnboardingKnoepfe(k, weiterText = "Mandat erteilen", gesperrt = kontoinhaber.isBlank(), haken = true) knoepfe@{
+        val angaben = Iban.normalisiert(iban) to kontoinhaber.trim()
+        val stand = k.nachsehen()
+        when {
+            stand.erledigt(OnboardingSchrittKey.MANDAT) ->
+                return@knoepfe if (angaben == unbeantwortet) null else Knopffehler(OnboardingLogik.MANDAT_INZWISCHEN, sofort = true)
+            bestaetigt && stand.mandat?.mandatstext != zugestimmt -> return@knoepfe Knopffehler(KontoLogik.MANDATSTEXT_NEU)
+        }
         val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
-        if (r.ok) k.weiter() else r
+        if (r.ohneAntwort) {
+            unbeantwortet = angaben
+            if (k.neuLaden()?.erledigt(OnboardingSchrittKey.MANDAT) == true) return@knoepfe null
+        }
+        r.fehler(offen = OnboardingLogik.MANDAT_OFFEN)
     }
 }
 
@@ -566,19 +559,20 @@ fun SchrittEinwilligungen(k: OnboardingKontext) {
                 label = m.name,
                 beschreibung = m.beschreibung,
                 an = wahl[m.code] ?: m.gesetzt,
-                umschalten = { wahl[m.code] = it },
+                umschalten = k.vorgang.eingabe { wahl[m.code] = it },
             )
         }
     }
     OnboardingKnoepfe(k) knoepfe@{
-        // Nur was sich geaendert hat; ein boolesches Merkmal ist "ja", sobald die Zeile existiert.
-        for (m in merkmale) {
+        // Nur was sich geaendert hat; ein boolesches Merkmal ist "ja", sobald die Zeile existiert. Denselben Wert lehnt die
+        // Datenbank ein zweites Mal ab (TCM-185): Ein neuer Versuch schickt deshalb nur, was wirklich noch fehlt.
+        for (m in k.nachsehen().merkmale) {
             val neu = wahl[m.code] ?: m.gesetzt
             if (neu == m.gesetzt) continue
             val r = if (neu) k.aktionen.setzeMerkmal(m.code, "ja") else k.aktionen.entferneMerkmal(m.code)
-            if (!r.ok) return@knoepfe r
+            if (!r.ok) return@knoepfe r.fehler()
         }
-        k.weiter()
+        null
     }
 }
 
@@ -589,25 +583,21 @@ fun SchrittTennis(k: OnboardingKontext) {
     val p = k.zustand.profil
     var lk by retain { mutableStateOf(p.lk ?: "") }
     var nuliga by retain { mutableStateOf(p.nuligaId ?: "") }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    val vorgang = k.vorgang
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RahmenFeld(Lk.FELD_LABEL, lk, { fehler = null; lk = it }, hinweis = "z. B. 18,5", fehler = fehler,
+        RahmenFeld(Lk.FELD_LABEL, lk, vorgang.eingabe("lk") { lk = it }, Modifier.zeigtFehler(vorgang, "lk"),
+            hinweis = "z. B. 18,5", fehler = vorgang.feldfehler("lk"),
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next))
-        RahmenFeld("nuLiga-ID", nuliga, { fehler = null; nuliga = it }, hinweis = "Freiwillig",
+        RahmenFeld("nuLiga-ID", nuliga, vorgang.eingabe("nuliga_id") { nuliga = it }, Modifier.zeigtFehler(vorgang, "nuliga_id"),
+            hinweis = "Freiwillig", fehler = vorgang.feldfehler("nuliga_id"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None))
-        if (fehler == null) Fuss(Lk.FELD_HINWEIS)
+        if (vorgang.grund?.feld == null) Fuss(Lk.FELD_HINWEIS)
     }
     OnboardingKnoepfe(k) {
         when (val t = Profil.tennisEingabePruefen(lk, nuliga)) {
-            is Profil.Tennis.Fehler -> {
-                fehler = t.meldung
-                Ergebnis.fehler(t.meldung)
-            }
-            is Profil.Tennis.Ok -> {
-                val r = k.aktionen.speichereTennis(t.lk ?: "", t.nuligaId ?: "")
-                if (r.ok) k.weiter() else r
-            }
+            is Profil.Tennis.Fehler -> Knopffehler(t.meldung, feld = if (t.meldung == Profil.NULIGA_ID_FEHLER) "nuliga_id" else "lk")
+            is Profil.Tennis.Ok -> k.aktionen.speichereTennis(t.lk ?: "", t.nuligaId ?: "").fehler()
         }
     }
 }
@@ -643,7 +633,7 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .selectable(aktiv, role = Role.RadioButton) { mails = wert }
+                            .selectable(aktiv, role = Role.RadioButton, onClick = k.vorgang.tipp { mails = wert })
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -655,11 +645,12 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
         }
         Karte { Box(Modifier.padding(16.dp)) { k.pushSchalter("Das Gerät fragt einmal nach deiner Erlaubnis.") } }
     }
-    OnboardingKnoepfe(k, weiterText = if (k.letzter) "Fertig" else "Weiter") knoepfe@{
-        if (optionen.isNotEmpty() && OnboardingLogik.mailSpeichern(mails, gespeichert)) {
-            val r = k.aktionen.setzeMerkmal(OnboardingZustand.MAIL_MERKMAL, mails)
-            if (!r.ok) return@knoepfe r
+    OnboardingKnoepfe(k, weiterText = if (k.letzter) "Fertig" else "Weiter", haken = k.letzter) {
+        // Wie bei den Einwilligungen: Denselben Wert nimmt die Datenbank nicht noch einmal.
+        if (optionen.isNotEmpty() && OnboardingLogik.mailSpeichern(mails, k.nachsehen().mail)) {
+            k.aktionen.setzeMerkmal(OnboardingZustand.MAIL_MERKMAL, mails).fehler()
+        } else {
+            null
         }
-        k.weiter()
     }
 }
