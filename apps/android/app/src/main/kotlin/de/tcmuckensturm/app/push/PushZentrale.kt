@@ -66,7 +66,8 @@ class PushZentrale(
 
     /**
      * Fuer wen eine neue Marke nachgemeldet wird; nach dem Ausschalten fuer niemanden ([NIEMAND]). Die Marke bleibt
-     * gemerkt, wenn das Abmelden scheitert oder die Sitzung ohne endet. Fehlt bei Staenden frueherer Versionen.
+     * gemerkt, wenn das Abmelden scheitert oder die Sitzung ohne endet. Fehlt bei Staenden frueherer Versionen,
+     * dann weiss es der Server.
      */
     private val besitzer = stringPreferencesKey("$MARKE_SCHLUESSEL-nutzer")
 
@@ -182,10 +183,10 @@ class PushZentrale(
     private suspend fun ersetzen(neu: String, konto: Pushkonto) {
         val vorher = speicher.data.first()
         val alt = vorher[schluessel] ?: return
-        val fuer = vorher[besitzer] ?: konto.nutzer
-        if (fuer != konto.nutzer) return
-        merken(alt, fuer, offen = neu.takeIf { it != alt })
         if (neu == alt) return
+        val seine = vorher[besitzer]?.let { it == konto.nutzer } ?: (konto.aktiv(alt) == true)
+        if (!seine) return
+        merken(alt, konto.nutzer, offen = neu)
         if (konto.anmelden(neu, geraet).ok) {
             merken(neu, konto.nutzer)
             konto.abmelden(alt)

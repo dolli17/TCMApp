@@ -170,8 +170,9 @@ class PushZentraleTest {
         quelle.marke = "fcm-2"
         marken.antwortFehlt = true
         z.auffrischen(marken.konto("anna"))
-        // Auch wenn der Server die alte inzwischen stillgelegt hat, kommen Nachrichten an.
+        // Auch wenn der Server die alte inzwischen stillgelegt hat, kommen Nachrichten an; eine verspaetete Meldung aendert das nicht.
         marken.besitzer -= "fcm-1"
+        z.neueMarke("fcm-1", marken.konto("anna"))
         assertTrue(z.istAngemeldet(marken.konto("anna")))
 
         marken.antwortFehlt = false
@@ -291,19 +292,18 @@ class PushZentraleTest {
         assertEquals(mapOf("fcm-2" to "anna"), marken.besitzer)
     }
 
-    /** Nach dem Update steht nur die Marke im Speicher, nicht fuer wen. Sie gehoert dem Konto, das dann angemeldet ist. */
+    /** Nach dem Update steht nur die Marke im Speicher. Fuer wen, weiss der Server. */
     @Test
     fun markeEinerFrueherenVersion() = runTest {
         val marken = Marken(backgroundScope)
-        val quelle = Quelle("fcm-1")
         val speicher = speicher(backgroundScope)
         speicher.edit { it[stringPreferencesKey(PushZentrale.MARKE_SCHLUESSEL)] = "fcm-1" }
         marken.besitzer["fcm-1"] = "anna"
-        val z = PushZentrale(speicher, quelle, { true }, "Pixel von Anna")
-        z.auffrischen(marken.konto("anna"))
-        quelle.marke = "fcm-2"
+        val z = PushZentrale(speicher, Quelle("fcm-2"), { true }, "Pixel von Anna")
         z.auffrischen(marken.konto("ben"))
         assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
+        z.auffrischen(marken.konto("anna"))
+        assertEquals(mapOf("fcm-2" to "anna"), marken.besitzer)
     }
 
     /** Sonst kaemen weiter Nachrichten, der Schalter stuende auf "aus", und noch einmal ausschalten taete nichts. */
