@@ -69,9 +69,9 @@ struct SchrittPasswort: View {
             } else {
                 Section {
                     FormFeld(label: "Neues Passwort", text: $passwort.nimmt($fehler, an: "passwort"), fehler: fehler.an("passwort"),
-                             inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort")
+                             inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort").id("passwort")
                     FormFeld(label: "Passwort wiederholen", text: $wiederholung.nimmt($fehler, an: "wiederholung"), fehler: fehler.an("wiederholung"),
-                             inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort wiederholen")
+                             inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort wiederholen").id("wiederholung")
                 } footer: {
                     Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
                 }
@@ -289,16 +289,19 @@ struct SchrittNotfallkontakt: View {
                 text: $name.nimmt($fehler, an: "notfall_name"),
                 fehler: fehler.an("notfall_name"), inhaltsTyp: .name, gross: .words
             )
+            .id("notfall_name")
             FormFeld(
                 label: "Telefon",
                 text: $telefon.nimmt($fehler, an: "notfall_telefon"),
                 fehler: fehler.an("notfall_telefon"), inhaltsTyp: .telephoneNumber, tastatur: .phonePad
             )
+            .id("notfall_telefon")
             FormFeld(
                 label: "Verhältnis",
                 text: $beziehung.nimmt($fehler, an: "notfall_beziehung"),
                 fehler: fehler.an("notfall_beziehung"), hinweis: "z. B. Mutter, Partner"
             )
+            .id("notfall_beziehung")
         }
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
@@ -586,11 +589,13 @@ struct SchrittTennis: View {
                 text: $lk.nimmt($fehler, an: TennisLogik.feldLk), fehler: fehler.an(TennisLogik.feldLk),
                 tastatur: .numbersAndPunctuation, gross: .characters, hinweis: TennisLogik.lkBeispiel
             )
+            .id(TennisLogik.feldLk)
             FormFeld(
                 label: TennisLogik.nuligaLabel,
                 text: $nuliga.nimmt($fehler, an: TennisLogik.feldNuliga), fehler: fehler.an(TennisLogik.feldNuliga),
                 gross: .never, hinweis: "Freiwillig"
             )
+            .id(TennisLogik.feldNuliga)
         } footer: {
             if fehler == nil { Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
         }

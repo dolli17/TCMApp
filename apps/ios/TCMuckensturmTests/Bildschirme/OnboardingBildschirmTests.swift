@@ -127,6 +127,26 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         }) { assistent(a) }
     }
 
+    /// Auf dem kleinen Geraet oder mit grosser Schrift liegt das Feld ausserhalb: Die Seite rollt zu seinem Fehler.
+    func testFeldfehlerRolltInsBild() async {
+        let a = Attrappe()
+        a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
+        })
+        buehne.zeige(assistent(a), schrift: .accessibility5)
+        let da = await buehne.warte { self.buehne.enthaelt("Weiter") }
+        XCTAssertTrue(da)
+        let name = await buehne.tippeText("Eva", feld: "Name")
+        XCTAssertTrue(name, "Feld Name")
+        await buehne.rolle()
+        let bild = buehne.fenster.bounds
+        func fehler() -> CGRect? { buehne.knoten().last { $0.label == Profil.notfallPaarText }?.objekt.accessibilityFrame }
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        let gerollt = await buehne.warte { fehler().map { $0.minY > 0 && $0.minY < bild.maxY } == true }
+        XCTAssertTrue(gerollt, "\(String(describing: fehler())) in \(bild)")
+    }
+
     /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
     /// Lucas, 19.12.2026): kein vorbelegter Name, der Hinweis darunter, und ohne Namen bleibt
     /// "Mandat erteilen" gesperrt.
