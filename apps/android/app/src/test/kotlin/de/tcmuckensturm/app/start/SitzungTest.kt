@@ -463,11 +463,12 @@ class SitzungTest {
 
         scope.launch { s.abmelden() }
         warteBis("Abmelden unterwegs") { server.auths("logout").isNotEmpty() }
-        val noch = scope.async { push.anmelden(Pushdaten(client!!)) }
+        val noch = scope.launch { push.anmelden(Pushdaten(client!!)) }
         abwarten()
         tor.countDown()
-        noch.await()
-        assertEquals(1, server.rpcs("push_geraet_anmelden").count { it.kopf["Authorization"] == "Bearer at-1" })
+        // Auch danach nicht: Es traefe das naechste Konto.
+        noch.join()
+        assertEquals(1, server.rpcs("push_geraet_anmelden").size)
     }
 
     /** Kein Netz oder Server gestoert: abgemeldet ist man trotzdem. */

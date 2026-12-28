@@ -1,6 +1,10 @@
 package de.tcmuckensturm.app.push
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Pushkonto
 import java.io.File
@@ -81,17 +85,20 @@ class PushZentraleTest {
             override suspend fun abmelden(marke: String): Ergebnis {
                 if (ohneNetz) return OHNE_ANTWORT
                 besitzer.remove(marke, person)
+                if (haengt) awaitCancellation()
                 return Ergebnis.erfolg("")
             }
             override suspend fun aktiv(marke: String) = besitzer[marke] == person
         }
     }
 
-    private fun zentrale(scope: CoroutineScope, quelle: Markenquelle?, erlaubt: () -> Boolean = { true }): PushZentrale {
+    private fun speicher(scope: CoroutineScope): DataStore<Preferences> {
         val ordner = Files.createTempDirectory("push").toFile()
-        val speicher = PreferenceDataStoreFactory.create(scope = scope) { File(ordner, "einstellungen.preferences_pb") }
-        return PushZentrale(speicher, quelle, erlaubt, "Pixel von Anna")
+        return PreferenceDataStoreFactory.create(scope = scope) { File(ordner, "einstellungen.preferences_pb") }
     }
+
+    private fun zentrale(scope: CoroutineScope, quelle: Markenquelle?, erlaubt: () -> Boolean = { true }) =
+        PushZentrale(speicher(scope), quelle, erlaubt, "Pixel von Anna")
 
     @Test
     fun anmeldenUndAbmelden() = runTest {
@@ -163,6 +170,9 @@ class PushZentraleTest {
         quelle.marke = "fcm-2"
         marken.antwortFehlt = true
         z.auffrischen(marken.konto("anna"))
+        // Auch wenn der Server die alte inzwischen stillgelegt hat, kommen Nachrichten an.
+        marken.besitzer -= "fcm-1"
+        assertTrue(z.istAngemeldet(marken.konto("anna")))
 
         marken.antwortFehlt = false
         z.auffrischen(marken.konto("anna"))
@@ -276,9 +286,24 @@ class PushZentraleTest {
         z.auffrischen(marken.konto("ben"))
         z.neueMarke("fcm-2", marken.konto("ben"))
         assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
-        // Fuer Anna holt der naechste Start es nach.
+        // Fuer Anna holt es der naechste Start nach.
         z.auffrischen(marken.konto("anna"))
         assertEquals(mapOf("fcm-2" to "anna"), marken.besitzer)
+    }
+
+    /** Nach dem Update steht nur die Marke im Speicher, nicht fuer wen. Sie gehoert dem Konto, das dann angemeldet ist. */
+    @Test
+    fun markeEinerFrueherenVersion() = runTest {
+        val marken = Marken(backgroundScope)
+        val quelle = Quelle("fcm-1")
+        val speicher = speicher(backgroundScope)
+        speicher.edit { it[stringPreferencesKey(PushZentrale.MARKE_SCHLUESSEL)] = "fcm-1" }
+        marken.besitzer["fcm-1"] = "anna"
+        val z = PushZentrale(speicher, quelle, { true }, "Pixel von Anna")
+        z.auffrischen(marken.konto("anna"))
+        quelle.marke = "fcm-2"
+        z.auffrischen(marken.konto("ben"))
+        assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
     }
 
     /** Sonst kaemen weiter Nachrichten, der Schalter stuende auf "aus", und noch einmal ausschalten taete nichts. */
@@ -294,6 +319,10 @@ class PushZentraleTest {
 
         marken.ohneNetz = false
         assertTrue(z.istAngemeldet(marken.konto("anna")))
+        // Gewollt war "aus": Eine neue Marke schaltet nicht wieder ein.
+        quelle.marke = "fcm-2"
+        z.auffrischen(marken.konto("anna"))
+        assertEquals(setOf("fcm-1"), marken.besitzer.keys)
         assertTrue(z.abmelden(marken.konto("anna")).ok)
         assertEquals(emptyMap<String, String>(), marken.besitzer)
     }

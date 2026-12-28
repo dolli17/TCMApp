@@ -30,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,7 +64,10 @@ class PushZentrale(
     /** Eine neue Marke, deren Antwort noch fehlt. `schluessel` bleibt so lange die alte, damit der naechste Start es nachholt. */
     private val offene = stringPreferencesKey("$MARKE_SCHLUESSEL-offen")
 
-    /** Wer eingeschaltet hat: Endet eine Sitzung ohne Abmelden, bleibt die Marke gemerkt. Fehlt bei Staenden frueherer Versionen. */
+    /**
+     * Fuer wen eine neue Marke nachgemeldet wird; nach dem Ausschalten fuer niemanden ([NIEMAND]). Die Marke bleibt
+     * gemerkt, wenn das Abmelden scheitert oder die Sitzung ohne endet. Fehlt bei Staenden frueherer Versionen.
+     */
     private val besitzer = stringPreferencesKey("$MARKE_SCHLUESSEL-nutzer")
 
     /** Gibt es Push in diesem Build ueberhaupt? */
@@ -72,7 +77,8 @@ class PushZentrale(
     private val _offenesZiel = MutableStateFlow<PushZiel?>(null)
     val offenesZiel: StateFlow<PushZiel?> = _offenesZiel.asStateFlow()
 
-    private suspend fun gespeicherteMarke(): String? = speicher.data.first()[schluessel]
+    /** Alles, was beim Server angemeldet sein kann. */
+    private suspend fun gemerkteMarken(): List<String> = speicher.data.first().let { listOfNotNull(it[schluessel], it[offene]) }
 
     private suspend fun merken(marke: String?, nutzer: String? = null, offen: String? = null) {
         speicher.edit {
@@ -131,18 +137,22 @@ class PushZentrale(
         reihe.withLock {
             withTimeoutOrNull(FRIST - AUSREDEN) { abmeldenJetzt(konto) }
             sitzungBeenden()
+            // Was inzwischen wartet, traefe sonst das naechste Konto.
+            schritte.forEach { it.cancel() }
         }
     }
 
     /**
-     * Vor dem Abmelden aufzurufen (Sitzung.abmelden). Bleibt die Marke stehen,
-     * bekommt das Geraet weiter die Nachrichten des Vorbesitzers. Die Marke
-     * wird auch bei FCM verworfen: kennt die Datenbank sie noch (kein Netz),
-     * meldet FCM sie beim naechsten Versand als tot, und die Function legt sie still.
+     * Bleibt die Marke stehen, bekommt das Geraet weiter die Nachrichten des Vorbesitzers. Sie wird
+     * auch bei FCM verworfen: kennt die Datenbank sie noch (kein Netz), meldet FCM sie beim naechsten
+     * Versand als tot, und die Function legt sie still.
      */
     private suspend fun abmeldenJetzt(konto: Pushkonto): Ergebnis {
-        val antworten = speicher.data.first().let { listOfNotNull(it[offene], it[schluessel]) }.map { konto.abmelden(it) }
-        val r = antworten.firstOrNull { !it.ok } ?: antworten.firstOrNull() ?: return Ergebnis.erfolg("")
+        val marken = gemerkteMarken().ifEmpty { return Ergebnis.erfolg("") }
+        speicher.edit { it[besitzer] = NIEMAND }
+        // Zugleich: Haengt eine, geht die andere trotzdem hinaus.
+        val antworten = coroutineScope { marken.map { async { konto.abmelden(it) } }.awaitAll() }
+        val r = antworten.firstOrNull { !it.ok } ?: antworten.first()
         // Vergessen erst, wenn wirklich nichts mehr ankommt. Dafuer reicht eins von beidem.
         if (r.ok) merken(null)
         try {
@@ -157,13 +167,12 @@ class PushZentrale(
 
     /** Ist auf diesem Geraet gerade ein Empfang angemeldet - und erlaubt das Geraet ihn noch? `sonst` ohne Antwort. */
     suspend fun istAngemeldet(konto: Pushkonto, sonst: Boolean = false): Boolean = nacheinander {
-        val marke = gespeicherteMarke()
-        if (quelle == null || marke == null || !erlaubt()) false else konto.aktiv(marke) ?: sonst
+        quelle != null && erlaubt() && gemerkteMarken().any { konto.aktiv(it) ?: sonst }
     }
 
     /** War Push an und hat FCM inzwischen eine andere Marke vergeben, wird die neue angemeldet. */
     suspend fun auffrischen(konto: Pushkonto) = nacheinander {
-        if (quelle != null && gespeicherteMarke() != null && erlaubt()) neueMarkeHolen(quelle)?.let { ersetzen(it, konto) }
+        if (quelle != null && gemerkteMarken().isNotEmpty() && erlaubt()) neueMarkeHolen(quelle)?.let { ersetzen(it, konto) }
     }
 
     /** Aus onNewToken (PushDienst). */
@@ -173,8 +182,10 @@ class PushZentrale(
     private suspend fun ersetzen(neu: String, konto: Pushkonto) {
         val vorher = speicher.data.first()
         val alt = vorher[schluessel] ?: return
-        if (neu == alt || (vorher[besitzer] ?: konto.nutzer) != konto.nutzer) return
-        merken(alt, vorher[besitzer], offen = neu)
+        val fuer = vorher[besitzer] ?: konto.nutzer
+        if (fuer != konto.nutzer) return
+        merken(alt, fuer, offen = neu.takeIf { it != alt })
+        if (neu == alt) return
         if (konto.anmelden(neu, geraet).ok) {
             merken(neu, konto.nutzer)
             konto.abmelden(alt)
@@ -199,6 +210,7 @@ class PushZentrale(
 
         /** So lange wartet das Abmelden der Person auf das, was noch laeuft. */
         private val AUSREDEN = 3.seconds
+        private const val NIEMAND = ""
         const val MARKE_SCHLUESSEL = "tcm-push-marke"
 
         const val OHNE_ERLAUBNIS = "Ohne Erlaubnis des Geräts geht es nicht."
