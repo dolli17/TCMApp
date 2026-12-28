@@ -121,6 +121,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -247,14 +248,16 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
     /** Bestaetigt und schon mitgezaehlt, aber noch nicht geladen: Den Betrag legt die Datenbank fest. */
     private var vorlaeufig = false
 
+    /** Jemand sieht gerade bei den Entnahmen nach. Nur dann beantwortet eine neue Liste, was offen blieb. */
+    var zuletztOffen = false
+
     init {
         laden(Ladeart.ERSTES)
     }
 
     override fun onCleared() = vorgaenge.alle.forEach { it.beenden() }
 
-    /** `gesehen`: Jemand sieht unter "Zuletzt" selbst nach. Damit ist beantwortet, was ein Grund bis dahin offen liess. */
-    fun laden(art: Ladeart, gesehen: Boolean = false) {
+    fun laden(art: Ladeart) {
         // Jede Aktion laedt am Ende selbst, und wonach sie entscheidet, soll keine juengere Anfrage ersetzen.
         if (stand.laeuft) {
             if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
@@ -263,8 +266,8 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         viewModelScope.launch {
             hole(art) {
                 vorgaenge.alle.forEach {
-                    // Wer selbst neu laedt, hat ein Nein gelesen. Was offen ist, bleibt, bis er bei den Entnahmen war.
-                    val gelesen = gesehen || art == Ladeart.NACHLADEN && it.grund?.ohneAntwort != true
+                    // Wer selbst neu laedt, hat ein Nein gelesen. Was offen ist, bleibt, bis er die neuen Entnahmen sieht.
+                    val gelesen = zuletztOffen || art == Ladeart.NACHLADEN && it.grund?.ohneAntwort != true
                     // Nur, was schon am Knopf stand: Unter "Zuletzt" sieht man die Gruende der Karte nicht.
                     if (gelesen && it.steht === it.grund) {
                         it.hinfaellig()
@@ -331,7 +334,8 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
 
     /** Auf dem Weg zu den Entnahmen. Neu geladen wird nur, wenn dort etwas nachzusehen ist. */
     fun nachsehen() {
-        if (unbestaetigt.isNotEmpty() || vorgaenge.alle.any { it.grund != null }) laden(Ladeart.STILL, gesehen = true)
+        zuletztOffen = true
+        if (unbestaetigt.isNotEmpty() || vorgaenge.alle.any { it.grund != null }) laden(Ladeart.STILL)
     }
 
     fun aendern(id: String, um: Int) {
@@ -447,9 +451,10 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
             if (fehler == null) return@tun melde(true, "Zurückgenommen.")
             // Auch, was nach der neuen Liste schon vorher zurueckgenommen war.
             stand.inhalt?.buchungen?.forEach { if (it.storniertAm != null) fertig += it.id }
-            val (weg, offen) = r.entnahmen.entries.partition { it.key in fertig }
-            val text = VereinLogik.rueckgaengigBericht(fehler, offen = offen.map { it.value }, fertig = weg.map { it.value })
-            Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = fehler.ohneAntwort, sofort = true))
+            fun posten(passt: (String) -> Boolean) = r.entnahmen.filterKeys(passt).values.toList()
+            val offen = posten { it !in fertig && it in unbestaetigt }
+            val text = VereinLogik.rueckgaengigBericht(fehler, offen, noch = posten { it !in fertig && it !in unbestaetigt }, fertig = posten { it in fertig })
+            Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = offen.isNotEmpty(), sofort = true))
         }
     }
 
@@ -544,7 +549,7 @@ private fun takt(modell: GetraenkeModell): Instant {
 
 /** `zuletzt`: der Weg zu den Entnahmen; null, wenn sie schon dastehen. */
 internal fun aktionen(modell: GetraenkeModell, zuletzt: (() -> Unit)?) = GetraenkeAktionen(
-    nachladen = { modell.laden(Ladeart.NACHLADEN, gesehen = zuletzt == null) },
+    nachladen = { modell.laden(Ladeart.NACHLADEN) },
     aendern = modell::aendern,
     eintragen = modell::eintragen,
     zuruecknehmen = modell::zuruecknehmen,
@@ -590,6 +595,10 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
 /** "Zuletzt" als eigene Seite hinter "Dein Monat" (ZuletztSeite in iOS). */
 @Composable
 fun ZuletztAnsicht(modell: GetraenkeModell, zurueck: () -> Unit) {
+    DisposableEffect(modell) {
+        modell.zuletztOffen = true
+        onDispose { modell.zuletztOffen = false }
+    }
     ZuletztSeite(stand = modell.stand, jetzt = takt(modell), zurueck = zurueck, aktionen = aktionen(modell, zuletzt = null), vorgaenge = modell.vorgaenge)
 }
 

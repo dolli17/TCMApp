@@ -198,8 +198,8 @@ class GetraenkeAblaufTest {
         warte(64)
     }
 
-    private fun ziehen(gesehen: Boolean) {
-        compose.runOnUiThread { m.laden(Ladeart.NACHLADEN, gesehen) }
+    private fun ziehen() {
+        compose.runOnUiThread { m.laden(Ladeart.NACHLADEN) }
         compose.waitForIdle()
         warte(64)
     }
@@ -299,7 +299,7 @@ class GetraenkeAblaufTest {
         q.antworte(nein("Artikel nicht verfügbar."))
         warte(1_000)
         steht(text)
-        ziehen(gesehen = false)
+        ziehen()
         warte(500)
         steht(text, 0)
     }
@@ -341,7 +341,7 @@ class GetraenkeAblaufTest {
         steht(ERNEUT_VERSUCHEN, 0)
         steht(NOCH_EINMAL, 0)
         tippe("Wasser: eins mehr")
-        ziehen(gesehen = false)
+        ziehen()
         warte(500)
         steht(offen)
         q.ladbar = false
@@ -420,14 +420,15 @@ class GetraenkeAblaufTest {
         tippe(EINTRAGEN)
         zu(Ort.ZULETZT)
         q.antworte(ohneAntwort)
-        ziehen(gesehen = true)
+        ziehen()
         zu(Ort.KARTE)
         warte(1_000)
         zuLesen("1× Wasser ist vielleicht schon eingetragen")
         assertEquals(1, nein)
         // Auch eine andere Aktion dort nimmt ihn nicht mit.
-        ziehen(gesehen = true)
         q.liste = listOf(entnahme("s", "Saft"))
+        tippe("Entnahmen ansehen")
+        zu(Ort.KARTE)
         tippe("Bier: eins mehr")
         tippe(EINTRAGEN)
         zu(Ort.ZULETZT)
@@ -447,10 +448,13 @@ class GetraenkeAblaufTest {
         val q = Datenbank()
         zeige(q, mapOf("wasser" to 1))
         val alt = CompletableDeferred<Unit>().also { q.wartet = it }
-        ziehen(gesehen = true)
+        zu(Ort.ZULETZT)
+        ziehen()
+        zu(Ort.KARTE)
         q.wartet = null
         tippe(EINTRAGEN)
         q.antworte(ohneAntwort)
+        zu(Ort.ZULETZT)
         compose.runOnUiThread { alt.complete(Unit) }
         warte(64)
         zu(Ort.KARTE)
@@ -459,13 +463,30 @@ class GetraenkeAblaufTest {
         assertEquals(1, nein)
     }
 
+    /** Kommt die Liste erst, wenn man schon woanders ist, hat niemand nachgesehen. */
+    @Test
+    fun vorDemLadenWeggegangenBleibtDerHinweis() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        q.wartet = CompletableDeferred()
+        tippe("Entnahmen ansehen")
+        zu(Ort.ANDERSWO)
+        q.gibFrei()
+        zu(Ort.KARTE)
+        warte(1_000)
+        steht("1× Wasser ist vielleicht schon eingetragen")
+    }
+
     /** Die Entnahmen waren schon da, nur die Karte haengt noch: Auch das weiss nichts von dem, was danach geschah. */
     @Test
     fun haengendeKarteBeantwortetNichts() {
         val q = Datenbank(entnahme("w"))
         zeigeZuletzt(q)
         val karte = CompletableDeferred<Unit>().also { q.karteWartet = it }
-        ziehen(gesehen = true)
+        ziehen()
         q.karteWartet = null
         q.ladbar = false
         tippe("Wasser zurücknehmen")
@@ -486,7 +507,7 @@ class GetraenkeAblaufTest {
         // Ein Laden von davor bringt das Wasser schon mit. Es zaehlt trotzdem nur einmal.
         val vorher = CompletableDeferred<Unit>().also { q.wartet = it }
         q.liste += entnahme("w", menge = 2)
-        ziehen(gesehen = false)
+        ziehen()
         q.wartet = CompletableDeferred()
         tippe(EINTRAGEN)
         q.antworte(Schreibergebnis.Ok("w"))
@@ -554,6 +575,24 @@ class GetraenkeAblaufTest {
         q.zurueck("b")
         q.antworte(nein("Das geht nicht."))
         steht("Nicht zurückgenommen: 2× Wasser (Das geht nicht), 1× Saft. Zurückgenommen: 1× Bier.")
+    }
+
+    @Test
+    fun einzelnOffenesBleibtAuchImBerichtOffen() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1, "bier" to 1))
+        tippe(EINTRAGEN)
+        zu(Ort.ZULETZT)
+        q.bucheEin("w")
+        q.bucheEin("b", "Bier")
+        q.ladbar = false
+        tippe("Bier zurücknehmen")
+        q.antworte(ohneAntwort)
+        zu(Ort.KARTE)
+        warte(500)
+        tippe("Rückgängig")
+        q.antworte(nein("Das geht nicht."))
+        steht("1× Bier ist vielleicht schon zurückgenommen. Prüfe zuerst deine Entnahmen im laufenden Monat. Nicht zurückgenommen: 1× Wasser (Das geht nicht).")
     }
 
     @Test
@@ -663,7 +702,7 @@ class GetraenkeAblaufTest {
         q.zurueck("w")
         q.zurueck("s")
         q.ladbar = true
-        ziehen(gesehen = true)
+        ziehen()
         zu(Ort.KARTE)
         warte(500)
         steht("Rückgängig", 0)
@@ -749,7 +788,7 @@ class GetraenkeAblaufTest {
         knopf("Wasser zurücknehmen").assertIsEnabled()
         q.wartet = null
         q.zurueck("w")
-        ziehen(gesehen = false)
+        ziehen()
         warte(500)
         steht(VereinLogik.ZURUECKNEHMEN_OFFEN, 0)
         steht(Geld.formatCents(0))
@@ -800,7 +839,7 @@ class GetraenkeAblaufTest {
         q.zurueck("w")
         q.antworte(ohneAntwort)
         q.wartet = CompletableDeferred()
-        ziehen(gesehen = true)
+        ziehen()
         compose.runOnUiThread { erste.complete(Unit) }
         compose.waitForIdle()
         warte(64)

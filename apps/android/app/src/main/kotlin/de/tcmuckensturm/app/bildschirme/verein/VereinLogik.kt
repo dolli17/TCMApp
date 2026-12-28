@@ -96,12 +96,12 @@ object VereinLogik {
     const val ZURUECKNEHMEN_OFFEN =
         "Keine Antwort erhalten. Die Entnahme ist vielleicht schon zurückgenommen. Lade neu und sieh zuerst nach."
 
-    /** "Rückgängig" blieb am ersten von `offen` haengen. Die danach sind sicher noch da. */
-    fun rueckgaengigBericht(fehler: Schreibergebnis.Fehler, offen: List<String>, fertig: List<String>): String {
-        val noch = if (fehler.ohneAntwort) offen.drop(1) else listOf("${offen.first()} (${fehler.meldung.removeSuffix(".")})") + offen.drop(1)
+    /** "Rückgängig" brach ab. `offen` ist vielleicht trotzdem zurueckgenommen, ein Nein gilt dem ersten von `noch`. */
+    fun rueckgaengigBericht(fehler: Schreibergebnis.Fehler, offen: List<String>, noch: List<String>, fertig: List<String>): String {
+        val da = if (fehler.ohneAntwort) noch else listOf("${noch.first()} (${fehler.meldung.removeSuffix(".")})") + noch.drop(1)
         return listOfNotNull(
-            if (fehler.ohneAntwort) entnahmeOffen(offen.take(1), "zurückgenommen") else null,
-            if (noch.isEmpty()) null else "Nicht zurückgenommen: ${noch.joinToString()}.",
+            if (offen.isEmpty()) null else entnahmeOffen(offen, "zurückgenommen"),
+            if (da.isEmpty()) null else "Nicht zurückgenommen: ${da.joinToString()}.",
             if (fertig.isEmpty()) null else "Zurückgenommen: ${fertig.joinToString()}.",
         ).joinToString(" ")
     }
