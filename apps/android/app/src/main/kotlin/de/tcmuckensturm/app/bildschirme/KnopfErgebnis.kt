@@ -150,8 +150,9 @@ private val UEBERSTAND = 8.dp
  * einladen, weil es nichts doppelt tut. `feld`: Der Grund steht an diesem Feld
  * ([Knopfvorgang.feldfehler]) statt am Knopf. `ohneAntwort`: Vielleicht hat es
  * trotzdem geklappt. `sofort`: Ein Teil hat geklappt; der Grund kommt ohne roten
- * Kreis. Keine data class: Derselbe Text beim naechsten Versuch ist ein neuer
- * Fehler.
+ * Kreis. `erstLesen`: Der naechste Tipp bedeutet etwas anderes, etwa einen neuen
+ * Betrag ([Knopfvorgang.ungelesen]). Keine data class: Derselbe Text beim
+ * naechsten Versuch ist ein neuer Fehler.
  */
 @Stable
 class Knopffehler(
@@ -160,6 +161,7 @@ class Knopffehler(
     val feld: String? = null,
     ohneAntwort: Boolean = false,
     val sofort: Boolean = false,
+    val erstLesen: Boolean = false,
 ) {
     // Beides kann sich aendern, solange der Grund dasteht: Der Bericht von "Rückgängig" folgt dem, was danach geschieht.
     // Es bleibt derselbe Fehler, man spuert ihn also nicht noch einmal.
@@ -330,7 +332,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
                 stand = if (ergebnis == Knopfstand.Umbenannt) Knopfstand.Ruhe else ergebnis
                 if (ergebnis !is Knopfstand.Geschafft) haelt = (ergebnis as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == true
                 grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
-                val offen = grund?.let { it.ohneAntwort && !it.erneut && it.feld == null } == true
+                val offen = grund?.let { it.erstLesen || it.ohneAntwort && !it.erneut && it.feld == null } == true
                 ungelesen = offen || ergebnis == Knopfstand.Umbenannt
                 if (!zuSehen) abschliessen(Abschluss.VERPASST)
             }

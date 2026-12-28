@@ -22,7 +22,7 @@ class GetraenkeModellTest : ServerTest() {
         server.rpc("getraenkekarte", """[{"id":"a","name":"Wasser","preis_cent":150},{"id":"b","name":"Saft","preis_cent":200}]""")
         server.rpc("meine_entnahmen", "[]")
         val modell = GetraenkeModell(Vereinsdaten(client), zustand)
-        warteBis("Getränkekarte") { zustand.karte.size == 2 }
+        warteBis("Getränkekarte") { modell.stand.inhalt != null }
         return modell
     }
 
@@ -42,7 +42,9 @@ class GetraenkeModellTest : ServerTest() {
             assertEquals(mapOf(WASSER to "1× Wasser"), modell.stand.rueckgaengig?.entnahmen)
             val laufend = modell.viewModelScope.coroutineContext.job.children.toList()
             modell.aendern("b", 1)
-            server.ohneNetz = true
+            val gateway = Antwort(504, "<html>Gateway</html>", "text/html")
+            server.rpc("entnahme_buchen", gateway)
+            server.rpc("meine_entnahmen", gateway)
             modell.eintragen()
             warteBis("fehlende Bestätigung") { modell.stand.fehler != null }
             // Zweiter Tipp auf die gerade ausblendende Leiste.
