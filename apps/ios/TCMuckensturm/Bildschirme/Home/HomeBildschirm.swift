@@ -28,6 +28,7 @@ struct HomeBildschirm: View {
     @State private var aktualisiert = false
     @State private var jetzt = Date()
     @Environment(\.accessibilityReduceMotion) private var ruhig
+    @Environment(\.kontoRunde) private var runde
 
     var body: some View {
         NavigationStack {
@@ -102,6 +103,8 @@ struct HomeBildschirm: View {
         let vorhanden = sitzung.ich
         let ich = art == .erstes && vorhanden != nil ? vorhanden : await sitzung.ladeIch() ?? vorhanden
         let neu = await Self.lade(Startdaten(sitzung.rpc), ich: ich)
+        // Inzwischen abgemeldet: Die Termine kaemen sonst zurueck ins Widget.
+        guard runde == sitzung.kontoRunde else { return }
         jetzt = Date()
         withAnimation(ruhig || art != .nachladen ? nil : .easeOut(duration: 0.18)) { inhalt = neu }
         // Die Widgets zeigen dasselbe (TCMWidgets/Gemeinsam).

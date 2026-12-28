@@ -76,8 +76,17 @@ data class Ergebnis(
 
 // ---- Laden und Speichern ----------------------------------------------------
 
-/** `geprueft`: Schreiben gilt nur mit einer Antwort der Datenbank ([Rpc.schreibenGeprueft]). Das Onboarding prueft nicht. */
-class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
+/** Schreiben gilt nur mit einer Antwort der Datenbank ([Rpc.schreibenGeprueft]). */
+class Kontodaten(client: SupabaseClient) {
+    companion object {
+        /** Was dem Mandat noch fehlt, ohne dass etwas hinausgeht; sonst null. */
+        fun mandatFehler(iban: String, bestaetigt: Boolean): Ergebnis? = when {
+            !bestaetigt -> Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
+            !Iban.istGueltig(iban) -> Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", "iban")
+            else -> null
+        }
+    }
+
     private val rpc = Rpc(client)
 
     /** Schreibt und macht aus jedem Fehler die Meldung fuer das Formular. */
@@ -87,11 +96,7 @@ class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
         parameter: JsonObject = JsonObject(emptyMap()),
         gibtKennung: Boolean = false,
     ): Ergebnis {
-        val e = when {
-            !geprueft -> rpc.schreiben(name, parameter)
-            gibtKennung -> rpc.schreibenMitKennung(name, parameter)
-            else -> rpc.schreibenGeprueft(name, parameter)
-        }
+        val e = if (gibtKennung) rpc.schreibenMitKennung(name, parameter) else rpc.schreibenGeprueft(name, parameter)
         return when (e) {
             is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
             is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung, ohneAntwort = e.ohneAntwort)
@@ -115,8 +120,7 @@ class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
      * (TCM-123); ein bisheriges widerruft die Datenbank dabei.
      */
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis {
-        if (!bestaetigt) return Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
-        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", "iban")
+        mandatFehler(iban, bestaetigt)?.let { return it }
         return schreiben(
             "Das Mandat ist erteilt.",
             "mandat_erteilen",

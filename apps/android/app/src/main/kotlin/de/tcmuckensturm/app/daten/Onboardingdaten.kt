@@ -28,6 +28,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -90,20 +91,26 @@ data class Abschluss(val ergebnis: Ergebnis)
 
 class Onboardingdaten(client: SupabaseClient) {
     private val rpc = Rpc(client)
-    private val konto = Kontodaten(client, geprueft = false)
+    private val konto = Kontodaten(client)
 
     private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
-        when (val e = rpc.schreiben(name, parameter)) {
-            is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
-            is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung)
-        }
+        ergebnis(erfolg, rpc.schreibenGeprueft(name, parameter))
+
+    private fun ergebnis(erfolg: String, e: Schreibergebnis<*>): Ergebnis = when (e) {
+        is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
+        is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung, ohneAntwort = e.ohneAntwort)
+    }
+
+    /** Eine Seite von davor ist weder ein Objekt noch null: Sie hiesse sonst "keine Person" oder leere Stammdaten. */
+    private suspend fun objekt(name: String): JsonElement =
+        rpc.wert<JsonElement>(name).also { rpc.dekodiert(name) { require(it is JsonObject || it is JsonNull) } }
 
     /** Alles fuer den Assistenten in einem Zug; null ohne Person (Thekengeraet). Wirft eine Meldung. */
     suspend fun laden(): OnboardingZustand? = coroutineScope {
-        val profil = async { konto.profil() }
+        val profil = async { Profil.meinProfilLesen(objekt("mein_profil")) }
         val zustimmungen = async { rpc.liste<Zustimmung>("meine_zustimmungen") }
         val merkmale = async { konto.merkmale() }
-        val onboarding = Onboarding.meinOnboardingLesen(rpc.json("mein_onboarding"))
+        val onboarding = Onboarding.meinOnboardingLesen(objekt("mein_onboarding"))
         if (onboarding.personId.isEmpty()) {
             profil.cancel(); zustimmungen.cancel(); merkmale.cancel()
             return@coroutineScope null
@@ -170,6 +177,7 @@ class Onboardingdaten(client: SupabaseClient) {
     /** LK und nuLiga-ID, wie im Konto. */
     suspend fun speichereTennis(lk: String, nuligaId: String): Ergebnis = konto.speichereTennis(lk, nuligaId)
 
-    /** Schaltet das Konto frei. Fehlt noch etwas, nennt die Meldung der Datenbank es. */
-    suspend fun schliesseAb(): Abschluss = Abschluss(schreiben("Dein Konto ist freigeschaltet.", "onboarding_abschliessen"))
+    /** Schaltet das Konto frei; die Datenbank antwortet mit dem Zeitpunkt. Fehlt noch etwas, nennt ihre Meldung es. */
+    suspend fun schliesseAb(): Abschluss =
+        Abschluss(ergebnis("Dein Konto ist freigeschaltet.", rpc.schreibenMit<String>("onboarding_abschliessen")))
 }

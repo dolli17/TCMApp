@@ -49,7 +49,7 @@ struct OnboardingBildschirm: View {
             case let .fehler(text):
                 OnboardingRahmen(kicker: OnboardingLogik.kicker, titel: "Das hat nicht geklappt") {
                     Section {
-                        FehlerZeile(text: text, erneut: Erneut(laeuft: false) { Task { await erstesLaden() } }).gruppenZeile()
+                        FehlerZeile(text: text, erneut: Erneut(laeuft: false) { sitzung.imKonto { await erstesLaden() } }).gruppenZeile()
                     }
                 }
             case let .da(zustand):
@@ -182,6 +182,13 @@ struct OnboardingBildschirm: View {
 
         if !freigeschaltet && hier >= grenze {
             let abschluss = await daten.schliesseAb()
+            if abschluss.ergebnis.ok {
+                freigeschaltet = true
+                // Mit dem Abschluss aendert sich ich(): Mitglied, Onboarding fertig (TCM-114).
+                await sitzung.ladeIch()
+            }
+            // Abgemeldet: Die Seite blendet nur noch aus und zeigt nichts Neues mehr.
+            guard !Task.isCancelled else { return abschluss.ergebnis }
             if !abschluss.ergebnis.ok {
                 // Die Datenbank nennt, was fehlt; der Assistent springt zum ersten offenen Pflichtschritt.
                 guard let ziel = neu.naechsterPflichtschritt else { return abschluss.ergebnis }
@@ -189,9 +196,6 @@ struct OnboardingBildschirm: View {
                 hinweis = abschluss.ergebnis
                 return .erfolg("")
             }
-            freigeschaltet = true
-            // Mit dem Abschluss aendert sich ich(): Mitglied, Onboarding fertig (TCM-114).
-            await sitzung.ladeIch()
             // Wie im Entwurf eine eigene Seite, solange noch freiwillige Schritte folgen.
             feiern = hier + 1 < liste.count
         }
@@ -403,6 +407,7 @@ struct OnboardingAktionen: View {
     var gesperrt = false
     let speichern: () async -> Ergebnis
 
+    @Environment(Sitzung.self) private var sitzung
     @State private var laeuft = false
     @State private var meldung: String?
     @State private var feldfehler: String?
@@ -439,8 +444,10 @@ struct OnboardingAktionen: View {
         guard !laeuft else { return }
         laeuft = true
         meldung = nil
-        Task {
+        sitzung.imKonto {
             let r = await tun()
+            // Abgemeldet: Das Ergebnis geht die naechste Person nichts an.
+            guard !Task.isCancelled else { return }
             laeuft = false
             if !r.ok {
                 (meldung, feldfehler) = r.feld == nil ? (r.meldung, nil) : (nil, r.meldung)

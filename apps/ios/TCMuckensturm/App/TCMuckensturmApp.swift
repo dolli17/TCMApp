@@ -72,6 +72,12 @@ struct TCMuckensturmApp: App {
     }
 }
 
+extension EnvironmentValues {
+    /// Das Konto, fuer das eine Seite steht. Beim Abbau startet SwiftUI ihr Laden kurz noch einmal, und `sitzung.kontoRunde`
+    /// gehoert dann schon dem naechsten.
+    @Entry var kontoRunde = 0
+}
+
 /// Zeigt den Bildschirm, den die Weiche gewaehlt hat.
 struct StartAnsicht: View {
     @Environment(Sitzung.self) private var sitzung
@@ -114,10 +120,11 @@ struct StartAnsicht: View {
                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 16)), removal: .opacity))
             case let .keinZugang(grund):
                 KeinZugangBildschirm(grund: grund)
+            // Solange eine Seite noch ausblendet, uebernaehme SwiftUI sonst ihren Stand fuer das naechste Konto.
             case .onboarding:
-                OnboardingBildschirm()
+                OnboardingBildschirm().id(sitzung.kontoRunde)
             case .tabs:
-                HauptTabs()
+                HauptTabs().environment(\.kontoRunde, sitzung.kontoRunde).id(sitzung.kontoRunde)
             }
         }
     }

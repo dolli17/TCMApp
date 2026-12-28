@@ -481,6 +481,15 @@ enum Beispiel {
         return s
     }
 
+    /// Die Token-Antwort fuer <name>@example.com mit eigener Kennung; der Name ist das Token.
+    static func anmeldung(_ name: String) -> String {
+        objekt("auth-token") {
+            var nutzer = $0["user"] as! [String: Any]
+            (nutzer["id"], nutzer["email"]) = (UUID().uuidString, "\(name)@example.com")
+            ($0["user"], $0["access_token"], $0["refresh_token"]) = (nutzer, name, name)
+        }
+    }
+
     /// Der Nutzer aus der Token-Antwort, wie /auth/v1/user ihn liefert.
     static var nutzer: String {
         let o = try! JSONSerialization.jsonObject(with: Data(roh("auth-token")!.utf8)) as! [String: Any]

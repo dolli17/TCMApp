@@ -212,6 +212,47 @@ final class SitzungTests: XCTestCase {
         XCTAssertTrue(a.speicher.istLeer)
     }
 
+    /// Das Widget hat die Sitzung geloescht, die es nicht mehr erneuern konnte. Dann meldet supabase-swift keine Abmeldung.
+    func testAbmeldenOhneGespeicherteSitzung() async throws {
+        for uebergang in [true, false] {
+            for offen in [true, false] {
+                a = Attrappe()
+                zugang(true, onboarding: offen)
+                let s = await gestartet()
+                XCTAssertEqual(s.ziel, offen ? .onboarding : .tabs)
+                try a.speicher.remove(key: Attrappe.speicherSchluessel)
+                await s.abmelden(uebergang: uebergang)
+                XCTAssertEqual(s.ziel, .anmelden)
+                XCTAssertFalse(s.abmeldenBlende)
+                XCTAssertNil(s.ich)
+            }
+        }
+    }
+
+    /// Waehrend "Kein Zugang" noch das Geraet abmeldet, loescht das Widget die Sitzung. Faellt beim naechsten Mitglied das
+    /// erste ich() aus, gilt dort nicht die alte Antwort: Es saehe sonst "Mitglied werden".
+    func testKeinZugangOhneGespeicherteSitzung() async throws {
+        UserDefaults.standard.set("ab01", forKey: PushZentrale.markeSchluessel)
+        let geraet = DispatchGroup()
+        geraet.enter()
+        a.setze("push_geraet_abmelden", .sobald(geraet, "true"))
+        zugang(false, grund: "geloescht")
+        let s = await gestartet()
+        let gefragt = await warte { !self.a.aufrufe("push_geraet_abmelden").isEmpty }
+        XCTAssertTrue(gefragt)
+        XCTAssertEqual(s.ich?.mitglied, false)
+        try a.speicher.remove(key: Attrappe.speicherSchluessel)
+        geraet.leave()
+        s.zurAnmeldung()
+        a.setze("/auth/v1/token", json: Beispiel.anmeldung("clara"))
+        a.setze("ich", .netzfehler(.timedOut))
+        let absage = await s.anmelden(email: "clara@example.com", passwort: "geheim123")
+        XCTAssertNil(absage)
+        let da = await warte { s.ziel == .tabs }
+        XCTAssertTrue(da, "Ziel: \(s.ziel)")
+        XCTAssertNil(s.ich)
+    }
+
     // MARK: - Passwort
 
     func testPasswortLinkAnfordern() async throws {
@@ -733,6 +774,59 @@ final class SitzungTests: XCTestCase {
         await warte { s.ziel == .tabs }
         XCTAssertEqual(s.ziel, .tabs)
         XCTAssertEqual(s.client.auth.currentUser?.email, "clara@example.com")
+    }
+
+    /// Die erste Antwort auf ich() bleibt aus, bis der Test die Gruppe verlaesst. Clara bekommt ihre sofort: Ihr Onboarding ist offen.
+    private func ersteAntwortHaengt() -> DispatchGroup {
+        a.setze("/auth/v1/verify", .json(konto("clara")))
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("ich") {
+            let offen = Beispiel.objekt("ich") { $0["onboarding_offen"] = true }
+            return $0.kopf["Authorization"] == "Bearer clara" ? .json(offen) : .sobald(antwort, offen)
+        }
+        return antwort
+    }
+
+    private func claraPerLink(_ s: Sitzung) async {
+        await warte { self.a.aufrufe("ich").count == 1 }
+        s.linkOeffnen(link)
+        s.linkBestaetigen()
+        await warte { self.bereit(s) }
+        XCTAssertEqual(s.passwort, .bereit(konto: "clara@example.com"))
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
+        s.passwortSchliessen()
+        XCTAssertNil(s.passwort)
+    }
+
+    /// Kaltstart ueber Claras Link: Die App fragt noch, wohin das alte Konto kommt. Clara ist da schon angemeldet und sieht
+    /// weiter das Ladelogo, kein Formular.
+    func testLinkVorDerErstenAntwort() async {
+        let antwort = ersteAntwortHaengt()
+        let s = a.sitzung()
+        s.starten()
+        await claraPerLink(s)
+        XCTAssertEqual(s.ziel, .laden)
+        antwort.leave()
+        await warte { s.ziel == .onboarding }
+        XCTAssertEqual(s.ziel, .onboarding)
+    }
+
+    /// Dasselbe gleich nach dem Anmelden: Das Formular bleibt gesperrt.
+    func testLinkVorDerErstenAntwortNachDemAnmelden() async {
+        let s = await gestartet(.keine)
+        a.setze("/auth/v1/token", .json(konto("eltern")))
+        let antwort = ersteAntwortHaengt()
+        let absage = await s.anmelden(email: "eltern@example.com", passwort: "geheim123")
+        XCTAssertNil(absage)
+        await claraPerLink(s)
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertTrue(s.anmeldungLaeuft)
+        antwort.leave()
+        await warte { s.ziel == .onboarding }
+        XCTAssertEqual(s.ziel, .onboarding)
+        XCTAssertFalse(s.anmeldungLaeuft)
     }
 
     /// Gilt trotzdem eine andere Sitzung als die genannte, wird nichts gespeichert. Es zaehlt die Kennung: Die Adresse ist hier dieselbe.
