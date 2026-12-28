@@ -16,8 +16,11 @@ import de.tcmuckensturm.app.start.bis
 import de.tcmuckensturm.app.start.zeigt
 import de.tcmuckensturm.app.theme.TcmTheme
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +37,7 @@ class VeranstaltungOhneAntwortTest {
 
     private val test = Testsitzung()
     @Volatile private var meinStand: String? = null
+    private val geschrieben = CopyOnWriteArrayList<String>()
 
     @Before
     fun server() {
@@ -46,10 +50,12 @@ class VeranstaltungOhneAntwortTest {
         }
         test.server.rpc("mein_wartelistenplatz", "null")
         test.server.rpc("veranstaltung_anmelden") {
+            geschrieben += "anmelden"
             meinStand = "angemeldet"
             throw IOException("Verbindung abgerissen")
         }
         test.server.rpc("veranstaltung_abmelden") {
+            geschrieben += "abmelden"
             meinStand = "abgemeldet"
             throw IOException("Verbindung abgerissen")
         }
@@ -73,8 +79,10 @@ class VeranstaltungOhneAntwortTest {
     fun anmelden() {
         oeffne()
         tippe("Anmelden")
-        compose.bis("angemeldet") { compose.zeigt("Du bist angemeldet") }
-        assertFalse(compose.zeigt("Keine Verbindung", teil = true))
+        compose.bis("Blatt zu") { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        assertTrue(compose.zeigt("Du bist angemeldet"))
+        assertFalse(compose.zeigt("Keine Antwort", teil = true))
+        assertEquals(listOf("anmelden"), geschrieben)
     }
 
     @Test
@@ -83,6 +91,7 @@ class VeranstaltungOhneAntwortTest {
         oeffne()
         tippe("Abmelden")
         compose.bis("abgemeldet") { compose.zeigt("Anmelden") }
-        assertFalse(compose.zeigt("Keine Verbindung", teil = true))
+        assertFalse(compose.zeigt("Keine Antwort", teil = true))
+        assertEquals(listOf("abmelden"), geschrieben)
     }
 }

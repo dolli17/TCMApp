@@ -2,13 +2,17 @@ package de.tcmuckensturm.app.bildschirme.verein
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -18,6 +22,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -25,6 +30,8 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -498,6 +505,33 @@ class VeranstaltungAblaufTest {
         blattOffen(false)
     }
 
+    /** Nach dem Abmelden liefert die Datenbank die alten Angaben weiter: Auch wer genau sie waehlt, hat gewaehlt. */
+    @Test
+    fun wieDieAlteAnmeldungGewaehltIstGewaehlt() {
+        val q = Datenbank(mitPreis.copy(meinStand = "abgemeldet", meineBegleitpersonen = 1, meineBemerkung = "vegan"))
+        zeigeAnmelden(q)
+        repeat(2) { tippe("Eine Begleitperson mehr") }
+        tippe(Veranstaltungen.eventAnmeldenKnopf(mitPreis, 2))
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("angemeldet", 2, "vegetarisch")
+        val langsam = CompletableDeferred<Unit>().also { q.wartet = it }
+        tippe("Schließen")
+        warte(1_000)
+        tippe("Verwerfen")
+        warte(1_000)
+        oeffne("Anmelden")
+        tippe("Eine Begleitperson mehr")
+        bemerke("vegan")
+        drehen()
+        q.wartet = null
+        compose.runOnUiThread { langsam.complete(Unit) }
+        compose.waitForIdle()
+        warte(500)
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 1, "vegan"), q.gesendet.last())
+    }
+
     @Test
     fun schonAngemeldetBeimZweitenSenden() {
         val q = langsamNachgeladen { tippe(absenden) }
@@ -505,6 +539,29 @@ class VeranstaltungAblaufTest {
         warte(1_500)
         blattOffen(false)
         zaehle("Du bist angemeldet").assertCountEquals(1)
+    }
+
+    /** Erst das Nein zeigt, dass der erste Versuch ankam: Was man hier nicht angefasst hat, bleibt wie dort. */
+    @Test
+    fun schonAngemeldetMitAnderenAngabenBeimZweitenSenden() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        bemerke("vegetarisch")
+        tippe(absenden)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        tippe("Schließen")
+        warte(1_000)
+        tippe("Verwerfen")
+        warte(1_000)
+        oeffne("Anmelden")
+        tippe("Eine Begleitperson mehr")
+        tippe(absendenZuZweit)
+        q.dabei("angemeldet", bemerkung = "vegetarisch")
+        q.antworte(nein("Du bist schon angemeldet."))
+        warte(1_500)
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 1, "vegetarisch"), q.gesendet.last())
     }
 
     @Test
@@ -566,6 +623,31 @@ class VeranstaltungAblaufTest {
         warte(1_500)
         blattOffen(false)
         assertEquals("nie noch einmal", 1, q.gesendet.size)
+    }
+
+    /** Dasselbe mit Eingaben: Was man geaendert hat, bleibt, der Rest zeigt, was inzwischen gilt. */
+    @Test
+    fun nachDemProzessendeBleibenDieEingaben() {
+        val q = Datenbank(mitPreis)
+        var m = modell(q)
+        val neustart = StateRestorationTester(compose)
+        var halter by mutableStateOf(Halter())
+        neustart.setContent {
+            CompositionLocalProvider(LocalViewModelStoreOwner provides halter) {
+                TcmTheme(dunkel = false) { VeranstaltungSeite(m, { jetzt }, zurueck = {}, mitglied = true, nurMitglieder = {}) }
+            }
+        }
+        compose.waitForIdle()
+        oeffneMitUhr("Anmelden")
+        compose.mainClock.autoAdvance = false
+        tippe("Eine Begleitperson mehr")
+        q.dabei("angemeldet", 2, "vegetarisch")
+        m = modell(q)
+        halter = Halter()
+        neustart.emulateSavedInstanceStateRestore()
+        warte(1_500)
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 1, "vegetarisch"), q.gesendet.last())
     }
 
     private class Halter : ViewModelStoreOwner {
@@ -758,10 +840,10 @@ class VeranstaltungAblaufTest {
 
     // ---- Abmelden -------------------------------------------------------------------
 
-    private fun abmelden() {
+    private fun abmelden(ja: String = "Abmelden") {
         tippe("Abmelden")
         warte(1_000)
-        tippeImBlatt("Abmelden")
+        tippeImBlatt(ja)
         warte(1_000)
         zaehle("Wirklich abmelden?").assertCountEquals(0)
     }
@@ -882,11 +964,11 @@ class VeranstaltungAblaufTest {
         zaehle("nicht angemeldet").assertCountEquals(0)
     }
 
-    /** Die Abmeldung kam spaeter an als das Aendern danach; erst nach dessen Blatt sieht die Seite nach. */
+    /** Bestaetigt die Datenbank danach eine Aenderung, ist das Abmelden erledigt: Ein spaeteres war jemand anderes. */
     @Test
-    fun abmeldenOhneAntwortUndSpaeterAngekommen() {
+    fun abmeldenOhneAntwortUndDannGeaendert() {
         val q = Datenbank(angemeldet)
-        zeige(q)
+        val m = zeige(q)
         abmelden()
         q.antworte(ohneAntwort)
         warte(1_500)
@@ -895,13 +977,81 @@ class VeranstaltungAblaufTest {
         tippe(speichern)
         q.dabei("angemeldet", 1, "vegan")
         q.antworte(ja("angemeldet"))
-        q.dabei("abgemeldet")
         warte(2_000)
         blattOffen(false)
-        zaehle("Du bist abgemeldet.").assertCountEquals(1)
-        ansage("Du bist abgemeldet.").assertCountEquals(1)
         zaehle("Keine Antwort").assertCountEquals(0)
-        knopf("Anmelden").assertIsEnabled()
+        q.dabei("abgemeldet")
+        m.neuLaden()
+        warte(1_000)
+        ansage("Du bist abgemeldet.").assertCountEquals(1)
+        assertNull(m.stand.meldung)
+    }
+
+    /** Neu geladen, bevor der Grund zu lesen war: Nach der naechsten Anmeldung steht er trotzdem nicht mehr da. */
+    @Test
+    fun abmeldenOhneAntwortUndWiederAngemeldet() {
+        val q = Datenbank(angemeldet.copy(gebuehrCent = 1800))
+        val m = zeige(q)
+        abmelden("Abmelden (bis 30.10. kostenlos)")
+        q.antworte(ohneAntwort)
+        q.dabei("abgemeldet")
+        m.neuLaden()
+        warte(1_000)
+        zaehle("Du bist abgemeldet.").assertCountEquals(1)
+        oeffne("Anmelden")
+        tippe(absenden)
+        q.dabei("angemeldet")
+        q.antworte(ja("angemeldet"))
+        warte(4_000)
+        knopf("Abmelden").assertIsEnabled()
+        zaehle("Keine Antwort").assertCountEquals(0)
+    }
+
+    /** Der volle Termin hat nach dem Abmelden wieder Platz, aber die Seite laedt nicht: Sie rechnet nicht mit alten Zahlen. */
+    @Test
+    fun abgemeldetVomVollenTerminOhneNachladen() {
+        val q = Datenbank(angemeldet.copy(personen = 80))
+        zeige(q)
+        abmelden()
+        q.ladbar = false
+        q.antworte(ja(""))
+        warte(1_500)
+        zaehle("Warteliste").assertCountEquals(0)
+        oeffne("Anmelden")
+        zaehle("Warteliste").assertCountEquals(0)
+        tippeImBlatt("Anmelden")
+        q.antworte(ja("wartend"))
+        warte(1_000)
+        zaehle("Für dich war kein Platz mehr frei. Du stehst auf der Warteliste.").assertCountEquals(1)
+    }
+
+    /** Wenig Platz und grosse Schrift: Der Grund drueckt den Knopf nicht weg. */
+    @Test
+    fun abmeldenBleibtBeiGrosserSchriftErreichbar() {
+        for ((breite, hoehe) in listOf(404 to 232, 320 to 340)) {
+            val q = Datenbank(angemeldet)
+            val m = modell(q)
+            gezeigt = {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                    Box(Modifier.size(breite.dp, hoehe.dp)) {
+                        VeranstaltungSeite(m, { jetzt }, zurueck = {}, mitglied = true, nurMitglieder = {})
+                    }
+                }
+            }
+            compose.mainClock.autoAdvance = true
+            setzeInhalt()
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            abmelden()
+            q.antworte(ohneAntwort)
+            warte(1_500)
+            zaehle(VereinLogik.ABMELDEN_OFFEN).assertCountEquals(1)
+            compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+            compose.waitForIdle()
+            warte(1_000)
+            val hoch = knopf("Abmelden").fetchSemanticsNode().boundsInRoot.height / compose.density.density
+            assertTrue("$breite x $hoehe: $hoch dp", hoch >= 48f)
+        }
     }
 
     /** Auch das Nachsehen scheitert: ein Grund, nicht noch eine Karte oben. */
