@@ -192,9 +192,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     einem Fehler.
   - Vom Abschicken bis dahin ruht das Blatt, ohne grau zu werden: Tippen und weitere Klicks ändern nichts, sonst stünde
     der Haken neben Eingaben, die niemand gespeichert hat. Nach einem Fehler geht es mit denselben Eingaben weiter. ✕,
-    Escape, der Klick daneben und Links gehen immer, sofort und ohne Rückfrage; `danach` entfällt, damit es kein neu
-    geöffnetes Blatt schließt. „Abbrechen“ in einer Rückfrage geht erst wieder mit dem Haken: Vorher sähe es aus, als
-    ließe sich das Abgeschickte noch stoppen.
+    Escape, der Klick daneben und Links gehen immer und sofort; `danach` entfällt, damit es kein neu geöffnetes Blatt
+    schließt. „Abbrechen“ in einer Rückfrage bekommt `{...gesperrt(laeuft)}`: Sonst sähe es aus, als ließe sich das
+    Abgeschickte noch stoppen.
   - Solange `laeuft` gilt, geht dasselbe Blatt nicht noch einmal auf: Sein Auslöser bekommt `{...gesperrt(laeuft)}`
     (`Listenzeile` und `GruppenZeile`: `gesperrt`). Frei wird er erst mit den neu geladenen Werten. Mit den alten
     überschriebe das nächste Speichern, was gerade gespeichert wurde. Der Hook gehört deshalb zum Auslöser, nicht ins Blatt.
@@ -208,8 +208,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Änderungen.“, nur zum Teil gelungen), gleich weiter ohne Haken.
   - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
   - Noch mit Toast: Serien, Rechtstexte, Rollen, Zugang, Finanzen, Anträge, Rückmeldungen.
-- „Eingaben verwerfen?“ fragt nur nach dem, was noch nicht abgeschickt ist (`vermerken`). Was jemand in einem Formular mit
-  Kapsel tippt, während es speichert, bleibt also geschützt, und nach einem Fehler wieder alles.
+- „Eingaben verwerfen?“ fragt nur nach dem, was noch nicht abgeschickt ist (`vermerken`): auch nach dem, was jemand in einem
+  Formular mit Kapsel tippt, während es speichert, und nach einem Fehler wieder nach allem. Was ein Knopf nicht mitschickt,
+  steht in einer eigenen `<section>` (Passwort des Thekengeräts, Preis des Getränks).
 - Der Text der Kapsel entsteht aus dem `ladetext`: „Wird eingetragen…“ wird „Eingetragen“. Der Ladetext selbst
   ist nur noch zu hören.
 - Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus

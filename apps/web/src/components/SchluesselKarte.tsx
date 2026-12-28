@@ -8,7 +8,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { PfandAbhakenFrage } from "@/components/PfandAbhakenFrage";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /**
  * Schlüssel und Pfand einer Mitgliedschaft (TCM-134): ausgeben, zurücknehmen
@@ -125,7 +125,7 @@ export function SchluesselKarte({
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird zurückgenommen…">Schlüssel zurücknehmen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" onClick={zu}>
+            <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft)}>
               Abbrechen
             </button>
           </span>

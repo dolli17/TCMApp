@@ -101,16 +101,15 @@ export function ansagen(text: string) {
 /**
  * Abgeschickt ist abgeschickt: Eingaben und weitere Klicks im Blatt oder in der Karte dieses Knopfs ändern nichts
  * mehr, ohne dass etwas grau wird. Weggehen geht immer: Escape, der Klick neben das Blatt, ✕ und ein Link.
- * „Abbrechen“ in einer Rückfrage erst wieder mit dem Haken: Vorher sähe es aus, als ließe sich das Abgeschickte noch
- * stoppen. Gibt zurück, wie man es wieder aufhebt.
+ * „Abbrechen“ in einer Rückfrage sperrt das Bauteil selbst (`gesperrt`). Gibt zurück, wie man es wieder aufhebt.
  */
 export function stilllegen(k: HTMLElement) {
   const wo = k.closest("dialog") ?? k.closest("section") ?? k.closest("form") ?? k;
   const werte = new Map([...wo.querySelectorAll<HTMLInputElement>("input, select, textarea")].map((el) => [el as Element, el.value]));
   const halt = (e: Event) => {
     const ziel = e.target as HTMLInputElement, wert = werte.get(ziel);
-    if (ziel === wo && wo.matches("dialog") || ziel.closest(".blatt-zu, a")) return;
-    if (k.dataset.stand === "erfolg" && ziel.closest(".rueckfrage-blatt .leise")) return;
+    if (ziel === wo && wo.matches("dialog") || ziel.closest(".blatt-zu, a, .rueckfrage-blatt .leise")) return;
+    if (ziel.closest("dialog") !== k.closest("dialog")) return; // „Eingaben verwerfen?“ über dem Blatt
     // Tasten nur im Feld, und nicht die des Browsers (neu laden, zurück): Knöpfe hält schon „click“ an.
     if (e instanceof KeyboardEvent && (wert === undefined || e.ctrlKey || e.metaKey || e.altKey || /^(Escape|Tab|F\d+)$/.test(e.key))) return;
     e.preventDefault();

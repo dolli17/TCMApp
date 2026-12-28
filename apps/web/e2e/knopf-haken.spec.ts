@@ -192,11 +192,11 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     /** Was in der Zeile steht, sobald sich der Stift wieder drücken lässt. */
-    const danach = stift.evaluate((k) => new Promise<string>((f) => {
+    const danach = await stift.evaluateHandle((k) => ({ zeile: new Promise<string>((f) => {
       new MutationObserver(() => { if (!k.matches(":disabled, [aria-disabled=true]")) f(k.closest("li")!.innerText); }).observe(k, { attributes: true });
-    }));
+    }) }));
     await aktion.antworte();
-    expect(await danach).toContain("Halle");
+    expect(await danach.evaluate((d) => d.zeile)).toContain("Halle");
     await expect(stift).toBeFocused();
 
     await platzOeffnen(page, "Platz 8");
@@ -268,7 +268,11 @@ test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht no
       await aktion.unterwegs();
       // „Abbrechen“ in der Rückfrage sähe aus, als ließe sich das Abgeschickte noch stoppen.
       const abbrechen = d.getByRole("button", { name: "Abbrechen", exact: true });
-      if (await abbrechen.count()) await abbrechen.click({ force: true });
+      if (await abbrechen.count()) {
+        await expect(abbrechen).toBeDisabled();
+        await abbrechen.press("Enter");
+        await abbrechen.click({ force: true });
+      }
       await expect(d).toHaveCount(1);
       await page.keyboard.press("Escape");
       await expect(d).toHaveCount(0);
@@ -283,6 +287,28 @@ test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht no
       expect(aktion.anzahl()).toBe(1);
     });
   }
+});
+
+test("Knopf: Was nicht mit abgeschickt ist, geht mit Escape nicht verloren", async ({ page }) => {
+  await anmelden(page, NUTZER.vorstand);
+  await page.goto("/admin/einstellungen/theke");
+  const aktion = await aktionenHalten(page);
+  await page.getByRole("button", { name: "Theke Clubheim" }).click();
+  const d = page.getByRole("dialog", { name: "Theke Clubheim" }), frage = page.getByRole("dialog", { name: "Eingaben verwerfen?" });
+  await d.getByLabel("Ort", { exact: true }).fill("Terrasse");
+  await d.getByLabel("Passwort").fill("nur ein Entwurf");
+  await d.getByRole("button", { name: "Änderungen speichern" }).click();
+  await aktion.unterwegs();
+  await page.keyboard.press("Escape");
+  // Das Blatt ruht, die Rückfrage darin nicht.
+  await frage.getByRole("button", { name: "Weiter bearbeiten" }).click();
+  await expect(frage).toHaveCount(0);
+  await expect(d.getByLabel("Passwort")).toHaveValue("nur ein Entwurf");
+  await page.keyboard.press("Escape");
+  await frage.getByRole("button", { name: "Verwerfen", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await aktion.verliere();
+  await expect(page.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
 });
 
 test("Knopf: Haken, dann geht die Leiste „Ungespeicherte Änderungen“", async ({ page }) => {

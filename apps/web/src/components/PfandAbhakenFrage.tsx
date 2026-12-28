@@ -3,6 +3,7 @@
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import type { Meldung } from "@/components/Rueckmeldung";
+import { gesperrt } from "@/lib/abschluss";
 
 /** Die Rückfrage vor dem Abhaken eines Pfandhinweises: beim Mitglied und in der Liste gleich. */
 export function PfandAbhakenFrage({ name, hinweis, laeuft, erfolg, onAbbrechen, onAbhaken }: {
@@ -23,7 +24,7 @@ export function PfandAbhakenFrage({ name, hinweis, laeuft, erfolg, onAbbrechen, 
         <button type="button" className="knopf haupt klein" disabled={laeuft} onClick={onAbhaken}>
           <KnopfInhalt laedt={laeuft} erfolg={erfolg} ladetext="Wird abgehakt…">Abhaken</KnopfInhalt>
         </button>
-        <button type="button" className="knopf leise klein" onClick={onAbbrechen}>
+        <button type="button" className="knopf leise klein" onClick={onAbbrechen} {...gesperrt(laeuft)}>
           Abbrechen
         </button>
       </span>

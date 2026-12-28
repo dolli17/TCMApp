@@ -241,7 +241,7 @@ export function BeitragsartenKarte({
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgelöst…">Auflösen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" onClick={gemeinschaftZu}>
+            <button type="button" className="knopf leise klein" onClick={gemeinschaftZu} {...gesperrt(laeuft)}>
               Abbrechen
             </button>
           </span>
