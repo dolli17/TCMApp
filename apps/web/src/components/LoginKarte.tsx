@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { EINLADUNGS_STATUS_TEXT, type AnmeldungStand, type EinladungsStatus } from "@tcm/core";
 // Die Aktion gehört der Verwaltung (Paket der Mitgliederakte); sie stellt
 // loginVerwalten auf LoginAktion unten um (Regel 7 in docs/umbau/17-web-grundlage.md).
@@ -8,6 +8,7 @@ import { loginVerwalten } from "@/app/admin/mitglieder/[id]/login-aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss } from "@/lib/abschluss";
 
 /**
  * Was die Karte am Zugang auslösen kann. einladen, einladung_erneut und
@@ -55,17 +56,17 @@ export function LoginKarte({
   /** Nur bei offenem Onboarding: wo die Einladung steht. */
   einladung?: EinladungsStatus | null;
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
   // Sperren und Zurücksetzen wirken nach außen, deshalb mit Rückfrage.
   // Sperre aufheben und neu einladen gehen sofort.
   const [frage, setFrage] = useState<"sperren" | "zuruecksetzen" | null>(null);
 
   function fuehreAus(aktion: LoginAktion) {
+    const zu = () => setFrage(null);
+    if (frage) return abschicken(() => loginVerwalten(mitgliedId, aktion), zu, zu);
     starte(async () => {
       const e = await loginVerwalten(mitgliedId, aktion);
       setMeldung({ ok: e.ok, text: e.meldung });
-      setFrage(null);
     });
   }
 
@@ -160,7 +161,7 @@ export function LoginKarte({
               Abbrechen
             </button>
             <button className="knopf klein" disabled={laeuft} onClick={() => fuehreAus("passwort_zuruecksetzen")}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">Mail senden</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">Mail senden</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>
@@ -177,7 +178,7 @@ export function LoginKarte({
               Abbrechen
             </button>
             <button className="knopf gefahr klein" disabled={laeuft} onClick={() => fuehreAus("sperren")}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gesperrt…">Wirklich sperren</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesperrt…">Wirklich sperren</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>

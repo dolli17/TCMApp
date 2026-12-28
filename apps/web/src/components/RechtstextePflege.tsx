@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import {
   isoDateLabel, RECHTSTEXT_KREIS_TEXT, rechtstextGruppen, zustimmungenText,
   type Database, type RechtstextGruppe, type RechtstextKreis,
@@ -11,7 +11,8 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { MarkdownText } from "@/components/MarkdownText";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss } from "@/lib/abschluss";
 
 type Fassung = Database["public"]["Functions"]["rechtstexte_uebersicht"]["Returns"][number];
 type Gruppe = RechtstextGruppe<Fassung>;
@@ -30,8 +31,7 @@ const stand = (f: Fassung) => `Fassung ${f.fassung} · gültig ab ${isoDateLabel
  */
 export function RechtstextePflege({ fassungen }: { fassungen: Fassung[] }) {
   const [blatt, setBlatt] = useState<Blatt | null>(null);
-  // Nur das eigene Blatt: Eine späte Antwort schlösse sonst ein inzwischen geöffnetes.
-  const zu = () => setBlatt((b) => (b === blatt ? null : b));
+  const zu = () => setBlatt(null);
 
   return (
     <>
@@ -100,21 +100,11 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
   const [text, setText] = useState(gruppe.aktiv?.text_md ?? "");
   const [giltFuer, setGiltFuer] = useState<RechtstextKreis>(gruppe.gilt_fuer);
   const [frage, setFrage] = useState(false);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, starte] = useTransition();
-  const nochOffen = useNochOffen();
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
 
-  function speichern() {
-    starte(async () => {
-      const e = await mitAntwort(bearbeitet
-        ? rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text)
-        : rechtstextAnlegen({ code: gruppe.code, titel, text, giltFuer }));
-      setFrage(false);
-      if (!e.ok) return nochOffen.current ? setFehler(e.meldung) : meldungZeigen({ ok: false, text: e.meldung });
-      onSchliessen();
-      meldungZeigen({ ok: true, text: e.meldung });
-    });
-  }
+  const speichern = () => abschicken(() => (bearbeitet
+    ? rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text)
+    : rechtstextAnlegen({ code: gruppe.code, titel, text, giltFuer })), onSchliessen, () => setFrage(false));
 
   return (
     <FensterKnopf
@@ -130,12 +120,12 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
           // Das Fenster hielte die Eingaben sonst für gespeichert und schlösse
           // nach einem Abbruch ohne Rückfrage (useVerwerfenFrage).
           e.stopPropagation();
-          setFehler(null);
+          setMeldung(null);
           if (bearbeitet) speichern();
           else setFrage(true);
         }}
       >
-        {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
+        {meldung && <Rueckmeldung meldung={meldung} />}
         <div className="formraster">
           <label className="breit">
             <span>Titel</span>
@@ -169,14 +159,14 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
         )}
         <div className="fenster-fuss haftend">
           <button className="knopf haupt block" disabled={laeuft}>
-            <KnopfInhalt laedt={laeuft} ladetext={bearbeitet ? "Wird gespeichert…" : "Wird veröffentlicht…"}>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext={bearbeitet ? "Wird gespeichert…" : "Wird veröffentlicht…"}>
               {bearbeitet ? "Speichern" : "Veröffentlichen"}
             </KnopfInhalt>
           </button>
         </div>
       </form>
       {frage && (
-        <Rueckfrage name="Neue Fassung veröffentlichen?" onAbbrechen={() => setFrage(false)}>
+        <Rueckfrage name="Neue Fassung veröffentlichen?" onAbbrechen={() => (meldung?.danach ? onSchliessen() : setFrage(false))}>
           <span>
             <strong>Neue Fassung veröffentlichen?</strong>{" "}
             {gruppe.aktiv
@@ -184,8 +174,8 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
               : "Sie ist danach sofort öffentlich lesbar."}
           </span>
           <span className="knopfreihe">
-            <button data-laden type="button" className="knopf haupt klein" disabled={laeuft} onClick={speichern}>
-              Veröffentlichen
+            <button type="button" className="knopf haupt klein" disabled={laeuft} onClick={speichern}>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird veröffentlicht…">Veröffentlichen</KnopfInhalt>
             </button>
             <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(false)}>
               Abbrechen

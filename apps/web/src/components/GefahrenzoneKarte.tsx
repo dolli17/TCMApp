@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { kontoLoeschen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 interface Props {
   mitgliedId: string;
@@ -30,10 +30,9 @@ interface Props {
  *
  * Als Rückfrage tippt man den Nachnamen, wie bei GitHub den Repo-Namen.
  */
-export function GefahrenzoneKarte(props: Props) {
-  const router = useRouter();
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+export function GefahrenzoneKarte(geladen: Props) {
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const props = useGehalten(geladen, meldung);
   const [offen, setOffen] = useState(false);
   const [grund, setGrund] = useState("");
   const [tippName, setTippName] = useState("");
@@ -42,21 +41,9 @@ export function GefahrenzoneKarte(props: Props) {
     return (
       <section className="karte einstellungen gefahrenzone" aria-label="Konto löschen">
         <h2 className="dpl">Konto gelöscht</h2>
-        {meldung && <Rueckmeldung bleibt meldung={meldung} />}
         <p className="unterzeile">Die Personendaten sind unkenntlich gemacht. Buchungen und Forderungen bleiben ohne Namen.</p>
       </section>
     );
-  }
-
-  function loeschen() {
-    starte(async () => {
-      const e = await kontoLoeschen(props.mitgliedId, grund);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) {
-        setOffen(false);
-        router.refresh();
-      }
-    });
   }
 
   return (
@@ -92,9 +79,9 @@ export function GefahrenzoneKarte(props: Props) {
             <button
               className="knopf gefahr klein"
               disabled={laeuft || tippName.trim() !== props.nachname.trim()}
-              onClick={loeschen}
+              onClick={() => abschicken(() => kontoLoeschen(props.mitgliedId, grund), () => setOffen(false))}
             >
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gelöscht…">Endgültig löschen</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gelöscht…">Endgültig löschen</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>

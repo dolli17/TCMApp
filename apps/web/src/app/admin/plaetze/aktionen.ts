@@ -9,6 +9,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  mehr?: boolean;
 }
 
 /**
@@ -185,6 +186,7 @@ export async function serieBeenden(serieId: string): Promise<AktionsErgebnis> {
       weg > 0
         ? `Serie beendet. ${weg} künftige ${weg === 1 ? "Termin wurde" : "Termine wurden"} abgesagt.`
         : "Serie beendet. Es standen keine Termine mehr aus.",
+    mehr: true,
   };
 }
 
@@ -234,6 +236,7 @@ export async function serieAendern(daten: {
       verdraengt > 0
         ? `Serie geändert: ${neu} Termine neu angelegt, ${verdraengt} Buchungen verdrängt. Die Betroffenen wurden benachrichtigt.`
         : `Serie geändert: ${neu} künftige ${neu === 1 ? "Termin steht" : "Termine stehen"} in der neuen Lage.`,
+    mehr: true,
   };
 }
 

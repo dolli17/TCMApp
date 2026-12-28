@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { ROLLEN, hatVolleRechte, type Rolle, type RollenInfo } from "@tcm/core";
 import { rolleSetzen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss } from "@/lib/abschluss";
 
 interface Props {
   mitgliedId: string;
@@ -26,8 +27,7 @@ interface Props {
  * nicht mehr.
  */
 export function RollenKarte(props: Props) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
   // Volle Rechte gehen nur über eine Rückfrage, in beide Richtungen.
   const [frage, setFrage] = useState<{ rolle: Rolle; erteilen: boolean } | null>(null);
   // Die Schalter springen sofort um und gehen bei einem Fehler zurück.
@@ -36,12 +36,17 @@ export function RollenKarte(props: Props) {
   function rolle(r: Rolle, erteilen: boolean) {
     const vorher = rollen;
     setRollen(erteilen ? [...vorher, r] : vorher.filter((x) => x !== r));
-    starte(async () => {
+    const setzen = async () => {
       const e = await rolleSetzen(props.mitgliedId, r, erteilen);
-      const voll = erteilen && e.ok && hatVolleRechte([r]);
-      setMeldung({ ok: e.ok, text: voll ? `${e.meldung} ${props.vorname} hat jetzt volle Rechte.` : e.meldung });
-      setFrage(null);
       if (!e.ok) setRollen(vorher);
+      const voll = erteilen && e.ok && hatVolleRechte([r]);
+      return voll ? { ok: true, meldung: `${e.meldung} ${props.vorname} hat jetzt volle Rechte.`, mehr: true } : e;
+    };
+    const zu = () => setFrage(null);
+    if (frage) return abschicken(setzen, zu, zu);
+    starte(async () => {
+      const e = await setzen();
+      setMeldung({ ok: e.ok, text: e.meldung });
     });
   }
 
@@ -83,11 +88,11 @@ export function RollenKarte(props: Props) {
               </button>
               {frage.erteilen ? (
                 <button className="knopf klein" disabled={laeuft} onClick={() => rolle(r.rolle, true)}>
-                  <KnopfInhalt laedt={laeuft} ladetext="Wird erteilt…">Wirklich erteilen</KnopfInhalt>
+                  <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erteilt…">Wirklich erteilen</KnopfInhalt>
                 </button>
               ) : (
                 <button className="knopf gefahr klein" disabled={laeuft} onClick={() => rolle(r.rolle, false)}>
-                  <KnopfInhalt laedt={laeuft} ladetext="Wird entzogen…">Wirklich entziehen</KnopfInhalt>
+                  <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird entzogen…">Wirklich entziehen</KnopfInhalt>
                 </button>
               )}
             </span>
