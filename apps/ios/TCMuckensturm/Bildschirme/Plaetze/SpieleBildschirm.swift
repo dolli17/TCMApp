@@ -165,7 +165,7 @@ struct SpieleBildschirm: View {
     private enum Art { case erstes, nachladen, still }
 
     /// `nachsehen`: nach einem gescheiterten Beitritt zu diesem Spiel. Was dann nicht bald laedt, bleibt beim alten Stand.
-    /// Zurueck kommt nur, was gerade geladen ist.
+    /// Zurueck kommt nur, was gerade geladen ist, von hier oder von einem spaeteren Laden, das schneller war.
     @discardableResult
     private func laden(_ art: Art, nachsehen id: String? = nil) async -> SpieleInhalt {
         if art == .nachladen { aktualisiert = true }
@@ -173,7 +173,7 @@ struct SpieleBildschirm: View {
         let nummer = stand.begonnen
         let neu = await Self.lade(daten.start, frist: id == nil ? .seconds(600) : .seconds(5))
         // Eine aeltere Antwort ersetzt keine neuere: Sie kennt den Beitritt vielleicht noch nicht.
-        guard nummer > stand.gezeigt else { return neu }
+        guard nummer > stand.gezeigt else { return inhalt ?? neu }
         stand.gezeigt = nummer
         inhalt = id.map { neu.ergaenzt(inhalt, zu: $0) } ?? neu
         jetzt = Date()

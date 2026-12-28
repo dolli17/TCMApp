@@ -737,6 +737,42 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.error, .error, .error])
     }
 
+    /// Waehrend des Nachsehens laedt jemand neu, und das ist zuerst da. Dann zaehlt, was in der Liste steht.
+    func testUeberholtesNachsehenBelegtNichts() async {
+        let nichts = Attrappe.Antwort.netzfehler(.timedOut)
+        for dabei in [false, true] {
+            let alt = DispatchGroup()
+            alt.enter()
+            // Damit „Noch einmal“ dasteht.
+            a.setze("meine_buchungen", nichts)
+            let knopf = await liste()
+            let gefragt = a.aufrufe("meine_buchungen").count
+            a.setze("buchung_mitspielen") { [a] _ in
+                a.setze("offene_spiele", dabei ? nichts : Self.offene(dabei: true))
+                a.setze("meine_buchungen", .unterwegs(alt) { nichts })
+                return nichts
+            }
+            await sende(knopf, "buchung_mitspielen")
+            await erreicht("sieht nach") { self.a.aufrufe("meine_buchungen").count > gefragt }
+            await buehne.atme(0.3)
+            a.setze("offene_spiele", Self.offene(dabei: dabei))
+            a.setze("meine_buchungen", json: Beispiel.text("meine_buchungen")!)
+            XCTAssertTrue(buehne.tippe("Noch einmal"))
+            await erreicht("neu geladen") { !self.buehne.enthaelt("Noch einmal") }
+            let gespuert = haptik.count
+            alt.leave()
+            if !dabei {
+                await erreicht("rot") { self.haptik.count > gespuert }
+                await bisZumGrund()
+            }
+            await sieht(dabei ? "Du bist eingetragen. Viel Spaß!" : Self.mitspielenOffen)
+            XCTAssertEqual(buehne.enthaelt("Du bist eingetragen."), dabei)
+            XCTAssertEqual(marke(), dabei)
+            XCTAssertEqual(haptik.count, dabei ? gespuert : gespuert + 1)
+            buehne.raeumeAb()
+        }
+    }
+
     /// Der zweite Versuch klappt. Der Grund vom ersten geht sofort, auch wenn die Listen noch laden.
     func testZweiterVersuchInDerListeRaeumtDenGrundWeg() async {
         a.setze("buchung_mitspielen", .netzfehler(.timedOut))

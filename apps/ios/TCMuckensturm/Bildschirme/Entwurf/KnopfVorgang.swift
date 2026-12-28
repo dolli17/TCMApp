@@ -258,7 +258,7 @@ final class Vorgang {
             return true
         }
         fehlerfeld = neu.feld
-        ungelesen = neu.ohneAntwort && !neu.wiederholbar && neu.feld == nil
+        ungelesen = neu.ohneAntwort && !neu.wiederholbar && (neu.feld == nil || neu.feld == Fehlschlag.unten)
         klapptAuf = fehler == nil || fehler?.feld != nil
         if zieht, !verdeckt, dahinter {
             fehler = neu

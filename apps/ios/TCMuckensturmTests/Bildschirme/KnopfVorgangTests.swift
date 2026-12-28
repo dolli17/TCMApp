@@ -430,22 +430,26 @@ final class KnopfVorgangTests: BildschirmTestfall {
     /// Taete ein zweiter Versuch vielleicht etwas doppelt, zaehlt ein Tipp erst, wenn der Grund aufgeklappt ist und dann
     /// 400 ms dastand. Wo Wiederholen sicher ist, bleibt es bei `testTippInJederPhase`.
     func testUnklarerAusgangWillGelesenSein() async throws {
-        vorgang.gescheitert(try starte(), offen)
-        XCTAssertFalse(vorgang.gesperrt, "Eingaben und Schliessen sind sofort wieder frei.")
-        await uhr.vor(219)
-        XCTAssertNil(vorgang.starte(), "Im roten Kreis steht der Grund noch nicht da.")
-        await uhr.vor(1)
-        XCTAssertEqual(vorgang.fehler, offen)
-        vorgang.eingabeGeaendert()
-        XCTAssertEqual(vorgang.fehler, offen, "Das hat noch niemand gelesen.")
-        await uhr.vor(320)
-        XCTAssertNil(vorgang.starte(), "Erst jetzt ist er ganz aufgeklappt.")
-        await uhr.vor(399)
-        XCTAssertNil(vorgang.starte())
-        await uhr.vor(1)
-        XCTAssertNotNil(vorgang.starte())
-        XCTAssertEqual(angesagt, [offen.text])
-        XCTAssertEqual(haptik, [.error])
+        for offen in [offen, Fehlschlag(text: offen.text, feld: Fehlschlag.unten, ohneAntwort: true)] {
+            vorgang = Vorgang(uhr: uhr.uhr)
+            let (gehoert, gespuert) = (angesagt.count, haptik.count)
+            vorgang.gescheitert(try starte(), offen)
+            XCTAssertFalse(vorgang.gesperrt, "Eingaben und Schliessen sind sofort wieder frei.")
+            await uhr.vor(219)
+            XCTAssertNil(vorgang.starte(), "Im roten Kreis steht der Grund noch nicht da.")
+            await uhr.vor(1)
+            XCTAssertEqual(vorgang.fehler, offen)
+            vorgang.eingabeGeaendert()
+            XCTAssertEqual(vorgang.fehler, offen, "Das hat noch niemand gelesen.")
+            await uhr.vor(320)
+            XCTAssertNil(vorgang.starte(), "Erst jetzt ist er ganz aufgeklappt.")
+            await uhr.vor(399)
+            XCTAssertNil(vorgang.starte())
+            await uhr.vor(1)
+            XCTAssertNotNil(vorgang.starte())
+            XCTAssertEqual(angesagt.dropFirst(gehoert), [offen.text])
+            XCTAssertEqual(haptik.dropFirst(gespuert), [.error])
+        }
 
         // Am Feld und bei einem Nein weiss man, dass nichts ankam.
         for klar in [nein, stille, Fehlschlag(text: "Ungültig.", feld: "iban", ohneAntwort: true)] {
