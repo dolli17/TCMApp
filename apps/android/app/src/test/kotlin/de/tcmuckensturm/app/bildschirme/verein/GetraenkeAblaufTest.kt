@@ -546,6 +546,16 @@ class GetraenkeAblaufTest {
         assertNull(grund)
     }
 
+    /** Etwa einzeln zurueckgenommen, ohne dass die Antwort ankam. */
+    @Test
+    fun wasInzwischenZurueckgenommenIstStehtNichtAlsOffenDa() {
+        val q = Datenbank()
+        zeigeRueckgaengig(q)
+        q.zurueck("b")
+        q.antworte(nein("Das geht nicht."))
+        steht("Nicht zurückgenommen: 2× Wasser (Das geht nicht), 1× Saft. Zurückgenommen: 1× Bier.")
+    }
+
     @Test
     fun rueckgaengigOhneAntwort() {
         val q = Datenbank()
@@ -622,36 +632,41 @@ class GetraenkeAblaufTest {
 
     @Test
     fun andereAktionenHaltenDasAngebotNichtFest() {
-        val q = Datenbank(entnahme("s", "Saft"))
+        val q = Datenbank(entnahme("c", "Cola"))
         zeige(q, mapOf("bier" to 1))
         tippe(EINTRAGEN)
         zu(Ort.ZULETZT)
         q.bucheEin("b", "Bier")
         // Auch waehrend eine Zeile laedt, laeuft die Frist.
-        tippe("Saft zurücknehmen")
+        tippe("Cola zurücknehmen")
         zu(Ort.KARTE)
         vergehen(8_000)
         steht("Rückgängig", 0)
         q.antworte(nein("Das geht nicht."))
-        // Einzeln zurueckgenommen, ist es nicht mehr eingetragen.
+        // Einzeln zurueckgenommen, ist es nicht mehr eingetragen, auch wenn danach nichts laedt.
         tippe("Wasser: eins mehr")
-        tippe("Bier: eins mehr")
+        tippe("Saft: eins mehr")
         tippe(EINTRAGEN)
         zu(Ort.ZULETZT)
         q.bucheEin("w")
-        q.bucheEin("b2", "Bier")
-        // Das gilt auch, wenn erst ein spaeteres Laden es bestaetigt.
+        q.bucheEin("s", "Saft")
         q.ladbar = false
         tippe("Wasser zurücknehmen")
+        q.antworte(Schreibergebnis.Ok(""))
+        zu(Ort.KARTE)
+        warte(500)
+        steht("Eingetragen: 1× Saft.")
+        // Ebenso, wenn erst ein spaeteres Laden es bestaetigt.
+        zu(Ort.ZULETZT)
+        tippe("Saft zurücknehmen")
         q.antworte(ohneAntwort)
         q.zurueck("w")
+        q.zurueck("s")
         q.ladbar = true
         ziehen(gesehen = true)
         zu(Ort.KARTE)
         warte(500)
-        steht("Eingetragen: 1× Bier.")
-        tippe("Rückgängig")
-        assertEquals("b2", q.storniert.last())
+        steht("Rückgängig", 0)
     }
 
     // ---- Zuruecknehmen --------------------------------------------------------------
@@ -687,6 +702,23 @@ class GetraenkeAblaufTest {
         q.antworte(Schreibergebnis.Ok(""))
         steht("Zurückgenommen.")
         assertEquals(1 to 1, ja to nein)
+    }
+
+    /** Wer schon weitergescrollt ist, wird nicht zur Zeile zurueckgeholt. */
+    @Test
+    fun weitergescrolltSpringtDieListeNichtZurueck() {
+        hoehe = 420.dp
+        val q = Datenbank(entnahme("w"), *Array(8) { entnahme("s$it", "Saft") }, entnahme("b", "Bier"))
+        zeigeZuletzt(q)
+        tippe("Wasser zurücknehmen")
+        q.antworte(nein("Das geht nicht."))
+        compose.onAllNodes(hasScrollAction())[0].performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 5_000f) }
+        warte(100)
+        val stelle = knopf("Bier zurücknehmen").rand()
+        warte(2_000)
+        assertEquals(stelle.top, knopf("Bier zurücknehmen").rand().top, 30f)
+        steht("Das geht nicht.", 2)
+        assertEquals(1, nein)
     }
 
     @Test

@@ -315,10 +315,12 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         unbestaetigt -= buchungen.map { it.id }.toSet()
         val zurueck = buchungen.filter { it.storniertAm != null }.map { it.id }.toSet()
         zurueck.forEach { vorgaenge.zeilen[it]?.hinfaellig() }
-        // Einzeln Zurueckgenommenes gehoert nicht mehr zum Angebot.
-        if (!vorgaenge.rueckgaengig.laeuft) {
-            stand = stand.copy(rueckgaengig = stand.rueckgaengig?.let { it.copy(entnahmen = it.entnahmen - zurueck) }?.takeIf { it.entnahmen.isNotEmpty() })
-        }
+        if (!vorgaenge.rueckgaengig.laeuft) ausDemAngebot(zurueck)
+    }
+
+    /** Einzeln Zurueckgenommenes gehoert nicht mehr zu "Rückgängig". */
+    private fun ausDemAngebot(ids: Set<String>) {
+        stand = stand.copy(rueckgaengig = stand.rueckgaengig?.let { it.copy(entnahmen = it.entnahmen - ids) }?.takeIf { it.entnahmen.isNotEmpty() })
     }
 
     /** Der Grund gilt nicht mehr, auch wenn ihn noch niemand lesen konnte. */
@@ -434,17 +436,19 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         val r = stand.rueckgaengig ?: return
         tun(vorgaenge.rueckgaengig) {
             rueckgaengigAus?.cancel()
-            val posten = r.entnahmen.values.toList()
-            var fertig = 0
+            val fertig = mutableSetOf<String>()
             var fehler: Schreibergebnis.Fehler? = null
             for (id in r.entnahmen.keys) {
                 fehler = storniere(id)
                 if (fehler != null) break
-                fertig++
+                fertig += id
             }
             stand = stand.copy(rueckgaengig = null)
             if (fehler == null) return@tun melde(true, "Zurückgenommen.")
-            val text = VereinLogik.rueckgaengigBericht(fehler, offen = posten.drop(fertig), fertig = posten.take(fertig))
+            // Auch, was nach der neuen Liste schon vorher zurueckgenommen war.
+            stand.inhalt?.buchungen?.forEach { if (it.storniertAm != null) fertig += it.id }
+            val (weg, offen) = r.entnahmen.entries.partition { it.key in fertig }
+            val text = VereinLogik.rueckgaengigBericht(fehler, offen = offen.map { it.value }, fertig = weg.map { it.value })
             Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = fehler.ohneAntwort, sofort = true))
         }
     }
@@ -454,6 +458,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         tun(vorgang) {
             val fehler = storniere(id)
             if (fehler == null) {
+                ausDemAngebot(setOf(id))
                 markiere(Hervorhebung.Eine(id))
                 return@tun melde(true, "Zurückgenommen.")
             }
@@ -767,9 +772,8 @@ private fun EntnahmenAnsehen(zeigen: Boolean, bild: Knopfbild, aktion: () -> Uni
 
 /** Die Meldung des Modells, einmal und auf der Seite, die gerade vorn ist. */
 @Composable
-private fun Meldungen(meldung: Hinweis?, modifier: Modifier, gemeldet: () -> Unit) {
+private fun Meldungen(meldung: Hinweis?, modifier: Modifier, gemeldet: () -> Unit, snackbar: SnackbarHostState = remember { SnackbarHostState() }) {
     val haptik = LocalHapticFeedback.current
-    val snackbar = remember { SnackbarHostState() }
     val lebt by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     MeldungZeigen(meldung, aktiv = lebt == Lifecycle.State.RESUMED, snackbar = snackbar) {
         haptik.performHapticFeedback(if (meldung?.ok == true) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
@@ -901,6 +905,7 @@ fun ZuletztSeite(
 ) {
     val f = TcmTheme.farben
     val inhalt = stand.inhalt
+    val snackbar = remember { SnackbarHostState() }
     Box(Modifier.fillMaxSize().background(f.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             ZurueckKopf(aktion = zurueck)
@@ -959,7 +964,7 @@ fun ZuletztSeite(
                                 buchungen.forEachIndexed { i, b ->
                                     key(b.id) {
                                         if (i > 0) Trennlinie(0.dp)
-                                        Entnahme(b, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, vorgaenge.zeile(b.id)) {
+                                        Entnahme(b, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, vorgaenge.zeile(b.id), snackbar) {
                                             aktionen.zuruecknehmen(b.id)
                                         }
                                     }
@@ -973,7 +978,7 @@ fun ZuletztSeite(
             }
         }
         Box(Modifier.align(Alignment.BottomCenter)) {
-            Meldungen(stand.meldung, Modifier.padding(horizontal = Abstand.m).padding(bottom = 8.dp), aktionen.gemeldet)
+            Meldungen(stand.meldung, Modifier.padding(horizontal = Abstand.m).padding(bottom = 8.dp), aktionen.gemeldet, snackbar)
         }
     }
 }
@@ -985,6 +990,7 @@ private fun Entnahme(
     laeuft: Boolean,
     markiert: Boolean,
     vorgang: Knopfvorgang,
+    meldungen: SnackbarHostState,
     zuruecknehmen: () -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -994,7 +1000,7 @@ private fun Entnahme(
     val grund by animateColorAsState(if (markiert) f.blueSoft else Color.Transparent, label = "markiert")
     val strich = if (zurueck) TextDecoration.LineThrough else null
     val farbe = if (zurueck) f.muted else f.ink
-    KnopfGruppe(vorgang, Modifier.background(grund), mitKarte = false) { bild ->
+    KnopfGruppe(vorgang, Modifier.background(grund), meldungen = meldungen, mitKarte = false) { bild ->
         Row(
             Modifier
                 .fillMaxWidth()
