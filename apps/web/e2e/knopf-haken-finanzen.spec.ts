@@ -1,12 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss,
+  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss, testName,
 } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
 
 /**
- * Der Haken vor dem Schließen bei Forderungen und Beitragsarten (docs/design/bewegung.md, Abschnitt 3).
+ * Der Haken vor dem Schließen bei Forderungen, Beitragsarten und den Läufen (docs/design/bewegung.md, Abschnitt 3).
  * Der Baustein selbst steht in knopf-haken.spec.ts. Hier geht es um Geld: Der Haken bestätigt das Abgeschickte, nichts
  * wird doppelt gebucht, und nach einer verlorenen Antwort zeigt die Seite, was wirklich in der Datenbank steht.
  */
@@ -653,5 +653,128 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await neu;
     await zeile(page).click();
     await expect(text).toHaveValue("ZZTest gespeichert");
+  });
+});
+
+test.describe("Knopf: Haken bei den Läufen", () => {
+  let person = "";
+  const aufraeumen = () => sqlLokal(
+    `begin;
+     set local session_replication_role = replica;
+     delete from public.forderungen where art = 'beitrag' and person_id in (select id from public.personen where nachname like 'ZZTestLaufHaken%');
+     update public.beitragszuordnungen set berechnet_bis = '2099-12-31' where mitgliedschaft_id in
+       (select m.id from public.mitgliedschaften m join public.personen p on p.id = m.person_id where p.nachname like 'ZZTestLaufHaken%');
+     commit;`, "Beiträge des Testmitglieds wegräumen");
+
+  /** Ein Mitglied, dessen Beitrag für dieses Jahr noch fehlt; alle anderen sind berechnet. */
+  test.beforeEach(async () => {
+    aufraeumen();
+    sqlLokal("select private.beitraege_nachziehen((now() at time zone 'Europe/Berlin')::date);", "Übrige Beiträge nachziehen");
+    const supabase = await alsKonto(NUTZER.admin), nachname = testName("LaufHaken");
+    const { data, error } = await supabase.rpc("person_anlegen", {
+      p_daten: { vorname: "Test", nachname, geschlecht: "divers", geburtsdatum: "1990-05-17", email: `${nachname}@example.com`.toLowerCase() },
+      p_mitgliedschaft: { beginn: "2020-01-01" },
+    });
+    if (error) throw error;
+    person = data;
+    fehlt();
+  });
+  test.afterEach(() => {
+    aufraeumen();
+    sqlLokal(`update public.mitgliedschaften set ende = current_date - 1 where person_id = '${person}'`, "Austritt eintragen");
+  });
+  const fehlt = () => {
+    sqlLokal(
+      `begin;
+       set local session_replication_role = replica;
+       delete from public.forderungen where art = 'beitrag' and person_id = '${person}';
+       delete from public.beitragszuordnungen where mitgliedschaft_id in (select id from public.mitgliedschaften where person_id = '${person}');
+       insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab)
+         select m.id, a.id, m.beginn from public.mitgliedschaften m, public.beitragsarten a where m.person_id = '${person}' and a.code = 'erwachsener';
+       commit;`, "Der Beitrag fehlt wieder");
+  };
+  const erzeugt = () => sqlWert(`select count(*) from public.forderungen where art = 'beitrag' and person_id = '${person}'`, "Beiträge zählen");
+
+  async function karteOeffnen(page: Page) {
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto("/admin/finanzen?abschnitt=beitraege");
+    const karte = page.locator("section.karte").filter({ hasText: "Stand der Beiträge" });
+    return { karte, erzeugen: karte.getByRole("button", { name: /^1 Forderung über .* erzeugen$/ }) };
+  }
+
+  test("Beiträge nachziehen: Haken bei genau der angekündigten Zahl und Summe", async ({ page }) => {
+    const haken = await hakenHalten(page), { karte, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    await knopf(karte, "Jetzt nachziehen").click();
+    const name = await erzeugen.textContent(), vorher = await lage(erzeugen);
+    await erzeugen.dblclick();
+    await aktion.antworte();
+    await haken.steht();
+    await expect(page.locator(".kennzahl").first()).toContainText("0"); // die Seite ist schon neu
+    await expect(erzeugen).toHaveText(name!);
+    expect(await lage(erzeugen)).toEqual(vorher);
+    await expect(toast(page)).toHaveCount(0);
+    await haken.weiter();
+    await expect(karte).toContainText("ist alles berechnet");
+    await expect(toast(page)).toHaveText(name!.replace(/ erzeugen$/, " erzeugt."));
+    expect([erzeugt(), aktion.anzahl()]).toEqual(["1", 1]);
+  });
+
+  test("kommt es anders als angekündigt, sagt es sofort die Meldung, ohne Haken", async ({ page }) => {
+    await hakenHalten(page); // ein Haken bliebe hier stehen
+    const { karte, erzeugen } = await karteOeffnen(page);
+    await knopf(karte, "Jetzt nachziehen").click();
+    sqlLokal("select private.beitraege_nachziehen((now() at time zone 'Europe/Berlin')::date);", "Jemand anderes ist schneller");
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText("Es gab nichts Neues zu berechnen.");
+    await expect(karte).toContainText("ist alles berechnet");
+  });
+
+  test("reißt die Verbindung ab, zeigt die Karte, was noch fehlt", async ({ page }) => {
+    const { karte, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    const satz = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.";
+    await knopf(karte, "Jetzt nachziehen").click();
+    await erzeugen.click();
+    await aktion.verliere();
+    await aktion.laufen();
+    await expect(toast(page)).toHaveText(satz);
+    abriss.verliere("rpc/beitraege_nachziehen_jetzt");
+    await knopf(karte, "Jetzt nachziehen").click();
+    await erzeugen.click();
+    await expect(karte).toContainText("ist alles berechnet");
+    await expect(toast(page)).toHaveText(satz);
+    expect(erzeugt()).toBe("1");
+  });
+
+  test("Monatslauf: Haken in der Rückfrage; ohne Antwort sagt die Meldung, dass ein zweiter nichts ändert", async ({ page }) => {
+    const automatik = sqlWert("select wert from public.einstellungen where schluessel = 'einzug.automatisch'", "Automatik lesen") || "true";
+    sqlLokal("update public.einstellungen set wert = 'false' where schluessel = 'einzug.automatisch'", "Automatik aus");
+    try {
+      const haken = await hakenHalten(page);
+      await anmelden(page, NUTZER.vorstand);
+      await page.goto("/admin/getraenke");
+      const ausloeser = knopf(page, "Monatslauf jetzt starten"), frage = dialog(page, "Monatslauf jetzt starten"), k = knopf(frage, "Ja, starten");
+      const aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.dblclick();
+      await aktion.unterwegs();
+      await expect(knopf(frage, "Abbrechen")).toBeDisabled();
+      await expect(ausloeser).toHaveAttribute("aria-disabled", "true");
+      await aktion.antworte();
+      await haken.steht();
+      await expect(frage).toBeVisible();
+      await haken.weiter();
+      await expect(frage).toHaveCount(0);
+      await expect(toast(page)).toHaveText("Der Monatslauf ist durch. Ist dabei ein Schritt gescheitert, steht es in deinen Benachrichtigungen.");
+      expect([erzeugt(), aktion.anzahl()]).toEqual(["1", 1]);
+
+      await ausloeser.click();
+      await k.click();
+      await aktion.verliere();
+      await aktion.laufen();
+      await expect(frage).toHaveCount(0);
+      await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Noch einmal starten schadet nicht: Ein zweiter Lauf im selben Monat ändert nichts.");
+    } finally {
+      sqlLokal(`update public.einstellungen set wert = '${automatik}' where schluessel = 'einzug.automatisch'`, "Automatik zurück");
+    }
   });
 });
