@@ -268,6 +268,15 @@ class GetraenkeAblaufTest {
         warte(500)
         steht(text, 0)
         steht("Nicht eingetragen", 0)
+        // Auch wer selbst neu laedt, hat es gelesen.
+        tippe("Saft: eins mehr")
+        tippe(EINTRAGEN)
+        q.antworte(nein("Artikel nicht verfügbar."))
+        warte(1_000)
+        steht(text)
+        ziehen(gesehen = false)
+        warte(500)
+        steht(text, 0)
     }
 
     /** Was eingetragen ist, geht aus dem Korb; der zweite Versuch bucht es nicht noch einmal. */
@@ -307,6 +316,7 @@ class GetraenkeAblaufTest {
         steht(ERNEUT_VERSUCHEN, 0)
         steht(NOCH_EINMAL, 0)
         tippe("Wasser: eins mehr")
+        ziehen(gesehen = false)
         warte(500)
         steht(offen)
         q.ladbar = false

@@ -79,6 +79,7 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.druckbar
 import de.tcmuckensturm.app.bildschirme.eintauchen
 import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -245,7 +246,11 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
             if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
             return
         }
-        viewModelScope.launch { if (hole(art) && gesehen) vorgaenge.alle.forEach { it.hinfaellig() } }
+        viewModelScope.launch {
+            if (!hole(art)) return@launch
+            // Wer selbst neu laedt, hat ein Nein gelesen. Was offen ist, bleibt, bis er bei den Entnahmen war.
+            vorgaenge.alle.forEach { if (gesehen || art == Ladeart.NACHLADEN && it.grund?.ohneAntwort != true) it.hinfaellig() }
+        }
     }
 
     /** Nach einer Aktion. `leise`: Was dasteht, stimmt auch, wenn das Laden scheitert. */
@@ -634,7 +639,7 @@ private fun Leiste(
     val enger = if (vorgaenge.grundUnten) Modifier.hoechstensZweiDrittel().verticalScroll(rememberScrollState()).padding(top = 8.dp) else Modifier
     Column(modifier.then(enger).padding(bottom = 8.dp)) {
         KnopfGruppe(vorgaenge.rueckgaengig, inLeiste = true) { bild ->
-            EntnahmenAnsehen(bild.amKnopf != null, aktionen.zuletzt)
+            EntnahmenAnsehen(bild.amKnopf != null, bild, aktionen.zuletzt)
             AnimatedVisibility(stand.rueckgaengig != null, enter = slideInVertically { it } + fadeIn(), exit = fadeOut()) {
                 stand.rueckgaengig?.let { r ->
                     key(r.nummer) {
@@ -652,7 +657,7 @@ private fun Leiste(
         if (gewaehlt && (stand.rueckgaengig != null || vorgaenge.rueckgaengig.grund != null)) Spacer(Modifier.height(8.dp))
         KnopfGruppe(eintragen, inLeiste = true) { bild ->
             Column {
-                EntnahmenAnsehen(bild.amKnopf?.ohneAntwort == true, aktionen.zuletzt, Modifier.padding(bottom = if (gewaehlt) 8.dp else 0.dp))
+                EntnahmenAnsehen(bild.amKnopf?.ohneAntwort == true, bild, aktionen.zuletzt, Modifier.padding(bottom = if (gewaehlt) 8.dp else 0.dp))
                 val dauer = if (ruhig()) 0 else 220
                 AnimatedContent(
                     targetState = summe.takeIf { gewaehlt },
@@ -681,9 +686,11 @@ private fun Modifier.hoechstensZweiDrittel(): Modifier = layout { messbar, grenz
 
 /** Der Weg dorthin, wo steht, was wirklich gebucht ist. "Dein Monat" fehlt, solange das offen ist. */
 @Composable
-private fun EntnahmenAnsehen(zeigen: Boolean, aktion: () -> Unit, modifier: Modifier = Modifier) {
+private fun EntnahmenAnsehen(zeigen: Boolean, bild: Knopfbild, aktion: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedVisibility(zeigen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-        GrossKnopf("Entnahmen ansehen", modifier, stil = GrossStil.ZWEIT, aktion = aktion)
+        // Steht der Knopf der Gruppe nicht da, rundet sich die Karte nach diesem.
+        val hoehe = Modifier.onSizeChanged { if (bild.groesse == IntSize.Zero) bild.groesse = it }
+        GrossKnopf("Entnahmen ansehen", modifier.then(hoehe), stil = GrossStil.ZWEIT, aktion = aktion)
     }
 }
 
