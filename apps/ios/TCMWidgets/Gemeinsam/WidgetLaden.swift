@@ -44,11 +44,15 @@ enum WidgetBruecke {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// Gleich bis auf den Zeitpunkt des Ladens.
-    nonisolated static func gleicherInhalt(_ a: WidgetSchnappschuss, _ b: WidgetSchnappschuss) -> Bool {
-        var b = b
-        b.stand = a.stand
-        return a == b
+    /**
+     * Gleich bis auf den Zeitpunkt des Ladens. Bleibt ein Plan zum ersten Mal stehen, zeigt das laufende Widget
+     * seinen Zeitpunkt schon: Neu zeichnen verschoebe nur den naechsten Abruf.
+     */
+    nonisolated static func gleicherInhalt(_ alt: WidgetSchnappschuss, _ neu: WidgetSchnappschuss) -> Bool {
+        var neu = neu
+        neu.stand = alt.stand
+        if alt.planStand == nil, neu.planStand == alt.stand { neu.planStand = nil }
+        return alt == neu
     }
 }
 

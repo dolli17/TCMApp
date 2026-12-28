@@ -644,11 +644,11 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(stand.aktivePlaetze.count, 8)
         XCTAssertEqual(stand.serien.first?.kuenftige, 8)
         XCTAssertEqual(stand.oeffnung, "08:00")
-        // Faellt nur der Tagesplan aus, steht die Seite trotzdem.
+        // Faellt nur der Tagesplan aus, steht die Seite trotzdem; der Zustand der Plaetze ist unbekannt, nicht "frei".
         a.setze("tagesplan", .fehler("P0001", "Kaputt."))
         let ohnePlan = try await d.laden()
         XCTAssertEqual(ohnePlan.plaetze.count, 9)
-        XCTAssertTrue(ohnePlan.zustand.isEmpty)
+        XCTAssertNil(ohnePlan.zustand)
         // Ohne Plaetze keine Seite.
         a.setze("plaetze_uebersicht", .fehler("42501", "permission denied"))
         let text = await meldung { try await d.laden() }

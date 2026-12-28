@@ -133,14 +133,18 @@ final class VerwaltungTests: XCTestCase {
     }
 
     func testPlatzHinweis() {
-        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: false, jetzt: nil).text, "stillgelegt")
-        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: false, jetzt: nil).ton, .leise)
-        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, jetzt: nil).text, "frei")
-        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, jetzt: nil).ton, .gruen)
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: false, bekannt: true, jetzt: nil).text, "stillgelegt")
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: false, bekannt: true, jetzt: nil).ton, .leise)
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, bekannt: true, jetzt: nil).text, "frei")
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, bekannt: true, jetzt: nil).ton, .gruen)
+        // Ohne Tagesplan weiss die App es nicht; stillgelegt ist der Platz trotzdem.
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, bekannt: false, jetzt: nil).text, "unbekannt")
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, bekannt: false, jetzt: nil).ton, .leise)
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: false, bekannt: false, jetzt: nil).text, "stillgelegt")
         let gesperrt = PlatzJetzt(art: .gesperrt, text: "gesperrt bis 14:00")
         let laufend = PlatzJetzt(art: .serie, text: "Serie bis 13:00")
-        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, jetzt: gesperrt).ton, .rot)
-        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, jetzt: laufend).ton, .gold)
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, bekannt: true, jetzt: gesperrt).ton, .rot)
+        XCTAssertEqual(VerwaltungLogik.platzHinweis(aktiv: true, bekannt: true, jetzt: laufend).ton, .gold)
         // Nur eine Sperrung fuehrt in den Platzplan.
         XCTAssertTrue(VerwaltungLogik.fuehrtZuPlaetzen(gesperrt))
         XCTAssertFalse(VerwaltungLogik.fuehrtZuPlaetzen(laufend))

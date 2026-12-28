@@ -133,9 +133,13 @@ enum VerwaltungLogik {
         return zustand
     }
 
-    /// Hinweis und Ton rechts in der Platzzeile: stillgelegt, gesperrt/Serie bis …, sonst frei.
-    static func platzHinweis(aktiv: Bool, jetzt: PlatzJetzt?) -> (text: String, ton: HinweisTon) {
+    /**
+     * Hinweis und Ton rechts in der Platzzeile: stillgelegt, gesperrt/Serie bis …, sonst frei.
+     * Ohne Tagesplan (`bekannt` = false) behauptet die Zeile nicht, der Platz sei frei.
+     */
+    static func platzHinweis(aktiv: Bool, bekannt: Bool, jetzt: PlatzJetzt?) -> (text: String, ton: HinweisTon) {
         if !aktiv { return ("stillgelegt", .leise) }
+        if !bekannt { return ("unbekannt", .leise) }
         guard let jetzt else { return ("frei", .gruen) }
         return (jetzt.text, jetzt.art == .gesperrt ? .rot : .gold)
     }

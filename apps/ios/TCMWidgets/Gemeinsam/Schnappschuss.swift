@@ -25,6 +25,8 @@ struct WidgetSchnappschuss: Codable, Equatable, Sendable {
     var termine: [WidgetTermin]?
     /// Belegung eines Tages; nil, wenn sie nie geladen werden konnte.
     var plan: WidgetPlan?
+    /// Wann der Plan geladen wurde, wenn er aelter ist als `stand`; sonst nil.
+    var planStand: Date?
     /// Die naechsten Veranstaltungen; nil, wenn sie nie geladen werden konnten.
     var veranstaltungen: [WidgetVeranstaltung]?
 
@@ -40,7 +42,11 @@ struct WidgetSchnappschuss: Codable, Equatable, Sendable {
         guard let alt else { return self }
         var neu = self
         neu.termine = termine ?? alt.termine
-        neu.plan = plan ?? alt.plan
+        if plan == nil, let alterPlan = alt.plan {
+            // Der alte Plan behaelt seinen Zeitpunkt: `stand` ist schon der neue.
+            neu.plan = alterPlan
+            neu.planStand = alt.planStand ?? alt.stand
+        }
         neu.veranstaltungen = veranstaltungen ?? alt.veranstaltungen
         return neu
     }
