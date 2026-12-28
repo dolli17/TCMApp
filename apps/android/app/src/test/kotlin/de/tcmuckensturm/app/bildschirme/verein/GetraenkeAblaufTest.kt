@@ -48,6 +48,7 @@ import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Hell
 import de.tcmuckensturm.kern.Geld
+import de.tcmuckensturm.kern.Getraenke
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -583,6 +584,21 @@ class GetraenkeAblaufTest {
         steht("hat sich geändert", 0)
     }
 
+    /** Die neue Karte ist schon geladen, am Knopf steht noch der alte Betrag: Es zaehlt, was zu lesen war. */
+    @Test
+    fun derBetragAmKnopfZaehlt() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        val zuLesen = Getraenke.basketSummary(zustand.karte, zustand.korb)
+        q.preis("wasser", 250)
+        stillLaden()
+        compose.runOnUiThread { m.eintragen(zuLesen) }
+        compose.waitForIdle()
+        warte(64)
+        assertEquals(emptyList<String>(), q.gebucht)
+        steht("jetzt ${Geld.formatCents(250)} statt ${Geld.formatCents(150)}")
+    }
+
     /** Ohne neue Karte weiss die App den Preis nicht. Der Korb bleibt, und derselbe Knopf versucht es noch einmal. */
     @Test
     fun ohneKarteWirdNichtsGebucht() {
@@ -705,6 +721,24 @@ class GetraenkeAblaufTest {
         q.liste = emptyList()
         stillLaden()
         zu(Ort.KARTE)
+        warte(500)
+        steht("Rückgängig", 0)
+    }
+
+    /** Die acht Sekunden stehen still, solange das Handy schlaeft. Die Frist der Datenbank nicht. */
+    @Test
+    fun rueckgaengigGehtMitDerFristAuchWennEsSchonDastand() {
+        uhr = { silvester }
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        q.liste = listOf(entnahme("w").copy(stornierbarBis = "2026-12-31T23:13:00Z"))
+        q.antworte(Schreibergebnis.Ok("w"))
+        warte(500)
+        steht("Rückgängig")
+        uhr = { silvester.plusSeconds(24 * 60) }
+        q.liste = listOf(entnahme("w").copy(stornierbarBis = null))
+        stillLaden()
         warte(500)
         steht("Rückgängig", 0)
     }

@@ -223,14 +223,14 @@ data class GetraenkeStand(
     /** Die Entnahmen sind nach der letzten Aktion geladen. */
     val frisch: Boolean = false,
 ) {
-    /** Was "Rückgängig" jetzt anbietet. Sah es noch niemand, vielleicht nichts mehr: Dann ist das Stornofenster vorbei. */
+    /** Was "Rückgängig" jetzt anbietet. Ist das Stornofenster vorbei, nichts mehr. */
     fun angebot(jetzt: Instant): Rueckgaengig? = rueckgaengig?.takeUnless { r ->
         // Im neuen Monat fehlt die Entnahme in der Liste, die Frist gilt trotzdem.
         val vorbei = r.stornierbarBis != null && !Getraenke.canVoidSelf(null, r.stornierbarBis, jetzt)
-        r.bis == null && (vorbei || inhalt?.buchungen.orEmpty().any {
+        vorbei || r.bis == null && inhalt?.buchungen.orEmpty().any {
             // Eben erst gebucht und noch nicht geladen, fehlt die Frist nur noch.
             it.id in r.entnahmen && (frisch || it.stornierbarBis != null) && !Getraenke.canVoidSelf(it.storniertAm, it.stornierbarBis, jetzt)
-        })
+        }
     }
 }
 
@@ -441,9 +441,8 @@ class GetraenkeModell(
     )
 
     /** Laedt die Karte neu. Null: Der Betrag am Knopf stimmt noch. */
-    private suspend fun betragPruefen(korb: Getraenkekorb): Knopfstand? {
-        val vorher = Getraenke.basketSummary(zustand.karte, korb)
-        val posten = vorher.lines.map { "${korb[it.id]}× ${it.name ?: "Getränk"}" }
+    private suspend fun betragPruefen(korb: Getraenkekorb, amKnopf: Korbsumme<Getraenk>): Knopfstand? {
+        val posten = amKnopf.lines.map { "${korb[it.id]}× ${it.name ?: "Getränk"}" }
         try {
             neueKarte(daten.getraenkekarte())
         } catch (e: CancellationException) {
@@ -453,18 +452,19 @@ class GetraenkeModell(
             return gescheitert(Knopffehler(VereinLogik.nichtEingetragen(posten, m.text), erneut = m.ohneAntwort))
         }
         val jetzt = Getraenke.basketSummary(zustand.karte, korb)
-        if (jetzt.count == vorher.count && jetzt.totalCents == vorher.totalCents) return null
-        val text = VereinLogik.nichtEingetragen(posten, VereinLogik.betragGeaendert(vorher.totalCents, jetzt.totalCents))
+        if (jetzt.count == amKnopf.count && jetzt.totalCents == amKnopf.totalCents) return null
+        val text = VereinLogik.nichtEingetragen(posten, VereinLogik.betragGeaendert(amKnopf.totalCents, jetzt.totalCents))
         return gescheitert(Knopffehler(text, sofort = true, erstLesen = true))
     }
 
-    fun eintragen() {
+    /** `amKnopf`: was dort zu lesen war. Die geladene Karte kann schon neuer sein. */
+    fun eintragen(amKnopf: Korbsumme<Getraenk> = Getraenke.basketSummary(zustand.karte, zustand.korb)) {
         val korb = zustand.korb
-        if (zustand.korbSumme.first == 0) return
+        if (amKnopf.count == 0) return
         tun(vorgaenge.eintragen) {
             rueckgaengigAus?.cancel()
             stand = stand.copy(rueckgaengig = null)
-            betragPruefen(korb)?.let {
+            betragPruefen(korb, amKnopf)?.let {
                 ladeNach()
                 return@tun it
             }
@@ -609,7 +609,7 @@ class GetraenkeModell(
 class GetraenkeAktionen(
     val nachladen: () -> Unit = {},
     val aendern: (String, Int) -> Unit = { _, _ -> },
-    val eintragen: () -> Unit = {},
+    val eintragen: (Korbsumme<Getraenk>) -> Unit = {},
     val zuruecknehmen: (String) -> Unit = {},
     val gemeldet: () -> Unit = {},
     /** "Rückgängig" ist zu sehen. */
@@ -849,7 +849,7 @@ private fun Leiste(
                 ) { auswahl ->
                     if (auswahl != null) {
                         // Beim Ausblenden bleibt die alte Summe sichtbar, die Aktion endet sofort.
-                        Korbleiste(auswahl.count, auswahl.lines.size, auswahl.totalCents, stand.laeuft, bild, aktionen.eintragen.takeIf { gewaehlt })
+                        Korbleiste(auswahl.count, auswahl.lines.size, auswahl.totalCents, stand.laeuft, bild, { aktionen.eintragen(auswahl) }.takeIf { gewaehlt })
                     }
                 }
             }
