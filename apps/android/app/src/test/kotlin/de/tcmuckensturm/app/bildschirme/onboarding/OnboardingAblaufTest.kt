@@ -376,6 +376,24 @@ class OnboardingAblaufTest {
         assertEquals(1, ja)
     }
 
+    /** Die Antwort ging verloren, das Mandat steht: Die Seite darunter wechselt erst nach dem Haken. */
+    @Test
+    fun mandatOhneAntwortAberAngekommen() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        q.erledige(MANDAT)
+        antworte(ohneAntwort)
+        warte(300)
+        feld("IBAN").assertExists()
+        steht("Für dich liegt ein SEPA-Mandat vor", 0)
+        assertEquals("nur ein Mandat, dann der Abschluss", listOf("mandat Nora Neumitglied", "abschluss"), q.gesendet)
+        warte(700)
+        steht(FREI)
+        assertEquals(1, ja)
+        assertEquals(0, nein)
+    }
+
     /** Ohne Netz geht nichts hinaus, und was die App selbst sieht, sagt sie vorher. */
     @Test
     fun mandatOhneNetz() {
