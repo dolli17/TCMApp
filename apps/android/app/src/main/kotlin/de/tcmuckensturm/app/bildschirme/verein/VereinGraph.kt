@@ -17,7 +17,6 @@ package de.tcmuckensturm.app.bildschirme.verein
 import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
 import de.tcmuckensturm.app.bildschirme.nachrichten.VereinNeuigkeiten
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -51,9 +50,7 @@ fun NavGraphBuilder.vereinGraph(nav: NavHostController) {
             )
         }
         composable<GetraenkeZuletzt> {
-            // Dasselbe Modell wie der Reiter: Korb, Meldung und Hervorhebung bleiben eins.
-            val start = remember(it) { nav.getBackStackEntry<VereinStart>() }
-            ZuletztAnsicht(getraenkeModell(start), zurueck = { nav.popBackStack() })
+            ZuletztAnsicht(getraenkeModell(), zurueck = { nav.popBackStack() })
         }
         composable<VeranstaltungZiel> { eintrag ->
             VeranstaltungBildschirm(id = eintrag.toRoute<VeranstaltungZiel>().id, zurueck = { nav.popBackStack() })

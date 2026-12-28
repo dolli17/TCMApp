@@ -149,11 +149,23 @@ private val UEBERSTAND = 8.dp
  * Warum ein Versuch gescheitert ist. `erneut`: Der Knopf darf zum Wiederholen
  * einladen, weil es nichts doppelt tut. `feld`: Der Grund steht an diesem Feld
  * ([Knopfvorgang.feldfehler]) statt am Knopf. `ohneAntwort`: Vielleicht hat es
- * trotzdem geklappt. Keine data class: Derselbe Text beim naechsten Versuch ist
- * ein neuer Fehler.
+ * trotzdem geklappt. `sofort`: Ein Teil hat geklappt; der Grund kommt ohne roten
+ * Kreis. Keine data class: Derselbe Text beim naechsten Versuch ist ein neuer
+ * Fehler.
  */
-@Immutable
-class Knopffehler(val text: String, val erneut: Boolean = false, val feld: String? = null, val ohneAntwort: Boolean = false)
+@Stable
+class Knopffehler(
+    text: String,
+    val erneut: Boolean = false,
+    val feld: String? = null,
+    ohneAntwort: Boolean = false,
+    val sofort: Boolean = false,
+) {
+    // Beides kann sich aendern, solange der Grund dasteht: Der Bericht von "Rückgängig" folgt dem, was danach geschieht.
+    // Es bleibt derselbe Fehler, man spuert ihn also nicht noch einmal.
+    var text by mutableStateOf(text)
+    var ohneAntwort by mutableStateOf(ohneAntwort)
+}
 
 @Immutable
 sealed interface Knopfstand {
@@ -527,7 +539,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     }
 
     private suspend fun scheitern(fehler: Knopffehler) {
-        if (ohneBewegung) {
+        if (ohneBewegung || fehler.sofort) {
             coroutineScope {
                 launch { formLoesen() }
                 launch { blenden(balken, 0f) }
@@ -844,7 +856,11 @@ private class Grundbild(offen: Boolean) {
         val offen = fehler != null
         val ziel = if (offen) voll.toFloat() else 0f
         when {
-            hoehe.value < 0f -> hoehe.snapTo(ziel)
+            hoehe.value < 0f -> {
+                // Kommt der Grund gleich im ersten Bild der Seite, stand er hier noch nicht: Dann fehlt auch die Deckkraft.
+                hoehe.snapTo(ziel)
+                sicht.snapTo(if (offen) 1f else 0f)
+            }
             ohneBewegung -> withContext(EIGENE_DAUER) {
                 if (offen) hoehe.snapTo(ziel)
                 sicht.animateTo(if (offen) 1f else 0f, tween(UEBERBLENDEN))

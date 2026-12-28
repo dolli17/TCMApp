@@ -8,18 +8,17 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,9 +68,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -96,26 +93,7 @@ fun ruhig(): Boolean {
     }
 }
 
-// ---- Knopf wird zur Bestaetigung ----------------------------------------------
-
-enum class ErledigtStil { GRUEN, GELB, WARTELISTE }
-
-/** Endzustand eines Knopfs nach der Aktion: Haken und kurzer Text. */
-data class Erledigt(val text: String, val stil: ErledigtStil = ErledigtStil.GRUEN) {
-    @Composable
-    fun vorne(): Color = when (stil) {
-        ErledigtStil.GRUEN -> TcmTheme.farben.onBrand
-        ErledigtStil.GELB -> TcmTheme.farben.onGold
-        ErledigtStil.WARTELISTE -> TcmTheme.farben.ink2
-    }
-
-    @Composable
-    fun hinten(): Color = when (stil) {
-        ErledigtStil.GRUEN -> TcmTheme.farben.green
-        ErledigtStil.GELB -> TcmTheme.farben.gold
-        ErledigtStil.WARTELISTE -> TcmTheme.farben.chip
-    }
-}
+// ---- Haken ----------------------------------------------------------------------
 
 /** Haken, der sich einzeichnet. */
 @Composable
@@ -151,45 +129,6 @@ internal fun DrawScope.haken(farbe: Color, anteil: Float, feld: Rect, strich: Fl
         }
     }
     drawPath(p, farbe, alpha = deckung, style = Stroke(strich, cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
-
-/** Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken. */
-@Composable
-fun ErledigtInhalt(erledigt: Erledigt, schrift: TextStyle = Entwurf.schrift(17.sp, FontWeight.Bold)) {
-    val haptik = LocalHapticFeedback.current
-    LaunchedEffect(erledigt) {
-        if (erledigt.stil != ErledigtStil.WARTELISTE) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
-    }
-    Row(
-        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (erledigt.stil == ErledigtStil.WARTELISTE) {
-            Icon(Symbol.sanduhr, contentDescription = null, modifier = Modifier.size(20.dp), tint = erledigt.vorne())
-        } else {
-            ZeichnenderHaken(erledigt.vorne(), dauer = 220, verzug = 0)
-        }
-        Text(erledigt.text, style = schrift, color = erledigt.vorne())
-    }
-}
-
-/** Gibt beim Wechsel kurz nach und federt zurueck (Knopf nach der Aktion). */
-@Composable
-fun Modifier.nachgeben(wert: Any?): Modifier {
-    val still = ruhig()
-    val s = remember { Animatable(1f) }
-    val erster = remember { booleanArrayOf(true) }
-    LaunchedEffect(wert) {
-        if (erster[0]) {
-            erster[0] = false
-            return@LaunchedEffect
-        }
-        if (still) return@LaunchedEffect
-        s.animateTo(0.94f, tween(100))
-        s.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
-    }
-    return this.graphicsLayer { scaleX = s.value; scaleY = s.value }
 }
 
 // ---- Zahlen --------------------------------------------------------------------
@@ -297,27 +236,42 @@ fun LogoBall(groesse: Dp, modifier: Modifier = Modifier) {
 
 // ---- Rueckgaengig -------------------------------------------------------------------
 
+/** So lange steht "Rückgängig" da, in Millisekunden. */
+const val RUECKGAENGIG_FRIST = 8_000L
+
 /**
  * Dunkle Leiste nach dem Eintragen: was eingetragen ist, "Rückgängig",
- * darunter eine Linie, die in acht Sekunden ablaeuft. Ob die Ruecknahme noch
- * geht, entscheidet die Datenbank (void_drink_purchase).
+ * darunter eine Linie, die bis zum Ende der Frist ablaeuft (`bis` in
+ * uptimeMillis; null: sie laeuft noch nicht). Ob die Ruecknahme noch
+ * geht, entscheidet die Datenbank (entnahme_stornieren). `gesperrt`: Etwas
+ * anderes laeuft gerade. `vorlesen` nur beim ersten Mal, nicht nach dem Drehen.
  */
 @Composable
-fun RueckgaengigLeiste(text: String, laeuft: Boolean, dauer: Int = 8000, modifier: Modifier = Modifier, rueckgaengig: () -> Unit) {
+fun RueckgaengigLeiste(
+    text: String,
+    laeuft: Boolean,
+    bis: Long?,
+    modifier: Modifier = Modifier,
+    gesperrt: Boolean = laeuft,
+    vorlesen: Boolean = true,
+    rueckgaengig: () -> Unit,
+) {
     val f = TcmTheme.farben
     val still = ruhig()
-    val rest = remember { Animatable(1f) }
-    LaunchedEffect(Unit) { if (!still) rest.animateTo(0f, tween(dauer, easing = LinearEasing)) }
+    val frist = { if (bis == null) RUECKGAENGIG_FRIST else maxOf(bis - SystemClock.uptimeMillis(), 0L) }
+    val rest = remember { Animatable(frist() / RUECKGAENGIG_FRIST.toFloat()) }
+    LaunchedEffect(bis) { if (bis != null && !still) rest.animateTo(0f, tween(frist().toInt(), easing = LinearEasing)) }
     Column(
         modifier
             .fillMaxWidth()
             .shadow(8.dp, RoundedCornerShape(22.dp))
             .background(f.ink, RoundedCornerShape(22.dp))
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .semantics { if (vorlesen) liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
             Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            // Mit grosser Schrift ist der Text vielleicht hoeher als das Bild, und der Knopf laege in der Mitte ausserhalb.
+            verticalAlignment = if (grosseSchrift()) Alignment.Top else Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = f.green, modifier = Modifier.size(20.dp))
@@ -326,15 +280,13 @@ fun RueckgaengigLeiste(text: String, laeuft: Boolean, dauer: Int = 8000, modifie
                 Modifier
                     .heightIn(min = 48.dp)
                     .widthIn(min = 48.dp)
-                    .knopf(RoundedCornerShape(12.dp), Color.Transparent, klein = true, gesperrt = laeuft, haptik = false, aktion = rueckgaengig)
+                    .knopf(RoundedCornerShape(12.dp), Color.Transparent, klein = true, gesperrt = gesperrt, haptik = false, aktion = rueckgaengig)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (laeuft) {
-                    CircularProgressIndicator(color = f.gold, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                } else {
-                    Text("Rückgängig", style = Entwurf.schrift(15.sp, FontWeight.Bold), color = f.gold)
-                }
+                // Unsichtbar, aber mit seinem Platz: Sonst braeche der Text daneben beim Laden neu um.
+                Text("Rückgängig", style = Entwurf.schrift(15.sp, FontWeight.Bold), color = if (laeuft) Color.Transparent else f.gold)
+                if (laeuft) CircularProgressIndicator(color = f.gold, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
             }
         }
         Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth().height(3.dp)) {

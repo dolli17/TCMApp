@@ -39,6 +39,7 @@ import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.MeinName
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.app.daten.VeranstaltungDetail
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -72,7 +73,7 @@ class VereinBildschirmfotoTest {
     // ---- Getraenke ----
 
     @Composable
-    private fun Getraenke(korb: Map<String, Int>, meldung: Meldungstext? = null) = GetraenkeSeite(
+    private fun Getraenke(korb: Map<String, Int>, meldung: Hinweis? = null) = GetraenkeSeite(
         stand = GetraenkeStand(
             inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen),
             laedt = false,
@@ -97,7 +98,7 @@ class VereinBildschirmfotoTest {
             stand = GetraenkeStand(
                 inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen),
                 laedt = false,
-                meldung = Meldungstext(true, "Eingetragen: 2× Bier, 1× Apfelschorle."),
+                meldung = Hinweis(true, "Eingetragen: 2× Bier, 1× Apfelschorle."),
             ),
             jetzt = Beispiele.jetzt,
             zurueck = {},
@@ -184,7 +185,7 @@ class VereinBildschirmfotoTest {
                     stand = GetraenkeStand(
                         inhalt = GetraenkeInhalt(karte, if (korb.isEmpty()) null else emptyList()),
                         laedt = false,
-                        meldung = if (korb.isEmpty()) Meldungstext(false, "Eintrag für 1× Saft 0 nicht bestätigt.") else null,
+                        meldung = if (korb.isEmpty()) Hinweis(false, "Das geht nicht.") else null,
                     ),
                     korb = korb,
                     jetzt = Beispiele.jetzt,

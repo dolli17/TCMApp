@@ -54,6 +54,7 @@ import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
 import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.knopf
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -88,7 +89,7 @@ class VeranstaltungenModell(
     fun laden(art: Ladeart) {
         viewModelScope.launch {
             if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
-            launch { ladeName(daten, zustand) }
+            launch { ladeName(zustand, daten::meinName) }
             stand = try {
                 daten.veranstaltungen().let { events ->
                     launch { ablegen(events) }
@@ -105,9 +106,9 @@ class VeranstaltungenModell(
 }
 
 /** Der Name fuer den Avatar; schlaegt es fehl, bleibt der alte. */
-internal suspend fun ladeName(daten: Vereinsdaten, zustand: VereinZustand) {
+internal suspend fun ladeName(zustand: VereinZustand, laden: suspend () -> MeinName?) {
     try {
-        daten.meinName()?.let { zustand.name = it }
+        laden()?.let { zustand.name = it }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

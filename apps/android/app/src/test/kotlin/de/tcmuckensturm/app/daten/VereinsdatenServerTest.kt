@@ -41,22 +41,33 @@ class VereinsdatenServerTest : ServerTest() {
 
     @Test
     fun buchenUndStornieren() = runBlocking {
-        server.rpc("entnahme_buchen", """"g7"""")
+        server.rpc("entnahme_buchen", "\"$KENNUNG\"")
         server.rpc("entnahme_stornieren", Antwort.LEER)
         // Die ID der neuen Entnahme: "Rückgängig" nimmt genau sie zurueck.
-        assertEquals(Vereinsdaten.Ergebnis(true, "Gebucht.", id = "g7"), daten.bucheGetraenk("d1", 3))
-        assertEquals(Vereinsdaten.Ergebnis(true, "Zurückgenommen."), daten.storniereGetraenk("g7"))
+        assertEquals(Schreibergebnis.Ok(KENNUNG), daten.bucheGetraenk("d1", 3))
+        assertEquals(Schreibergebnis.Ok(Unit), daten.storniereGetraenk(KENNUNG))
         assertEquals("""{"p_getraenk":"d1","p_menge":3}""", server.rpcAnfrage("entnahme_buchen").parameter)
-        assertEquals("""{"p_grund":"Fehlbuchung","p_id":"g7"}""", server.rpcAnfrage("entnahme_stornieren").parameter)
+        assertEquals("""{"p_grund":"Fehlbuchung","p_id":"$KENNUNG"}""", server.rpcAnfrage("entnahme_stornieren").parameter)
 
         server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
-        assertEquals(Vereinsdaten.Ergebnis(false, "Die Entnahme lässt sich nicht mehr zurücknehmen."), daten.storniereGetraenk("g7"))
+        assertEquals(Schreibergebnis.Fehler("Die Entnahme lässt sich nicht mehr zurücknehmen."), daten.storniereGetraenk(KENNUNG))
         server.rpc("entnahme_buchen", Antwort.dbFehler("Artikel nicht verfügbar.", code = "P0002", status = 500))
-        assertEquals(Vereinsdaten.Ergebnis(false, "Artikel nicht verfügbar."), daten.bucheGetraenk("d1", 1))
-        server.rpc("entnahme_buchen", Antwort(504, """{"message":"The upstream server is timing out"}"""))
-        assertNull(daten.bucheGetraenk("d1", 1))
-        server.rpc("entnahme_buchen", Antwort(200, ""))
-        assertNull("Die Bestätigung enthält keine Entnahme-ID", daten.bucheGetraenk("d1", 1))
+        assertEquals(Schreibergebnis.Fehler("Artikel nicht verfügbar."), daten.bucheGetraenk("d1", 1))
+    }
+
+    /** Dann ist offen, ob es ankam: Die App bucht nicht noch einmal und nennt nichts zurueckgenommen. */
+    @Test
+    fun getraenkeOhneAntwort() = runBlocking {
+        val gateway = Antwort(504, """{"message":"The upstream server is timing out"}""")
+        for (antwort in listOf(gateway, Antwort(200, ""))) {
+            server.rpc("entnahme_buchen", antwort)
+            assertTrue("$antwort", (daten.bucheGetraenk("d1", 1) as Schreibergebnis.Fehler).ohneAntwort)
+        }
+        val seiten = listOf("<html>Anmelden im WLAN</html>", "").map { Antwort(200, it, typ = "text/html; charset=utf-8") }
+        for (antwort in seiten + gateway) {
+            server.rpc("entnahme_stornieren", antwort)
+            assertTrue("$antwort", (daten.storniereGetraenk(KENNUNG) as Schreibergebnis.Fehler).ohneAntwort)
+        }
     }
 
     /** meine_arbeitsstunden mit dem Jahr; Stunden kommen als numeric, also auch als Text. */

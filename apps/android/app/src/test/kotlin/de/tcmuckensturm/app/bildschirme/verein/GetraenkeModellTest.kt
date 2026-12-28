@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GetraenkeModellTest : ServerTest() {
@@ -30,57 +29,54 @@ class GetraenkeModellTest : ServerTest() {
     @Test
     fun spaeteAntwortZumWasserVerdraengtDenPruefhinweisZumSaftNicht() {
         val modell = mitKarte()
-        server.rpc("entnahme_buchen", """"wasser1"""")
+        server.rpc("entnahme_buchen", "\"$WASSER\"")
         val freigabe = CountDownLatch(1)
         server.rpc("meine_entnahmen") {
             check(freigabe.await(10, TimeUnit.SECONDS))
-            Antwort(200, """[{"id":"wasser1","getraenk_name":"Wasser","menge":1,"summe_cent":150}]""")
+            Antwort(200, """[{"id":"$WASSER","getraenk_name":"Wasser","menge":1,"summe_cent":150}]""")
         }
         val ersteBuchung = try {
             modell.aendern("a", 1)
             modell.eintragen()
             warteBis("verzögertes Nachladen") { server.rpcs("meine_entnahmen").size == 2 }
-            assertEquals(listOf("wasser1"), modell.stand.rueckgaengig?.ids)
+            assertEquals(mapOf(WASSER to "1× Wasser"), modell.stand.rueckgaengig?.entnahmen)
             val laufend = modell.viewModelScope.coroutineContext.job.children.toList()
             modell.aendern("b", 1)
             server.ohneNetz = true
             modell.eintragen()
             warteBis("fehlende Bestätigung") { modell.stand.fehler != null }
             // Zweiter Tipp auf die gerade ausblendende Leiste.
-            val hinweis = modell.stand.meldung
+            val hinweis = modell.grund()
             modell.eintragen()
             warteBis("Ende des Eintragens") { !modell.stand.laeuft }
-            assertEquals(hinweis, modell.stand.meldung)
+            assertEquals(hinweis, modell.grund())
             laufend
         } finally {
             freigabe.countDown()
         }
         warteBis("Ende des ersten Nachladens") { ersteBuchung.all { it.isCompleted } }
         assertNull(modell.stand.rueckgaengig)
-        assertTrue(modell.stand.meldung!!.text.contains("1× Saft nicht bestätigt"))
+        assertEquals(VereinLogik.entnahmeOffen(listOf("1× Saft"), "eingetragen"), modell.grund())
         assertNull(modell.stand.inhalt!!.buchungen)
     }
 
-    @Test
-    fun beiVerlorenerAntwortBleibtNurDieNichtGesendeteSorteImKorb() {
-        val modell = mitKarte()
-        modell.aendern("a", 2)
-        modell.aendern("b", 1)
-        server.ohneNetz = true
-        modell.eintragen()
-        warteBis("Verbindungsfehler beim Nachladen") { modell.stand.fehler != null }
+    // ---- Zuruecknehmen: Was gilt, sagt die Entnahme ----------------------------------
 
-        assertEquals(1, server.rpcs("entnahme_buchen").size)
-        assertEquals(mapOf("b" to 1), zustand.korb)
-        val text = modell.stand.meldung!!.text
-        assertTrue(text.contains("2× Wasser nicht bestätigt"))
-        assertTrue(text.contains("1× Saft (Nicht gesendet)"))
-        assertNull("Der alte leere Monat ist nicht mehr verlässlich", modell.stand.inhalt!!.buchungen)
-        server.ohneNetz = false
-        server.rpc("meine_entnahmen", """[{"id":"neu","getraenk_name":"Wasser","menge":2,"summe_cent":300}]""")
-        modell.laden(Ladeart.NACHLADEN)
-        warteBis("Entnahmen nach der Rückkehr") { modell.stand.fehler == null }
-        assertEquals("neu", modell.stand.inhalt!!.buchungen!!.single().id)
-        assertEquals(1, server.rpcs("entnahme_buchen").size)
+    /** Der erste Versuch hat gewirkt, das Fenster ist abgelaufen: Die Datenbank prueft es vor "schon storniert". */
+    @Test
+    fun neinNachAblaufDesFenstersIstKeinFehlschlag() {
+        val modell = mitKarte()
+        server.rpc("meine_entnahmen", """[{"id":"$WASSER","getraenk_name":"Wasser","menge":1,"summe_cent":150,"storniert_am":"2026-10-20T10:01:00Z"}]""")
+        server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
+        modell.zuruecknehmen(WASSER)
+        warteBis("Ende des Zurücknehmens") { !modell.stand.laeuft }
+        assertEquals("Zurückgenommen.", modell.stand.meldung?.text)
+    }
+
+    /** Was gerade an einem Knopf steht. */
+    private fun GetraenkeModell.grund(): String? = vorgaenge.alle.firstNotNullOfOrNull { it.grund }?.text
+
+    private companion object {
+        const val WASSER = "6e0f8f3a-0000-4000-a000-00000000000a"
     }
 }

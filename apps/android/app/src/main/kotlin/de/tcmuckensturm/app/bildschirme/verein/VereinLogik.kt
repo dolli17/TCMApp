@@ -87,6 +87,21 @@ object VereinLogik {
     fun korbZeile(stueck: Int, sorten: Int, betrag: Int): String =
         "${korbMenge(stueck, sorten)} · ${Geld.formatCents(betrag)}"
 
+    /** Ohne Antwort, ob `posten` "eingetragen" oder "zurückgenommen" ist. Neu eingetragen, kostete er vielleicht doppelt. */
+    fun entnahmeOffen(posten: List<String>, was: String): String =
+        "Keine Antwort erhalten. ${posten.joinToString()} ${if (posten.size == 1) "ist" else "sind"} vielleicht schon $was. " +
+            "Prüfe zuerst deine Entnahmen im laufenden Monat."
+
+    const val ZURUECKNEHMEN_OFFEN =
+        "Keine Antwort erhalten. Die Entnahme ist vielleicht schon zurückgenommen. Lade neu und sieh zuerst nach."
+
+    /** "Rückgängig" brach ab. `offen` ist vielleicht trotzdem zurueckgenommen, `noch` sicher nicht. */
+    fun rueckgaengigBericht(offen: List<String>, noch: List<String>, fertig: List<String>): String = listOfNotNull(
+        if (offen.isEmpty()) null else entnahmeOffen(offen, "zurückgenommen"),
+        if (noch.isEmpty()) null else "Nicht zurückgenommen: ${noch.joinToString()}.",
+        if (fertig.isEmpty()) null else "Zurückgenommen: ${fertig.joinToString()}.",
+    ).joinToString(" ")
+
     /** Die Rueckfrage beim Verlassen mit vollem Korb. */
     fun erinnerung(stueck: Int, betrag: Int): String =
         "${Getraenke.basketReminder(stueck, betrag)} Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."

@@ -11,6 +11,7 @@ package de.tcmuckensturm.app.daten
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.result.PostgrestResult
+import io.ktor.http.HttpHeaders
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.Json
@@ -83,8 +84,13 @@ class Rpc(private val client: SupabaseClient) {
         bestaetigt(name, parameter) { UUID.fromString(Json.decodeFromString<String>(it)).toString() }
 
     private suspend fun <T> bestaetigt(name: String, parameter: JsonObject, lesen: (String) -> T): Schreibergebnis<T> = try {
-        val text = aufruf(name, parameter).data
-        Schreibergebnis.Ok(dekodiert(name) { lesen(text) })
+        val antwort = aufruf(name, parameter)
+        val wert = dekodiert(name) {
+            // Auch eine leere Seite kommt nicht von der Datenbank.
+            require(antwort.headers[HttpHeaders.ContentType]?.startsWith("text/html", ignoreCase = true) != true)
+            lesen(antwort.data)
+        }
+        Schreibergebnis.Ok(wert)
     } catch (e: Meldung) {
         Schreibergebnis.Fehler(e.text, e.ohneAntwort)
     }
