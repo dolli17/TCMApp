@@ -172,6 +172,7 @@ a.avatar:hover { text-decoration: none; }
 /* Die Knöpfe selbst stehen in knoepfe-felder.css. */
 .sperrgrund { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
 .fenster-fuss > .sperrgrund { flex: 1 1 180px; align-self: center; margin: 0; }
+.fenster-fuss > .hinweis { flex: 1 1 100%; margin: 0; }
 .blatt-fuss > .sperrgrund { margin: 0; text-align: center; }
 
 /* ---------------------------------------------------------------------------

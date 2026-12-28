@@ -366,7 +366,7 @@ function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
           starte(async () => {
             const e = await preisSetzen({ itemId: g.id, preisCents: cents, gueltigAb: ab });
             setMeldung({ ok: e.ok, text: e.meldung, amKnopf: e.ok && !e.mehr });
-            if (e.ok) setPreis("");
+            if (e.ok) setPreis((jetzt) => (jetzt === preis ? "" : jetzt)); // derweil getippt: schon der nächste
           });
         }}
       >

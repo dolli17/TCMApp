@@ -111,7 +111,7 @@ export async function mitgliedLoeschen(page: Page, adresse: string, nachname: st
     await zone.getByRole("button", { name: /^Konto löschen/ }).click();
     await zone.getByLabel(/Nachnamen tippen/).fill(nachname);
     await zone.getByRole("button", { name: "Endgültig löschen" }).click();
-    await expect(erfolgIn(zone)).toBeVisible({ timeout: 30_000 });
+    await expect(zone.getByRole("heading")).toHaveText("Konto gelöscht", { timeout: 30_000 });
   } catch {
     // siehe oben
   }

@@ -83,7 +83,7 @@ export function KuendigungKarte(props: { stand: KuendigungStand }) {
               <button type="button" className="knopf gefahr gross block" onClick={einreichen} disabled={laeuft}>
                 <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">{K.bestaetigen}</KnopfInhalt>
               </button>
-              <button type="button" className="knopf leise gross block" onClick={zu} {...gesperrt(laeuft)}>
+              <button type="button" className="knopf leise gross block" onClick={zu} {...gesperrt(laeuft, meldung)}>
                 {K.abbrechen}
               </button>
             </Rueckfrage>
@@ -114,7 +114,7 @@ export function KuendigungKarte(props: { stand: KuendigungStand }) {
             <button type="button" className="knopf haupt gross block" onClick={() => abschicken(kuendigungZuruecknehmen, zu, mitGrund)} disabled={laeuft}>
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">{K.zuruecknehmenBestaetigen}</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise gross block" onClick={zu} {...gesperrt(laeuft)}>
+            <button type="button" className="knopf leise gross block" onClick={zu} {...gesperrt(laeuft, meldung)}>
               {K.abbrechen}
             </button>
           </Rueckfrage>

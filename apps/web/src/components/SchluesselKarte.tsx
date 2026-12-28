@@ -125,7 +125,7 @@ export function SchluesselKarte({
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird zurückgenommen…">Schlüssel zurücknehmen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft)}>
+            <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft, meldung)}>
               Abbrechen
             </button>
           </span>

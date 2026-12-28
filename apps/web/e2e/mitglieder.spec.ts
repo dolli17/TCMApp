@@ -768,11 +768,11 @@ test.describe("Mitgliederverwaltung", () => {
 
     await karte.getByRole("button", { name: "Zugang sperren" }).click();
     await karte.getByRole("button", { name: "Wirklich sperren" }).click();
-    await expect(erfolgIn(karte)).toContainText("gesperrt", { timeout: 20_000 });
+    await expect(karte.locator(".marke-klein.rot")).toContainText("gesperrt", { timeout: 20_000 });
     await page.reload();
     await expect(karte.locator(".marke-klein.rot")).toContainText("gesperrt");
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
-    await expect(erfolgIn(karte)).toContainText("aufgehoben", { timeout: 20_000 });
+    await expect(karte.getByRole("button", { name: "Zugang sperren" })).toBeVisible({ timeout: 20_000 });
 
     await aufraeumen(page, adresse, nachname);
   });

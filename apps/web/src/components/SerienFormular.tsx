@@ -8,7 +8,7 @@ import { berlinDay } from "@tcm/core";
 import { useRouter } from "next/navigation";
 import { serieAnlegen, serieVorschau, type Kollision } from "@/app/admin/plaetze/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung } from "@/components/Rueckmeldung";
 
 const TAGE = [
   { wert: 1, kurz: "Mo", lang: "Montag" }, { wert: 2, kurz: "Di", lang: "Dienstag" },
@@ -88,8 +88,11 @@ export function SerienFormular({
 
   function anlegen() {
     starte(async () => {
-      const r = await serieAnlegen({ ...form, verdraengen: kollisionen.length > 0 });
-      setMeldung({ ok: r.ok, text: r.meldung ?? "" });
+      const r = await mitAntwort(
+        serieAnlegen({ ...form, verdraengen: kollisionen.length > 0 }),
+        "Die Serie kann trotzdem schon angelegt sein: Lade die Seite neu und sieh in der Liste nach, bevor du sie noch einmal anlegst.",
+      );
+      setMeldung({ ok: r.ok, text: r.meldung });
       if (r.ok) {
         setForm({ ...form, titel: "" });
         router.refresh();

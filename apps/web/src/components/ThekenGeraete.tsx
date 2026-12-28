@@ -91,6 +91,14 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
   const [offen, setOffen] = useState<ThekenZeile | null>(null);
   const [form, setForm] = useState({ name: "", ort: "", passwort: "" });
 
+  /** Steht noch ein Passwort da, das niemand gesetzt hat, bleibt das Blatt offen: Der Entwurf wäre sonst weg. */
+  function speichern(g: ThekenZeile) {
+    abschicken(async () => {
+      const e = await thekeSpeichern(g.id, form.name, form.ort);
+      return form.passwort ? { ...e, meldung: e.ok ? `${e.meldung} Das neue Passwort ist noch nicht gesetzt.` : e.meldung, sofort: true } : e;
+    }, () => setOffen(form.passwort ? { ...g, name: form.name.trim(), ort: form.ort.trim() } : null));
+  }
+
   function oeffnen(g: ThekenZeile) {
     setOffen(g);
     setForm({ name: g.name, ort: g.ort ?? "", passwort: "" });
@@ -144,7 +152,7 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === ""}
-            onClick={() => abschicken(() => thekeSpeichern(offen.id, form.name, form.ort), () => setOffen(null))}
+            onClick={() => speichern(offen)}
           >
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Änderungen speichern</KnopfInhalt>
           </button>
