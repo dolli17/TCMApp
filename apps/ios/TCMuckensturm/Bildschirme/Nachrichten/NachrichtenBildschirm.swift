@@ -93,7 +93,7 @@ struct NachrichtenBildschirm: View {
             if !schonAbgehakt && liste.contains(where: { $0.gelesenAm == nil }) {
                 schonAbgehakt = true
                 // Ohne Warten: die Liste soll sofort stehen, das Abhaken darf nachlaufen.
-                Task { try? await daten.markiereGelesen() }
+                sitzung.imKonto { _ = try? await daten.markiereGelesen() }
             }
         } catch {
             fehler = Meldung.aus(error).text
