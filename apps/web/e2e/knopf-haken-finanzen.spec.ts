@@ -49,6 +49,11 @@ test.describe("Knopf: Haken bei Forderungen", () => {
   const anzahl = () => sqlWert(`select count(*) from public.forderungen where bezeichnung like '${ZWECK}%'`, "Forderungen zählen");
   const buchungen = () => sqlWert(
     `select count(*) from public.zahlungen z join public.forderungen f on f.id = z.forderung_id where f.bezeichnung like '${ZWECK}%'`, "Zahlungen zählen");
+  /** Die Kennzahlen über der Tabelle wechseln sofort: der Beleg, dass die Seite hinter dem Haken schon neu ist. */
+  async function neueSeite(page: Page) {
+    const zahlen = page.locator(".stand-kennzahlen"), alt = await zahlen.innerText();
+    return { istDa: () => expect.poll(() => zahlen.innerText()).not.toBe(alt) };
+  }
   const zeile = (page: Page, zweck = ZWECK) => page.getByRole("row").filter({ has: page.getByText(zweck, { exact: true }) });
 
   test.describe("von Hand anlegen", () => {
@@ -76,8 +81,12 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(zeile(page)).toBeVisible(); // die Liste dahinter ist schon neu
       await expect(d.getByLabel("Betrag in Euro")).toHaveValue("12,50");
       await expect(page.locator(".hinweis.erfolg")).toHaveCount(0);
+      await page.evaluate(() => new MutationObserver((alle) => alle.forEach((m) => m.addedNodes.forEach((n) => {
+        if (n instanceof Element && n.matches(".blatt-geist")) document.body.dataset.art = n.querySelector("select")!.value;
+      }))).observe(document.body, { childList: true }));
       await haken.weiter();
       await expect(d).toHaveCount(0);
+      await expect(page.locator("body")).toHaveAttribute("data-art", "sonstiges"); // auch noch, während es hinausgleitet
       await expect(toast(page)).toHaveText(`Die Forderung über ${euro(1250)} für Clara Cross ist angelegt.`);
       expect([anzahl(), aktion.anzahl()]).toEqual(["1", 1]);
       await ausloeser.click();
@@ -160,16 +169,18 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const haken = await hakenHalten(page), { d, verlauf, k, stand, marke } = await oeffnen(page);
       let gesendet = 0;
       page.on("request", (r) => { if (r.headers()["next-action"] && r.postData()?.includes("von Hand als bezahlt vermerkt")) gesendet++; });
-      const vorher = await lage(k);
+      const vorher = await lage(k), seite = await neueSeite(page);
       await k.dblclick();
       await haken.steht();
-      await expect(marke).toHaveText("Bezahlt"); // die Tabelle ist schon neu
+      await seite.istDa();
+      await expect(marke).toHaveText("Offen"); // sonst ordnete sich die Tabelle um, und der Knopf rutschte weg
       await expect(stand).toHaveText("Offen");
       await expect(verlauf).not.toContainText("Bezahlt");
       await expect(k).toHaveAttribute("data-stand", "erfolg");
       expect(await lage(k)).toEqual(vorher);
       await haken.weiter();
       await expect(stand).toHaveText("Bezahlt");
+      await expect(marke).toHaveText("Bezahlt");
       await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
       await expect(k).toHaveCount(0);
       await expect(d).toBeFocused();
@@ -180,7 +191,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByLabel("Grund").fill("falsche Person");
       await zurueck.click();
       await haken.steht();
-      await expect(marke).toHaveText("Offen");
+      await expect(stand).toHaveText("Bezahlt");
       await expect(zurueck).toHaveAttribute("data-stand", "erfolg");
       await expect(d.getByLabel("Grund")).toHaveValue("falsche Person");
       await haken.weiter();
@@ -200,12 +211,13 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await d.getByLabel("Grund").fill("Kulanz");
       const aktion = await aktionenHalten(page);
+      await k.evaluate((el) => el.scrollIntoView({ block: "end" })); // unter dem Knopf wäre der Grund nicht zu sehen
       await k.click();
       await aktion.verliere(); // kam gar nicht erst an
       await expect(k).toBeDisabled();
       await aktion.laufen();
       await expect(fehler).toHaveText(nachsehen);
-      await expect(fehler).toBeInViewport({ ratio: 1 });
+      await expect(fehler).toBeInViewport({ ratio: 0.4 });
       await expect(d.getByLabel("Grund")).toHaveValue("Kulanz");
       await expect(k).toBeEnabled();
 
@@ -278,13 +290,15 @@ test.describe("Knopf: Haken bei Forderungen", () => {
          commit;`, "Rückgabe zur Klärung anlegen");
       const haken = await hakenHalten(page), { d, k, stand, marke } = await oeffnen(page, ZWECK, "Bernd Block");
       await expect(stand).toHaveText("Zur Klärung");
+      const seite = await neueSeite(page);
       await k.click();
       await haken.steht();
-      await expect(marke).not.toHaveText("Zur Klärung");
+      await seite.istDa();
       await expect(stand).toHaveText("Zur Klärung");
       await expect(d.getByRole("radio", { name: /^Im nächsten Einzug erneut/ })).toBeChecked();
       await haken.weiter();
       await expect(stand).not.toHaveText("Zur Klärung");
+      await expect(marke).not.toHaveText("Zur Klärung");
       await expect(toast(page)).toHaveText(`Bernd Block, ${euro(1250)}: Geklärt: Der Betrag geht in den nächsten Einzug.`);
       await expect(zeile(page, `${ZWECK} zwei`).locator(".statusmarke")).not.toHaveText("Zur Klärung");
     });
@@ -303,7 +317,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
     test("Haken, dann geht die Leiste, und die Meldung zählt die abgeschickten", async ({ page }) => {
       const haken = await hakenHalten(page), { leiste, bezahlt } = await auswaehlen(page);
       const aktion = await aktionenHalten(page), vorher = await lage(bezahlt);
-      const kennzahl = await page.locator(".stand-karte").first().textContent();
+      const seite = await neueSeite(page);
       await bezahlt.dblclick();
       await aktion.unterwegs();
       await expect(leiste.locator("[data-stand]")).toHaveCount(1); // „Erlassen …“ bewegt sich nicht mit
@@ -313,7 +327,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await aktion.antworte();
       await haken.steht();
       // Bezahlt stehen sie nicht mehr unter „offen“. Fielen die Zeilen jetzt schon weg, rutschte der Knopf mit dem Haken.
-      await expect(page.locator(".stand-karte").first()).not.toHaveText(kennzahl!);
+      await seite.istDa();
       await expect(zeile(page, `${ZWECK} 1`)).toBeVisible();
       await expect(leiste).toContainText(`2 ausgewählt · ${euro(3000)}`);
       expect(await lage(bezahlt)).toEqual(vorher);

@@ -223,8 +223,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Noch mit Toast: Lastschrift-Einzug, Anträge, Rückmeldungen.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
-  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart). Der Satz kommt dann auch, wenn die Verbindung erst
-  zwischen Server und Datenbank abreißt.
+  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart). Der Satz kommt dann auch, wenn die
+  Verbindung erst zwischen Server und Datenbank abreißt.
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).

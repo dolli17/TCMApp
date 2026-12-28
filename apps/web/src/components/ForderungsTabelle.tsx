@@ -87,8 +87,9 @@ export function ForderungsTabelle({
       .filter((f) => !s || `${f.person} ${f.bezeichnung}`.toLowerCase().includes(s))
       .sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab));
   }, [forderungen, suche, art, standFilter, zeitraum]);
-  // Bezahlt rücken sie nach unten oder fallen aus der Ansicht. Bis der Haken stand, bleiben Zeilen und Leiste, wo sie sind.
-  const sichtbar = useGehalten(gefiltert, stapel.meldung);
+  // Bezahlt rücken sie nach unten oder fallen aus der Ansicht. Bis der Haken stand, bleiben die Zeilen, wo sie sind:
+  // Sonst rutschten Leiste und Detail mit dem Knopf weg.
+  const sichtbar = useGehalten(gefiltert, stapel.meldung?.danach ? stapel.meldung : detail.meldung);
   const auswahl = forderungen.find((f) => f.id === gewaehlt) ?? null;
 
   // Nur was in der Ansicht steht, zählt zur Auswahl.
@@ -337,6 +338,8 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
     // Mit dem Stand ändern sich auch Verlauf und Handgriffe.
   }, [geladen.id, geladen.stand, router]);
 
+  // Über dem Knopf: Darunter läge der Grund in der einspaltigen Ansicht oft außerhalb des Bilds.
+  const grundZeile = meldung && <Rueckmeldung meldung={meldung} />;
   const klaerung = offeneKlaerung(akte);
   const braucheGrund = weg === "erlassen" || weg === "storniert";
 
@@ -423,6 +426,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
               <span>Grund</span>
               <input placeholder=" " value={grund} maxLength={500} onChange={(e) => setGrund(e.target.value)} />
             </label>
+            {grundZeile}
             <button
               type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""}
               onClick={() => buchen(() => zahlungZuruecknehmen(f.id, akte.ruecknehmbare_zahlung_id ?? null, grund, jetzt === "erlassen"))}
@@ -476,6 +480,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
                 <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
               </label>
             )}
+            {grundZeile}
             <button
               type="button" className="knopf haupt breit"
               disabled={laeuft || (braucheGrund && grund.trim() === "") || (weg === "erneut" && !klaerung)}
@@ -485,7 +490,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
             </button>
           </fieldset>
         )}
-        {meldung && <Rueckmeldung meldung={meldung} />}
+        {!handgriff({ stand: jetzt }) && !akte?.zahlung_zuruecknehmbar && grundZeile}
       </section>
     </aside>
   );
