@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, type ReactNode } from "react";
 import { formatCents, isoDateLabel } from "@tcm/core";
 import { beitraegeNachziehen } from "@/app/admin/finanzen/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { mitNeuemStand } from "@/lib/finanzen";
 
 /**
  * Wann die Beiträge eines Jahres entstehen und der Knopf, der sie von Hand
@@ -19,9 +21,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
  * Bewusst mit Zwischenschritt: die Nachfrage nennt Zahl und Summe aus der
  * Vorschau, damit der Vorstand vorher sieht, was gleich entsteht.
  */
-export function BeitragslaufKarte({
-  jahr, aktuellesJahr, anzahl, summeCent, stichtag,
-}: {
+export function BeitragslaufKarte(geladen: {
   jahr: number;
   aktuellesJahr: number;
   /** Aus beitraege_vorschau: was entstehen würde */
@@ -29,16 +29,20 @@ export function BeitragslaufKarte({
   summeCent: number;
   /** Stichtag der Vorschau, ISO */
   stichtag: string;
+  /** Ein Hinweis über dem Knopf. Er wechselt mit dem Lauf und erst nach dem Haken: Sonst rutschte der Knopf weg. */
+  children?: ReactNode;
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [gefragt, setGefragt] = useState(false);
-  const [laeuft, starte] = useTransition();
+  const { meldung, laeuft, abschicken } = useAbschluss();
+  const { jahr, aktuellesJahr, anzahl, summeCent, stichtag, children } = useGehalten(geladen, meldung);
+  const zurueck = () => setGefragt(false);
 
   const forderungen = `${anzahl} ${anzahl === 1 ? "Forderung" : "Forderungen"} über ${formatCents(summeCent)}`;
 
   return (
     <section className="karte" style={{ marginBottom: 18 }}>
       <h2 className="dpl">Stand der Beiträge</h2>
+      {children}
 
       {meldung && <Rueckmeldung meldung={meldung} />}
 
@@ -64,22 +68,19 @@ export function BeitragslaufKarte({
                   type="button"
                   className="knopf haupt"
                   disabled={laeuft}
-                  onClick={() =>
-                    starte(async () => {
-                      const e = await beitraegeNachziehen();
-                      setMeldung({ ok: e.ok, text: e.meldung });
-                      setGefragt(false);
-                    })
-                  }
+                  onClick={() => abschicken(() => mitNeuemStand(
+                    beitraegeNachziehen({ anzahl, summeCent }),
+                    "Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.",
+                  ), zurueck, undToast(zurueck))}
                 >
-                  <KnopfInhalt laedt={laeuft} ladetext="Wird erzeugt…">{`${forderungen} erzeugen`}</KnopfInhalt>
+                  <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erzeugt…">{`${forderungen} erzeugen`}</KnopfInhalt>
                 </button>
-                <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setGefragt(false)}>
+                <button type="button" className="knopf leise" disabled={laeuft} onClick={zurueck}>
                   Doch nicht
                 </button>
               </>
             ) : (
-              <button data-laden type="button" className="knopf" disabled={laeuft} onClick={() => setGefragt(true)}>
+              <button type="button" className="knopf" disabled={laeuft} onClick={() => setGefragt(true)}>
                 Jetzt nachziehen
               </button>
             )}

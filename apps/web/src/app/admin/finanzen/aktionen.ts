@@ -147,23 +147,24 @@ export async function beitragsartUmschalten(id: string, aktiv: boolean): Promise
  * sonst von selbst mit dem Monatslauf; von Hand rechnet er zum heutigen Tag
  * nach, was fehlt, und ist beliebig oft wiederholbar.
  */
-export async function beitraegeNachziehen(): Promise<AktionsErgebnis> {
+export async function beitraegeNachziehen(angekuendigt: { anzahl: number; summeCent: number }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("beitraege_nachziehen_jetzt");
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
 
-  const z = data?.[0];
-  const erzeugt = z?.erzeugt ?? 0;
+  const { erzeugt = 0, summe_cent = 0, uebersprungen = 0 } = data?.[0] ?? {};
   // Null erzeugte Forderungen ist kein Fehler, sondern der Normalfall beim
   // zweiten Klick. Die Meldung sagt das, statt schweigend Erfolg zu melden.
-  if (erzeugt === 0) return { ok: true, meldung: "Es gab nichts Neues zu berechnen." };
+  const neu = erzeugt === 0
+    ? "Es gab nichts Neues zu berechnen."
+    : `${anzahl(erzeugt, "Forderung", "Forderungen")} über ${formatCents(summe_cent)} erzeugt.`;
   return {
     ok: true,
-    meldung: `${anzahl(erzeugt, "Forderung", "Forderungen")} erzeugt${
-      (z?.uebersprungen ?? 0) > 0 ? `, ${z!.uebersprungen} bestanden schon` : ""
-    }.`,
+    meldung: uebersprungen === 0 ? neu : `${neu} ${anzahl(uebersprungen, "Zuordnung", "Zuordnungen")} ohne Preis ausgelassen.`,
+    mehr: true,
+    sofort: uebersprungen > 0 || erzeugt !== angekuendigt.anzahl || summe_cent !== angekuendigt.summeCent,
   };
 }
 
@@ -176,10 +177,11 @@ export async function beitraegeNachziehen(): Promise<AktionsErgebnis> {
 export async function monatslaufStarten(): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("monatslauf_jetzt");
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
   frisch();
   revalidatePath("/verein/getraenke");
-  return { ok: true, meldung: "Der Monatslauf ist durch." };
+  // Die RPC läuft auch nach einem gescheiterten Schritt weiter und sagt es nur der Verwaltung.
+  return { ok: true, meldung: "Der Monatslauf ist durch. Ist dabei ein Schritt gescheitert, steht es in deinen Benachrichtigungen.", mehr: true };
 }
 
 // ---------------------------------------------------------------------------
