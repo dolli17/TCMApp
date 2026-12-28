@@ -318,6 +318,31 @@ test("Knopf: Was nicht mit abgeschickt ist, geht mit Escape nicht verloren", asy
   await expect(page.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
 });
 
+test("Knopf: Ein Passwortentwurf übersteht das Speichern von Name und Ort", async ({ page }) => {
+  const zurueck = () => sqlLokal("update public.kiosk_geraete set name = 'Theke Clubheim' where name = 'Theke Clubheim ZZ'", "Theke zurücksetzen");
+  await anmelden(page, NUTZER.vorstand);
+  await page.goto("/admin/einstellungen/theke");
+  await page.getByRole("button", { name: "Theke Clubheim" }).click();
+  const d = page.getByRole("dialog"), k = d.getByRole("button", { name: "Änderungen speichern" });
+  try {
+    await d.getByLabel("Name", { exact: true }).fill("Theke Clubheim ZZ");
+    await d.getByLabel("Passwort").fill("nur ein Entwurf");
+    await k.click();
+    await expect(d.locator(".hinweis.erfolg")).toHaveText("Thekengerät gespeichert. Das neue Passwort ist noch nicht gesetzt.");
+    await expect(blatt(page, "Theke Clubheim ZZ")).toBeVisible();
+    await expect(d.getByLabel("Passwort")).toHaveValue("nur ein Entwurf");
+    await page.keyboard.press("Escape");
+    await blatt(page, "Eingaben verwerfen?").getByRole("button", { name: "Weiter bearbeiten" }).click();
+
+    // Ohne Entwurf geht das Blatt zu wie sonst.
+    await d.getByLabel("Passwort").fill("");
+    await k.click();
+    await expect(d).toHaveCount(0);
+  } finally {
+    zurueck();
+  }
+});
+
 test("Knopf: Nach einer Ablehnung sind die Eingaben gleich wieder geschützt, nicht erst mit der neuen Seite", async ({ page }) => {
   await anmelden(page, NUTZER.vorstand);
   await page.goto(`/admin/mitglieder/${PERSON_ID.widerruf}?teil=beitraege`);
