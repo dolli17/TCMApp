@@ -50,6 +50,9 @@ final class Attrappe: @unchecked Sendable {
         case spaeter(String, status: Int = 200, nach: Double)
         /// Antwortet erst, wenn der Test die Gruppe verlaesst - unabhaengig davon, wie schnell der Rechner ist.
         case sobald(DispatchGroup, String, status: Int = 200)
+        /// Noch unterwegs: Kommt erst an, wenn der Test die Gruppe verlaesst oder die App abbricht - was hinaus ist, ist
+        /// hinaus. Erst dann laeuft der Aufruf beim Server.
+        indirect case unterwegs(DispatchGroup, @Sendable () -> Antwort)
 
         /// Ein Fehler, wie PostgREST ihn schickt (Aufzeichnung: P0002 kommt mit 500, PGRST301 mit 401).
         static func fehler(_ code: String, _ message: String, details: String? = nil, status: Int = 400) -> Antwort {
@@ -290,18 +293,34 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
-        switch attrappe.antwort(auf: anfrage) {
+        beantworte(attrappe.antwort(auf: anfrage), pfad: anfrage.pfad, url: url)
+    }
+
+    private func beantworte(_ antwort: Attrappe.Antwort, pfad: String, url: URL) {
+        switch antwort {
         case .haengt:
             break
         case let .netzfehler(code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
         case let .json(text, status):
-            liefere(text, status: status, pfad: anfrage.pfad, url: url)
+            liefere(text, status: status, pfad: pfad, url: url)
         case let .spaeter(text, status, nach):
-            DispatchQueue.global().asyncAfter(deadline: .now() + nach) { self.liefereNoch(text, status: status, pfad: anfrage.pfad, url: url) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + nach) { self.liefereNoch(text, status: status, pfad: pfad, url: url) }
         case let .sobald(gruppe, text, status):
-            gruppe.notify(queue: .global()) { self.liefereNoch(text, status: status, pfad: anfrage.pfad, url: url) }
+            gruppe.notify(queue: .global()) { self.liefereNoch(text, status: status, pfad: pfad, url: url) }
+        case let .unterwegs(gruppe, ankunft):
+            schloss.withLock { self.ankunft = ankunft }
+            gruppe.notify(queue: .global()) {
+                if let antwort = self.ankommen() { self.beantworte(antwort, pfad: pfad, url: url) }
+            }
         }
+    }
+
+    /// Der Aufruf ist beim Server - genau einmal. Die Antwort zaehlt nur, wenn noch jemand wartet.
+    private func ankommen() -> Attrappe.Antwort? {
+        let (ankunft, gestoppt) = schloss.withLock { defer { self.ankunft = nil }; return (self.ankunft, self.gestoppt) }
+        let antwort = ankunft?()
+        return gestoppt ? nil : antwort
     }
 
     /// Inzwischen abgebrochen (Seite zu): Dann wartet niemand mehr auf die Antwort.
@@ -311,6 +330,7 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
 
     private let schloss = NSLock()
     private var gestoppt = false
+    private var ankunft: (@Sendable () -> Attrappe.Antwort)?
 
     private func liefere(_ text: String, status: Int, pfad: String, url: URL) {
         let antwort = HTTPURLResponse(
@@ -324,7 +344,10 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    override func stopLoading() { schloss.withLock { gestoppt = true } }
+    override func stopLoading() {
+        schloss.withLock { gestoppt = true }
+        _ = ankommen()
+    }
 
     /// URLSession reicht den Koerper als Strom durch; `httpBody` ist hier meist leer.
     private static func koerper(_ request: URLRequest) -> Data {

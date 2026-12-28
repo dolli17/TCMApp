@@ -12,11 +12,13 @@ final class SitzungTests: XCTestCase {
 
     override func setUp() async throws {
         a = Attrappe()
-        UserDefaults.standard.removeObject(forKey: PushZentrale.markeSchluessel)
+        markenVergessen()
     }
 
-    override func tearDown() async throws {
-        UserDefaults.standard.removeObject(forKey: PushZentrale.markeSchluessel)
+    override func tearDown() async throws { markenVergessen() }
+
+    private func markenVergessen() {
+        for schluessel in [PushZentrale.markeSchluessel, PushZentrale.moeglicheSchluessel] { UserDefaults.standard.removeObject(forKey: schluessel) }
     }
 
     private func gestartet(_ anmeldung: Attrappe.Anmeldung = .gueltig) async -> Sitzung {
@@ -185,6 +187,7 @@ final class SitzungTests: XCTestCase {
     /// Abmelden entfernt erst die Push-Marke (solange die Sitzung gilt), dann die Sitzung.
     func testAbmelden() async throws {
         UserDefaults.standard.set("ab01", forKey: PushZentrale.markeSchluessel)
+        a.setze("push_geraet_abmelden", json: "true")
         let s = await gestartet()
         await s.abmelden()
         let da = await warte { s.ziel == .anmelden }
@@ -193,6 +196,7 @@ final class SitzungTests: XCTestCase {
         XCTAssertEqual(a.letzte("push_geraet_abmelden") as? [String: String], ["p_token": "ab01"])
         XCTAssertEqual(a.aufrufe("push_geraet_abmelden").first?.kopf["Authorization"], "Bearer \(Beispiel.sitzung().accessToken)")
         XCTAssertNil(UserDefaults.standard.string(forKey: PushZentrale.markeSchluessel))
+        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: PushZentrale.moeglicheSchluessel), [])
         let marke = try XCTUnwrap(a.anfragen.firstIndex { $0.rpc == "push_geraet_abmelden" })
         let logout = try XCTUnwrap(a.anfragen.firstIndex { $0.pfad == "/auth/v1/logout" })
         XCTAssertLessThan(marke, logout)
