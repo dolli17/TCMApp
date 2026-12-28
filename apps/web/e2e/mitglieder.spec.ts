@@ -704,6 +704,7 @@ test.describe("Mitgliederverwaltung", () => {
   });
 
   test("Beitragsart zuordnen, einen Wechsel planen und wieder entfernen", async ({ page }) => {
+    test.setTimeout(90_000); // das Aufräumen wartet 30 s vergeblich, solange Arbeitsdienst offen ist
     const nachname = testName("Beitrag");
     const haken = await hakenHalten(page);
     await anmelden(page, NUTZER.admin);
