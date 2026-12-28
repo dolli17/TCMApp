@@ -220,7 +220,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   prüfen ist (Serie anlegen, neue Fassung, Rechtstext berichtigen, Einladung, „Konto löschen“). Der Satz kommt dann auch,
   wenn die Verbindung erst zwischen Server und Datenbank abreißt.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst
-  rutschte der Knopf nach oben.
+  rutschte der Knopf nach oben. Kann das Blatt lang werden, steht der Grund im haftenden Fuß (Rechtstexte), sonst läge er
+  außerhalb des Bilds.
 - „Eingaben verwerfen?“ fragt nur nach dem, was noch nicht abgeschickt ist (`vermerken`): auch nach dem, was jemand in einem
   Formular mit Kapsel tippt, während es speichert, und nach einem Fehler wieder nach allem. Was ein Knopf nicht mitschickt,
   steht in einer eigenen `<section>` (Passwort des Thekengeräts, Preis des Getränks).

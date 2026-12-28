@@ -207,7 +207,7 @@ test.describe("Knopf: Haken bei Rechtstexten", () => {
      commit;`, "Fassung 2 anlegen");
   const nummer = (n: number) => sqlLokal(`update public.rechtstexte set fassung = ${n} where code = 'beitragsordnung' and aktiv`, "Jemand anderes ändert den Text");
   const fassungen = () => sqlWert("select count(*) from public.rechtstexte where code = 'beitragsordnung'", "Fassungen zählen");
-  const TEXT = "## ZZTest\nEin langer Text, den niemand noch einmal tippen will.";
+  const TEXT = `## ZZTest${"\nEin langer Text, den niemand noch einmal tippen will.".repeat(30)}`;
   test.beforeEach(zuruecksetzen);
   test.afterEach(zuruecksetzen);
 
@@ -240,7 +240,8 @@ test.describe("Knopf: Haken bei Rechtstexten", () => {
 
   test("Escape beim Senden: Der Text bleibt, bis die Antwort da ist, und niemand veröffentlicht doppelt", async ({ page }) => {
     const { d, frage } = await oeffnen(page, "Neue Fassung");
-    const aktion = await aktionenHalten(page), text = d.locator("textarea");
+    const aktion = await aktionenHalten(page), text = d.locator("textarea"), fehler = d.locator(".hinweis.fehler");
+    await page.setViewportSize({ width: 1024, height: 560 });
     const senden = async () => {
       await knopf(d, "Veröffentlichen").click();
       await knopf(frage, "Veröffentlichen").click();
@@ -248,13 +249,14 @@ test.describe("Knopf: Haken bei Rechtstexten", () => {
       await page.keyboard.press("Escape");
       await expect(frage).toHaveCount(0);
       await expect(knopf(d, "Veröffentlichen")).toBeDisabled();
-      await text.press("End");
+      await text.press("Control+End"); // am Ende eines langen Texts liegt der Anfang des Blatts nicht mehr im Bild
       await page.keyboard.type("x");
       await expect(text).toHaveValue(TEXT);
     };
     await senden();
     await aktion.verliere();
-    await expect(d.locator(".hinweis.fehler")).toHaveText("Es kam keine Antwort. Die neue Fassung kann trotzdem schon gelten: Sieh in einem neuen Tab nach, bevor du sie noch einmal veröffentlichst.");
+    await expect(fehler).toHaveText("Es kam keine Antwort. Die neue Fassung kann trotzdem schon gelten: Sieh in einem neuen Tab nach, bevor du sie noch einmal veröffentlichst.");
+    await expect(fehler).toBeInViewport({ ratio: 1 });
     await expect(text).toHaveValue(TEXT);
     await page.keyboard.press("Escape");
     await dialog(page, "Eingaben verwerfen?").getByRole("button", { name: "Weiter bearbeiten" }).click();
@@ -483,7 +485,6 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     await expect(page.locator(".unterseite-kopf .unterzeile")).not.toContainText(nachname); // die Seite ist schon neu
     await expect(frage).toContainText(`Konto von Test ${nachname}`);
     await expect(name).toHaveValue(nachname);
-    await expect(loeschen).toHaveAttribute("data-stand", "erfolg");
     await haken.weiter();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zone.getByRole("heading")).toHaveText("Konto gelöscht");

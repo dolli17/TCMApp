@@ -140,7 +140,6 @@ function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung,
           setFrage(true);
         }}
       >
-        {meldung && <Rueckmeldung meldung={meldung} />}
         <div className="formraster">
           <label className="breit">
             <span>Titel</span>
@@ -173,6 +172,7 @@ function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung,
           </p>
         )}
         <div className="fenster-fuss haftend">
+          {meldung && <Rueckmeldung meldung={meldung} />}
           <button className="knopf haupt block" disabled={laeuft}>
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext={bearbeitet ? "Wird gespeichert…" : "Wird veröffentlicht…"}>
               {bearbeitet ? "Speichern" : "Veröffentlichen"}
