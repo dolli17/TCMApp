@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmeldedienstSatz } from "@tcm/core";
+import { anmeldedienstSatz, VERBINDUNGSFEHLER_TEXT } from "@tcm/core";
 import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten, tagIn, testName } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
@@ -13,6 +13,7 @@ import { alsKonto } from "./verwaltung-hilfen";
 const toast = (page: Page) => page.locator(".toast-ort .hinweis");
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
+const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
 
 test.describe("Knopf: Haken bei Serien", () => {
   const TITEL = "ZZTestHaken";
@@ -126,12 +127,14 @@ test.describe("Knopf: Haken bei Serien", () => {
     await expect(fehler).toContainText("2 Termine kollidieren");
     expect(termine(`${TITEL} im Weg`)).toBe("2");
 
+    const vorher = await lage(verdraengen);
     await verdraengen.click();
     await aktion.antworte();
     await haken.steht();
     await expect(verdraengen).toHaveAttribute("data-stand", "erfolg");
+    expect(await lage(verdraengen)).toEqual(vorher); // auch ohne den Grund darüber
     await expect(verdraengen).toHaveClass(/gefahr/);
-    await expect(page.locator(".hinweis")).toHaveCount(0);
+    await expect(page.locator(".hinweis:visible")).toHaveCount(0);
     await haken.weiter();
     await expect(d).toHaveCount(0);
     await expect(toast(page)).toContainText("Serie geändert: 2 Termine neu angelegt, 2 Buchungen verdrängt.");
@@ -176,8 +179,17 @@ test.describe("Knopf: Haken bei Serien", () => {
     const aktion = await aktionenHalten(page); // erst jetzt: Auch das Zählen der Termine ist eine Server-Aktion
     await knopf(blatt, "1 Termin anlegen").click();
     await aktion.verliere();
-    await expect(blatt.locator(".hinweis.fehler")).toHaveText("Es kam keine Antwort. Die Serie kann trotzdem schon angelegt sein: Lade die Seite neu und sieh in der Liste nach, bevor du sie noch einmal anlegst.");
+    const fehler = blatt.locator(".hinweis.fehler");
+    const nachsehen = "Es kam keine Antwort. Die Serie kann trotzdem schon angelegt sein: Lade die Seite neu und sieh in der Liste nach, bevor du sie noch einmal anlegst.";
+    await expect(fehler).toHaveText(nachsehen);
     await expect(blatt.getByLabel("Titel")).toHaveValue(TITEL);
+
+    // Dasselbe, wenn sie erst zwischen Server und Datenbank abreißt: Angelegt ist sie da schon.
+    await knopf(blatt, "1 Termin anlegen").click();
+    await aktion.antworte([/"ok":true,"meldung":"[^"]*"/, `"ok":false,"meldung":"${VERBINDUNGSFEHLER_TEXT}"`]);
+    await expect(knopf(blatt, "1 Termin anlegen")).toBeEnabled();
+    await expect(fehler).toHaveText(nachsehen);
+    expect([termine(), aktion.anzahl()]).toEqual(["1", 2]);
   });
 });
 
@@ -328,7 +340,7 @@ test.describe("Knopf: Haken bei Rollen", () => {
     await platzwart.click();
     await expect(platzwart).toBeChecked();
     await aktion.verliere();
-    await expect(karte.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
+    await expect(toast(page)).toContainText("Es kam keine Antwort.");
     await expect(platzwart).not.toBeChecked();
     await platzwart.click();
     await aktion.antworte();
@@ -345,7 +357,6 @@ test.describe("Knopf: Haken bei Rollen", () => {
     const frage = dialog(page, "Vorstand erteilen");
     await knopf(frage, "Wirklich erteilen").click();
     await haken.steht();
-    await expect(vorstand.or(frage)).toHaveCount(1);
     await expect(knopf(frage, "Abbrechen")).toBeEnabled();
     await knopf(frage, "Abbrechen").click();
     await expect(frage).toHaveCount(0);
@@ -377,7 +388,7 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     return `/admin/mitglieder/${data}`;
   }
 
-  test("einladen, sperren und aufheben mit Haken, ohne Einladungsmail sagt es sofort die Meldung", async ({ page }) => {
+  test("einladen, sperren und aufheben mit Haken", async ({ page }) => {
     const nachname = testName("Haken"), adresse = await person(nachname), email = `${nachname}@example.com`.toLowerCase();
     const ohneMail = anmeldedienstSatz.testadresseEingerichtet(email);
     const haken = await hakenHalten(page);
@@ -429,13 +440,16 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     await aktion.verliere();
     await expect(toast(page)).toHaveText(keineMail);
     expect(aktion.anzahl()).toBe(5);
+  });
 
-    // Wie es wirklich ist: Die Meldung sagt, dass keine Mail kam.
-    const zweiter = testName("HakenOhne");
-    await page.goto(`${await person(zweiter)}?teil=zugang`);
+  test("einladen ohne Mail: sofort die Meldung, ohne Haken", async ({ page }) => {
+    const nachname = testName("HakenOhne"), adresse = await person(nachname);
+    await hakenHalten(page); // ein Haken bliebe hier stehen
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`${adresse}?teil=zugang`);
+    const karte = page.getByRole("region", { name: "Zugang" });
     await knopf(karte, "Einladen").click();
-    await aktion.antworte();
-    await expect(toast(page)).toHaveText(anmeldedienstSatz.testadresseEingerichtet(`${zweiter}@example.com`.toLowerCase()));
+    await expect(toast(page)).toHaveText(anmeldedienstSatz.testadresseEingerichtet(`${nachname}@example.com`.toLowerCase()));
     await expect(karte).toContainText("aktiv");
   });
 

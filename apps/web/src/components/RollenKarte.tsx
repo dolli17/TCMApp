@@ -5,7 +5,7 @@ import { ROLLEN, hatVolleRechte, type Rolle, type RollenInfo } from "@tcm/core";
 import { rolleSetzen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { mitAntwort, Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss } from "@/lib/abschluss";
 
 interface Props {
@@ -27,7 +27,7 @@ interface Props {
  * nicht mehr.
  */
 export function RollenKarte(props: Props) {
-  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  const { meldung, laeuft, abschicken } = useAbschluss();
   // Volle Rechte gehen nur über eine Rückfrage, in beide Richtungen.
   const [frage, setFrage] = useState<{ rolle: Rolle; erteilen: boolean } | null>(null);
   const frageZu = () => setFrage(null);
@@ -99,15 +99,8 @@ export function RollenKarte(props: Props) {
               // das eine öffnet Mitglieder und Kasse, das andere sperrt
               // womöglich jemanden aus. Alles andere geht sofort.
               const erteilen = e.target.checked;
-              if (r.vollRechte) {
-                setMeldung(null);
-                setFrage({ rolle: r.rolle, erteilen });
-              } else {
-                starte(async () => {
-                  const antwort = await setzen(r.rolle, erteilen);
-                  setMeldung({ ok: antwort.ok, text: antwort.meldung });
-                });
-              }
+              if (r.vollRechte) setFrage({ rolle: r.rolle, erteilen });
+              else abschicken(() => setzen(r.rolle, erteilen), () => {}); // kein Knopf, also gleich der Toast
             }}
           />
         )}
@@ -118,10 +111,6 @@ export function RollenKarte(props: Props) {
   return (
     <section id="rollen" className="karte einstellungen" aria-label="Rollen">
       <h2 className="dpl">Rollen</h2>
-
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
-      )}
 
       <div className="einstellung">
         <span className="titel">Spieler</span>

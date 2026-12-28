@@ -263,7 +263,7 @@ export async function aktionenHalten(page: Page) {
     anzahl: () => gesamt,
     unterwegs: () => expect.poll(() => offen.length).toBeGreaterThan(0),
     /** Antwort und neu geladene Seite kommen zusammen an, auf Wunsch mit einem anderen Satz. */
-    async antworte(statt?: [alt: string, neu: string]) {
+    async antworte(statt?: [alt: string | RegExp, neu: string]) {
       const route = await naechste(), response = await route.fetch();
       await route.fulfill({ response, body: statt && (await response.text()).replace(...statt) });
     },

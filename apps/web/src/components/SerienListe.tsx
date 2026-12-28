@@ -43,7 +43,7 @@ export function SerienListe({ serien, beendet }: { serien: SerienZeile[]; beende
   // Auch ohne Liste: Mit der letzten Serie ist sie weg, bevor der Haken im Blatt steht.
   const blatt = bearbeitet
     ? <SerienFenster serie={bearbeitet} abschluss={abschluss} onSchliessen={() => setBearbeitet(null)} />
-    : meldung && <Rueckmeldung meldung={meldung} />;
+    : meldung?.ok && <Rueckmeldung meldung={meldung} />; // eine Ablehnung stand schon im Blatt
 
   if (serien.length === 0) {
     return <>{blatt}<Leerzustand text={beendet ? "Noch keine beendeten Serien." : "Keine laufenden Serien."} /></>;
@@ -134,7 +134,7 @@ function SerienFenster({
     if (el && !el.open) el.showModal();
   }, []);
 
-  function speichern(verdraengen: boolean) {
+  function speichern() {
     abschicken(async () => {
       const e = await mitAntwort(serieAendern({
         serieId: serie.id,
@@ -142,7 +142,7 @@ function SerienFenster({
         ende: bis,
         titel,
         gueltigBis: ende,
-        verdraengen,
+        verdraengen: kollisionen,
       }));
       // Verdrängen ist nur für diesen einen Versuch bestätigt. Nach einem Erfolg heißt der Knopf weiter, wie er hieß.
       if (!e.ok) setKollisionen("kollisionen" in e ? e.kollisionen ?? null : null);
@@ -196,7 +196,7 @@ function SerienFenster({
             type="button"
             className={kollisionen === null ? "knopf haupt" : "knopf gefahr"}
             disabled={laeuft || titel.trim() === ""}
-            onClick={() => speichern(kollisionen !== null)}
+            onClick={speichern}
           >
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">
               {kollisionen === null

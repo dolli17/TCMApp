@@ -1,5 +1,6 @@
 "use client";
 
+import { VERBINDUNGSFEHLER_TEXT } from "@tcm/core";
 import { useEffect, useRef, useState, type Ref } from "react";
 
 export interface Meldung {
@@ -154,16 +155,15 @@ export function ToastOrt() {
  * hier ersetzte dann die Fehlerseite das Blatt samt den Eingaben.
  *
  * `pruefen` sagt, wo man nachsieht, wenn ein zweiter Versuch mehr tut als der erste (noch eine Serie, noch eine Mail).
+ * Das gilt auch, wenn die Antwort erst zwischen Server und Datenbank verloren geht.
  */
 export async function mitAntwort<E extends Ergebnis>(
   aktion: Promise<E>,
-  pruefen = "Bitte lade die Seite neu und prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst.",
+  pruefen?: string,
 ): Promise<E | Ergebnis> {
-  try {
-    return await aktion;
-  } catch {
-    return { ok: false, meldung: `Es kam keine Antwort. ${pruefen}` };
-  }
+  const e = await aktion.catch(() => null);
+  if (e && !(pruefen && e.meldung === VERBINDUNGSFEHLER_TEXT)) return e;
+  return { ok: false, meldung: `Es kam keine Antwort. ${pruefen ?? "Bitte lade die Seite neu und prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst."}` };
 }
 
 /**
@@ -207,6 +207,8 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
   const [imFenster, setImFenster] = useState(bleibt);
   const gezeigt = useRef(0);
   const still = !!meldung?.ok && !!(meldung.amKnopf || meldung.danach);
+  const grund = useRef("");
+  if (meldung && !meldung.danach) grund.current = meldung.ok ? "" : meldung.text;
   useEffect(() => {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);
@@ -214,6 +216,8 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
     toastWeg(gezeigt.current);
     gezeigt.current = meldung.ok && !drin && !still ? toast(meldung) : 0;
   }, [meldung]);
+  // Der Grund des ersten Versuchs geht, sein Platz bleibt bis zum Wechsel: Sonst rutschte der Knopf mit dem Haken weg.
+  if (meldung?.danach && grund.current) return <div className="hinweis fehler" style={{ visibility: "hidden" }}>{grund.current}</div>;
   if (!meldung || still) return null;
   if (meldung.ok && !imFenster) return <span ref={ort} hidden />;
   return (

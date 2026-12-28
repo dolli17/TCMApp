@@ -204,7 +204,8 @@ export async function serieAendern(daten: {
   ende: string;
   titel: string;
   gueltigBis: string | null;
-  verdraengen: boolean;
+  /** Wie viele Buchungen der Knopf genannt hat; null: keine verdrängen. */
+  verdraengen: number | null;
 }): Promise<Ergebnis & { kollisionen?: number }> {
   const supabase = await createServerSupabase();
 
@@ -214,7 +215,7 @@ export async function serieAendern(daten: {
     p_ende: daten.ende,
     p_titel: daten.titel,
     p_gueltig_bis: daten.gueltigBis ?? undefined,
-    p_verdraengen: daten.verdraengen,
+    p_verdraengen: daten.verdraengen !== null,
   });
 
   if (error) {
@@ -239,7 +240,7 @@ export async function serieAendern(daten: {
         ? `Serie geändert: ${neu} Termine neu angelegt, ${verdraengt} Buchungen verdrängt. Die Betroffenen wurden benachrichtigt.`
         : `Serie geändert: ${neu} künftige ${neu === 1 ? "Termin steht" : "Termine stehen"} in der neuen Lage.`,
     mehr: true,
-    sofort: neu === 0,
+    sofort: neu === 0 || verdraengt !== (daten.verdraengen ?? 0),
   };
 }
 

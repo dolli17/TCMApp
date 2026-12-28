@@ -123,7 +123,7 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     await speichern(d).click();
     await aktion.antworte();
     await haken.steht();
-    await expect(d.locator(".hinweis")).toHaveCount(0);
+    await expect(d.locator(".hinweis:visible")).toHaveCount(0);
     await haken.weiter();
     await expect(d).toHaveCount(0);
   });

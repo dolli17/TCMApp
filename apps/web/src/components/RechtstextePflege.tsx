@@ -129,7 +129,10 @@ function RechtstextBlatt({ gruppe, bearbeitet, abschluss: { meldung, setMeldung,
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (bearbeitet) return abschicken(() => rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text), onSchliessen);
+          if (bearbeitet) return abschicken(() => mitAntwort(
+            rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text),
+            "Der Text kann trotzdem schon gespeichert sein: Sieh in einem neuen Tab nach, bevor du ihn noch einmal speicherst.",
+          ), onSchliessen);
           // Abgeschickt wird erst in der Rückfrage. Das Fenster hielte die Eingaben sonst für gespeichert und schlösse
           // nach einem Abbruch ohne Rückfrage (useVerwerfenFrage).
           e.stopPropagation();
