@@ -39,6 +39,9 @@ type Erfolg = { erfolg?: undefined; verdeckt?: undefined } | {
  * Gesehen ist ein Erfolg erst, wenn der Haken steht und der Knopf dabei zu sehen ist. Sonst
  * sagt es die Meldung: über `verdeckt`, und ist der Knopf ganz weg, als Toast.
  *
+ * Trägt die Meldung `danach` (useAbschluss), bleibt es beim Haken, und dann geht es weiter. Geht
+ * jemand vorher selbst weg, entfällt der Wechsel.
+ *
  * Der Knopf braucht `disabled`, solange `laedt` gilt: Vor dem Start der App, und für
  * die übrigen Knöpfe. Am geklickten macht lib/knopf-vorgang.ts daraus eine Sperre, die
  * ihm den Fokus lässt.
