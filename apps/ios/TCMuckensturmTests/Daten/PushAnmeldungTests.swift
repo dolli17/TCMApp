@@ -851,6 +851,24 @@ final class PushAnmeldungTests: XCTestCase {
         delegate.application(UIApplication.shared, didRegisterForRemoteNotificationsWithDeviceToken: Data([1, 2]))
         delegate.application(UIApplication.shared, didFailToRegisterForRemoteNotificationsWithError: URLError(.unknown))
     }
+
+    /// iOS verlangt die Rueckmeldung nach dem Tippen auf dem Hauptthread, sonst stuerzt die App ab. Gerufen wie von iOS.
+    func testRueckmeldungNachDemTippenAufDemHauptthread() async throws {
+        let antwort = try XCTUnwrap(UNNotificationResponse(coder: LeererCoder(requiringSecureCoding: false)))
+        let delegate: any UNUserNotificationCenterDelegate = PushAppDelegate()
+        let gemeldet = expectation(description: "Rueckmeldung")
+        delegate.userNotificationCenter?(.current(), didReceive: antwort) {
+            XCTAssertTrue(Thread.isMainThread)
+            gemeldet.fulfill()
+        }
+        await fulfillment(of: [gemeldet], timeout: 5)
+    }
+}
+
+/// UNNotificationResponse hat keinen oeffentlichen Initialisierer; so entsteht eine leere.
+private final class LeererCoder: NSKeyedArchiver {
+    override func decodeObject(forKey key: String) -> Any? { nil }
+    override func decodeInt64(forKey key: String) -> Int64 { 0 }
 }
 
 /// Navigation aus einer Mitteilung: das wartende Ziel oeffnet sich, sobald die Tabs stehen (App/PushNavigation.swift).
@@ -865,8 +883,12 @@ final class PushNavigationTests: BildschirmTestfall {
         try await super.tearDown()
     }
 
-    private func oeffne(_ daten: [String: String], kaltstart: Bool = false, erwartet: [String], datei: StaticString = #filePath, zeile: UInt = #line) async {
+    private func oeffne(
+        _ daten: [String: String], kaltstart: Bool = false, ich: String = "ich", erwartet: [String],
+        datei: StaticString = #filePath, zeile: UInt = #line
+    ) async {
         let a = Attrappe()
+        a.setze("ich", json: Beispiel.text(ich)!)
         // Kaltstart: das Tippen kam, bevor die Tabs stehen.
         if kaltstart { PushZentrale.shared.geoeffnet(daten) }
         buehne.zeige(HauptTabs().environment(a.sitzung()))
@@ -892,6 +914,11 @@ final class PushNavigationTests: BildschirmTestfall {
 
     func testSpiele() async {
         await oeffne(["ziel": "/plaetze/spiele?zeige=offen"], erwartet: ["Meine & offene Spiele", "Mitspielen"])
+    }
+
+    /// Mit Platzrechten kommt kurz nach dem Start der Tab "Verwaltung" dazu. Die Spiele blieben dabei leer.
+    func testSpieleBeimKaltstartMitPlatzrechten() async {
+        await oeffne(["ziel": "/plaetze/spiele"], kaltstart: true, ich: "ich-admin", erwartet: ["Verwaltung", "Deine Termine"])
     }
 
     func testBelegung() async {
