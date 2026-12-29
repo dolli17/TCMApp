@@ -506,7 +506,10 @@ final class PlaetzeModell {
     ) {
         let tag = fenster?.tag ?? datum
         let mitspieler = !alt.versucht.isEmpty || alt.besetzung != neu.besetzung
+        // Voll besetzt schaltet die Datenbank eine laufende Suche aus. Blieb eine groessere Besetzung ohne Antwort, geht die
+        // Suche darum wieder mit; dieselbe noch einmal lehnte sie nur ab.
         let suche = alt.sucheOffen || alt.suche != neu.suche
+            || neu.suche != nil && alt.versucht.contains { $0.zahl > neu.besetzung.zahl }
         sende(v, ziel: .buchung(id), imKopf: true) { [self] in
             var stand = alt
             defer { merke(stand) }
@@ -522,10 +525,12 @@ final class PlaetzeModell {
             } steht: { b, _ in
                 b.belegungId == id && !Platzplan.namenVerborgen(b) && Kartenstand(b).suche == neu.suche
             }
-            // Voll besetzt schaltet die Datenbank eine laufende Suche aus und lehnt sie dann ab: Auch das bleibt offen.
+            // Auch nach einem Nein: Dann war es voll.
             stand.sucheOffen = !r.ok && (alt.sucheOffen || r.ohneAntwort || mitspieler && alt.suche != nil && neu.suche != nil)
             if r.ok { stand.suche = neu.suche }
             guard mitspieler else { return r }
+            // Die Karte bleibt offen. Ersetzt sie die Liste noch einmal, sieht sie erst nach.
+            if !r.ok { zustand.besetzungOffen[id] = UUID() }
             return r.ok ? PlatzErgebnis(ok: true, meldung: "Gespeichert.") : PlatzErgebnis(
                 ok: false, meldung: "Die Mitspieler sind gespeichert, die Suche \(r.ohneAntwort ? "vielleicht " : "")nicht: \(r.meldung)",
                 ohneAntwort: r.ohneAntwort
@@ -540,15 +545,21 @@ final class PlaetzeModell {
      */
     private func setzeBesetzung(_ id: String, tag: String, _ neu: Besetzung, _ stand: inout Kartenstand) async -> PlatzErgebnis {
         let (davor, bekannt) = (zustand.besetzungOffen[id], stand.versucht.union([stand.besetzung]))
+        func offen(_ vielleicht: String) -> PlatzErgebnis { PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true, vielleicht: vielleicht) }
+        let geaendert = offen("Die Besetzung hat sich inzwischen geändert.")
         /// nil: Dort steht, was man hier schon kennt.
         func nachsehen() async -> PlatzErgebnis? {
             let jetzt = await plan(tag)?.first { $0.belegungId == id && !Platzplan.namenVerborgen($0) }.map { Besetzung($0) }
             if jetzt == neu { return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt) }
-            if let jetzt, bekannt.contains(jetzt) { return nil }
-            let vielleicht = jetzt == nil ? "Die Mitspieler sind vielleicht schon gespeichert." : "Die Besetzung hat sich inzwischen geändert."
-            return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true, vielleicht: vielleicht)
+            guard let jetzt else { return offen("Die Mitspieler sind vielleicht schon gespeichert.") }
+            return bekannt.contains(jetzt) ? nil : geaendert
         }
-        if davor != nil, let ergebnis = await nachsehen() { return ergebnis }
+        if davor != nil {
+            let ergebnis = await nachsehen()
+            // Dabei hat eine andere Ansicht gesendet: Was hier steht, ist aelter.
+            if zustand.besetzungOffen[id] != davor { return geaendert }
+            if let ergebnis { return ergebnis }
+        }
         let versuch = UUID()
         zustand.besetzungOffen[id] = versuch
         var r = await daten.aendereMitspieler(bookingId: id, mitglieder: neu.mitglieder.sorted(), gaeste: neu.gaeste)

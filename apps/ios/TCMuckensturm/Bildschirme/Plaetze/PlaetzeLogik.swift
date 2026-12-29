@@ -287,6 +287,7 @@ enum PlaetzeLogik {
 struct Besetzung: Hashable {
     let mitglieder: Set<String>
     let gaeste: [String]
+    var zahl: Int { mitglieder.count + gaeste.count }
 
     init(_ mitglieder: [String], _ gaeste: [String]) {
         self.mitglieder = Set(mitglieder)

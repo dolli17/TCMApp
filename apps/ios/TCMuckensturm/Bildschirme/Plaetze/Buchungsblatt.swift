@@ -1771,7 +1771,7 @@ private struct UmsetzAnsicht: View {
         let platz = m.plaetze.first { $0.id == ziel?.courtId }
         let dauer = Zeit.minutesOf(b.ende) - Zeit.minutesOf(b.beginn)
         let grundNoetig = b.istEigene != true
-        let bereit = ziel != nil && !(grundNoetig && grund.trimmingCharacters(in: .whitespaces).isEmpty)
+        let bereit = ziel != nil && !(grundNoetig && Platzplan.nichtLeer(grund) == nil)
         // Der Tag der Buchung steht immer zur Wahl.
         let tage = Array(Set([planTag] + m.tage)).filter { $0 >= Zeit.berlinDay(jetzt) }.sorted()
 
@@ -1817,9 +1817,11 @@ private struct UmsetzAnsicht: View {
                 .listRowBackground(Color.clear)
             }
 
-            if let ladeFehler {
+            // Blieb das Umsetzen ohne Antwort, steht das schon unten.
+            if let ladeFehler, umsetzen.fehler?.ohneAntwort != true {
                 Section { Text(ladeFehler).foregroundStyle(Farbe.redInk).gruppenZeile() }
-            } else if ziele == nil {
+            }
+            if ziele == nil, ladeFehler == nil {
                 Section { ProgressView().frame(maxWidth: .infinity).gruppenZeile() }
             } else if let ziele, ziele.isEmpty {
                 Section {
@@ -1832,7 +1834,7 @@ private struct UmsetzAnsicht: View {
                         let aktiv = p.id == ziel?.courtId
                         Button {
                             platzWahl = p.id
-                            wahl = vorschlag(ziele)
+                            (wahl, vorgewaehlt) = (vorschlag(ziele), tag)
                             umsetzen.eingabeGeaendert()
                         } label: {
                             HStack {
@@ -1954,7 +1956,7 @@ private struct UmsetzAnsicht: View {
             guard anfrage == meine else { return }
             if let belegung = plan.wert {
                 (andererTag, ladeFehler) = ((gefragt, belegung), nil)
-            } else if andererTag?.tag != gefragt {
+            } else {
                 ladeFehler = plan.fehler
             }
         }
