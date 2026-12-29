@@ -574,7 +574,7 @@ struct SchrittEinwilligungen: View {
 
     /// Umgelegt und noch nicht gespeichert.
     @State private var wahl: [String: Bool] = [:]
-    /// Blieb ohne Antwort: Was die Datenbank hat, ist vielleicht nicht mehr, was hier zuletzt geladen war.
+    /// Nicht bestaetigt: Was die Datenbank hat, ist vielleicht nicht mehr, was hier zuletzt geladen war.
     @State private var unklar: String?
     @State private var getippt = 0
 
@@ -607,7 +607,7 @@ struct SchrittEinwilligungen: View {
                 for (i, m) in stand.merkmale.enumerated() {
                     guard r.ok, let neu = wahl[m.code], neu != m.gesetzt else { continue }
                     r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
-                    if r.ok { stand.merkmale[i].gesetzt = neu } else if r.ohneAntwort { unklar = m.code }
+                    if r.ok { stand.merkmale[i].gesetzt = neu } else { unklar = m.code }
                 }
                 // Was gespeichert ist, geht nicht noch einmal hinaus: Bis zum naechsten Tipp ist es vielleicht im Web widerrufen.
                 for m in stand.merkmale where wahl[m.code] == m.gesetzt { wahl[m.code] = nil }
@@ -713,11 +713,12 @@ struct SchrittEinstellungen: View {
             do {
                 // Wer hier nichts antippt, laesst stehen, was inzwischen im Web gewaehlt ist.
                 var stand = try await k.daten.nachsehen(.einstellungen)
+                // Wie bei den Einwilligungen: Einmal gespeichert, geht sie nicht noch einmal hinaus.
+                if mails == stand.mail { mails = nil }
                 k.zeige(stand)
                 let gewaehlt = mails ?? OnboardingLogik.mailWert(stand.mail, optionen: stand.mailOptionen.map(\.wert))
                 guard !stand.mailOptionen.isEmpty, OnboardingLogik.mailSpeichern(gewaehlt: gewaehlt, gespeichert: stand.mail) else { return .erfolg("") }
                 let r = await k.daten.setzeMerkmal(code: OnboardingZustand.mailMerkmal, option: gewaehlt)
-                // Wie bei den Einwilligungen: Einmal gespeichert, geht sie nicht noch einmal hinaus.
                 if r.ok {
                     (mails, stand.onboarding.mailbenachrichtigung) = (nil, gewaehlt)
                     k.zeige(stand)

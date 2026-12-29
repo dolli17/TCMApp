@@ -272,6 +272,24 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertEqual(db.stand, [])
     }
 
+    /// Der erste Versuch kommt erst an, nachdem der zweite nachgesehen hat. Auch dann geht das Zurueck hinaus.
+    func testEinwilligungKamSpaetAn() async {
+        let db = Merkmale(a)
+        db.stelle("foto", false)
+        await freiwillig(.einwilligungen)
+        await schalte("Messenger")
+        a.setze("merkmal_setzen") { _ in
+            db.stelle("whatsapp", true)
+            return .fehler("23514", "Dieses Merkmal ist schon gesetzt.")
+        }
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Nein") { self.buehne.enthaelt("Dieses Merkmal ist schon gesetzt.") }
+        await schalte("Messenger")
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Tennis") { self.steht(.tennis) }
+        XCTAssertEqual(db.stand, [])
+    }
+
     /// Im Web hat sich inzwischen anderes geaendert: Das bleibt, und was dort schon so gewaehlt ist, geht nicht noch einmal hinaus.
     func testEinwilligungenAusDemWebBleiben() async {
         let db = Merkmale(a)
@@ -462,6 +480,29 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertTrue(buehne.tippe("Fertig"))
         await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
         XCTAssertEqual(buehne.knoten().filter { $0.merkmale.contains(.selected) }.map(\.label), ["Alle Benachrichtigungen"])
+        a.setze("mein_onboarding", json: Self.onboarding(bis: .einwilligungen, mail: "keine"))
+        XCTAssertTrue(buehne.tippe("Erneut versuchen"))
+        await erreicht("Tabs") { self.s.ziel == .tabs }
+        XCTAssertEqual(a.aufrufe("merkmal_setzen").count, 1)
+    }
+
+    /// Ebenso, wenn erst das Nachsehen sagt, dass sie gespeichert ist.
+    func testFertigFindetDieWahlBeimNachsehen() async {
+        await freiwillig(.einstellungen)
+        merke()
+        XCTAssertTrue(buehne.tippe("Alle Benachrichtigungen"))
+        await buehne.atme()
+        a.setze("merkmal_setzen") { [unowned a] _ in
+            a.setze("mein_onboarding") { [unowned a] _ in
+                a.setze("mein_onboarding", .netzfehler(.timedOut))
+                return .json(Self.onboarding(bis: .einwilligungen, mail: "alle"))
+            }
+            return .netzfehler(.timedOut)
+        }
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        await erreicht("Ohne Antwort") { self.frei("Erneut versuchen") }
+        XCTAssertTrue(buehne.tippe("Erneut versuchen"))
+        await erreicht("Rest scheitert") { self.neueHaptik.count == 2 && self.frei("Erneut versuchen") }
         a.setze("mein_onboarding", json: Self.onboarding(bis: .einwilligungen, mail: "keine"))
         XCTAssertTrue(buehne.tippe("Erneut versuchen"))
         await erreicht("Tabs") { self.s.ziel == .tabs }
