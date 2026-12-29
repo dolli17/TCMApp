@@ -565,7 +565,7 @@ body .neu .plan-segmente a[aria-current="page"] {
 /* Im Verein wechselt die zweite Spalte erst bei 1024 px, die Navigation
    schon bei 768 px. Dazwischen brauchen die Reiter eine eigene Zeile. */
 @media (width < 1024px) {
-  .verein.neu .nur-rechner { display: none; }
+  :is(.verein, .belegung-seite).neu .nur-rechner { display: none; }
 }
 @media (min-width: 1024px) {
   .verein.neu .nur-einspaltig { display: none; }

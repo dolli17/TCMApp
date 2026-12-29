@@ -192,6 +192,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto("/admin/mitglieder");
     const hinweis = page.getByRole("region", { name: "Verwaltung" });
     await expect(hinweis).toContainText("für größere Bildschirme");
+    await expect(hinweis).toContainText("Plätze sperren, Serien verwalten und die Belegung ansehen");
     await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"]')).toBeHidden();
     await hinweis.getByRole("link", { name: "Zu den Plätzen" }).click();
     await page.waitForURL(/\/admin\/plaetze/);
