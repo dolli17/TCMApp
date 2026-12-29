@@ -290,6 +290,27 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertEqual(db.stand, [])
     }
 
+    /// Auch wenn dazwischen schon ein anderes scheitert.
+    func testZweiEinwilligungenOhneAntwort() async {
+        let db = Merkmale(a)
+        db.stelle("foto", false)
+        await freiwillig(.einwilligungen)
+        await schalte("Messenger")
+        db.verstumme(["newsletter", "whatsapp"])
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Messenger ohne Antwort") { self.frei("Erneut versuchen") }
+        await schalte("Vereinsnachrichten")
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Vereinsnachrichten ohne Antwort") { self.frei("Erneut versuchen") }
+        XCTAssertEqual(gesendet("merkmal_setzen"), ["whatsapp", "newsletter"])
+        await schalte("Messenger")
+        db.verstumme([])
+        db.stelle("whatsapp", true)
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Tennis") { self.steht(.tennis) }
+        XCTAssertEqual(db.stand, ["newsletter"])
+    }
+
     /// Im Web hat sich inzwischen anderes geaendert: Das bleibt, und was dort schon so gewaehlt ist, geht nicht noch einmal hinaus.
     func testEinwilligungenAusDemWebBleiben() async {
         let db = Merkmale(a)

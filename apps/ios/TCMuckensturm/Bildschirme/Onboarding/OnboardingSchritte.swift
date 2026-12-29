@@ -574,8 +574,8 @@ struct SchrittEinwilligungen: View {
 
     /// Umgelegt und noch nicht gespeichert.
     @State private var wahl: [String: Bool] = [:]
-    /// Nicht bestaetigt: Was die Datenbank hat, ist vielleicht nicht mehr, was hier zuletzt geladen war.
-    @State private var unklar: String?
+    /// Einmal nicht bestaetigt: Der Auftrag kann auch spaeter noch ankommen, darum zaehlt hier jeder Tipp.
+    @State private var unklar: Set<String> = []
     @State private var getippt = 0
 
     var body: some View {
@@ -590,7 +590,7 @@ struct SchrittEinwilligungen: View {
                     beschreibung: m.beschreibung,
                     an: Binding(get: { wahl[m.code] ?? m.gesetzt }, set: {
                         // Wieder wie geladen ist keine eigene Wahl mehr.
-                        wahl[m.code] = $0 == m.gesetzt && m.code != unklar ? nil : $0
+                        wahl[m.code] = $0 == m.gesetzt && !unklar.contains(m.code) ? nil : $0
                         getippt += 1
                     })
                 )
@@ -602,12 +602,11 @@ struct SchrittEinwilligungen: View {
                 // Nur was wirklich noch fehlt: Denselben Wert lehnt die Datenbank ein zweites Mal ab (TCM-185). Ein boolesches
                 // Merkmal ist "ja", sobald die Zeile existiert.
                 var stand = try await k.daten.nachsehen(.einwilligungen)
-                unklar = nil
                 var r = Ergebnis.erfolg("")
                 for (i, m) in stand.merkmale.enumerated() {
                     guard r.ok, let neu = wahl[m.code], neu != m.gesetzt else { continue }
                     r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
-                    if r.ok { stand.merkmale[i].gesetzt = neu } else { unklar = m.code }
+                    if r.ok { stand.merkmale[i].gesetzt = neu } else { unklar.insert(m.code) }
                 }
                 // Was gespeichert ist, geht nicht noch einmal hinaus: Bis zum naechsten Tipp ist es vielleicht im Web widerrufen.
                 for m in stand.merkmale where wahl[m.code] == m.gesetzt { wahl[m.code] = nil }
