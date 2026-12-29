@@ -247,12 +247,17 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         [.banner, .list, .sound, .badge]
     }
 
+    /// Nicht `async`: Swift riefe `fertig` sonst auf einem Hintergrundthread, und iOS bricht die App dabei ab.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        let daten = PushZiel.texte(response.notification.request.content.userInfo)
-        await MainActor.run { PushZentrale.shared.geoeffnet(daten) }
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler fertig: @escaping @Sendable () -> Void
+    ) {
+        let getippt = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+        let daten = getippt ? PushZiel.texte(response.notification.request.content.userInfo) : [:]
+        Task { @MainActor in
+            PushZentrale.shared.geoeffnet(daten)
+            fertig()
+        }
     }
 }

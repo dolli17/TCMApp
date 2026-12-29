@@ -851,6 +851,22 @@ final class PushAnmeldungTests: XCTestCase {
         delegate.application(UIApplication.shared, didRegisterForRemoteNotificationsWithDeviceToken: Data([1, 2]))
         delegate.application(UIApplication.shared, didFailToRegisterForRemoteNotificationsWithError: URLError(.unknown))
     }
+
+    /// iOS verlangt die Rueckmeldung nach dem Tippen auf dem Hauptthread, sonst stuerzt die App ab. Gerufen wie von iOS.
+    func testRueckmeldungNachDemTippenAufDemHauptthread() async throws {
+        let antwort = try XCTUnwrap(UNNotificationResponse(coder: LeererCoder(requiringSecureCoding: false)))
+        let delegate: any UNUserNotificationCenterDelegate = PushAppDelegate()
+        let aufHaupt: Bool = await withCheckedContinuation { fertig in
+            delegate.userNotificationCenter?(.current(), didReceive: antwort) { fertig.resume(returning: Thread.isMainThread) }
+        }
+        XCTAssertTrue(aufHaupt)
+    }
+}
+
+/// UNNotificationResponse hat keinen oeffentlichen Initialisierer; so entsteht eine leere.
+private final class LeererCoder: NSKeyedArchiver {
+    override func decodeObject(forKey key: String) -> Any? { nil }
+    override func decodeInt64(forKey key: String) -> Int64 { 0 }
 }
 
 /// Navigation aus einer Mitteilung: das wartende Ziel oeffnet sich, sobald die Tabs stehen (App/PushNavigation.swift).
