@@ -487,6 +487,9 @@ final class DatenschichtTests: XCTestCase {
             ("buchung_stornieren", { await d.storniereBuchung("b1", grund: nil) }), ("serientermin_absagen", { await d.sageSerienterminAb("b1", grund: nil) }),
             ("sperrung_aufheben", { await d.hebeSperreAuf("b1") }), ("buchung_mitspielen", { await d.spieleMit("b1") }),
             ("buchung_austragen", { await d.verlasseBuchung("b1") }),
+            ("buchung_mitspieler_setzen", { await d.aendereMitspieler(bookingId: "b1", mitglieder: [], gaeste: []) }),
+            ("buchung_suche_setzen", { await d.sucheMitspieler("b1", gesucht: true) }),
+            ("buchung_umsetzen", { await d.setzeUm(bookingId: "b1", platzId: "c2", tag: "2026-11-19", minute: 540, grund: nil) }),
         ] as [(String, () async -> PlatzErgebnis)] {
             let kennung = "\"b0000000-0000-4000-8000-0000000000ff\""
             for (antwort, gilt) in [("<html></html>", false), (kennung, rpc == "buchung_anlegen"), ("null", rpc != "buchung_anlegen"), ("", rpc != "buchung_anlegen")] {
