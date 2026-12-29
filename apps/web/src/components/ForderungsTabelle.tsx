@@ -371,22 +371,27 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   const klaerung = offeneKlaerung(akte);
   const braucheGrund = weg === "erlassen" || weg === "storniert";
 
-  /** Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. */
+  /**
+   * Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. Sie kommt vor der Tabelle,
+   * und auch auf sie wartet niemand (mitNeuemStand).
+   */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
-    let neu: AkteAntwort;
+    let neu: Promise<AkteAntwort>;
     setGesendetBei(jetzt);
     abschicken(async () => {
-      const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
-      neu = await akteLaden();
+      const e = await mitNeuemStand(aktion().finally(() => { neu = akteLaden(); }), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
       return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
     }, () => {
       setGrund("");
-      wechseln(neu);
+      void neu.then(wechseln);
     }, (fehler) => {
-      wechseln(neu);
-      if (neu.ok) return setMeldung(fehler);
-      setMeldung(null);
-      return toast(fehler); // fällt auch die Tabelle aus, ist das Detail gleich weg
+      setMeldung(fehler);
+      void neu.then((a) => {
+        wechseln(a);
+        if (a.ok) return;
+        setMeldung(null);
+        toast(fehler); // fällt auch die Tabelle aus, ist das Detail gleich weg
+      });
     });
   }
 
@@ -412,7 +417,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
       </p>
 
       {akteFehler ? (
-        <Fehlerzustand kompakt text={akteFehler} nachladen={async () => { await neuLaden(); wechseln(await akteLaden()); }} />
+        <Fehlerzustand kompakt text={akteFehler} nachladen={async () => { void neuLaden(); void akteLaden().then(wechseln); }} />
       ) : (
         <ol className="fz-verlauf" aria-label="Verlauf" aria-busy={akte === null}>
           {(akte?.verlauf ?? []).map((v, i) => {

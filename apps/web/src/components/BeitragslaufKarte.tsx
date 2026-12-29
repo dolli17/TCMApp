@@ -6,7 +6,7 @@ import { beitraegeNachziehen } from "@/app/admin/finanzen/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, laufMitNeuemStand, useStand } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, useStand } from "@/lib/finanzen";
 
 /**
  * Wann die Beiträge eines Jahres entstehen und der Knopf, der sie von Hand
@@ -69,9 +69,10 @@ export function BeitragslaufKarte(geladen: {
                     type="button"
                     className="knopf haupt"
                     disabled={laeuft}
-                    onClick={() => abschicken(() => laufMitNeuemStand(
+                    onClick={() => abschicken(() => mitNeuemStand(
                       beitraegeNachziehen(geplant),
                       `Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu und sieh unter „Beitragslauf ${jahr}“ nach, was noch fehlt.`,
+                      false,
                     ), zurueck, undToast(zurueck))}
                   >
                     <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erzeugt…">{`${forderungen} erzeugen`}</KnopfInhalt>

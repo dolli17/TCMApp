@@ -27,21 +27,19 @@ export function istAlt() {
   return alt;
 }
 
-/** Wie `mitAntwort`. Nach einem Fehler kommt gleich der neue Stand: Gebucht sein kann es trotzdem. Nicht mit einem Entwurf im Blatt. */
-export async function mitNeuemStand(aktion: Promise<Ergebnis>, pruefen: string): Promise<Ergebnis> {
-  const e = await mitAntwort(aktion, pruefen);
-  if (!e.ok) await neuLaden();
-  return e;
-}
-
 /**
- * Dasselbe für die beiden Läufe. Auch nach einem Erfolg, aber der Haken wartet darauf nicht: Ging derweil jemand weiter,
- * verwirft Next die Seite aus der Antwort. Nicht nach einem Nein: Geändert hat der Lauf dann nichts, und die Vorschau
+ * Wie `mitAntwort`, und dann lädt gleich der neue Stand: nach einem Fehler, weil es trotzdem gebucht sein kann, und nach einem
+ * Erfolg, weil Next die Seite aus der Antwort verwirft, wenn derweil jemand weiterging. Nicht mit einem Entwurf im Blatt.
+ *
+ * Hier und in allem, was in `abschicken` darauf folgt, wartet niemand auf eine zweite Aktion. Lädt gerade die nächste Seite,
+ * startet Next sie nie (`dispatchAction`), und die ganze Oberfläche hinge daran. Neu lädt es dann von selbst. `laeuft` endet
+ * auch ohne Warten erst mit dem neuen Stand.
+ *
+ * `nachNein`: auch wenn die Datenbank ablehnt. Bei einem Lauf nicht: Geändert hat er dann nichts, und die Vorschau
  * wartete womöglich auf denselben Lauf, an dem er gescheitert ist.
  */
-export async function laufMitNeuemStand(lauf: Promise<Ergebnis>, pruefen: string): Promise<Ergebnis> {
-  const e = await mitAntwort(lauf, pruefen);
-  if (e.ok) void neuLaden();
-  else if (e.meldung.endsWith(pruefen)) await neuLaden();
+export async function mitNeuemStand(aktion: Promise<Ergebnis>, pruefen: string, nachNein = true): Promise<Ergebnis> {
+  const e = await mitAntwort(aktion, pruefen);
+  if (e.ok || nachNein || e.meldung.endsWith(pruefen)) void neuLaden();
   return e;
 }

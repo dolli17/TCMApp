@@ -270,6 +270,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await k.click();
       await aktion.antworte();
       await aktion.antworte(); // die Akte zur Buchung: bezahlt
+      await aktion.antworte(); // die Tabelle
       await haken.steht();
       await gebucht.istDa();
       const zurueck = await neueSeite(page);
@@ -295,7 +296,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const zurueck = knopf(d, "Zahlung zurücknehmen");
       await expect(zurueck).toBeVisible();
       expect(await d.locator("[data-stand]").count()).toBe(0); // sonst sagte er „Wird zurückgenommen…“ an
-      await seite.weiter();
+      await seite.weiter(3); // zur Buchung, zur Akte und zur Tabelle
       await d.getByLabel("Grund").fill("falsche Person");
       await expect(zurueck).toBeEnabled();
     });
@@ -369,7 +370,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await grund.fill("Kulanz");
       const aktion = await aktionenHalten(page);
       await k.click();
-      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Seite und die Akte
+      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Akte und die Tabelle
       await expect(toast(page)).toHaveText(nachsehen);
       await expect(verlauf).toHaveCount(0);
       await expect(k).toBeDisabled();
@@ -401,6 +402,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await k.click();
       await aktion.antworte();
       await aktion.verliere(); // die Akte zur Buchung
+      await aktion.antworte(); // die Tabelle
       await haken.steht();
       await seite.istDa();
       await aktion.antworte(); // die zur neuen Seite
@@ -423,7 +425,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const zwei = knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`);
       abriss.verliere("rpc/zahlung_erfassen");
       await k.click();
-      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Seite und die Akte
+      for (const was of ["antworte", "antworte", "verliere"] as const) await aktion[was](); // die Buchung, die Akte und die Tabelle
       await expect(stand).toHaveText("Bezahlt");
       await expect(marke).toHaveText("Offen");
       await knopf(d, "Schließen").click(); // das geht immer
@@ -441,7 +443,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await grund.fill("K".repeat(501));
       await k.click();
-      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Seite und die Akte
+      for (const was of ["antworte", "antworte", "verliere"] as const) await aktion[was](); // die Buchung, die Akte und die Tabelle
       await expect(fehler).toContainText("500");
       await grund.fill("Kulanz");
       await k.click();
@@ -468,7 +470,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(stand).toHaveText("Bezahlt"); // die Akte
       await expect(marke).toHaveText("Offen");
       for (const ruht of [csv, bezahlt, knopf(leiste, "Erlassen …"), knopf(leiste, "Exportieren")]) await expect(ruht).toBeDisabled();
-      await seite.weiter();
+      await seite.weiter(3);
       await expect(csv).toBeEnabled();
       expect(await marke.innerText()).toBe("Bezahlt"); // nicht gewartet: frei erst mit den neuen Zeilen
       await expect(leiste).toContainText("1 ist nicht mehr offen");
@@ -578,6 +580,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await bezahlt.scrollIntoViewIfNeeded(); // außerhalb des Bilds gäbe es keinen Haken
       await aktion.antworte();
       await haken.steht();
+      await aktion.antworte(); // die Tabelle, der Haken wartet nicht auf sie
       // Bezahlt stehen sie nicht mehr unter „offen“. Fielen die Zeilen jetzt schon weg, rutschte der Knopf mit dem Haken.
       await seite.istDa();
       await expect(zeile(page, `${ZWECK} 1`)).toBeVisible();
@@ -589,7 +592,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(zeile(page, `${ZWECK} 1`)).toHaveCount(0);
       await expect(leiste).toHaveCount(0);
       await aktion.antworte(); // zum neuen Stand holt das Detail seine Akte
-      expect([buchungen(), aktion.anzahl()]).toEqual(["2", 2]);
+      expect([buchungen(), aktion.anzahl()]).toEqual(["2", 3]);
 
       await page.getByRole("checkbox", { name: `Clara Cross, ${ZWECK} 3 auswählen` }).check();
       await knopf(leiste, "Erlassen …").click();
@@ -989,7 +992,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await haken.weiter();
     await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
     await expect(nochmal).toBeDisabled();
-    await seite.weiter();
+    await seite.weiter(2);
     await expect(karte).toContainText("ist alles berechnet");
   });
 
