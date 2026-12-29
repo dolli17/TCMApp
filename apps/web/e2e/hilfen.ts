@@ -255,9 +255,9 @@ export async function hakenHalten(page: Page) {
 /** Hält jede Server-Aktion fest, bis der Test sie laufen oder abreißen lässt. */
 export async function aktionenHalten(page: Page) {
   const offen: Route[] = [];
-  let gesamt = 0;
+  let gesamt = 0, frei = false;
   await page.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) return route.fallback();
+    if (frei || !route.request().headers()["next-action"]) return route.fallback();
     gesamt++;
     offen.push(route);
   });
@@ -274,6 +274,11 @@ export async function aktionenHalten(page: Page) {
       await route.fulfill({ response, body: statt && (await response.text()).replace(...statt) });
     },
     verliere: async () => (await naechste()).abort("connectionreset"),
+    /** Ab jetzt geht jede Aktion durch, auch die gerade festgehaltene. */
+    async laufen() {
+      frei = true;
+      for (const route of offen.splice(0)) await route.fallback();
+    },
   };
 }
 
@@ -301,20 +306,23 @@ export async function serverMitAbriss() {
 /**
  * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
  * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
+ * Folgt auf die Aktion gleich die nächste (die Akte im Detail einer Forderung), schickt `weiter` beide. Ein Ergebnis ist
+ * hier `{ ok: … }` oder ein bloßes `true` (finanzenNeuLaden).
  */
 export async function seiteHalten(page: Page) {
   await page.evaluate(() => {
-    const echt = window.fetch;
+    const echt = window.fetch, offen: (() => void)[] = [];
+    (window as unknown as { seite: () => void }).seite = () => { for (const los of offen.splice(0)) los(); };
     window.fetch = async (...was) => {
       const antwort = await echt(...was);
       if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
       const alles = new Uint8Array(await antwort.arrayBuffer());
       // Je Zeile „<Nummer>:<Inhalt>“, ein Zeichen je Byte. Nach der mit dem Ergebnis ist Schluss.
-      const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:\{"ok":/m)) + 1;
+      const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:(\{"ok":|true$)/m)) + 1;
       return new Response(new ReadableStream({
         start(strom) {
           strom.enqueue(alles.slice(0, schnitt));
-          (window as unknown as { seite: () => void }).seite = () => { strom.enqueue(alles.slice(schnitt)); strom.close(); };
+          offen.push(() => { strom.enqueue(alles.slice(schnitt)); strom.close(); });
         },
       }), antwort);
     };

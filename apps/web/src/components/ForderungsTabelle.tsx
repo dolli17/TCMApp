@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
+  CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, VERBINDUNGSFEHLER_TEXT, ZAHLUNGSWEG,
   beschriftung, formatCents, formatCentsZahl, isoDateLabel,
   type ForderungAkte, type ForderungUebersichtZeile, type ForderungVerlaufEintrag, type Forderungsart,
 } from "@tcm/core";
@@ -12,9 +12,12 @@ import {
   forderungAkteLaden, forderungenErlassen, forderungErlassen, forderungStornieren, rueckgabeAufloesen,
   zahlungenErfassen, zahlungErfassen, zahlungZuruecknehmen, type HandWeg,
 } from "@/app/admin/finanzen/aktionen";
-import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { istAlt, mitNeuemStand, neuLaden, useStand } from "@/lib/finanzen";
 import { STAENDE } from "@/lib/forderungen";
-
 
 /** Rückläufer und offene Posten zuerst (Board Finanzen). */
 const RANG: Record<string, number> = {
@@ -72,24 +75,36 @@ export function ForderungsTabelle({
   const ausloeser = useRef<HTMLButtonElement | null>(null);
   const [gewaehlt, setGewaehlt] = useState<string | null>(forderungVorwahl ?? null);
   const [markiert, setMarkiert] = useState<Set<string>>(new Set());
-  const [stapelMeldung, setStapelMeldung] = useState<string | null>(null);
+  const detail = useAbschluss(), stapel = useAbschluss();
+  useStand(forderungen);
+  // Endet erst mit den neuen Zeilen. Bis dahin stünde Bezahltes noch als „Offen“ im Export und in der Auswahl.
+  const laedt = detail.laeuft || stapel.laeuft;
 
   const jahre = useMemo(
     () => [...new Set([String(jahr), ...forderungen.map(jahrVon)])].sort().reverse(),
     [forderungen, jahr],
   );
-  const sichtbar = useMemo(() => {
+  const gefiltert = useMemo(() => {
     const s = suche.trim().toLowerCase();
     return forderungen
       .filter((f) => (!art || f.art === art) && (!standFilter || f.stand === standFilter) && (!zeitraum || jahrVon(f) === zeitraum))
       .filter((f) => !s || `${f.person} ${f.bezeichnung}`.toLowerCase().includes(s))
       .sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab));
   }, [forderungen, suche, art, standFilter, zeitraum]);
+  // Bezahlt rücken sie nach unten oder fallen aus der Ansicht. Bis der Haken stand, bleiben die Zeilen, wo sie sind:
+  // Sonst rutschten Leiste und Detail mit dem Knopf weg.
+  const sichtbar = useGehalten(gefiltert, stapel.meldung?.danach ? stapel.meldung : detail.meldung);
   const auswahl = forderungen.find((f) => f.id === gewaehlt) ?? null;
 
   // Nur was in der Ansicht steht, zählt zur Auswahl.
   const markierteZeilen = sichtbar.filter((f) => markiert.has(f.id));
   const alleMarkiert = sichtbar.length > 0 && markierteZeilen.length === sichtbar.length;
+
+  function oeffnen(id: string | null) {
+    if (id && istAlt()) return;
+    detail.setMeldung(null); // gehört zur vorigen
+    setGewaehlt(id);
+  }
 
   function umschalten(id: string) {
     setMarkiert((m) => {
@@ -100,6 +115,7 @@ export function ForderungsTabelle({
   }
 
   function csv(zeilenAuswahl: ForderungUebersichtZeile[] = sichtbar) {
+    if (istAlt()) return;
     const zeilen = [["Person", "Wofür", "Art", "Fällig ab", "Betrag", "Stand", "Mandat"]].concat(
       zeilenAuswahl.map((f) => [
         f.person, f.bezeichnung, artText(f.art), f.faellig_ab,
@@ -144,7 +160,7 @@ export function ForderungsTabelle({
               {jahre.map((j) => <option key={j} value={j}>{j}</option>)}
             </select>
           </label>
-          <button type="button" className="fz-csv" onClick={() => csv()}>
+          <button type="button" className="fz-csv" disabled={laedt} onClick={() => csv()}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             CSV
           </button>
@@ -174,18 +190,18 @@ export function ForderungsTabelle({
                   <tr
                     key={f.id}
                     aria-selected={f.id === gewaehlt}
-                    onClick={() => setGewaehlt(f.id === gewaehlt ? null : f.id)}
+                    onClick={detail.laeuft ? undefined : () => oeffnen(f.id === gewaehlt ? null : f.id)}
                   >
                     <td className="fz-haken" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         aria-label={`${f.person}, ${f.bezeichnung} auswählen`}
                         checked={markiert.has(f.id)}
-                        onChange={() => { setStapelMeldung(null); umschalten(f.id); }}
+                        onChange={() => umschalten(f.id)}
                       />
                     </td>
                     <td>
-                      <button ref={f.id === gewaehlt ? ausloeser : undefined} type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`}>
+                      <button ref={f.id === gewaehlt ? ausloeser : undefined} type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`} {...gesperrt(detail.laeuft)}>
                         <b>{f.person}</b>
                       </button>
                       <small className={f.hat_mandat ? undefined : "ohne"}>
@@ -204,19 +220,20 @@ export function ForderungsTabelle({
             </tbody>
           </table>
         )}
-        {stapelMeldung && <div className="hinweis erfolg fz-stapel-erfolg" role="status">{stapelMeldung}</div>}
         <p className="fz-fuss">{sichtbar.length} angezeigt · Rückläufer und offene Forderungen zuerst</p>
         {markierteZeilen.length > 0 && (
           <StapelLeiste
             zeilen={markierteZeilen}
+            abschluss={stapel}
+            ruht={laedt}
             onExport={() => csv(markierteZeilen)}
-            onFertig={(text) => { setMarkiert(new Set()); setStapelMeldung(text); }}
+            onFertig={() => setMarkiert(new Set())}
           />
         )}
       </section>
 
-      {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => {
-        setGewaehlt(null);
+      {auswahl && <ForderungDetail key={auswahl.id} geladen={auswahl} abschluss={detail} onSchliessen={() => {
+        oeffnen(null);
         (ausloeser.current ?? suchfeld.current)?.focus();
       }} />}
     </div>
@@ -280,76 +297,107 @@ function offeneKlaerung(akte: ForderungAkte | null): string | null {
   return r?.id ?? null;
 }
 
-function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onSchliessen: () => void }) {
+type AkteAntwort = Awaited<ReturnType<typeof forderungAkteLaden>> & { nr: number };
+
+function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, abschicken }, onSchliessen }: {
+  geladen: ForderungUebersichtZeile;
+  abschluss: ReturnType<typeof useAbschluss>;
+  onSchliessen: () => void;
+}) {
   const router = useRouter();
   const detail = useRef<HTMLElement>(null);
-  const [akte, setAkte] = useState<ForderungAkte | null>(null);
-  const [akteFehler, setAkteFehler] = useState<string | null>(null);
-  const [weg, setWeg] = useState<Weg>(ersterWeg(f.stand));
+  const [zuletzt, setZuletzt] = useState<{ akte: ForderungAkte | null; akteFehler: string | null }>({ akte: null, akteFehler: null });
+  const [gewaehlterWeg, setWeg] = useState<Weg>(ersterWeg(geladen.stand));
   const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
-  const [grund, setGrund] = useState("");
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  // Zählt jede Buchung: Auch bei gleichem Stand kann eine andere Zahlung gelten.
-  const [ladung, setLadung] = useState(0);
-  const [laeuft, starte] = useTransition();
-  const nochOffen = useNochOffen();
+  const [eingabe, setEingabe] = useState({ zu: "", text: "" });
+  // Tabelle und Akte sind mit der Antwort schon neu. Bis der Haken stand, zeigt das Detail noch die alten.
+  const { f, akte, akteFehler, weg } = useGehalten({ f: geladen, ...zuletzt, weg: gewaehlterWeg }, meldung);
   // Die Akte ist jünger als die Tabelle: Was hier steht und geht, folgt ihr.
   const jetzt = akte?.stand ?? f.stand;
   const s = stand(jetzt);
+  // Der Grund gehört zu dieser einen Buchung, nicht zur nächsten: beim Zurücknehmen zur Zahlung, denn „bezahlt“ kann bald eine andere sein.
+  const zu = akte?.ruecknehmbare_zahlung_id ?? jetzt;
+  const grund = eingabe.zu === zu ? eingabe.text : "";
+  const setGrund = (text: string) => setEingabe({ zu, text });
+  // Lädt die Seite nach dem Haken noch, steht hier schon der Knopf für den Rückweg. Den hat niemand gedrückt.
+  const [gesendetBei, setGesendetBei] = useState("");
+  const laedt = laeuft && gesendetBei === jetzt;
 
-  useEffect(() => {
-    // In der einspaltigen Ansicht steht das Detail vor der langen Tabelle.
-    if (detail.current && getComputedStyle(detail.current).position === "static") {
-      detail.current.focus({ preventScroll: true });
-      detail.current.scrollIntoView({ block: "start" });
-    }
-  }, [f.id, f.stand]);
+  function herholen(nurEinspaltig = false) {
+    const d = detail.current;
+    if (!d) return;
+    const einspaltig = getComputedStyle(d).position === "static"; // dort steht es vor der langen Tabelle
+    if (einspaltig || !nurEinspaltig) d.focus({ preventScroll: true });
+    if (einspaltig) d.scrollIntoView({ block: "start" });
+  }
+  useEffect(() => herholen(true), [f.id]);
+
+  const gefragt = useRef(0), gezeigt = useRef(0);
+  async function akteLaden(): Promise<AkteAntwort> {
+    const nr = ++gefragt.current;
+    return { nr, ...await forderungAkteLaden(geladen.id).catch(() => ({ ok: false as const, meldung: VERBINDUNGSFEHLER_TEXT })) };
+  }
+
+  function akteZeigen(e: AkteAntwort) {
+    // Die zur Buchung kommt erst nach dem Haken dran. Bis dahin kann es eine jüngere geben.
+    if (e.nr < gezeigt.current) return;
+    gezeigt.current = e.nr;
+    // Ohne Akte bleibt nichts vom alten Stand stehen.
+    setZuletzt(e.ok ? { akte: e.akte, akteFehler: null } : { akte: null, akteFehler: e.meldung });
+    // „weiter“ und „erneut“ gibt es nur beim passenden Stand.
+    if (e.ok) setWeg((w) => (w === "weiter" || w === "erneut" ? ersterWeg(e.akte.stand) : w));
+  }
+
+  /** Auf einen Klick hin. Mit dem alten Stand geht auch der Knopf; wer inzwischen woanders schreibt, bleibt dort. */
+  function wechseln(e: AkteAntwort) {
+    const bleibt = e.ok ? akte?.stand === e.akte.stand : akteFehler !== null, fokus = document.activeElement;
+    if (!bleibt && (fokus === document.body || detail.current?.contains(fokus))) herholen();
+    akteZeigen(e);
+  }
 
   useEffect(() => {
     let aktuell = true;
-    forderungAkteLaden(f.id).then((e) => {
+    akteLaden().then((e) => {
       if (!aktuell) return;
-      setAkteFehler(e.ok ? null : e.meldung);
-      // Ohne Akte bleibt nichts vom alten Stand stehen.
-      if (!e.ok) return setAkte(null);
-      setAkte(e.akte);
-      // „weiter“ und „erneut“ gibt es nur beim passenden Stand.
-      setWeg((w) => (w === "weiter" || w === "erneut" ? ersterWeg(e.akte.stand) : w));
-      if (e.akte.stand !== f.stand) router.refresh();
+      akteZeigen(e);
+      if (e.ok && e.akte.stand !== geladen.stand) router.refresh();
     });
     return () => { aktuell = false; };
     // Mit dem Stand ändern sich auch Verlauf und Handgriffe.
-  }, [f.id, f.stand, ladung, router]);
+  }, [geladen.id, geladen.stand, router]);
 
+  // Über dem Knopf: Darunter läge der Grund in der einspaltigen Ansicht oft außerhalb des Bilds.
+  const grundZeile = meldung && <Rueckmeldung meldung={meldung} />;
   const klaerung = offeneKlaerung(akte);
   const braucheGrund = weg === "erlassen" || weg === "storniert";
 
-  function uebernehmen() {
-    if (weg === "weiter") { onSchliessen(); return; }
-    starte(async () => {
-      const e =
-        weg === "bezahlt" ? await zahlungErfassen(f.id, zahlweg, "von Hand als bezahlt vermerkt")
-        : weg === "erlassen" ? await forderungErlassen(f.id, grund)
-        : weg === "storniert" ? await forderungStornieren(f.id, grund)
-        : klaerung ? await rueckgabeAufloesen(klaerung, "erneut")
-        : { ok: false, meldung: "Die Rückgabe zu dieser Forderung ließ sich nicht finden." };
-      if (nochOffen.current) setMeldung({ ok: e.ok, text: e.meldung });
-      else meldungZeigen({ ok: e.ok, text: e.meldung });
-      // Der Grund gehört zu dieser Buchung, nicht zur nächsten.
-      if (e.ok) setGrund("");
+  /** Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. */
+  function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
+    let neu: AkteAntwort;
+    setGesendetBei(jetzt);
+    abschicken(async () => {
+      const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
+      neu = await akteLaden();
+      return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
+    }, () => {
+      setGrund("");
+      wechseln(neu);
+    }, (fehler) => {
+      wechseln(neu);
+      if (neu.ok) return setMeldung(fehler);
+      setMeldung(null);
+      return toast(fehler); // fällt auch die Tabelle aus, ist das Detail gleich weg
     });
   }
 
-  function zuruecknehmen() {
-    starte(async () => {
-      const e = await mitAntwort(
-        zahlungZuruecknehmen(f.id, akte?.ruecknehmbare_zahlung_id ?? null, grund, jetzt === "erlassen"));
-      setLadung((n) => n + 1);
-      if (!e.ok) return (nochOffen.current ? setMeldung : meldungZeigen)({ ok: false, text: e.meldung });
-      setMeldung(null);
-      setGrund("");
-      meldungZeigen({ ok: true, text: e.meldung });
-    });
+  function uebernehmen() {
+    if (weg === "weiter") return onSchliessen();
+    buchen(() => (
+      weg === "bezahlt" ? zahlungErfassen(f.id, zahlweg, "von Hand als bezahlt vermerkt")
+      : weg === "erlassen" ? forderungErlassen(f.id, grund)
+      : weg === "storniert" ? forderungStornieren(f.id, grund)
+      : rueckgabeAufloesen(klaerung!, "erneut")
+    ), weg === "erneut"); // gilt für alle Forderungen der Lastschrift
   }
 
   return (
@@ -364,7 +412,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
       </p>
 
       {akteFehler ? (
-        <div className="hinweis fehler" role="alert">{akteFehler}</div>
+        <Fehlerzustand kompakt text={akteFehler} nachladen={async () => { await neuLaden(); wechseln(await akteLaden()); }} />
       ) : (
         <ol className="fz-verlauf" aria-label="Verlauf" aria-busy={akte === null}>
           {(akte?.verlauf ?? []).map((v, i) => {
@@ -394,76 +442,85 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
         </p>
       )}
 
-      {meldung && <Rueckmeldung meldung={meldung} />}
-
-      {!handgriff({ stand: jetzt }) && akte?.zahlung_zuruecknehmbar && (
-        <fieldset className="fz-weiter">
-          <legend>{jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}</legend>
-          <p className="fz-hinweis">
-            Danach ist die Forderung wieder offen.
-            {f.art === "schluesselpfand" && " Ist der Schlüssel schon zurück oder die Mitgliedschaft beendet, wird sie storniert, außer das Pfand war schon ausgezahlt."}
-          </p>
-          <label className="feld-kasten">
-            <span>Grund</span>
-            <input placeholder=" " value={grund} maxLength={500} disabled={laeuft} onChange={(e) => setGrund(e.target.value)} />
-          </label>
-          <button data-laden type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""} onClick={zuruecknehmen}>
-            {jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}
-          </button>
-        </fieldset>
-      )}
-
-      {handgriff({ stand: jetzt }) && !meldung?.ok && (
-        <fieldset className={`fz-weiter ${jetzt === "ruecklaeufer" || jetzt === "zur_klaerung" ? "rot" : ""}`}>
-          <legend>Wie geht es weiter?</legend>
-          {jetzt === "ruecklaeufer" && (
-            <label className={weg === "weiter" ? "an" : undefined}>
-              <input type="radio" name="weg" checked={weg === "weiter"} onChange={() => setWeg("weiter")} />
-              <span><b>Im nächsten Einzug erneut</b><small>Kommt von selbst in den nächsten Einzug</small></span>
-            </label>
-          )}
-          {jetzt === "zur_klaerung" && (
-            <label className={weg === "erneut" ? "an" : undefined}>
-              <input type="radio" name="weg" checked={weg === "erneut"} onChange={() => setWeg("erneut")} disabled={!klaerung} />
-              <span><b>Im nächsten Einzug erneut</b><small>Klärt die Rückgabe für alle Forderungen der Lastschrift</small></span>
-            </label>
-          )}
-          <label className={weg === "bezahlt" ? "an" : undefined}>
-            <input type="radio" name="weg" checked={weg === "bezahlt"} onChange={() => setWeg("bezahlt")} />
-            <span><b>Als bezahlt vermerken</b><small>Das Geld kam per Überweisung oder bar</small></span>
-          </label>
-          <label className={weg === "erlassen" ? "an" : undefined}>
-            <input type="radio" name="weg" checked={weg === "erlassen"} onChange={() => setWeg("erlassen")} />
-            <span><b>Erlassen</b><small>Die Forderung wird geschlossen, bleibt aber als Beleg</small></span>
-          </label>
-          <label className={weg === "storniert" ? "an" : undefined}>
-            <input type="radio" name="weg" checked={weg === "storniert"} onChange={() => setWeg("storniert")} />
-            <span><b>Stornieren</b><small>Die Forderung war ein Fehler und gilt nicht</small></span>
-          </label>
-          {jetzt === "angekuendigt" && weg !== "weiter" && weg !== "erneut" && (
-            <p className="fz-hinweis">Steckt die Forderung in einem Einzug ohne Bankdatei, wird sie dort herausgenommen.</p>
-          )}
-          {weg === "bezahlt" && (
-            <select className="fz-grund" value={zahlweg} onChange={(e) => setZahlweg(e.target.value as HandWeg)} aria-label="Wie bezahlt">
-              <option value="ueberweisung">{ZAHLUNGSWEG.ueberweisung.bezeichnung}</option>
-              <option value="bar">{ZAHLUNGSWEG.bar.bezeichnung}</option>
-            </select>
-          )}
-          {braucheGrund && (
+      {/* Was der Knopf abschickt, ruht bis zur Antwort. Schließen geht immer. */}
+      <section>
+        {!handgriff({ stand: jetzt }) && akte?.zahlung_zuruecknehmbar && (
+          <fieldset className="fz-weiter">
+            <legend>{jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}</legend>
+            <p className="fz-hinweis">
+              Danach ist die Forderung wieder offen.
+              {f.art === "schluesselpfand" && " Ist der Schlüssel schon zurück oder die Mitgliedschaft beendet, wird sie storniert, außer das Pfand war schon ausgezahlt."}
+            </p>
             <label className="feld-kasten">
               <span>Grund</span>
-              <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
+              <input placeholder=" " value={grund} maxLength={500} onChange={(e) => setGrund(e.target.value)} />
             </label>
-          )}
-          <button data-laden
-            type="button" className="knopf haupt breit"
-            disabled={laeuft || (braucheGrund && grund.trim() === "") || (weg === "erneut" && !klaerung)}
-            onClick={uebernehmen}
-          >
-            Übernehmen
-          </button>
-        </fieldset>
-      )}
+            {grundZeile}
+            <button
+              type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""}
+              onClick={() => buchen(() => zahlungZuruecknehmen(f.id, akte.ruecknehmbare_zahlung_id ?? null, grund, jetzt === "erlassen"))}
+            >
+              <KnopfInhalt laedt={laedt} erfolg={meldung} ladetext="Wird zurückgenommen…">
+                {jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}
+              </KnopfInhalt>
+            </button>
+          </fieldset>
+        )}
+
+        {handgriff({ stand: jetzt }) && (
+          <fieldset className={`fz-weiter ${jetzt === "ruecklaeufer" || jetzt === "zur_klaerung" ? "rot" : ""}`} disabled={!akte}>
+            <legend>Wie geht es weiter?</legend>
+            {jetzt === "ruecklaeufer" && (
+              <label className={weg === "weiter" ? "an" : undefined}>
+                <input type="radio" name="weg" checked={weg === "weiter"} onChange={() => setWeg("weiter")} />
+                <span><b>Im nächsten Einzug erneut</b><small>Kommt von selbst in den nächsten Einzug</small></span>
+              </label>
+            )}
+            {jetzt === "zur_klaerung" && (
+              <label className={weg === "erneut" ? "an" : undefined}>
+                <input type="radio" name="weg" checked={weg === "erneut"} onChange={() => setWeg("erneut")} disabled={!klaerung} />
+                <span><b>Im nächsten Einzug erneut</b><small>Klärt die Rückgabe für alle Forderungen der Lastschrift</small></span>
+              </label>
+            )}
+            <label className={weg === "bezahlt" ? "an" : undefined}>
+              <input type="radio" name="weg" checked={weg === "bezahlt"} onChange={() => setWeg("bezahlt")} />
+              <span><b>Als bezahlt vermerken</b><small>Das Geld kam per Überweisung oder bar</small></span>
+            </label>
+            <label className={weg === "erlassen" ? "an" : undefined}>
+              <input type="radio" name="weg" checked={weg === "erlassen"} onChange={() => setWeg("erlassen")} />
+              <span><b>Erlassen</b><small>Die Forderung wird geschlossen, bleibt aber als Beleg</small></span>
+            </label>
+            <label className={weg === "storniert" ? "an" : undefined}>
+              <input type="radio" name="weg" checked={weg === "storniert"} onChange={() => setWeg("storniert")} />
+              <span><b>Stornieren</b><small>Die Forderung war ein Fehler und gilt nicht</small></span>
+            </label>
+            {jetzt === "angekuendigt" && weg !== "weiter" && weg !== "erneut" && (
+              <p className="fz-hinweis">Steckt die Forderung in einem Einzug ohne Bankdatei, wird sie dort herausgenommen.</p>
+            )}
+            {weg === "bezahlt" && (
+              <select className="fz-grund" value={zahlweg} onChange={(e) => setZahlweg(e.target.value as HandWeg)} aria-label="Wie bezahlt">
+                <option value="ueberweisung">{ZAHLUNGSWEG.ueberweisung.bezeichnung}</option>
+                <option value="bar">{ZAHLUNGSWEG.bar.bezeichnung}</option>
+              </select>
+            )}
+            {braucheGrund && (
+              <label className="feld-kasten">
+                <span>Grund</span>
+                <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
+              </label>
+            )}
+            {grundZeile}
+            <button
+              type="button" className="knopf haupt breit"
+              disabled={laeuft || (braucheGrund && grund.trim() === "") || (weg === "erneut" && !klaerung)}
+              onClick={uebernehmen}
+            >
+              <KnopfInhalt laedt={laedt} erfolg={meldung} ladetext="Wird übernommen…">Übernehmen</KnopfInhalt>
+            </button>
+          </fieldset>
+        )}
+        {!handgriff({ stand: jetzt }) && !akte?.zahlung_zuruecknehmbar && grundZeile}
+      </section>
     </aside>
   );
 }
@@ -473,27 +530,28 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
  * gehen nur, wo sich von Hand etwas tun lässt (offen, angekündigt,
  * Rückläufer, Klärung); der Rest wird übersprungen und so benannt.
  */
-function StapelLeiste({ zeilen, onExport, onFertig }: {
+function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, ruht, onExport, onFertig }: {
   zeilen: ForderungUebersichtZeile[];
+  abschluss: ReturnType<typeof useAbschluss>;
+  ruht: boolean;
   onExport: () => void;
-  onFertig: (meldung: string) => void;
+  onFertig: () => void;
 }) {
   const [erlassen, setErlassen] = useState(false);
   const [grund, setGrund] = useState("");
   const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
   const moeglich = zeilen.filter(handgriff);
   const uebersprungen = zeilen.length - moeglich.length;
   const summe = zeilen.reduce((s, f) => s + f.betrag_cent, 0);
   const ids = moeglich.map((f) => f.id);
 
   function ausfuehren(was: "bezahlt" | "erlassen") {
-    starte(async () => {
-      const r = was === "bezahlt" ? await zahlungenErfassen(ids, zahlweg) : await forderungenErlassen(ids, grund);
-      setMeldung({ ok: r.ok, text: r.meldung });
-      if (r.ok) { setErlassen(false); setGrund(""); onFertig(r.meldung); }
-    });
+    if (istAlt()) return;
+    // Ein Fehler kommt als Toast: Mit dem neuen Stand ist die Leiste womöglich weg.
+    abschicken(() => mitNeuemStand(
+      was === "bezahlt" ? zahlungenErfassen(ids, zahlweg) : forderungenErlassen(ids, grund),
+      "Lade die Seite neu und sieh in der Liste nach, was schon gebucht ist, bevor du es noch einmal versuchst.",
+    ), onFertig, toast);
   }
 
   return (
@@ -504,16 +562,15 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
           <small>{uebersprungen} {uebersprungen === 1 ? "ist" : "sind"} nicht mehr offen und {uebersprungen === 1 ? "bleibt" : "bleiben"} beim Bezahlen und Erlassen außen vor</small>
         )}
       </p>
-      {meldung && <Rueckmeldung meldung={meldung} />}
       {erlassen ? (
         <div className="fz-stapel-knoepfe">
           <label className="feld-kasten">
             <span>Grund für alle</span>
             <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
           </label>
-          <button type="button" className="knopf leise" onClick={() => setErlassen(false)}>Zurück</button>
-          <button data-laden type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
-            {ids.length} erlassen
+          <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setErlassen(false)}>Zurück</button>
+          <button type="button" className="knopf gefahr" disabled={ruht || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erlassen…">{ids.length} erlassen</KnopfInhalt>
           </button>
         </div>
       ) : (
@@ -522,13 +579,13 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
             <option value="ueberweisung">{ZAHLUNGSWEG.ueberweisung.bezeichnung}</option>
             <option value="bar">{ZAHLUNGSWEG.bar.bezeichnung}</option>
           </select>
-          <button data-laden type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
-            Als bezahlt vermerken
+          <button type="button" className="knopf leise" disabled={ruht || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird vermerkt…">Als bezahlt vermerken</KnopfInhalt>
           </button>
-          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => { setMeldung(null); setErlassen(true); }}>
+          <button type="button" className="knopf leise" disabled={ruht || ids.length === 0} onClick={() => setErlassen(!istAlt())}>
             Erlassen …
           </button>
-          <button type="button" className="knopf leise" onClick={onExport}>Exportieren</button>
+          <button type="button" className="knopf leise" disabled={ruht} onClick={onExport}>Exportieren</button>
         </div>
       )}
     </div>

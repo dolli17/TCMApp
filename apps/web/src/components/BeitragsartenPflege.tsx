@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { formatCents, parseAmountToCents, staffelLesen, staffelText, type Database } from "@tcm/core";
 import {
-  beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
+  beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen, beitragsstaffelSetzen,
 } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { HinweisFeld } from "@/components/HinweisFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
-import { StaffelEditor } from "@/components/StaffelEditor";
-import { meldungZeigen, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { StaffelEditor, staffelInhalt } from "@/components/StaffelEditor";
+import { mitAntwort, Rueckmeldung, toast, toastWeg, type Ergebnis } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -32,7 +35,7 @@ const LEER = { id: null as string | null, code: "", name: "", beschreibung: "" }
 
 type Abschnitt = "stamm" | "preis" | "staffel" | "aktiv";
 
-const KEIN_BETRAG = { ok: false, meldung: "Das ist kein gültiger Betrag, z. B. 120,00." };
+const KEIN_BETRAG = { ok: false, text: "Das ist kein gültiger Betrag, z. B. 120,00." };
 
 function inCents(eingabe: string): number | null {
   try {
@@ -55,61 +58,70 @@ export function BeitragsartenPflege({
   arten: BeitragsartZeile[];
   jahr: number;
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  // Bei offenem Blatt steht die Meldung dort, unter dem Abschnitt, den sie betrifft.
-  const [imBlatt, setImBlatt] = useState<{ ok: boolean; text: string; abschnitt: Abschnitt } | null>(null);
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  // Im Blatt steht die Meldung in dem Abschnitt, den sie betrifft, über dem Knopf: Darunter läge sie oft außerhalb des Bilds.
+  const [wo, setWo] = useState<Abschnitt>("stamm");
   const [form, setForm] = useState(LEER);
-  const [preisFuer, setPreisFuer] = useState<string | null>(null);
   const [preis, setPreis] = useState("");
   const [preisJahr, setPreisJahr] = useState(jahr + 1);
-  const [staffelGeaendert, setStaffelGeaendert] = useState(false);
+  const [staffelEntwurf, setStaffelEntwurf] = useState<string | null>(null);
   const [blattOffen, setBlattOffen] = useState(false);
-  // Der Stand, wenn die Antwort kommt: Das Blatt kann inzwischen zu sein.
-  const nochOffen = useNochOffen();
-  const [laeuft, starte] = useTransition();
+  const abgeschickt = useRef(false);
+  useStand(arten);
 
-  const blattMeldung = (abschnitt: Abschnitt) =>
-    imBlatt?.abschnitt === abschnitt ? <Rueckmeldung bleibt meldung={imBlatt} /> : null;
+  const blattMeldung = (abschnitt: Abschnitt) => meldung && wo === abschnitt && <Rueckmeldung bleibt meldung={meldung} />;
 
   const neu = form.id === null;
-  const bearbeitet = arten.find((a) => a.id === form.id) ?? null;
-
-  function blattSetzen(offen: boolean) {
-    nochOffen.current = offen;
-    setBlattOffen(offen);
-  }
+  const bearbeitet = useGehalten(arten.find((a) => a.id === form.id) ?? null, meldung);
 
   function oeffnen(a: BeitragsartZeile | null) {
-    // Die Antwort des vorigen Blatts schlösse sonst dieses.
-    if (laeuft) return;
+    if (istAlt()) return;
     setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
-    setPreisFuer(a?.id ?? null);
     setPreis("");
-    setStaffelGeaendert(false);
+    setStaffelEntwurf(null);
     setMeldung(null);
-    setImBlatt(null);
-    blattSetzen(true);
+    toastWeg(toast({ ok: true, text: "" })); // auch die vorige: Sonst stünde der alte Preis noch neben dem nächsten
+    abgeschickt.current = false;
+    setBlattOffen(true);
+  }
+
+  function schliessen() {
+    setBlattOffen(false);
+    // Auch nach einem Fehler kann es gespeichert sein. Bis der neue Stand da ist, geht kein Blatt mehr auf.
+    if (abgeschickt.current) starte(neuLaden);
+    setMeldung(null);
   }
 
   /**
-   * Ein Abschnitt ist gespeichert. Das Blatt schließt nur, wenn in den
+   * Speichert einen Abschnitt. Das Blatt schließt danach nur, wenn in den
    * anderen nichts Ungespeichertes steht; sonst ginge es still verloren.
    */
-  function gespeichert(e: { ok: boolean; meldung: string }, abschnitt: Abschnitt) {
-    if (!nochOffen.current) return meldungZeigen({ ok: e.ok, text: e.meldung });
-    if (!e.ok) return setImBlatt({ ok: false, text: e.meldung, abschnitt });
+  function speichern(abschnitt: Abschnitt, aktion: () => Promise<Ergebnis>, pruefen?: string) {
     const stammGeaendert = bearbeitet !== null
       && (form.name.trim() !== bearbeitet.name || form.beschreibung.trim() !== (bearbeitet.beschreibung ?? ""));
-    const offen = (abschnitt !== "stamm" && stammGeaendert)
+    const staffelGeaendert = bearbeitet !== null && staffelEntwurf !== null
+      && staffelEntwurf !== staffelInhalt(staffelLesen(bearbeitet.staffel));
+    const bleibt = (abschnitt !== "stamm" && stammGeaendert)
       || (abschnitt !== "preis" && preis.trim() !== "")
       || (abschnitt !== "staffel" && staffelGeaendert);
-    if (!offen) {
-      setMeldung({ ok: true, text: e.meldung });
-      blattSetzen(false);
-      return;
-    }
-    if (abschnitt === "preis") setPreis("");
-    setImBlatt({ ok: true, text: e.meldung, abschnitt });
+    const name = abschnitt === "stamm" ? form.name.trim() : bearbeitet?.name;
+    if (wo !== abschnitt) setMeldung(null);
+    setWo(abschnitt);
+    abgeschickt.current = true;
+    abschicken(async () => {
+      const e = await mitAntwort(aktion(), pruefen);
+      // „Stilllegen“ ist eine Zeile und kein Knopf, der den Haken zeigen könnte.
+      return { ...e, meldung: `${name}: ${e.meldung}`, sofort: bleibt || abschnitt === "aktiv" };
+    }, () => {
+      if (!bleibt) return setBlattOffen(false);
+      if (abschnitt === "preis") setPreis("");
+      if (abschnitt === "staffel") setStaffelEntwurf(null);
+    }, (fehler) => {
+      if (bleibt || abschnitt !== "aktiv") return setMeldung(fehler);
+      // Ohne Entwurf gleich zu: Die Zeile hieße sonst vielleicht noch nach dem alten Stand.
+      schliessen();
+      return toast(fehler);
+    });
   }
 
   return (
@@ -120,9 +132,7 @@ export function BeitragsartenPflege({
         Preis lässt sich nur für Jahre setzen, für die noch keine Forderungen erzeugt wurden.
       </p>
 
-      {meldung && (
-        <Rueckmeldung bleibt meldung={meldung} />
-      )}
+      {meldung && !blattOffen && <Rueckmeldung meldung={meldung} />}
 
       <ul className="liste-gruppe" aria-label="Beitragsarten">
         {arten.map((a) => (
@@ -145,11 +155,12 @@ export function BeitragsartenPflege({
                 </span>
               }
               onClick={() => oeffnen(a)}
+              gesperrt={laeuft}
             />
           </li>
         ))}
         <li>
-          <Listenzeile titel="Neue Beitragsart" onClick={() => oeffnen(null)} />
+          <Listenzeile titel="Neue Beitragsart" onClick={() => oeffnen(null)} gesperrt={laeuft} />
         </li>
       </ul>
 
@@ -159,7 +170,7 @@ export function BeitragsartenPflege({
           titel={bearbeitet ? bearbeitet.name : "Neue Beitragsart"}
           unterzeile={bearbeitet ? `Code ${bearbeitet.code}` : undefined}
           offen
-          onSchliessen={() => blattSetzen(false)}
+          onSchliessen={schliessen}
         >
           <div className="formraster">
             <HinweisFeld name="Code" hinweis={neu && "z. B. erwachsene. Bleibt unveränderlich."}>
@@ -168,7 +179,7 @@ export function BeitragsartenPflege({
                   {...angaben}
                   type="text"
                   value={form.code}
-                  disabled={!neu || laeuft}
+                  disabled={!neu}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}
                 />
               )}
@@ -178,7 +189,6 @@ export function BeitragsartenPflege({
               <input
                 type="text"
                 value={form.name}
-                disabled={laeuft}
                 placeholder=" "
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -189,32 +199,32 @@ export function BeitragsartenPflege({
                 placeholder=" "
                 type="text"
                 value={form.beschreibung}
-                disabled={laeuft}
                 onChange={(e) => setForm({ ...form, beschreibung: e.target.value })}
               />
             </label>
           </div>
-          <button data-laden
+          {blattMeldung("stamm")}
+          <button
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === "" || (neu && form.code.trim() === "")}
-            onClick={() =>
-              starte(async () => {
-                gespeichert(await beitragsartSpeichern(form), "stamm");
-              })
-            }
+            onClick={() => speichern("stamm", () => beitragsartSpeichern(form), neu
+              ? "Die Beitragsart kann trotzdem schon angelegt sein: Sieh in einem neuen Tab in der Liste nach, bevor du sie noch einmal anlegst."
+              : undefined)}
           >
-            {neu ? "Beitragsart anlegen" : "Änderungen speichern"}
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext={neu ? "Wird angelegt…" : "Wird gespeichert…"}>
+              {neu ? "Beitragsart anlegen" : "Änderungen speichern"}
+            </KnopfInhalt>
           </button>
           {!laeuft && (
             <SperrGrund
               grund={neu && form.code.trim() === "" ? "Erst einen Code eingeben." : form.name.trim() === "" ? "Erst einen Namen eingeben." : null}
             />
           )}
-          {blattMeldung("stamm")}
 
-          {preisFuer && (
-            <>
+          {/* Ein eigener Teil des Blatts: „Änderungen speichern“ schickt den Preis nicht mit (VerwerfenFrage). */}
+          {form.id && (
+            <section style={{ display: "contents" }}>
               <h3 className="dpl">Preis</h3>
               <div className="formraster">
                 <label>
@@ -225,7 +235,6 @@ export function BeitragsartenPflege({
                     min={jahr}
                     max={jahr + 5}
                     value={preisJahr}
-                    disabled={laeuft}
                     onChange={(e) => setPreisJahr(Number(e.target.value))}
                   />
                 </label>
@@ -235,64 +244,54 @@ export function BeitragsartenPflege({
                     type="text"
                     inputMode="decimal"
                     value={preis}
-                    disabled={laeuft}
                     placeholder=" "
                     onChange={(e) => setPreis(e.target.value)}
                   />
                 </label>
               </div>
-              <button data-laden
+              {blattMeldung("preis")}
+              <button
                 type="button"
                 className="knopf leise block"
                 disabled={laeuft || preis.trim() === ""}
                 onClick={() => {
                   const cents = inCents(preis);
                   if (cents === null) {
-                    gespeichert(KEIN_BETRAG, "preis");
-                    return;
+                    setWo("preis");
+                    return setMeldung(KEIN_BETRAG);
                   }
-                  starte(async () => {
-                    gespeichert(await beitragspreisSetzen({
-                      artId: preisFuer,
-                      jahr: preisJahr,
-                      betragCents: cents,
-                    }), "preis");
-                  });
+                  speichern("preis", () => beitragspreisSetzen({ artId: form.id!, jahr: preisJahr, betragCents: cents }));
                 }}
               >
-                Preis setzen
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesetzt…">Preis setzen</KnopfInhalt>
               </button>
-              {blattMeldung("preis")}
-            </>
+            </section>
           )}
 
           {bearbeitet && bearbeitet.code !== "schluesselpfand" && (
             <StaffelEditor
-              beitragsartId={bearbeitet.id}
               staffel={staffelLesen(bearbeitet.staffel)}
               laeuft={laeuft}
-              starte={starte}
-              onGeaendert={(ja) => { setStaffelGeaendert(ja); setImBlatt(null); }}
-              onFertig={(e) => gespeichert(e, "staffel")}
-            />
+              meldung={meldung}
+              onGeaendert={(neu) => { setStaffelEntwurf(neu); setMeldung(null); }}
+              onSpeichern={(staffel) => speichern("staffel", () => beitragsstaffelSetzen(bearbeitet.id, staffel))}
+            >
+              {blattMeldung("staffel")}
+            </StaffelEditor>
           )}
-          {blattMeldung("staffel")}
 
+          {blattMeldung("aktiv")}
           {bearbeitet && (
             <div className="liste-gruppe">
               <Listenzeile
                 titel={bearbeitet.aktiv ? "Stilllegen" : "Wieder anbieten"}
                 gefahr={bearbeitet.aktiv}
                 pfeil={false}
-                onClick={laeuft ? undefined : () =>
-                  starte(async () => {
-                    gespeichert(await beitragsartUmschalten(bearbeitet.id, !bearbeitet.aktiv), "aktiv");
-                  })
-                }
+                onClick={() => speichern("aktiv", () => beitragsartUmschalten(bearbeitet.id, !bearbeitet.aktiv))}
+                gesperrt={laeuft}
               />
             </div>
           )}
-          {blattMeldung("aktiv")}
         </FensterKnopf>
       )}
     </section>

@@ -44,11 +44,14 @@ function zeitpunkt(wert: string | null): string {
  */
 export function LoginKarte({
   mitgliedId,
+  name,
   vorname,
   selbst,
   ...stand
 }: {
   mitgliedId: string;
+  /** Steht in jeder Meldung: Sie kann auch in der Akte von jemand anderem ankommen. */
+  name: string;
   vorname: string;
   zustand: LoginZustand;
   selbst: boolean;
@@ -73,7 +76,7 @@ export function LoginKarte({
       // „Erneut senden“ bleibt stehen, und den alten Link gibt es nicht mehr. Beim Einladen kann es anders kommen:
       // Es gab schon einen Zugang, oder an eine Testadresse geht keine Mail.
       const sofort = aktion === "einladung_erneut" || (aktion === "einladen" && e.meldung !== anmeldedienstSatz.eingeladen(zustand.email ?? ""));
-      return { ...e, sofort };
+      return { ...e, meldung: `${name}: ${e.meldung}`, sofort };
     }, frageZu, undToast(frageZu)); // immer als Toast: Ist der Anmeldedienst weg, geht auch die Karte
   }
 

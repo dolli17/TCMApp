@@ -1,10 +1,9 @@
 "use client";
 
-import { startTransition, useState, type MouseEvent, type TransitionStartFunction } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
-import { beitragsstaffelSetzen } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { mitAntwort } from "@/components/Rueckmeldung";
+import type { Meldung } from "@/components/Rueckmeldung";
 
 /** Eine Zeile im Formular: der Anteil ist Text, solange getippt wird. */
 interface Eingabe { schluessel: number; von: number; bis: number; anteil: string }
@@ -13,29 +12,31 @@ const alsEingaben = (staffel: StaffelZeile[]): Eingabe[] =>
   staffel.map((z, i) => ({ schluessel: i, von: z.monat_von, bis: z.monat_bis, anteil: String(z.anteil_prozent) }));
 
 const inhalt = (zeilen: Eingabe[]) => JSON.stringify(zeilen.map((z) => [z.von, z.bis, z.anteil.trim()]));
+/** Zum Vergleich mit dem, was `onGeaendert` meldet. */
+export const staffelInhalt = (staffel: StaffelZeile[]) => inhalt(alsEingaben(staffel));
 
 /**
  * „Anteil im Eintrittsjahr“ einer Beitragsart (TCM-134). Die Liste geht als
  * Ganzes an beitragsstaffel_setzen; ohne Zeile gilt der volle Beitrag.
  */
-export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaendert, onFertig }: {
-  beitragsartId: string;
+export function StaffelEditor({ staffel, laeuft, meldung, onGeaendert, onSpeichern, children }: {
   staffel: StaffelZeile[];
-  /** Das ganze Blatt speichert gemeinsam: Solange etwas läuft, ist überall die Eingabe zu. */
+  /** Das ganze Blatt speichert gemeinsam: Solange etwas läuft, ruht es überall (useAbschluss). */
   laeuft: boolean;
-  starte: TransitionStartFunction;
-  /** Ob hier etwas Ungespeichertes steht. */
-  onGeaendert: (ja: boolean) => void;
-  onFertig: (e: { ok: boolean; meldung: string }) => void;
+  meldung: Meldung | null;
+  /** Was jetzt hier steht. Ob es ungespeichert ist, zeigt erst der Vergleich beim nächsten Speichern: Bis dahin kann die Seite neu sein. */
+  onGeaendert: (inhalt: string) => void;
+  onSpeichern: (staffel: StaffelZeile[]) => void;
+  /** Was über den Knöpfen steht. */
+  children: ReactNode;
 }) {
   const [zeilen, setZeilen] = useState<Eingabe[]>(() => alsEingaben(staffel));
   const [fehler, setFehler] = useState<string | null>(null);
-  const [speichert, setSpeichert] = useState(false);
 
   function uebernehmen(neu: Eingabe[]) {
     setFehler(null);
     setZeilen(neu);
-    onGeaendert(inhalt(neu) !== inhalt(alsEingaben(staffel)));
+    onGeaendert(inhalt(neu));
   }
 
   function aendern(schluessel: number, neu: Partial<Eingabe>) {
@@ -62,13 +63,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
     }));
     const falsch = staffelFehler(neu);
     if (falsch) return setFehler(falsch);
-    setSpeichert(true);
-    starte(async () => {
-      const e = await mitAntwort(beitragsstaffelSetzen(beitragsartId, neu));
-      startTransition(() => setSpeichert(false)); // endet zusammen mit `laeuft`, sonst wäre der Knopf dazwischen gesperrt und der Fokus weg
-      if (e.ok) onGeaendert(false);
-      onFertig(e);
-    });
+    onSpeichern(neu);
   }
 
   return (
@@ -82,25 +77,25 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
         <div key={z.schluessel} className="formraster staffel-zeile" role="group" aria-label={`Zeile ${i + 1}`}>
           <label>
             <span>von Monat</span>
-            <select value={z.von} disabled={laeuft} onChange={(e) => aendern(z.schluessel, { von: Number(e.target.value) })}>
+            <select value={z.von} onChange={(e) => aendern(z.schluessel, { von: Number(e.target.value) })}>
               {MONATSNAMEN.map((m, j) => <option key={m} value={j + 1}>{m}</option>)}
             </select>
           </label>
           <label>
             <span>bis Monat</span>
-            <select value={z.bis} disabled={laeuft} onChange={(e) => aendern(z.schluessel, { bis: Number(e.target.value) })}>
+            <select value={z.bis} onChange={(e) => aendern(z.schluessel, { bis: Number(e.target.value) })}>
               {MONATSNAMEN.map((m, j) => <option key={m} value={j + 1}>{m}</option>)}
             </select>
           </label>
           <label>
             <span>Anteil in %</span>
             <input
-              type="text" inputMode="numeric" value={z.anteil} placeholder=" " disabled={laeuft}
+              type="text" inputMode="numeric" value={z.anteil} placeholder=" "
               onChange={(e) => aendern(z.schluessel, { anteil: e.target.value })}
             />
           </label>
           <button
-            type="button" className="zeilen-stift" aria-label={`Zeile ${i + 1} entfernen`} disabled={laeuft}
+            type="button" className="zeilen-stift" aria-label={`Zeile ${i + 1} entfernen`}
             onClick={(e) => { alsEingabe(e); uebernehmen(zeilen.filter((x) => x.schluessel !== z.schluessel)); }}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -110,13 +105,14 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
         </div>
       ))}
       {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
+      {children}
       <div className="staffel-knoepfe">
-        <button type="button" className="knopf leise" disabled={laeuft || zeilen.length >= 12} onClick={hinzufuegen}>
+        <button type="button" className="knopf leise" disabled={zeilen.length >= 12} onClick={hinzufuegen}>
           Zeile hinzufügen
         </button>
         {(zeilen.length > 0 || staffel.length > 0) && (
           <button type="button" className="knopf" disabled={laeuft} onClick={speichern}>
-            <KnopfInhalt laedt={speichert} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
           </button>
         )}
       </div>

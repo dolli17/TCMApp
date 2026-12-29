@@ -10,6 +10,8 @@ import { gesperrt, undToast, useAbschluss } from "@/lib/abschluss";
 
 interface Props {
   mitgliedId: string;
+  /** Steht in jeder Meldung: Sie kann auch in der Akte von jemand anderem ankommen. */
+  name: string;
   vorname: string;
   hatLogin: boolean;
   /** Rollen aus person_akte */
@@ -34,9 +36,10 @@ export function RollenKarte(props: Props) {
   // Die Schalter springen sofort um und gehen bei einem Fehler von selbst zurück.
   const [rollen, setRollen] = useOptimistic(props.rollen);
 
-  function setzen(r: Rolle, erteilen: boolean) {
+  async function setzen(r: Rolle, erteilen: boolean) {
     setRollen(erteilen ? [...rollen, r] : rollen.filter((x) => x !== r));
-    return mitAntwort(rolleSetzen(props.mitgliedId, r, erteilen));
+    const e = await mitAntwort(rolleSetzen(props.mitgliedId, r, erteilen));
+    return { ...e, meldung: `${props.name}: ${e.meldung}` };
   }
 
   const bestaetigt = (r: Rolle, erteilen: boolean) => abschicken(async () => {

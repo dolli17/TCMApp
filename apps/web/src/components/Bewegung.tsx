@@ -358,6 +358,9 @@ function BlattGeist() {
       g.setAttribute("aria-hidden", "true");
       g.inert = true;
       d.childNodes.forEach((c) => g.appendChild(c.cloneNode(true)));
+      // Eine Auswahl spränge im Abbild auf den ersten Eintrag: cloneNode nimmt nur bei Eingaben den Wert mit.
+      const auswahlen = d.querySelectorAll("select");
+      g.querySelectorAll("select").forEach((s, i) => { s.selectedIndex = auswahlen[i]!.selectedIndex; });
       g.querySelectorAll("[id]").forEach((e) => e.removeAttribute("id"));
       g.querySelectorAll("dialog").forEach((e) => e.remove());
       g.style.cssText = `${l.stil}left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;max-height:none;`;

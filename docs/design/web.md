@@ -214,15 +214,33 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
     Auch „Einladung erneut senden“, weil der Knopf stehen bleibt und die Meldung mehr sagt, und Schalter ohne Rückfrage
     (Rolle „Platzwart“).
-  - Noch mit Toast: Finanzen, Anträge, Rückmeldungen.
+  - **Finanzen:** Der Toast nennt Person und Betrag oder die Beitragsart: Er steht oft neben einer anderen Ansicht.
+    Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“, beim Klären einer Rückgabe (gilt
+    für die ganze Lastschrift) und beim Preis mit Betrag und Jahr (die Liste zeigt nur den nächsten). Im Detail
+    genügt der Haken, danach stehen dort neuer Stand und Verlauf. Sofort und ohne Haken kommt er, wenn das Blatt der
+    Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht. Tabelle und Leiste wechseln erst
+    mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht anders als sonst (`bewegung.md`,
+    Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
+  - Noch mit Toast: Beitragslauf und Monatslauf, Lastschrift-Einzug, Anträge, Rückmeldungen.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
-  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“). Der Satz kommt dann auch, wenn die Verbindung erst
-  zwischen Server und Datenbank abreißt.
+  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart). Der Satz kommt dann auch, wenn die
+  Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
-  - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“ nennt deshalb die Person.
+  - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
+    `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt
+    der nächste Klick, der auf Tabelle oder Liste aufbaut (öffnen, „Mehrere auf einmal“, exportieren), die ganze Seite
+    (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die `neuLaden` benutzt). Lädt die Seite noch, ruhen
+    Export und „Mehrere auf einmal“. Das Detail einer Forderung lädt nach jeder Antwort auch die Akte neu, und nur die
+    jüngste zählt. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt: Ein berichtigter Grund ginge sonst
+    verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler als Toast.
+  - Nach der Antwort sind die Felder wieder frei, auch wenn die Seite noch lädt. Ob etwas ungespeichert ist, vergleicht
+    das Blatt deshalb erst beim nächsten Speichern mit der Seite (`BeitragsartenPflege`). Eine Begründung gehört zu
+    der einen Buchung, beim Zurücknehmen zur Zahlung: Nach dem Erfolg ist sie leer, nach einem Fehler steht sie noch da.
+  - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“, Zugang und Rollen nennen
+    deshalb die Person.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst
   rutschte der Knopf nach oben. Kann das Blatt lang werden, steht der Grund im haftenden Fuß (Rechtstexte), sonst läge er
   außerhalb des Bilds.

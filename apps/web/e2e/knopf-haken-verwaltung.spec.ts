@@ -390,7 +390,7 @@ test.describe("Knopf: Haken bei Rollen", () => {
     await haken.steht();
     await expect(toast(page)).toHaveCount(0); // auch der Fehler des ersten Versuchs ist weg
     await haken.weiter();
-    await expect(toast(page)).toHaveText("Vorstand vergeben. Clara hat jetzt volle Rechte.");
+    await expect(toast(page)).toHaveText("Clara Cross: Vorstand vergeben. Clara hat jetzt volle Rechte.");
     await expect(vorstand).toBeChecked();
 
     await vorstand.click();
@@ -399,7 +399,7 @@ test.describe("Knopf: Haken bei Rollen", () => {
     await aktion.antworte();
     await haken.steht();
     await haken.weiter();
-    await expect(toast(page)).toHaveText("Vorstand entzogen."); // nicht mehr „hat jetzt volle Rechte“
+    await expect(toast(page)).toHaveText("Clara Cross: Vorstand entzogen."); // nicht mehr „hat jetzt volle Rechte“
     await expect(vorstand).not.toBeChecked();
     await expect(vorstand).toBeEnabled();
 
@@ -411,7 +411,7 @@ test.describe("Knopf: Haken bei Rollen", () => {
     await expect(platzwart).not.toBeChecked();
     await platzwart.click();
     await aktion.antworte();
-    await expect(toast(page)).toHaveText("Platzwart vergeben.");
+    await expect(toast(page)).toHaveText("Clara Cross: Platzwart vergeben.");
     await expect(platzwart).toBeChecked();
   });
 
@@ -427,7 +427,7 @@ test.describe("Knopf: Haken bei Rollen", () => {
     await expect(knopf(frage, "Abbrechen")).toBeEnabled();
     await knopf(frage, "Abbrechen").click();
     await expect(frage).toHaveCount(0);
-    await expect(toast(page)).toHaveText("Vorstand vergeben. Clara hat jetzt volle Rechte.");
+    await expect(toast(page)).toHaveText("Clara Cross: Vorstand vergeben. Clara hat jetzt volle Rechte.");
     await expect(vorstand).toBeDisabled(); // die Seite lädt noch
     await seite.weiter();
     await expect(vorstand).toBeEnabled();
@@ -462,7 +462,7 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`${adresse}?teil=zugang`);
     const karte = page.getByRole("region", { name: "Zugang" }), aktion = await aktionenHalten(page);
-    const keineMail = "Es kam keine Antwort. Die Mail kann trotzdem unterwegs sein: Lade die Seite neu und sieh im Änderungsprotokoll nach, bevor du es noch einmal versuchst.";
+    const keineMail = `Test ${nachname}: Es kam keine Antwort. Die Mail kann trotzdem unterwegs sein: Lade die Seite neu und sieh im Änderungsprotokoll nach, bevor du es noch einmal versuchst.`;
 
     await knopf(karte, "Einladen").click();
     await aktion.verliere();
@@ -516,7 +516,7 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     await page.goto(`${adresse}?teil=zugang`);
     const karte = page.getByRole("region", { name: "Zugang" });
     await knopf(karte, "Einladen").click();
-    await expect(toast(page)).toHaveText(anmeldedienstSatz.testadresseEingerichtet(`${nachname}@example.com`.toLowerCase()));
+    await expect(toast(page)).toHaveText(`Test ${nachname}: ${anmeldedienstSatz.testadresseEingerichtet(`${nachname}@example.com`.toLowerCase())}`);
     await expect(karte).toContainText("aktiv");
   });
 
