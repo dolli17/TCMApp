@@ -18,7 +18,7 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { mitAntwort, Rueckmeldung, toast, toastWeg, type Meldung } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
+import { istAlt, neuLaden, useNachWechsel, useStand } from "@/lib/finanzen";
 
 /** Eine Zeile aus antraege_uebersicht(p_filter): ein Antrag, eine Person. */
 export interface AntragZeile {
@@ -68,14 +68,15 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
   const router = useRouter();
   const wahl = useSearchParams().toString();
   const abschluss = useAbschluss();
-  /** Der Antrag, der gerade unterwegs ist. Jeder andere bleibt frei. */
-  const [gesendet, setGesendet] = useState<{ id: string; wahl: string } | null>(null);
+  /** Der Antrag, der gerade unterwegs ist, und ob danach seine Karte mit der Nummer kommt. Jeder andere bleibt frei. */
+  const [gesendet, setGesendet] = useState<{ id: string; wahl: string; karte: boolean } | null>(null);
   /** Der Toast, den ein Antrag beim Weggehen hinterlassen hat. Wie der von useAbschluss geht er mit dem nächsten Ergebnis. */
   const hinterlassen = useRef(0);
   useStand(neu.antraege);
   // Entschieden fällt der Antrag aus der Liste, und der nächste steht da. Bis der Haken stand, bleibt beides, wie es war,
   // es sei denn, jemand hat inzwischen selbst einen anderen Antrag oder eine andere Ansicht gewählt.
   const { antraege, akte } = useGehalten(neu, gesendet?.wahl === wahl ? abschluss.meldung : null);
+  useNachWechsel(abschluss.laeuft, gesendet?.karte && gesendet.id === akte?.antrag.id);
   const index = akte ? antraege.findIndex((a) => a.antrag_id === akte.antrag.id) : -1;
   const link = (id: string) => `/admin/mitglieder/antraege?filter=${filter}&antrag=${id}`;
 
@@ -136,7 +137,7 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
         alleArten={alleArten}
         abschluss={abschluss}
         laedt={abschluss.laeuft && gesendet?.id === akte.antrag.id}
-        onSenden={() => setGesendet({ id: akte.antrag.id, wahl })}
+        onSenden={(karte) => setGesendet({ id: akte.antrag.id, wahl, karte })}
         hinterlassen={hinterlassen}
       />
     </div>
@@ -151,7 +152,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   alleArten: Beitragsart[];
   abschluss: ReturnType<typeof useAbschluss>;
   laedt: boolean;
-  onSenden: () => void;
+  onSenden: (karte: boolean) => void;
   hinterlassen: RefObject<number>;
 }) {
   const router = useRouter();
@@ -183,9 +184,9 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
    * Ein Nein zu den Angaben steht am Formular. Sonst ist der Antrag womöglich schon entschieden: Dann kommt erst der neue
    * Stand, und der Grund als Toast, denn die Karte ist danach vielleicht weg. Immer mit Namen, daneben steht oft ein anderer.
    */
-  function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}) {
+  function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}, karte = false) {
     if (istAlt()) return;
-    onSenden();
+    onSenden(karte);
     let e: AntragsErgebnis;
     abschicken(async () => {
       e = await mitAntwort(aktion(), pruefen);
@@ -337,7 +338,7 @@ function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldu
   beitragsarten: Beitragsart[];
   abschluss: ReturnType<typeof useAbschluss>;
   laedt: boolean;
-  entscheiden: (aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach?: (e: AntragsErgebnis) => void) => void;
+  entscheiden: (aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach?: (e: AntragsErgebnis) => void, karte?: boolean) => void;
   onAufgenommen: (e: AntragsErgebnis) => void;
 }) {
   const [ablehnenOffen, setAblehnenOffen] = useState(false);
@@ -356,6 +357,7 @@ function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldu
       () => antragspersonAnnehmen(fd),
       "Sieh unter „Erledigt“ nach, bevor du es noch einmal versuchst. Steht der Antrag dort als aufgenommen, prüfe in der Akte, ob die Einladung raus ist.",
       onAufgenommen,
+      true,
     );
   }
   const ablehnen = () => entscheiden(

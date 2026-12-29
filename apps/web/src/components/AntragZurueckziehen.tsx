@@ -5,7 +5,7 @@ import { antragZurueckziehen } from "@/app/antrag/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, mitNeuemStand, useStand } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, useNachWechsel, useStand } from "@/lib/finanzen";
 
 /**
  * Der eigene offene Antrag (`children`) mit „Antrag zurückziehen“ darunter (Teil 21, W7), mit Rückfrage. Ohne offenen
@@ -18,6 +18,7 @@ export function AntragZurueckziehen({ sonst, ...neu }: { antraege: { antrag_id: 
   const [frage, setFrage] = useState(false);
   const zu = () => setFrage(false);
   useStand(neu.antraege);
+  useNachWechsel(laeuft);
 
   if (!antrag) return sonst;
   const zurueckziehen = () => abschicken(() => mitNeuemStand(

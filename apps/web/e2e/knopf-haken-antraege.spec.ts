@@ -21,8 +21,13 @@ const toast = (page: Page) => page.locator(".toast-ort .hinweis");
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
-/** Erst wenn React den Knopf übernommen hat, tut ein Klick etwas. */
-const gestartet = (k: Locator) => expect.poll(() => k.evaluate((el) => Object.keys(el).some((n) => n.startsWith("__reactProps")))).toBe(true);
+/** Vorher tut ein Klick nichts oder zeigt keinen Haken: React muss den Knopf haben, und KnopfBewegung muss zuhören. */
+const gestartet = (k: Locator, maus = k) => expect(async () => {
+  await k.page().mouse.move(0, 0);
+  await maus.hover();
+  await expect(maus).toHaveAttribute("data-maus", "", { timeout: 1000 });
+  expect(await k.evaluate((el) => Object.keys(el).some((n) => n.startsWith("__reactProps")))).toBe(true);
+}).toPass();
 /** Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. */
 const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible").count()).toBe(0);
 
@@ -340,12 +345,15 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
       await zeile(wohin).click();
       await aktion.antworte();
       await expect(toast(page)).toContainText(meldung);
+      await aktion.antworte(); // der neue Stand: Den aus der Antwort verwirft Next
       await expect(titel).toHaveText(`${wohin.name} aufnehmen`);
       await expect(k).toBeEnabled();
       await expect(karte.locator(".hinweis")).toHaveCount(0);
     };
     await weiter(b, `${a.name}: Aufgenommen mit Nummer`);
+    await expect(zeile(a)).toHaveCount(0);
     await weiter(c, new RegExp(`^${b.name}: Aufgenommen mit Nummer .* Testadresse`)); // anders als erwartet, also ohne Haken
+    await expect(zeile(b)).toHaveCount(0);
     await nummer.fill(sqlWert(`select nummer from public.mitgliedschaften where person_id = '${PERSON_ID.clara}'`, "Nummer lesen"));
     await weiter(finn, `${c.name}: Diese Mitgliedsnummer ist schon vergeben.`);
     expect([a, b, c].map((x) => stand(x.id))).toEqual(["angenommen", "angenommen", "neu"]);
@@ -365,13 +373,36 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
   });
 
   test("wer beim Senden schon unter „Erledigt“ nachsieht, liest dort, wie es ausging", async ({ page }) => {
-    const a = antrag("Kim", 0, `${testName("weg")}@example.com`.toLowerCase()), { titel, k } = await oeffnen(page, a), aktion = await aktionenHalten(page);
+    const a = antrag("Kim", 0, `${testName("weg")}@example.com`.toLowerCase()), { titel, k } = await oeffnen(page, a);
+    let steht = () => {}, frei = () => {};
+    const geschrieben = new Promise<void>((r) => { steht = r; }), weiter = new Promise<void>((r) => { frei = r; });
+    await page.route("**/*", async (route) => {
+      if (!route.request().headers()["next-action"]) return route.fallback();
+      const response = await route.fetch();
+      steht();
+      await weiter;
+      await route.fulfill({ response });
+    });
     await k.click();
-    await aktion.unterwegs();
+    await geschrieben; // nur die Antwort fehlt noch
     await page.getByRole("navigation", { name: "Filter" }).getByRole("link", { name: /^Erledigt/ }).click();
-    await aktion.antworte();
+    frei();
     await expect(toast(page)).toContainText(new RegExp(`^${a.name}: Aufgenommen mit Nummer .* Testadresse`));
     await expect(titel).toHaveText("Aufgenommen"); // derselbe Antrag, die Karte ist nur nicht neu
+  });
+
+  test("wer beim Senden die Seite verlässt, sieht auch dort den neuen Stand", async ({ page }) => {
+    const a = antrag("Kim", 9), { karte, ablehnen } = await oeffnen(page, a), aktion = await aktionenHalten(page);
+    const antraege = page.getByRole("link", { name: /^Anträge/ }), vorher = await antraege.innerText();
+    await knopf(karte, "Ablehnen …").click();
+    await ablehnen.click();
+    await aktion.unterwegs();
+    await page.getByRole("link", { name: "Alle Mitglieder" }).click();
+    await aktion.antworte();
+    await expect(toast(page)).toContainText(`${a.name}: Abgelehnt.`);
+    await aktion.antworte();
+    await expect(page.getByRole("heading", { name: "Mitglieder", exact: true })).toBeVisible();
+    await expect.poll(() => antraege.innerText()).not.toBe(vorher);
   });
 
   test("lädt die Seite nach dem Haken noch, ruht der alte Antrag, und nichts spielt zweimal", async ({ page }) => {
@@ -415,7 +446,7 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     if (error) throw error;
     await page.goto("/antrag");
     const frage = dialog(page, "Antrag zurückziehen");
-    await gestartet(knopf(page, "Antrag zurückziehen"));
+    await gestartet(knopf(page, "Antrag zurückziehen"), page.locator(".glocke"));
     return {
       frage, ja: knopf(frage, "Ja, zurückziehen"), nein: knopf(frage, "Nein"), ausloeser: knopf(page, "Antrag zurückziehen"),
       steht: page.getByRole("region", { name: "Dein Antrag" }), stellen: knopf(page, "Antrag stellen"),
@@ -466,7 +497,7 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     await ausloeser.click();
     await neu;
     await expect(steht).toBeVisible();
-    await gestartet(ausloeser);
+    await gestartet(ausloeser, page.locator(".glocke"));
     await aktion.laufen();
 
     abriss.verliere("leer antrag_zurueckziehen");
@@ -532,8 +563,11 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await aktion.unterwegs();
     await page.keyboard.press("Escape");
     await expect(ausloeser(zwei)).toBeDisabled();
+    await page.getByRole("navigation", { name: "Ansichten" }).getByRole("link", { name: /^Alle/ }).click();
     await aktion.antworte();
     await expect(toast(page)).toHaveText(`„${zwei}“ ist entfernt.`);
+    await aktion.antworte();
+    await expect(page).not.toHaveURL(/art=fehler/);
     await expect(zeile(zwei)).toHaveCount(0);
   });
 
@@ -546,6 +580,21 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await expect(page.locator("tr", { hasText: TITEL })).toHaveCount(1);
     await haken.weiter();
     await expect(page.getByText("Keine Fehler gemeldet.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("„Zurück“ im Browser schließt die Rückfrage, und sie geht nicht von selbst wieder auf", async ({ page }) => {
+    const { frage, zeile, ausloeser } = await oeffnen(page, TITEL), ansichten = page.getByRole("navigation", { name: "Ansichten" });
+    await ansichten.getByRole("link", { name: /^Ideen/ }).click();
+    await expect(zeile(TITEL)).toHaveCount(0);
+    await ansichten.getByRole("link", { name: /^Fehler/ }).click();
+    await ausloeser(TITEL).click();
+    await expect(frage).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/art=idee/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goForward();
+    await expect(zeile(TITEL)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 

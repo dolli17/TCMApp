@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { RUECKMELDUNGSART_TEXT, type Rueckmeldungsart } from "@tcm/core";
 import { rueckmeldungEntfernen } from "@/app/admin/einstellungen/ideen-fehler/aktionen";
 import { Herz, herzenText } from "@/components/HerzKapsel";
@@ -8,7 +8,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, mitNeuemStand, useStand } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, useNachWechsel, useStand } from "@/lib/finanzen";
 
 /** Eine Zeile aus rueckmeldungen_uebersicht(); was fehlen kann, ist nullable. */
 export interface RueckmeldungZeile {
@@ -41,6 +41,8 @@ export function RueckmeldungenTabelle({ leer, ...neu }: {
   const [frage, setFrage] = useState<RueckmeldungZeile | null>(null);
   const zu = () => setFrage(null);
   useStand(neu.zeilen);
+  useNachWechsel(laeuft);
+  useLayoutEffect(zu, [leer]); // andere Ansicht, etwa mit „Zurück“ im Browser
 
   const entfernen = (z: RueckmeldungZeile) => abschicken(async () => {
     const e = await mitNeuemStand(rueckmeldungEntfernen(z.id), "Sieh unter „Ideen & Fehler“ nach, ob der Eintrag noch dasteht, bevor du es noch einmal versuchst.");

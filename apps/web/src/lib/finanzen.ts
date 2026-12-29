@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { finanzenNeuLaden } from "@/app/admin/finanzen/aktionen";
 import { mitAntwort, type Ergebnis } from "@/components/Rueckmeldung";
 
@@ -32,4 +33,18 @@ export async function mitNeuemStand(aktion: Promise<Ergebnis>, pruefen: string):
   const e = await mitAntwort(aktion, pruefen);
   if (!e.ok) await neuLaden();
   return e;
+}
+
+/**
+ * Wer weitergeht, bevor die Antwort da ist, sähe sonst vielleicht den Stand von vorher: Next verwirft dann die Seite, die mit
+ * ihr kommt. Die neue Adresse steht erst mit dem Ende von `laeuft` da, weil React den Link auf die Aktion warten lässt.
+ * `bleibt`: Hier steht noch, was das Nachladen wegnähme.
+ */
+export function useNachWechsel(laeuft: boolean, bleibt = false) {
+  const wo = `${usePathname()}?${useSearchParams()}`, dabei = useRef("");
+  useEffect(() => {
+    if (!laeuft && !bleibt && dabei.current && dabei.current !== wo) void neuLaden();
+    dabei.current = laeuft ? wo : "";
+  }, [laeuft]);
+  useEffect(() => () => { if (dabei.current) void neuLaden(); }, []);
 }
