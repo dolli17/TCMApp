@@ -11,6 +11,7 @@
 package de.tcmuckensturm.app.daten
 
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.buildJsonObject
@@ -18,14 +19,19 @@ import kotlinx.serialization.json.put
 
 /** Was die PushZentrale von der Datenbank braucht; im Test ohne Netz ersetzbar. */
 interface Pushkonto {
+    /** Wer gerade angemeldet ist (Nutzer-ID). */
+    val nutzer: String?
+
     suspend fun anmelden(marke: String, geraet: String?): Ergebnis
     suspend fun abmelden(marke: String): Ergebnis
 
-    /** true nur fuer die eigene, nicht stillgelegte Marke. */
-    suspend fun aktiv(marke: String): Boolean
+    /** true nur fuer die eigene, nicht stillgelegte Marke; null ohne Antwort. */
+    suspend fun aktiv(marke: String): Boolean?
 }
 
 class Pushdaten(private val client: SupabaseClient) : Pushkonto {
+    override val nutzer: String? get() = client.auth.currentUserOrNull()?.id
+
     override suspend fun anmelden(marke: String, geraet: String?): Ergebnis = try {
         client.postgrest.rpc(
             "push_geraet_anmelden",
@@ -52,11 +58,11 @@ class Pushdaten(private val client: SupabaseClient) : Pushkonto {
         Meldung.aus(e).let { Ergebnis.fehler(it.text, ohneAntwort = it.ohneAntwort) }
     }
 
-    override suspend fun aktiv(marke: String): Boolean = try {
+    override suspend fun aktiv(marke: String): Boolean? = try {
         client.postgrest.rpc("push_geraet_aktiv", buildJsonObject { put("p_token", marke) }).decodeAs<Boolean>()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        false
+        null
     }
 }

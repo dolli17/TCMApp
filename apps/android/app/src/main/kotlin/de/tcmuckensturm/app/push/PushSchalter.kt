@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import de.tcmuckensturm.app.TcmApp
 import de.tcmuckensturm.app.bildschirme.SchalterZeile
+import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import kotlinx.coroutines.launch
@@ -39,23 +40,37 @@ const val PUSH_TITEL = "Mitteilungen aufs Handy"
  * Meldung darunter; im Onboarding ohne, mit Erklaerung unter dem Titel.
  */
 @Composable
-fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null) {
+fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null, zentrale: PushZentrale = TcmApp.aus(LocalContext.current).push) {
     val context = LocalContext.current
     val sitzung = LocalSitzung.current
-    val zentrale = remember { TcmApp.aus(context).push }
     val konto = remember(sitzung) { Pushdaten(sitzung.client) }
     val scope = rememberCoroutineScope()
     var an by remember { mutableStateOf(false) }
     var laeuft by remember { mutableStateOf(false) }
-    var meldung by remember { mutableStateOf<String?>(null) }
+    var ergebnis by remember { mutableStateOf<Ergebnis?>(null) }
+
+    /** Die offene Frage nach dem Stand beim Server, zuerst die beim Oeffnen; null, wenn wir ihn kennen. */
+    var frage by remember { mutableStateOf<Any?>(Unit) }
 
     val schalten: (Boolean) -> Unit = { ziel ->
         laeuft = true
-        scope.launch {
-            val r = if (ziel) zentrale.anmelden(konto) else zentrale.abmelden(konto)
-            laeuft = false
-            meldung = r.meldung.ifEmpty { null }
-            if (r.ok) an = ziel
+        // Was noch vom Oeffnen unterwegs ist, meint womoeglich schon die neue Marke, die der Server gleich ablehnt.
+        if (frage != null) frage = Any()
+        // Ausschalten laeuft auch ohne die Seite zu Ende. Einschalten endet mit ihr, sonst traefe es noch das naechste Konto.
+        (if (ziel) scope else TcmApp.aus(context).appScope).launch {
+            try {
+                val r = if (ziel) zentrale.anmelden(konto) else zentrale.abmelden(konto)
+                ergebnis = r
+                if (r.ok) {
+                    an = ziel
+                    frage = null
+                } else if (r.ohneAntwort) {
+                    // Ob es doch geklappt hat, weiss nur der Server. Eine Absage dagegen aendert nichts.
+                    frage = Any()
+                }
+            } finally {
+                laeuft = false
+            }
         }
     }
     val erlaubnis = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ja ->
@@ -63,22 +78,32 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null) {
             schalten(true)
         } else {
             laeuft = false
-            meldung = PushZentrale.OHNE_ERLAUBNIS
+            ergebnis = Ergebnis.fehler(PushZentrale.OHNE_ERLAUBNIS)
         }
     }
 
-    LaunchedEffect(zentrale) { an = zentrale.istAngemeldet(konto) }
+    // Nie waehrend des Umschaltens: Da ist die neue Marke schon gemerkt, aber noch nicht angemeldet.
+    LaunchedEffect(zentrale, frage, laeuft) {
+        val meine = frage
+        if (meine == null || laeuft) return@LaunchedEffect
+        val stand = zentrale.istAngemeldet(konto, sonst = an)
+        if (meine != frage) return@LaunchedEffect
+        // Hat es doch geklappt, gilt auch die Meldung ueber die fehlende Antwort nicht mehr.
+        if (stand != an && ergebnis?.ohneAntwort == true) ergebnis = null
+        an = stand
+        frage = null
+    }
 
     PushSchalterAnsicht(
         an = an,
         laeuft = laeuft,
-        meldung = meldung ?: PushZentrale.NICHT_EINGERICHTET.takeUnless { zentrale.verfuegbar },
+        meldung = ergebnis?.meldung?.ifEmpty { null } ?: PushZentrale.NICHT_EINGERICHTET.takeUnless { zentrale.verfuegbar },
         gesperrt = !zentrale.verfuegbar,
         symbol = symbol,
         beschreibung = beschreibung,
     ) { ziel ->
         if (!laeuft) {
-            meldung = null
+            ergebnis = null
             val fragen = ziel && Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             if (fragen) {
