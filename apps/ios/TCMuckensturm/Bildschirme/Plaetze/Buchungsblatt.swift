@@ -1271,7 +1271,7 @@ private struct VerwaltenInhalt: View {
                 } else {
                     Button {
                         if eingaben == stand { return verwerfen() }
-                        modell.bearbeitungSpeichern(speichern, b.belegungId, alt: stand, neu: eingaben) { stand = $0 }
+                        modell.bearbeitungSpeichern(speichern, b, alt: stand, neu: eingaben) { stand = $0 }
                     } label: {
                         Image(systemName: "checkmark")
                     }
@@ -1817,8 +1817,8 @@ private struct UmsetzAnsicht: View {
                 .listRowBackground(Color.clear)
             }
 
-            // Blieb das Umsetzen ohne Antwort, steht das schon unten.
-            if let ladeFehler, umsetzen.fehler?.ohneAntwort != true {
+            // Neben der Liste nicht, wenn auch das Umsetzen ohne Antwort blieb: Das steht schon unten.
+            if let ladeFehler, ziele == nil || umsetzen.fehler?.ohneAntwort != true {
                 Section { Text(ladeFehler).foregroundStyle(Farbe.redInk).gruppenZeile() }
             }
             if ziele == nil, ladeFehler == nil {

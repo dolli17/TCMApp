@@ -108,7 +108,7 @@ final class PlaetzeModell {
     /// Fuer welchen Tag die Daten gerade stehen.
     var geladenFuer: String?
     var aktualisiert = false
-    var laeuft = false
+    var laeuft: Bool { zustand.laeuft }
     var meldung: ToastMeldung?
     /// Plan nicht ladbar: steht oben mit "Erneut versuchen" statt als Toast (U3).
     var ladeFehler: String?
@@ -340,8 +340,8 @@ final class PlaetzeModell {
     // MARK: - Aktionen
 
     private func mitLauf(_ arbeit: () async -> PlatzErgebnis) async -> PlatzErgebnis {
-        laeuft = true
-        defer { laeuft = false }
+        zustand.laeuft = true
+        defer { zustand.laeuft = false }
         return await arbeit()
     }
 
@@ -502,9 +502,9 @@ final class PlaetzeModell {
      * bleibt es offen, unterbleibt das Zweite. `merke` bekommt, was danach gilt.
      */
     func bearbeitungSpeichern(
-        _ v: Vorgang, _ id: String, alt: Kartenstand, neu: Kartenstand, merke: @escaping (Kartenstand) -> Void
+        _ v: Vorgang, _ b: TagesBelegung, alt: Kartenstand, neu: Kartenstand, merke: @escaping (Kartenstand) -> Void
     ) {
-        let tag = fenster?.tag ?? datum
+        let (id, tag) = (b.belegungId, fenster?.tag ?? datum)
         let mitspieler = !alt.versucht.isEmpty || alt.besetzung != neu.besetzung
         // Voll besetzt schaltet die Datenbank eine laufende Suche aus. Blieb eine groessere Besetzung ohne Antwort, geht die
         // Suche darum wieder mit; dieselbe noch einmal lehnte sie nur ab.
@@ -514,7 +514,7 @@ final class PlaetzeModell {
             var stand = alt
             defer { merke(stand) }
             if mitspieler {
-                let r = await setzeBesetzung(id, tag: tag, neu.besetzung, &stand)
+                let r = await setzeBesetzung(b, tag: tag, neu.besetzung, &stand)
                 if r.ok { (stand.besetzung, stand.versucht) = (neu.besetzung, []) }
                 if !r.ok || !suche || Task.isCancelled { return r }
             }
@@ -529,8 +529,6 @@ final class PlaetzeModell {
             stand.sucheOffen = !r.ok && (alt.sucheOffen || r.ohneAntwort || mitspieler && alt.suche != nil && neu.suche != nil)
             if r.ok { stand.suche = neu.suche }
             guard mitspieler else { return r }
-            // Die Karte bleibt offen. Ersetzt sie die Liste noch einmal, sieht sie erst nach.
-            if !r.ok { zustand.besetzungOffen[id] = UUID() }
             return r.ok ? PlatzErgebnis(ok: true, meldung: "Gespeichert.") : PlatzErgebnis(
                 ok: false, meldung: "Die Mitspieler sind gespeichert, die Suche \(r.ohneAntwort ? "vielleicht " : "")nicht: \(r.meldung)",
                 ohneAntwort: r.ohneAntwort
@@ -539,38 +537,33 @@ final class PlaetzeModell {
     }
 
     /**
-     * Die Liste ersetzt die ganze Besetzung. Blieb schon ein Versuch ohne Antwort, kommt darum erst der Plan: Hat sich dort
-     * inzwischen jemand ein- oder ausgetragen, geht nichts hinaus. Bekannt ist nur, was diese Karte zeigt oder selbst
-     * geschickt hat.
+     * Die Liste ersetzt die ganze Besetzung. Blieb schon ein Versuch ohne Antwort oder hat diese Karte seit dem Oeffnen
+     * gespeichert, kommt darum erst der Plan: Hat sich dort jemand ein- oder ausgetragen, geht nichts hinaus. Bekannt ist
+     * nur, was die Karte zeigt oder selbst geschickt hat.
      */
-    private func setzeBesetzung(_ id: String, tag: String, _ neu: Besetzung, _ stand: inout Kartenstand) async -> PlatzErgebnis {
-        let (davor, bekannt) = (zustand.besetzungOffen[id], stand.versucht.union([stand.besetzung]))
-        func offen(_ vielleicht: String) -> PlatzErgebnis { PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true, vielleicht: vielleicht) }
-        let geaendert = offen("Die Besetzung hat sich inzwischen geändert.")
+    private func setzeBesetzung(_ b: TagesBelegung, tag: String, _ neu: Besetzung, _ stand: inout Kartenstand) async -> PlatzErgebnis {
+        let (id, bekannt) = (b.belegungId, stand.versucht.union([stand.besetzung]))
         /// nil: Dort steht, was man hier schon kennt.
         func nachsehen() async -> PlatzErgebnis? {
-            let jetzt = await plan(tag)?.first { $0.belegungId == id && !Platzplan.namenVerborgen($0) }.map { Besetzung($0) }
+            let plan = await plan(tag)
+            let jetzt = plan?.first { $0.belegungId == id && !Platzplan.namenVerborgen($0) }.map { Besetzung($0) }
             if jetzt == neu { return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt) }
-            guard let jetzt else { return offen("Die Mitspieler sind vielleicht schon gespeichert.") }
-            return bekannt.contains(jetzt) ? nil : geaendert
+            if let jetzt, bekannt.contains(jetzt) { return nil }
+            let geaendert = "Die Besetzung hat sich inzwischen geändert."
+            if zustand.besetzungOffen.contains(id) {
+                let vielleicht = jetzt == nil ? "Die Mitspieler sind vielleicht schon gespeichert." : geaendert
+                return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true, vielleicht: vielleicht)
+            }
+            return PlatzErgebnis(ok: false, meldung: plan == nil ? DbFehler.verbindungsfehlerText : Fehlschlag.erstNeuLaden(geaendert))
         }
-        if davor != nil {
-            let ergebnis = await nachsehen()
-            // Dabei hat eine andere Ansicht gesendet: Was hier steht, ist aelter.
-            if zustand.besetzungOffen[id] != davor { return geaendert }
-            if let ergebnis { return ergebnis }
-        }
-        let versuch = UUID()
-        zustand.besetzungOffen[id] = versuch
+        if zustand.besetzungOffen.contains(id) || stand.besetzung != Besetzung(b), let r = await nachsehen() { return r }
         var r = await daten.aendereMitspieler(bookingId: id, mitglieder: neu.mitglieder.sorted(), gaeste: neu.gaeste)
         if r.ohneAntwort {
-            // Noch einmal: Unter "Meine & offene Spiele" kann sie inzwischen auch gespeichert und abgehakt sein.
-            zustand.besetzungOffen[id] = versuch
+            zustand.besetzungOffen.insert(id)
             stand.versucht.insert(neu)
             r = await nachsehen() ?? r
         }
-        // Nur den eigenen Versuch: Dort kann auch einer ohne Antwort geblieben sein.
-        if r.ok || davor == nil && !r.ohneAntwort, zustand.besetzungOffen[id] == versuch { zustand.besetzungOffen[id] = nil }
+        if r.ok { zustand.besetzungOffen.remove(id) }
         return r
     }
 

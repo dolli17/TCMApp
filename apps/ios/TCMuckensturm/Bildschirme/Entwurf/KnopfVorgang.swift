@@ -26,7 +26,11 @@ struct Fehlschlag: Equatable {
 
     /// Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. `imBlatt`: Dafuer muss es erst zu.
     static func ohneAntwort(_ vielleicht: String, imBlatt: Bool = true) -> String {
-        "Keine Antwort erhalten. \(vielleicht) \(imBlatt ? "Schließe das Blatt, lade" : "Lade") neu und sieh zuerst nach."
+        "Keine Antwort erhalten. " + erstNeuLaden(vielleicht, imBlatt: imBlatt)
+    }
+
+    static func erstNeuLaden(_ grund: String, imBlatt: Bool = true) -> String {
+        "\(grund) \(imBlatt ? "Schließe das Blatt, lade" : "Lade") neu und sieh zuerst nach."
     }
 }
 
