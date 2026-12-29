@@ -360,19 +360,6 @@ enum FehlerAnsage {
     }
 }
 
-extension View {
-    /// Fuer Hinweiszeilen: angesagt beim Erscheinen und bei jedem weiteren Versuch, solange die Zeile steht. Nach dem Verlassen der Seite bleibt es still.
-    func sagtAn(_ text: String, versuch: Int) -> some View {
-        onAppear { FehlerAnsage.senden(text) }
-            .onChange(of: versuch) { FehlerAnsage.senden(text) }
-    }
-
-    /// Fuer Formulare mit Fehlern an den Feldern: jeder Versuch wird angesagt, solange das Formular steht.
-    func sagtFeldfehlerAn(_ text: String?, versuch: Int) -> some View {
-        onChange(of: versuch) { if let text { FehlerAnsage.senden(text) } }
-    }
-}
-
 extension String {
     /// Kuerzt auf UTF-16-Einheiten, wie die Pruefungen zaehlen. Fuer `count` ist ein Emoji nur ein Zeichen.
     func gekuerzt(auf max: Int) -> String {

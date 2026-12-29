@@ -51,6 +51,7 @@ struct OnboardingBildschirm: View {
                     Section {
                         FehlerZeile(text: text, erneut: Erneut(laeuft: false) { sitzung.imKonto { await erstesLaden() } }).gruppenZeile()
                     }
+                    .fuss(nil)
                 }
             case let .da(zustand):
                 if feiern {
@@ -64,7 +65,7 @@ struct OnboardingBildschirm: View {
                         ueberspringen: { sitzung.onboardingVerlassen() }
                     )
                 } else {
-                    ScrollViewReader { leser in assistent(zustand, leser: leser) }
+                    assistent(zustand)
                 }
             }
         }
@@ -73,47 +74,39 @@ struct OnboardingBildschirm: View {
 
     // MARK: - Der Assistent
 
-    private func assistent(_ zustand: OnboardingZustand, leser: ScrollViewProxy) -> some View {
+    private func assistent(_ zustand: OnboardingZustand) -> some View {
         let schritte = zustand.schritte
         let (aktuell, index) = OnboardingLogik.aktuell(gewaehlt: schritt, zustand: zustand)
         let info = schritte[index]
         let erster = OnboardingLogik.ersterErreichbarer(schritte, freigeschaltet: freigeschaltet)
+        let weiter: @MainActor () async -> Ergebnis = { await self.weiter(von: aktuell) }
         let kontext = OnboardingKontext(
             zustand: zustand,
             daten: daten,
-            weiter: { await weiter(von: aktuell) },
+            weiter: weiter,
             zurueck: index > erster ? {
                 hinweis = nil
                 schritt = schritte[index - 1].key
             } : nil,
-            ueberspringen: info.pflicht ? nil : { await weiter(von: aktuell) },
+            ueberspringen: info.pflicht ? nil : weiter,
             letzter: index == schritte.count - 1,
-            neuLaden: { await neuLaden() }
+            neuLaden: { await neuLaden() },
+            naechstes: { await naechstes(von: aktuell) },
+            zeige: { zeige($0, in: aktuell) }
         )
 
         let fortschritt = OnboardingLogik.fortschritt(schritte, index: index)
         return OnboardingRahmen(
             kicker: fortschritt.titel,
             titel: info.titel,
-            fortschritt: fortschritt.anteil
+            fortschritt: fortschritt.anteil,
+            einleitung: aktuell != .passwort || !zustand.erledigt(.passwort) ? OnboardingLogik.einleitung(aktuell) : nil,
+            hinweis: hinweis
         ) {
-            if aktuell != .passwort || !zustand.erledigt(.passwort) {
-                Text(OnboardingLogik.einleitung(aktuell))
-                    .foregroundStyle(Farbe.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .listRowBackground(Color.clear)
-            }
-            if let hinweis {
-                Section {
-                    Label(hinweis.meldung, systemImage: hinweis.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(hinweis.ok ? Farbe.greenInk : Farbe.redInk)
-                        .gruppenZeile()
-                }
-            }
             Group {
                 switch aktuell {
                 case .passwort: SchrittPasswort(k: kontext)
-                case .stammdaten: SchrittStammdaten(k: kontext) { leser.scrollTo($0, anchor: .center) }
+                case .stammdaten: SchrittStammdaten(k: kontext)
                 case .rechtliches: SchrittRechtliches(k: kontext)
                 case .notfallkontakt: SchrittNotfallkontakt(k: kontext)
                 case .mandat: SchrittMandat(k: kontext)
@@ -153,165 +146,158 @@ struct OnboardingBildschirm: View {
 
     /// Den Zustand neu lesen und im selben Schritt bleiben; ein Fehler aendert nichts.
     private func neuLaden() async {
-        guard let neu = try? await daten.laden() else { return }
+        guard let neu = try? await daten.laden(), !neu.schritte.isEmpty else { return }
         laden = .da(neu)
     }
 
-    /**
-     * Nach dem Speichern eines Schritts: neu laden, beim Verlassen des Mandats
-     * freischalten, dann zum naechsten Schritt. Der Zustand wird neu gelesen,
-     * weil sich mit dem Geburtsdatum die Schritte aendern koennen.
-     */
+    /// Nach dem Speichern eines Schritts gleich zum naechsten.
     private func weiter(von aktuell: OnboardingSchrittKey) async -> Ergebnis {
+        let danach = await naechstes(von: aktuell)
+        // Abgemeldet: Die Seite blendet nur noch aus, und wohin es geht, entscheidet schon das naechste Konto.
+        guard !Task.isCancelled else { return .erfolg("") }
+        switch danach {
+        case let .gescheitert(grund, neu):
+            if let neu { zeige(neu, in: aktuell) }
+            return grund
+        case let .geschafft(_, _, gehe):
+            gehe()
+            return .erfolg("")
+        }
+    }
+
+    /// Ein neuer Stand im selben Schritt. Wer inzwischen zurueckging, bleibt dort.
+    private func zeige(_ neu: OnboardingZustand, in aktuell: OnboardingSchrittKey) {
+        (laden, schritt, hinweis) = (.da(neu), schritt ?? aktuell, nil)
+    }
+
+    /**
+     * Neu laden, beim Verlassen des Mandats freischalten und sagen, wohin es
+     * geht. Zu sehen ist davon noch nichts. Der Zustand wird neu gelesen, weil
+     * sich mit dem Geburtsdatum die Schritte aendern koennen.
+     */
+    private func naechstes(von aktuell: OnboardingSchrittKey) async -> Naechstes {
         let neu: OnboardingZustand?
         do {
             neu = try await daten.laden()
         } catch {
-            return .fehler(Meldung.aus(error).text)
+            return .gescheitert(.fehler(Meldung.aus(error)), nil)
         }
-        guard let neu else {
-            sitzung.onboardingVerlassen()
-            return .erfolg("")
-        }
-        laden = .da(neu)
-        hinweis = nil
+        guard let neu, !neu.schritte.isEmpty else { return .geschafft(nil, freigeschaltet: false) { sitzung.onboardingVerlassen() } }
 
         let liste = neu.schritte
         let hier = liste.firstIndex { $0.key == aktuell } ?? 0
-        let grenze = OnboardingLogik.letzterVorAbschluss(liste)
+        let schaltetFrei = !freigeschaltet && hier >= OnboardingLogik.letzterVorAbschluss(liste)
+        if schaltetFrei {
+            let abschluss = await daten.schliesseAb().ergebnis
+            if !abschluss.ok {
+                // Die Datenbank nennt, was fehlt; der Assistent springt zum ersten offenen Pflichtschritt. Ist es dieser hier
+                // oder kam keine Antwort, steht der Grund am Knopf.
+                guard !abschluss.ohneAntwort, let ziel = neu.naechsterPflichtschritt, ziel != aktuell else {
+                    return .gescheitert(abschluss, neu)
+                }
+                return .geschafft(neu, freigeschaltet: false) { (laden, schritt, hinweis) = (.da(neu), ziel, abschluss) }
+            }
+            // Mit dem Abschluss aendert sich ich(): Mitglied, Onboarding fertig (TCM-114).
+            await sitzung.ladeIch()
+        }
 
-        if !freigeschaltet && hier >= grenze {
-            let abschluss = await daten.schliesseAb()
-            if abschluss.ergebnis.ok {
-                freigeschaltet = true
-                // Mit dem Abschluss aendert sich ich(): Mitglied, Onboarding fertig (TCM-114).
-                await sitzung.ladeIch()
-            }
-            // Abgemeldet: Die Seite blendet nur noch aus und zeigt nichts Neues mehr.
-            guard !Task.isCancelled else { return abschluss.ergebnis }
-            if !abschluss.ergebnis.ok {
-                // Die Datenbank nennt, was fehlt; der Assistent springt zum ersten offenen Pflichtschritt.
-                guard let ziel = neu.naechsterPflichtschritt else { return abschluss.ergebnis }
-                schritt = ziel
-                hinweis = abschluss.ergebnis
-                return .erfolg("")
-            }
+        return .geschafft(neu, freigeschaltet: schaltetFrei) {
+            zeige(neu, in: aktuell)
+            guard hier + 1 < liste.count else { return sitzung.onboardingVerlassen() }
+            schritt = liste[hier + 1].key
             // Wie im Entwurf eine eigene Seite, solange noch freiwillige Schritte folgen.
-            feiern = hier + 1 < liste.count
+            if schaltetFrei { (freigeschaltet, feiern) = (true, true) }
         }
-
-        guard hier + 1 < liste.count else {
-            sitzung.onboardingVerlassen()
-            return .erfolg("")
-        }
-        schritt = liste[hier + 1].key
-        return .erfolg("")
     }
+}
+
+/// Was nach dem Speichern eines Schritts kommt.
+enum Naechstes {
+    /// Mit dem neuen Stand, wenn er schon da ist.
+    case gescheitert(Ergebnis, OnboardingZustand?)
+    /// Erst `gehe` wechselt die Seite: Beim Mandat stehen davor Kreis und Haken.
+    case geschafft(OnboardingZustand?, freigeschaltet: Bool, gehe: () -> Void)
 }
 
 /// Was jeder Schritt braucht (SchrittEigenschaften in onboarding.tsx).
 struct OnboardingKontext {
     let zustand: OnboardingZustand
     let daten: Onboardingdaten
-    let weiter: () async -> Ergebnis
+    let weiter: @MainActor () async -> Ergebnis
     let zurueck: (() -> Void)?
-    let ueberspringen: (() async -> Ergebnis)?
+    let ueberspringen: (@MainActor () async -> Ergebnis)?
     let letzter: Bool
     /// Liest den Zustand neu, ohne weiterzugehen (etwa nach einer abgelehnten Zustimmung).
     var neuLaden: () async -> Void = {}
+    /// Wie `weiter`, wechselt die Seite aber noch nicht.
+    let naechstes: () async -> Naechstes
+    /// Zeigt einen neuen Stand, ohne weiterzugehen.
+    let zeige: (OnboardingZustand) -> Void
 }
 
 // MARK: - Rahmen
 
 /**
- * Wie ein Einrichtungs-Assistent von iOS: in der Leiste der Schritt
- * ("Schritt 2 von 7"), rechts "Abmelden"; im Inhalt die Fortschrittslinie
- * und der Titel gross und umbrechend (lange Titel wie "SEPA-Lastschrift-
- * mandat" passen nicht in den grossen Navigationstitel). Der Inhalt ist eine gruppierte Liste; die Aktionen des
- * Schritts stehen unten fest auf der Leiste.
+ * Wie ein Einrichtungs-Assistent von iOS: oben die Fortschrittslinie, rechts
+ * "Abmelden"; im Inhalt der Schritt ("Schritt 2 von 7") und der Titel gross
+ * und umbrechend (lange Titel wie "SEPA-Lastschriftmandat" passen nicht in den
+ * grossen Navigationstitel). Der Inhalt ist ein Schritt mit `.fuss(...)`: Er
+ * bringt die Seite zum Scrollen und die feste Leiste unten mit.
  */
 struct OnboardingRahmen<Inhalt: View>: View {
     @Environment(Sitzung.self) private var sitzung
     let kicker: String
     let titel: String
     var fortschritt: Double?
+    var einleitung: String?
+    var hinweis: Ergebnis?
     @ViewBuilder let inhalt: Inhalt
-    @State private var fussHoehe: CGFloat = 0
-    @State private var zurueck = OnboardingZurueck()
+    @State private var oben = OnboardingOben()
+    @State private var beendet = false
 
     var body: some View {
+        let ort = kicker.components(separatedBy: " · ").last ?? kicker
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    // Wie im Entwurf: klein und blau "Konto einrichten · Schritt n von N", darunter gross der Titel.
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(kicker)
-                            .font(.system(size: 13, weight: .bold))
-                            .tracking(0.6)
-                            .textCase(.uppercase)
-                            .foregroundStyle(Farbe.blueInk)
-                        Text(titel)
-                            .font(.system(size: 30, weight: .heavy))
-                            .tracking(-0.6)
-                            .foregroundStyle(Farbe.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    .padding(.bottom, 6)
-                    inhalt
-                    OnboardingFusszeile()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Entwurf.rand)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+            VStack(spacing: 0) {
+                // Oben wie im Entwurf: rund zurueck, die Fortschrittslinie, rechts "Abmelden".
+                OnboardingKopfzeile(fortschritt: fortschritt, schritt: ort, abmelden: abmelden)
+                inhalt
             }
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaPadding(.bottom, fussHoehe)
-            .platzUnterFeld()
             .background(Farbe.bg.ignoresSafeArea())
-            .navigationTitle(kicker.components(separatedBy: " · ").last ?? kicker)
+            .navigationTitle(ort)
             .toolbar(.hidden, for: .navigationBar)
             // Schritte sind keine Seiten im Stack: Wischen vom Rand wie der runde Zurueckknopf.
-            .randWischen(zurueck.aktion)
-            // Oben wie im Entwurf: rund zurueck, die Fortschrittslinie, rechts "Abmelden".
-            .safeAreaInset(edge: .top, spacing: 0) {
-                OnboardingKopfzeile(
-                    fortschritt: fortschritt,
-                    schritt: kicker.components(separatedBy: " · ").last ?? kicker
-                ) { Task { await sitzung.abmelden() } }
-            }
-            // Die Aktionen meldet der Schritt selbst (.fuss); hier stehen sie unten fest.
-            .overlayPreferenceValue(OnboardingFussKey.self, alignment: .bottom) { fuss in
-                if let fuss {
-                    fuss.ansicht
-                        .id(titel)
-                        .padding(.horizontal, Entwurf.rand)
-                        .padding(.top, 12)
-                        .padding(.bottom, 8)
-                        .frame(maxWidth: .infinity)
-                        .background(Farbe.bg)
-                        .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fussHoehe = $0 }
-                }
-            }
+            .randWischen(oben.wartet?.laeuft == true ? nil : oben.zurueck)
             .zurueckWischen()
         }
-        .environment(zurueck)
+        .disabled(beendet)
+        .environment(oben)
+        .environment(\.onboardingKopf, OnboardingKopf(kicker: kicker, titel: titel, einleitung: einleitung, hinweis: hinweis))
+    }
+
+    /// Ab dem Tipp geht nichts mehr hinaus, und auch ein Haken fuehrt nirgends mehr hin. Die Abmeldung selbst kann dauern.
+    private func abmelden() {
+        beendet = true
+        oben.vorgaenge.forEach { $0.verwirf() }
+        sitzung.beendeVorgaenge()
+        Task {
+            await sitzung.abmelden()
+            beendet = false
+        }
     }
 }
 
 /// Kopfzeile: rund "Zurück" (wenn es zurueck geht), die Linie, rechts "Abmelden".
 private struct OnboardingKopfzeile: View {
-    @Environment(OnboardingZurueck.self) private var zurueck
+    @Environment(OnboardingOben.self) private var oben
     let fortschritt: Double?
     let schritt: String
     let abmelden: () -> Void
 
     var body: some View {
         HStack(spacing: 14) {
-            if let z = zurueck.aktion {
-                RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: z)
+            if let z = oben.zurueck {
+                RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: z).disabled(oben.wartet?.laeuft == true)
             }
             if let fortschritt {
                 Fortschrittslinie(anteil: fortschritt).accessibilityLabel(schritt)
@@ -329,9 +315,53 @@ private struct OnboardingKopfzeile: View {
     }
 }
 
-/// Wohin "Zurück" oben fuehrt; der Bildschirm setzt es je Schritt.
-@Observable @MainActor final class OnboardingZurueck {
-    var aktion: (() -> Void)?
+/// Was die Kopfzeile vom Schritt weiss. Er setzt es, sobald er da ist.
+@Observable @MainActor final class OnboardingOben {
+    /// Wohin "Zurück" fuehrt.
+    var zurueck: (() -> Void)?
+    /// So lange dieser Vorgang sendet, bleibt der Schritt stehen.
+    var wartet: Vorgang?
+    /// Was beim Abmelden endet.
+    var vorgaenge: [Vorgang] = []
+}
+
+/// Wie im Entwurf: klein und blau "Konto einrichten · Schritt n von N", darunter gross der Titel.
+private struct OnboardingKopf: View {
+    var kicker = ""
+    var titel = ""
+    var einleitung: String?
+    var hinweis: Ergebnis?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(kicker)
+                .font(.system(size: 13, weight: .bold))
+                .tracking(0.6)
+                .textCase(.uppercase)
+                .foregroundStyle(Farbe.blueInk)
+            Text(titel)
+                .font(.system(size: 30, weight: .heavy))
+                .tracking(-0.6)
+                .foregroundStyle(Farbe.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .padding(.bottom, 6)
+        if let einleitung {
+            Text(einleitung)
+                .foregroundStyle(Farbe.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let hinweis {
+            Label(hinweis.meldung, systemImage: hinweis.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(hinweis.ok ? Farbe.greenInk : Farbe.redInk)
+                .gruppenZeile()
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var onboardingKopf = OnboardingKopf()
 }
 
 /// Hellblaue Linie, blau gefuellt bis zum aktuellen Schritt.
@@ -353,23 +383,9 @@ private struct Fortschrittslinie: View {
     }
 }
 
-/// Die Aktionen eines Schritts auf dem Weg nach unten in den festen Fuss.
-struct OnboardingFuss {
-    let ansicht: AnyView
-}
-
-struct OnboardingFussKey: PreferenceKey {
-    static var defaultValue: OnboardingFuss? { nil }
-    static func reduce(value: inout OnboardingFuss?, nextValue: () -> OnboardingFuss?) {
-        value = nextValue() ?? value
-    }
-}
-
 extension View {
-    /// Legt die Aktionen des Schritts in den festen Fuss des Rahmens.
-    func fuss(_ aktionen: OnboardingAktionen) -> some View {
-        preference(key: OnboardingFussKey.self, value: OnboardingFuss(ansicht: AnyView(aktionen)))
-    }
+    /// Macht aus dem Inhalt eines Schritts seine Seite, unten fest mit den Aktionen.
+    func fuss(_ aktionen: OnboardingAktionen?) -> some View { OnboardingSeite(aktionen: aktionen, inhalt: self) }
 }
 
 /// Datenschutz und Impressum, leise unter dem Inhalt.
@@ -396,63 +412,95 @@ private struct OnboardingFusszeile: View {
 
 // MARK: - Bausteine
 
-/**
- * Weiter, Ueberspringen, Zurueck. Ein Fehler beim Speichern bleibt hier
- * stehen; geht es weiter, verschwindet der Schritt ohnehin. Einer mit `feld`
- * steht schon am Feld und wird hier nur angesagt.
- */
-struct OnboardingAktionen: View {
+/// Weiter und Ueberspringen in der festen Leiste. "Zurück" steht wie im Entwurf rund oben links (OnboardingKopfzeile).
+struct OnboardingAktionen {
     let k: OnboardingKontext
     var weiterText = "Weiter"
     var gesperrt = false
-    let speichern: () async -> Ergebnis
+    /// Nur wenn der Schritt selbst zeigt, dass es geklappt hat. Bis dahin geht es auch nicht zurueck.
+    var vorgang: Vorgang?
+    /// Bekommt den Versuch. nil: Es ist nichts mehr zu melden.
+    let senden: @MainActor (Vorgang, Int) async -> Fehlschlag?
+}
+
+extension OnboardingAktionen {
+    /// Ein Schritt ohne Haken: Klappt es, ist schon der naechste da. Ein Fehler mit `feld` steht am Feld und wird hier nur angesagt.
+    init(k: OnboardingKontext, weiterText: String = "Weiter", gesperrt: Bool = false, speichern: @escaping @MainActor () async -> Ergebnis) {
+        self.init(k: k, weiterText: weiterText, gesperrt: gesperrt, senden: Self.ohneHaken(speichern))
+    }
+
+    static func ohneHaken(_ speichern: @escaping @MainActor () async -> Ergebnis) -> @MainActor (Vorgang, Int) async -> Fehlschlag? {
+        { vorgang, lauf in
+            let r = await speichern()
+            if !r.ok { return Fehlschlag(text: r.meldung, feld: r.feld) }
+            if vorgang.gilt(lauf) { vorgang.vergiss() }
+            return nil
+        }
+    }
+}
+
+/// Die Seite eines Schritts. Jeder hat eigene Vorgaenge: Er erbt weder Laden noch Grund vom vorigen, und "Weiter" zeigt nicht,
+/// was "Überspringen" tut.
+private struct OnboardingSeite<Inhalt: View>: View {
+    let aktionen: OnboardingAktionen?
+    let inhalt: Inhalt
 
     @Environment(Sitzung.self) private var sitzung
-    @State private var laeuft = false
-    @State private var meldung: String?
-    @State private var feldfehler: String?
-    @State private var versuche = 0
+    @Environment(OnboardingOben.self) private var oben
+    @Environment(\.onboardingKopf) private var kopf
+    @State private var eigener = Vorgang()
+    @State private var ueberspringen = Vorgang()
+
+    private var weiter: Vorgang { aktionen?.vorgang ?? eigener }
 
     var body: some View {
-        VStack(spacing: 6) {
-            if let meldung {
-                Label(meldung, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(Farbe.redInk)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .sagtAn(meldung, versuch: versuche)
+        VorgangSeite(vorgang: weiter, imInhalt: ueberspringen, fuss: aktionen.map(knoepfe)) {
+            VStack(alignment: .leading, spacing: 12) {
+                kopf
+                inhalt
+                OnboardingFusszeile()
             }
-            BreiterKnopf(text: weiterText, laeuft: laeuft, gesperrt: gesperrt) { los(speichern) }
-            // "Zurück" steht wie im Entwurf rund oben links (OnboardingKopfzeile).
-            if let ueberspringen = k.ueberspringen {
-                Button { los(ueberspringen) } label: { KnopfText("Überspringen") }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Entwurf.rand)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onAppear {
+            (oben.wartet, oben.vorgaenge) = (aktionen?.vorgang, [weiter, ueberspringen])
+            // Steht schon der Haken, geht es sofort dorthin, wohin er fuehrt.
+            oben.zurueck = aktionen?.k.zurueck.map { zurueck in { weiter.bestaetigt ? weiter.verlassen() : zurueck() } }
+        }
+    }
+
+    private func knoepfe(_ a: OnboardingAktionen) -> some View {
+        MitGrund(vorgang: ueberspringen) {
+            VStack(spacing: 6) {
+                BreiterKnopf(text: a.weiterText, gesperrt: a.gesperrt, vorgang: weiter) { los(weiter, neben: ueberspringen, a.senden) }
+                    .disabled(ueberspringen.gesperrt)
+                if let tun = a.k.ueberspringen {
+                    Button { los(ueberspringen, neben: weiter, OnboardingAktionen.ohneHaken(tun)) } label: {
+                        KnopfText("Überspringen").overlay(alignment: .leading) {
+                            if ueberspringen.laeuft { ProgressView().offset(x: -28) }
+                        }
+                    }
                     .buttonStyle(.eintauchend(auf: nil, haptik: false, gesperrtBlass: false))
-                    .disabled(laeuft)
+                    .disabled(weiter.knopfZu || ueberspringen.gesperrt)
                     .font(.system(size: 17, weight: .semibold))
                     .tint(Farbe.blueInk)
                     .frame(minHeight: 44)
+                }
             }
         }
-        .sagtFeldfehlerAn(feldfehler, versuch: versuche)
-        .sensoryFeedback(.error, trigger: versuche)
-        .onAppear { zurueckOben.aktion = k.zurueck }
     }
 
-    @Environment(OnboardingZurueck.self) private var zurueckOben
-
-    private func los(_ tun: @escaping () async -> Ergebnis) {
-        guard !laeuft else { return }
-        laeuft = true
-        meldung = nil
+    private func los(_ vorgang: Vorgang, neben anderer: Vorgang, _ senden: @escaping @MainActor (Vorgang, Int) async -> Fehlschlag?) {
+        guard !anderer.knopfZu, let lauf = vorgang.starte() else { return }
+        anderer.eingabeGeaendert()
         sitzung.imKonto {
-            let r = await tun()
+            let fehler = await senden(vorgang, lauf)
             // Abgemeldet: Das Ergebnis geht die naechste Person nichts an.
-            guard !Task.isCancelled else { return }
-            laeuft = false
-            if !r.ok {
-                (meldung, feldfehler) = r.feld == nil ? (r.meldung, nil) : (nil, r.meldung)
-                versuche += 1
-            }
+            if let fehler, !Task.isCancelled { vorgang.gescheitert(lauf, fehler) }
         }
     }
 }
@@ -529,6 +577,5 @@ struct FreigeschaltetSeite: View {
             BreiterKnopf(text: "Weiter", aktion: weiter)
             LeiserVerweis(text: "Direkt zum Start", aktion: ueberspringen)
         }
-        .sensoryFeedback(.success, trigger: true)
     }
 }

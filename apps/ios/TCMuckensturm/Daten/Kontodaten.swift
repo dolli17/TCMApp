@@ -85,7 +85,7 @@ struct Ergebnis: Equatable, Sendable {
 
 struct Kontodaten: Sendable {
     let rpc: Rpc
-    /// Das Onboarding prueft den Inhalt der Antwort erst mit seinem Umbau.
+    /// Das Onboarding prueft den Inhalt der Antwort bei Tennis und Merkmalen erst mit seinem Umbau.
     private let prueft: Bool
 
     init(_ rpc: Rpc, prueft: Bool = true) { (self.rpc, self.prueft) = (rpc, prueft) }
@@ -120,13 +120,19 @@ struct Kontodaten: Sendable {
         Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau", felder: ["moeglich", "mandatstext"]))
     }
 
+    /// Was schon die App ablehnt; nil, wenn das Mandat hinausgehen kann.
+    static func mandatFehler(iban: String, bestaetigt: Bool) -> Ergebnis? {
+        if !bestaetigt { return .fehler("Bitte bestätige das Mandat ausdrücklich.") }
+        if !Iban.istGueltig(iban) { return .fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", feld: "iban") }
+        return nil
+    }
+
     /**
      * Erteilt das SEPA-Mandat (mandat_erteilen), im Onboarding wie im Konto
      * (TCM-123); ein bisheriges widerruft die Datenbank dabei.
      */
     func erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Bool) async -> Ergebnis {
-        if !bestaetigt { return .fehler("Bitte bestätige das Mandat ausdrücklich.") }
-        if !Iban.istGueltig(iban) { return .fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.") }
+        if let fehler = Self.mandatFehler(iban: iban, bestaetigt: bestaetigt) { return fehler }
         return await schreiben("Das Mandat ist erteilt.", "mandat_erteilen", [
             "p_iban": .string(Iban.normalisiert(iban)),
             "p_inhaber": .string(kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)),
