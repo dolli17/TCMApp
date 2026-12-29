@@ -16,7 +16,7 @@ import { Rueckfrage } from "@/components/Rueckfrage";
 import { KapselFeld } from "@/components/KapselFeld";
 import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { mitAntwort, Rueckmeldung, toast, toastWeg } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung, toast } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
 
@@ -35,9 +35,6 @@ const GESCHLECHT: Record<string, string> = { weiblich: "weiblich", maennlich: "m
 const DUBLETTE_STAND: Record<string, string> = {
   mitglied: "Mitglied", kuenftig: "Eintritt folgt", ausgetreten: "ausgetreten", ohne_mitgliedschaft: "ohne Mitgliedschaft",
 };
-
-/** Der letzte Toast von hier. Er geht mit dem nächsten Ergebnis, auch wenn jemand dazwischen woanders war. */
-let hinterlassen = 0;
 
 const datum = (w: string) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(w.length === 10 ? `${w}T12:00:00Z` : w));
 const langDatum = (w: string) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(new Date(w));
@@ -70,7 +67,7 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
 }) {
   const router = useRouter();
   const wahl = useSearchParams().toString();
-  const abschluss = useAbschluss();
+  const abschluss = useAbschluss("Anträge");
   /** Der Antrag, der gerade unterwegs ist. Jeder andere bleibt frei. */
   const [gesendet, setGesendet] = useState<{ id: string; wahl: string } | null>(null);
   useStand(neu.antraege);
@@ -154,7 +151,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   onSenden: () => void;
 }) {
   const router = useRouter();
-  const { meldung, setMeldung, abschicken } = abschluss;
+  const { meldung, setMeldung, abschicken, gezeigt } = abschluss;
   const [spamOffen, setSpamOffen] = useState(false);
   const [aufgenommen, setAufgenommen] = useState<AntragsErgebnis | null>(null);
   useLayoutEffect(() => setMeldung(null), []); // gehört zum vorigen Antrag
@@ -162,23 +159,27 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   const stand = antragsstand(antrag);
   const titel = person ? `${person.vorname} ${person.nachname}` : antrag.email;
   const offen = stand === "offen" && person?.stand === "neu" ? person : null;
-  const mitNamen = (e: AntragsErgebnis) => `${titel}: ${e.meldung}`;
+  /** Um wen es im Ergebnis geht. Die gewählte bestehende Person kann inzwischen anders heißen als im Antrag. */
+  const nameZu = (e: AntragsErgebnis) => {
+    const d = person?.dubletten.find((x) => x.person_id === e.personId);
+    return d ? `${d.vorname} ${d.nachname}` : titel;
+  };
   // Ein Link wartet auf die Antwort. Was dann nur in dieser Karte stünde, sähe niemand mehr: Dafür gibt es den Toast.
-  const ungesehen = useRef<AntragsErgebnis | null>(null);
-  function alsToast() {
-    const e = ungesehen.current;
-    if (!e) return;
-    hinterlassen = toast({ ok: e.ok, text: mitNamen(e) });
+  const ungesehen = useRef<{ e: AntragsErgebnis; text: string; gesagt?: boolean } | null>(null);
+  function gegangen() {
+    const u = ungesehen.current;
+    if (!u) return;
+    if (!u.gesagt) gezeigt.current = toast({ ok: u.e.ok, text: u.text });
     void neuLaden(); // die Liste daneben ist womöglich noch von vorher
   }
   useEffect(() => {
     if (laedt) return;
-    if (!offen) alsToast(); // derselbe Antrag, aber schon unter „Erledigt“
+    if (!offen) gegangen(); // derselbe Antrag, aber schon unter „Erledigt“
     // Ohne Haken: Es sollte einer kommen, aber KnopfBewegung hörte beim Klick noch nicht zu.
-    else if (ungesehen.current?.personId && !meldung) setAufgenommen(ungesehen.current);
+    else if (ungesehen.current?.e.personId && !meldung) setAufgenommen(ungesehen.current.e);
     ungesehen.current = null;
   }, [laedt]);
-  useEffect(() => alsToast, []);
+  useEffect(() => gegangen, []);
   // Erledigt heißt bei einer Person: aufgenommen oder abgelehnt.
   const standText =
     stand === "spam" ? beschriftung(ANTRAGSSTAND, stand).bezeichnung
@@ -187,8 +188,9 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
           : null;
 
   /**
-   * Ein Nein zu den Angaben steht am Formular. Sonst ist der Antrag womöglich schon entschieden: Dann kommt erst der neue
-   * Stand, und der Grund als Toast, denn die Karte ist danach vielleicht weg. Immer mit Namen, daneben steht oft ein anderer.
+   * Ein Nein zu den Angaben steht am Formular. Sonst ist der Antrag womöglich schon entschieden: Dann kommt der Grund als
+   * Toast, denn die Karte ist mit dem neuen Stand vielleicht weg. Bis der da ist, ruht sie. Immer mit Namen, daneben
+   * steht oft ein anderer.
    */
   function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}) {
     if (istAlt()) return;
@@ -196,18 +198,16 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
     let e: AntragsErgebnis;
     abschicken(async () => {
       e = await mitAntwort(aktion(), pruefen);
-      toastWeg(hinterlassen);
-      if (e.personId || e.zurEingabe) ungesehen.current = e;
-      else {
-        // Auch nach einem Erfolg: Ging derweil jemand weiter, verwirft Next die Seite aus der Antwort. Der Haken wartet darauf nicht.
-        const neu = neuLaden();
-        if (!e.ok) await neu;
-      }
-      return { ...e, meldung: mitNamen(e) };
-    }, () => danach(e), (fehler) => {
-      if (e.zurEingabe) setMeldung(fehler);
-      else return (hinterlassen = undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler));
-    });
+      const text = `${nameZu(e)}: ${e.meldung}`;
+      if (e.personId || e.zurEingabe) ungesehen.current = { e, text };
+      // Auch nach einem Erfolg: Ging derweil jemand weiter, verwirft Next die Seite aus der Antwort. Nie darauf warten: Lädt
+      // die nächste Seite noch, beginnt diese Aktion gar nicht erst, und alles stünde still.
+      else void neuLaden();
+      return { ...e, meldung: text };
+    }, () => {
+      if (ungesehen.current && !e.sofort) ungesehen.current.gesagt = true; // mit dem Haken
+      danach(e);
+    }, (fehler) => (e.zurEingabe ? setMeldung(fehler) : undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler)));
   }
 
   const spam = () => entscheiden(
@@ -245,7 +245,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
           </>
         ) : aufgenommen ? (
           <div>
-            <h2>{titel}</h2>
+            <h2>{nameZu(aufgenommen)}</h2>
             {/* Mit dem Haken ist es schon angesagt. */}
             <div className="hinweis erfolg einblenden" role={aufgenommen.sofort ? "status" : undefined}>{aufgenommen.meldung}</div>
             <div className="antrag-knoepfe">

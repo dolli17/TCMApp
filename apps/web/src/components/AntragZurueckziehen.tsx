@@ -13,7 +13,7 @@ import { istAlt, mitNeuemStand, neuLaden, useStand } from "@/lib/finanzen";
  * Antrag schon weg, bevor der Haken steht.
  */
 export function AntragZurueckziehen({ sonst, ...neu }: { antraege: { antrag_id: string }[]; children: ReactNode; sonst: ReactNode }) {
-  const { meldung, laeuft, abschicken } = useAbschluss();
+  const { meldung, laeuft, abschicken } = useAbschluss("eigener Antrag");
   const { antraege: [antrag], children } = useGehalten(neu, meldung);
   const [frage, setFrage] = useState(false);
   const zu = () => setFrage(false);

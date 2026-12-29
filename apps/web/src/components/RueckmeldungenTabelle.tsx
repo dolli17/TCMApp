@@ -36,7 +36,7 @@ export function RueckmeldungenTabelle({ leer, ...neu }: {
   /** Steht statt der Tabelle da. Nicht die Seite entscheidet das: Sie nähme den letzten Eintrag schon vor dem Haken weg. */
   leer: string;
 }) {
-  const { meldung, laeuft, abschicken } = useAbschluss();
+  const { meldung, laeuft, abschicken } = useAbschluss("Rückmeldungen");
   const zeilen = useGehalten(neu.zeilen, meldung);
   const [frage, setFrage] = useState<RueckmeldungZeile | null>(null);
   const zu = () => setFrage(null);

@@ -52,7 +52,7 @@ export async function antragspersonAnnehmen(formData: FormData): Promise<Antrags
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("antragsperson_annehmen", { p_id: id, p_angaben: angaben });
   const zeile = data?.[0];
-  if (error || !zeile) return nein(error);
+  if (error || !zeile?.nummer) return nein(error);
 
   const teile = [`Aufgenommen mit Nummer ${zeile.nummer}.`];
   const einladen = einladenNachAnnahme(data);

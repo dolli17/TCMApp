@@ -204,7 +204,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     So lange wechselt das Blatt auch die Adresse nicht (`MandatBlatt`): Next verwirft sonst mit der Antwort die neuen Werte.
   - Geht mit einem Fehler die Rückfrage zu, kommt der Grund als Toast (`undToast`): Die Karte dahinter kann weit außerhalb
     des Bilds liegen. Nur die Kündigung zeigt ihn in ihrer Karte. Mit dem nächsten Ergebnis derselben Karte oder Liste
-    geht dieser Toast, fremde bleiben.
+    geht dieser Toast, fremde bleiben. Kennt `useAbschluss` den Bereich (`useAbschluss("Anträge")`), gilt das auch nach
+    einem Umweg über eine andere Seite.
   - Der neue Stand ist mit der Antwort schon geladen. Was sich dadurch im Blatt oder in der Karte ändern würde (Knopfname,
     Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
     entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite: Sie nähme es zu früh weg.
@@ -218,6 +219,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Sofort und ohne Haken kommt sie, wenn es mit der Einladung anders lief als angekündigt. Ein Nein zu den Angaben steht
     über dem Knopf, die Eingaben bleiben. Ist der Antrag schon entschieden oder fehlt die Antwort, kommen der neue Stand
     und der Grund als Toast. Jede Meldung nennt die Person: Liste und Karte zeigen dann oft schon den nächsten Antrag.
+    Wurde eine bestehende Person gewählt, steht deren Name da und nicht der aus dem Antrag.
   - **Finanzen:** Der Toast nennt Person und Betrag oder die Beitragsart: Er steht oft neben einer anderen Ansicht.
     Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“, beim Klären einer Rückgabe (gilt
     für die ganze Lastschrift) und beim Preis mit Betrag und Jahr (die Liste zeigt nur den nächsten). Im Detail
@@ -245,7 +247,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     der einen Buchung, beim Zurücknehmen zur Zahlung: Nach dem Erfolg ist sie leer, nach einem Fehler steht sie noch da.
   - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“, Zugang und Rollen nennen
     deshalb die Person. Next verwirft dann die Seite aus der Antwort. Anträge und Rückmeldungen laden deshalb auch nach
-    einem Erfolg mit `neuLaden` nach, der Haken wartet darauf nicht.
+    einem Erfolg mit `neuLaden` nach. Haken und Meldung warten nie darauf: Lädt die nächste Seite noch, beginnt eine
+    zweite Aktion gar nicht erst, und die Ansicht stünde still.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst
   rutschte der Knopf nach oben. Kann das Blatt lang werden, steht der Grund im haftenden Fuß (Rechtstexte), sonst läge er
   außerhalb des Bilds.
