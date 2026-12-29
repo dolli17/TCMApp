@@ -215,6 +215,30 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         XCTAssertEqual(beginn.flatMap(Zeit.datum), Zeit.berlinTime(day: Self.uebermorgen, minutes: 600))
     }
 
+    /// Schnell durch die Tage getippt: Eine alte Antwort, die spaeter kommt, nimmt das Ziel aus dem neueren Plan nicht weg.
+    func testAlterPlanKommtZuSpaet() async {
+        let gruppe = DispatchGroup()
+        gruppe.enter()
+        a.setze("tagesplan") {
+            guard $0.text("p_tag") == Self.uebermorgen else { return Self.plan() }
+            let beginn = Zeit.berlinTime(day: Self.uebermorgen, minutes: 600)
+            let vergeben = ["platz_id": Self.platz2, "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600)]
+            return .unterwegs(gruppe) { Self.plan(Self.buchung("ff", vergeben)) }
+        }
+        await umsetzen()
+        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.uebermorgen)), "\(buehne.texte())")
+        await erreicht("Anfrage") { self.a.aufrufe("tagesplan").contains { $0.text("p_tag") == Self.uebermorgen } }
+        a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? .json("[]") : Self.plan() }
+        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.morgen)), "\(buehne.texte())")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.uebermorgen)), "\(buehne.texte())")
+        await sieht("Platz 2 · \(PlaetzeLogik.tagText(Self.uebermorgen)), 10:00")
+        gruppe.leave()
+        await buehne.atme(1)
+        XCTAssertTrue(platzGewaehlt, "\(buehne.texte())")
+        XCTAssertTrue(frei("Hierhin umsetzen"))
+    }
+
     /// Nicht am Text „Neu“ zu erkennen: Die Liste hebt eine entfernte Zeile unsichtbar auf.
     private var platzGewaehlt: Bool { buehne.knoten().contains { $0.label.hasPrefix("Platz") && $0.merkmale.contains(.selected) } }
 
@@ -480,6 +504,48 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         }
     }
 
+    /// Dieselbe Buchung aus zwei Ansichten gespeichert: Was der eine Versuch noch erfaehrt, sagt nichts ueber den anderen. Blieb
+    /// einer ohne Antwort, sieht der naechste erst nach.
+    func testAntwortGiltNurDemEigenenVersuch() async {
+        let id = Self.buchung()["belegung_id"] as! String
+        func mitGaesten(_ zahl: Int) -> Kartenstand {
+            Kartenstand(besetzung: Besetzung([], Array(repeating: "Gast", count: zahl)), suche: nil)
+        }
+        let verloren = Attrappe.Antwort.netzfehler(.timedOut)
+        for (name, erster, zweiter) in [
+            ("spätes Nein", .fehler("P0001", "Das geht nicht mehr."), verloren), ("später Erfolg", .leer, verloren),
+            ("spät verloren", verloren, .leer),
+        ] as [(String, Attrappe.Antwort, Attrappe.Antwort)] {
+            let (sitzung, zustand) = (a.sitzung(), PlaetzeZustand())
+            var modelle: [PlaetzeModell] = []
+            func speichere(_ zahl: Int) {
+                let m = PlaetzeModell(sitzung, zustand)
+                m.datum = Self.morgen
+                modelle.append(m)
+                m.bearbeitungSpeichern(Vorgang(), id, alt: mitGaesten(1), neu: mitGaesten(zahl)) { _ in }
+            }
+            let (gesendet, ergebnisse) = (gesendeteGaeste().count, haptik.count)
+            a.setze("tagesplan", Self.doppel())
+            let unterwegs = warteschlange("buchung_mitspieler_setzen", erster)
+            speichere(2)
+            await erreicht("erster") { self.gesendeteGaeste().count == gesendet + 1 }
+            a.setze("buchung_mitspieler_setzen") { [a] _ in
+                a.setze("tagesplan", .netzfehler(.timedOut))
+                return zweiter
+            }
+            speichere(3)
+            await erreicht("zweiter") { self.haptik.count == ergebnisse + 1 }
+            unterwegs.leave()
+            await erreicht("erster fertig") { self.haptik.count == ergebnisse + 2 }
+
+            a.setze("tagesplan", Self.doppel(dazu: [Self.erika]))
+            a.setze("buchung_mitspieler_setzen", .leer)
+            speichere(2)
+            await erreicht("dritter") { self.haptik.count == ergebnisse + 3 }
+            XCTAssertEqual(gesendeteGaeste().count, gesendet + 2, "\(name): Sonst wäre Erika wieder ausgetragen.")
+        }
+    }
+
     /// ✕, „Aenderungen verwerfen“, und wenn die Karte dann noch steht, noch einmal ✕.
     private func verwerfen(line: UInt = #line) async {
         XCTAssertTrue(buehne.tippe("Abbrechen"), line: line)
@@ -645,6 +711,35 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             XCTAssertEqual(gesendeteGaeste().count, bisher + 1)
             buehne.raeumeAb()
         }
+    }
+
+    /// Voll besetzt schaltet die Datenbank eine laufende Suche aus. Scheitert danach deren Aenderung, geht sie beim naechsten ✓
+    /// wieder mit, auch zurueckgestellt: Sonst staende sie auf der Karte an und waere aus.
+    func testLaufendeSucheGehtNachVollerBesetzungWiederMit() async {
+        a.setze("tagesplan", Self.doppel(gaeste: 2, Self.sucht))
+        a.setze("buchung_suche_setzen", .fehler("P0001", "Es ist kein Platz mehr frei."))
+        await karte("Platz 5, 10:00", knopf: "Spielform")
+        XCTAssertTrue(buehne.tippe("Bearbeiten"))
+        await erreicht("Fertig") { self.frei("Fertig") }
+        await buehne.atme(0.6)
+        await mitGast()
+        await aendereSuche(Self.suchen[1])
+        await sende("Fertig", "buchung_suche_setzen")
+        await sieht("Die Mitspieler sind gespeichert, die Suche nicht: Es ist kein Platz mehr frei.")
+        await gelesen("Fertig")
+        await rolleZu("Gast entfernen")
+        XCTAssertTrue(buehne.tippe("Gast entfernen"))
+        await buehne.atme(0.3)
+        await rolleZu("Damen")
+        XCTAssertTrue(buehne.tippe("Alle"), "\(buehne.texte())")
+        await buehne.atme(0.4)
+        a.setze("buchung_suche_setzen", .leer)
+        await sende("Fertig", "buchung_suche_setzen")
+        await blattZu()
+        await sieht("Gespeichert.")
+        XCTAssertEqual(gesendeteGaeste(), [3, 2])
+        XCTAssertEqual(a.letzte("buchung_suche_setzen")?["p_sucht"] as? Bool, true)
+        XCTAssertNil(a.letzte("buchung_suche_setzen")?["p_fuer"] as? String)
     }
 
     /// Bleiben die Mitspieler offen, geht die Suche nicht hinaus.

@@ -512,10 +512,7 @@ final class PlaetzeModell {
             defer { merke(stand) }
             if mitspieler {
                 let r = await setzeBesetzung(id, tag: tag, neu.besetzung, &stand)
-                if r.ok {
-                    (stand.besetzung, stand.versucht) = (neu.besetzung, [])
-                    zustand.besetzungOffen.remove(id)
-                }
+                if r.ok { (stand.besetzung, stand.versucht) = (neu.besetzung, []) }
                 if !r.ok || !suche || Task.isCancelled { return r }
             }
             let erfolg = neu.suche == nil ? "Die Buchung ist nicht mehr ausgeschrieben."
@@ -525,7 +522,8 @@ final class PlaetzeModell {
             } steht: { b, _ in
                 b.belegungId == id && !Platzplan.namenVerborgen(b) && Kartenstand(b).suche == neu.suche
             }
-            stand.sucheOffen = !r.ok && (alt.sucheOffen || r.ohneAntwort)
+            // Voll besetzt schaltet die Datenbank eine laufende Suche aus: Nach den Mitspielern ist sie auch nach einem Nein offen.
+            stand.sucheOffen = !r.ok && (alt.sucheOffen || r.ohneAntwort || mitspieler && alt.suche != nil)
             if r.ok { stand.suche = neu.suche }
             guard mitspieler else { return r }
             return r.ok ? PlatzErgebnis(ok: true, meldung: "Gespeichert.") : PlatzErgebnis(
@@ -541,25 +539,32 @@ final class PlaetzeModell {
      * geschickt hat.
      */
     private func setzeBesetzung(_ id: String, tag: String, _ neu: Besetzung, _ stand: inout Kartenstand) async -> PlatzErgebnis {
-        let (offen, bekannt) = (zustand.besetzungOffen.contains(id), stand.versucht.union([stand.besetzung]))
+        let (davor, bekannt) = (zustand.besetzungOffen[id], stand.versucht.union([stand.besetzung]))
+        var versuch = davor
+        /// Nur den eigenen: Unter "Meine & offene Spiele" kann inzwischen ein anderer ohne Antwort geblieben sein.
+        func hakeAb() { if zustand.besetzungOffen[id] == versuch { zustand.besetzungOffen[id] = nil } }
         /// nil: Dort steht, was man hier schon kennt.
         func nachsehen() async -> PlatzErgebnis? {
             let jetzt = await plan(tag)?.first { $0.belegungId == id && !Platzplan.namenVerborgen($0) }.map { Besetzung($0) }
-            if jetzt == neu { return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt) }
+            if jetzt == neu {
+                hakeAb()
+                return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt)
+            }
             if let jetzt, bekannt.contains(jetzt) { return nil }
             let vielleicht = jetzt == nil ? "Die Mitspieler sind vielleicht schon gespeichert." : "Die Besetzung hat sich inzwischen geändert."
             return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true, vielleicht: vielleicht)
         }
-        if offen, let ergebnis = await nachsehen() { return ergebnis }
-        zustand.besetzungOffen.insert(id)
+        if davor != nil, let ergebnis = await nachsehen() { return ergebnis }
+        versuch = UUID()
+        zustand.besetzungOffen[id] = versuch
         let r = await daten.aendereMitspieler(bookingId: id, mitglieder: neu.mitglieder.sorted(), gaeste: neu.gaeste)
         if r.ohneAntwort {
-            // Noch einmal: Inzwischen kann dieselbe Buchung unter "Meine & offene Spiele" gespeichert worden sein.
-            zustand.besetzungOffen.insert(id)
+            // Noch einmal: Dort kann sie inzwischen auch gespeichert und abgehakt sein.
+            zustand.besetzungOffen[id] = versuch
             stand.versucht.insert(neu)
             return await nachsehen() ?? r
         }
-        if !offen { zustand.besetzungOffen.remove(id) }
+        if r.ok || davor == nil { hakeAb() }
         return r
     }
 

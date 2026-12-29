@@ -1742,6 +1742,7 @@ private struct UmsetzAnsicht: View {
     @State private var wahl: UmsetzZiel?
     /// Fuer welchen Tag schon vorgewaehlt ist.
     @State private var vorgewaehlt: String?
+    @State private var anfrage = 0
     @State private var grund = ""
     @State private var liefNoch = false
     @FocusState private var grundFokus: Bool
@@ -1946,10 +1947,11 @@ private struct UmsetzAnsicht: View {
 
     /// Nur die letzte Anfrage zaehlt, wenn schnell durch die Tage getippt wird.
     private func ladeTag() {
-        let gefragt = tag
+        anfrage += 1
+        let (gefragt, meine) = (tag, anfrage)
         guard gefragt != planTag else { return }
         modell.tagesplan(gefragt) { plan in
-            guard tag == gefragt else { return }
+            guard anfrage == meine else { return }
             if let belegung = plan.wert {
                 (andererTag, ladeFehler) = ((gefragt, belegung), nil)
             } else if andererTag?.tag != gefragt {
