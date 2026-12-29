@@ -1,3 +1,4 @@
+import { tagIn } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 
 /**
@@ -22,11 +23,20 @@ import { istLokalerStack, sqlLokal } from "./lokale-db";
  *   Belegung an (TCM-120);
  * - die Wahl bei den E-Mail-Benachrichtigungen wie im Seed (nur Anna: alle);
  * - eine fremde Buchung für die Berechtigungstests: Bernd Block mit Clara
- *   Cross, morgen 12:00 auf Platz 8, angelegt über buchung_anlegen als
+ *   Cross, übermorgen 12:00 auf Platz 8, angelegt über buchung_anlegen als
  *   Bernd, wie der Seed seine Buchungen anlegt.
  */
 
-export const FREMDE_BUCHUNG = { platz: "Platz 8", zeit: "12:00", inTagen: 1 } as const;
+/**
+ * `tag` steht mit dem Setup für den ganzen Lauf fest, die Testprozesse erben die Variable. Rechnete jeder Test
+ * ihn neu aus, suchte er die Buchung nach Mitternacht einen Tag zu spät. Zwei Tage Abstand, damit sie auch dann
+ * noch nicht heute ist.
+ */
+export const FREMDE_BUCHUNG = {
+  platz: "Platz 8",
+  zeit: "12:00",
+  tag: (process.env.E2E_FREMDER_TAG ??= tagIn(2)),
+};
 
 const SQL = `
 begin;
@@ -87,14 +97,12 @@ select '00000000-0000-4000-a000-000000000004', a.id, o.id, '00000000-0000-4000-a
                     where m.merkmalsart_id = a.id and m.person_id = '00000000-0000-4000-a000-000000000004');
 
 do $$
-declare
-  v_heute date := (now() at time zone 'Europe/Berlin')::date;
 begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', '00000000-0000-4000-b000-000000000005', 'role', 'authenticated')::text, true);
   perform public.buchung_anlegen(
     (select id from public.plaetze where name = '${FREMDE_BUCHUNG.platz}'),
-    ((v_heute + ${FREMDE_BUCHUNG.inTagen}) + time '${FREMDE_BUCHUNG.zeit}') at time zone 'Europe/Berlin',
+    timestamp '${FREMDE_BUCHUNG.tag} ${FREMDE_BUCHUNG.zeit}' at time zone 'Europe/Berlin',
     'einzel', array['00000000-0000-4000-a000-000000000006']::uuid[]);
   perform set_config('request.jwt.claims', null, true);
 end $$;

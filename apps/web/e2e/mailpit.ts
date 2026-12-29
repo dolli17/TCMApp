@@ -25,12 +25,20 @@ async function holeJson<T>(pfad: string, init?: RequestInit): Promise<T> {
   return (await antwort.json()) as T;
 }
 
-/** Die Kennungen aller Mails an eine Adresse, die jüngste zuerst. */
+/** Mails je Abfrage. Auch ohne Angabe liefert Mailpit nur 50 und lässt den Rest weg. */
+const SEITE = 50;
+
+/** Die Kennungen aller Mails an eine Adresse, die jüngste zuerst, über alle Seiten. */
 async function kennungen(email: string): Promise<string[]> {
-  const suche = await holeJson<{ messages?: { ID: string }[] }>(
-    `/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
-  );
-  return (suche.messages ?? []).map((m) => m.ID);
+  // Ein Set: Kommt zwischen zwei Seiten eine Mail dazu, rutscht die letzte der einen auf die nächste.
+  const ids = new Set<string>();
+  for (let start = 0; ; start += SEITE) {
+    const { messages = [] } = await holeJson<{ messages?: { ID: string }[] }>(
+      `/api/v1/search?query=${encodeURIComponent(`to:${email}`)}&start=${start}&limit=${SEITE}`,
+    );
+    for (const m of messages) ids.add(m.ID);
+    if (messages.length < SEITE) return [...ids];
+  }
 }
 
 /** Alle Mails an eine Adresse, die jüngste zuerst. */
