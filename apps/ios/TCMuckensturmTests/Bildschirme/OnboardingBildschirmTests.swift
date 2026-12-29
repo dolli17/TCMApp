@@ -194,9 +194,9 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         await pruefe(name, schemata: schemata, erwartet: [titel] + erwartet) {
             let sitzung = a.sitzung()
             let k = OnboardingKontext(
-                zustand: zustand, daten: Onboardingdaten(client: sitzung.client), weiter: { .erfolg("") }, zurueck: {},
-                ueberspringen: { .erfolg("") }, letzter: key == .einstellungen,
-                naechstes: { .geschafft(nil, freigeschaltet: false) {} }, zeige: { _ in }
+                zustand: zustand, daten: Onboardingdaten(client: sitzung.client), zurueck: {}, freiwillig: true,
+                letzter: key == .einstellungen, naechstes: { .geschafft(nil, freigeschaltet: false) {} },
+                wechsle: { _, _, _, _ in nil }, zeige: { _ in }, gescheitert: {}
             )
             OnboardingRahmen(kicker: OnboardingLogik.kicker, titel: titel) {
                 switch key {

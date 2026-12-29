@@ -2,7 +2,7 @@
  * Die Schritte des Onboardings (die Schritt-Komponenten in onboarding.tsx)
  *
  * Jeder Schritt haelt sein Formular selbst und ruft beim Weiter erst seine
- * RPC, dann `k.weiter`. Ein Fehler mit Feld steht rot am Feld; sobald man
+ * RPC, dann `k.weiter`. Beides steckt in `OnboardingAktionen`. Ein Fehler mit Feld steht rot am Feld; sobald man
  * dort tippt, verschwindet er (useFeldfehler). Jeder Schritt liefert
  * Sections; `.fuss(...)` macht daraus die Seite mit den Knoepfen in der festen
  * Leiste unten. Wechselt der Inhalt, bleibt sie dieselbe, sonst ginge ein
@@ -60,6 +60,8 @@ struct SchrittPasswort: View {
     @State private var passwort = ""
     @State private var wiederholung = ""
     @State private var fehler: Profil.Fehler?
+    /// Alle, die ohne Antwort blieben: Jedes davon kann noch ankommen.
+    @State private var unbeantwortet: Set<String> = []
 
     var body: some View {
         let erledigt = k.zustand.erledigt(.passwort)
@@ -77,21 +79,50 @@ struct SchrittPasswort: View {
                 }
             }
         }
-        .fuss(OnboardingAktionen(k: k, speichern: erledigt ? k.weiter : speichern))
+        .fuss(OnboardingAktionen(k: k, eingaben: [passwort, wiederholung]) { vorgang, lauf in
+            if erledigt { return await k.weiter(vorgang, lauf) }
+            let fehlschlag = await speichern(vorgang, lauf)
+            fehler = fehlschlag.flatMap { f in f.feld.map { .init(feld: $0, meldung: f.text) } }
+            return fehlschlag
+        })
     }
 
-    private func speichern() async -> Ergebnis {
+    private func speichern(_ vorgang: Vorgang, _ lauf: Int) async -> Fehlschlag? {
+        let neu = passwort
         // Dieselben Regeln wie "Passwort festlegen".
-        if let text = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung) {
-            let feld = text == PasswortTexte.zuKurz ? "passwort" : "wiederholung"
-            fehler = .init(feld: feld, meldung: text)
-            return .fehler(text, feld: feld)
+        if let text = PasswortRegeln.pruefen(passwort: neu, wiederholung: wiederholung) {
+            return Fehlschlag(text: text, feld: text == PasswortTexte.zuKurz ? "passwort" : "wiederholung")
         }
-        if let text = await sitzung.passwortSpeichern(passwort)?.text {
-            fehler = .init(feld: "passwort", meldung: text)
-            return .fehler(text, feld: "passwort")
+        let offen = Fehlschlag(text: OnboardingLogik.passwortOffen, ohneAntwort: true)
+        // Kam es ohne Antwort doch an, lehnte Auth dasselbe Passwort jetzt ab. Nach einem anderen dazwischen weiss die App
+        // nicht, welches gilt.
+        if !unbeantwortet.isEmpty {
+            guard let stand = try? await k.daten.nachsehen(.passwort) else { return offen }
+            if stand.erledigt(.passwort) {
+                if unbeantwortet == [neu] { return await rest(vorgang, lauf) }
+                k.zeige(stand)
+                // Der Knopf fuehrt danach weiter: erst lesen lassen.
+                return Fehlschlag(text: OnboardingLogik.passwortInzwischen, ohneAntwort: true, sofort: true)
+            }
         }
-        return await k.weiter()
+        // Abgemeldet: Ab hier geht nichts mehr hinaus.
+        guard vorgang.gilt(lauf), !Task.isCancelled else { return nil }
+        guard let absage = await sitzung.passwortSpeichern(neu) else { return await rest(vorgang, lauf) }
+        // Nach einem Nein bleiben die offenen Versuche: Es heisst oft, dass genau dieses Passwort schon gilt.
+        guard absage.ohneAntwort else { return Fehlschlag(text: absage.text, feld: "passwort") }
+        unbeantwortet.insert(neu)
+        return offen
+    }
+
+    /// Das Passwort gilt. Scheitert der Rest, holt der naechste Tipp nur ihn nach: Noch einmal lehnte Auth es ab.
+    private func rest(_ vorgang: Vorgang, _ lauf: Int) async -> Fehlschlag? {
+        let fehlschlag = await k.weiter(vorgang, lauf)
+        if fehlschlag != nil {
+            var stand = k.zustand
+            stand.erledige(.passwort)
+            k.zeige(stand)
+        }
+        return fehlschlag
     }
 }
 
@@ -147,7 +178,7 @@ struct SchrittStammdaten: View {
                     .foregroundStyle(Farbe.ink2)
             }
         }
-        .fuss(OnboardingAktionen(k: k) {
+        .fuss(OnboardingAktionen(k: k, eingaben: werte) {
             // Erst am Feld pruefen, dann mit dem Geburtsdatum als JJJJ-MM-TT speichern.
             var senden = werte
             switch OnboardingLogik.pruefeStammdaten(werte) {
@@ -159,8 +190,8 @@ struct SchrittStammdaten: View {
             }
             let r = await k.daten.speichereStammdaten(senden)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if !r.ok { return r.feld.map(OnboardingLogik.stammdatenFelder.contains) == true ? r : .fehler(r.meldung) }
-            return await k.weiter()
+            // Ein Feld, das es hier nicht gibt, gehoert an den Knopf.
+            return r.feld.map(OnboardingLogik.stammdatenFelder.contains) == false ? .fehler(r.meldung) : r
         })
         .onAppear { if werte.isEmpty { werte = OnboardingLogik.stammdatenWerte(k.zustand.profil) } }
     }
@@ -253,16 +284,15 @@ struct SchrittRechtliches: View {
                 )
             }
         }
-        .fuss(OnboardingAktionen(k: k) {
+        .fuss(OnboardingAktionen(k: k, eingaben: haken) {
             let dokumente = k.zustand.dokumente
             if dokumente.contains(where: { $0.offen && haken[Self.hakenSchluessel($0)] != true }) {
                 return .fehler(OnboardingLogik.alleZustimmen)
             }
             let r = await k.daten.akzeptiereDokumente(dokumente.filter(\.offen))
-            if r.ok { return await k.weiter() }
             // Etwa eine neue Fassung seit dem Laden: Texte neu laden; eine neue
             // Fassung steht dann ohne Haken da (hakenSchluessel).
-            await k.neuLaden()
+            if !r.ok, let stand = try? await k.daten.nachsehen(.rechtliches) { k.zeige(stand) }
             return r
         })
     }
@@ -300,10 +330,10 @@ struct SchrittNotfallkontakt: View {
             )
             .id("notfall_beziehung")
         }
-        .fuss(OnboardingAktionen(k: k) {
+        .fuss(OnboardingAktionen(k: k, eingaben: [name, telefon, beziehung]) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            return r.ok ? await k.weiter() : r
+            return r
         })
         .onChange(of: [name, telefon]) {
             if fehler?.meldung == Profil.notfallPaarText, Profil.notfallPaar(["notfall_name": name, "notfall_telefon": telefon]) == nil { fehler = nil }
@@ -324,7 +354,6 @@ struct SchrittNotfallkontakt: View {
  * es schon eins gibt. Steht es, holt ein weiterer Tipp nur den Rest nach.
  */
 struct SchrittMandat: View {
-    @Environment(Sitzung.self) private var sitzung
     let k: OnboardingKontext
 
     /// Womit ein Auftrag hinausging.
@@ -368,7 +397,6 @@ struct SchrittMandat: View {
                     ),
                     ibanFehler: vorgang.feldfehler("iban")
                 )
-                .eingabenStehen(vorgang.gesperrt)
             }
         }
         .fuss(aktionen)
@@ -377,12 +405,15 @@ struct SchrittMandat: View {
     private var inhaber: String { kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var aktionen: OnboardingAktionen {
+        let ueberspringen: OnboardingAktionen.Senden = { await rest($0, $1) }
         guard case let .formular(text) = schritt else {
-            return OnboardingAktionen(k: k, gesperrt: schritt == .gesperrt, vorgang: vorgang) { _, lauf in
-                await rest(lauf, eigenes: erteilt, neu: false)
+            return OnboardingAktionen(k: k, gesperrt: schritt == .gesperrt, vorgang: vorgang, ueberspringen: ueberspringen) {
+                await rest($0, $1, eigenes: erteilt)
             }
         }
-        return OnboardingAktionen(k: k, weiterText: "Mandat erteilen", gesperrt: inhaber.isEmpty, vorgang: vorgang) { _, lauf in
+        return OnboardingAktionen(
+            k: k, weiterText: "Mandat erteilen", gesperrt: inhaber.isEmpty, vorgang: vorgang, ueberspringen: ueberspringen
+        ) { _, lauf in
             // Die Felder erst hier lesen: Direkt nach dem Tippen ist die Leiste noch nicht neu gezeichnet.
             if let f = Kontodaten.mandatFehler(iban: iban, bestaetigt: zugestimmt == text) { return Fehlschlag(text: f.meldung, feld: f.feld) }
             return await erteile(Angaben(iban: Iban.normalisiert(iban), inhaber: inhaber, text: text), lauf)
@@ -394,7 +425,7 @@ struct SchrittMandat: View {
         let offen = Fehlschlag(text: OnboardingLogik.mandatOffen, ohneAntwort: true)
         let stand: OnboardingZustand
         do {
-            stand = try await k.daten.mandatNachsehen()
+            stand = try await k.daten.nachsehen(.mandat)
         } catch {
             return unbeantwortet.isEmpty ? Fehlschlag(text: Meldung.aus(error).text) : offen
         }
@@ -409,14 +440,14 @@ struct SchrittMandat: View {
         }
 
         let r = await k.daten.erteileMandat(iban: angaben.iban, kontoinhaber: angaben.inhaber, bestaetigt: true)
-        if r.ok { return await rest(lauf, eigenes: true, neu: true) }
+        if r.ok { return await rest(vorgang, lauf, eigenes: true, neu: true) }
         guard r.ohneAntwort else {
             // Abgelehnt: Steht spaeter ein Mandat da, ist es nicht dieses.
             unbeantwortet.remove(angaben)
             return Fehlschlag(text: r.meldung, feld: r.feld)
         }
         unbeantwortet.insert(angaben)
-        guard let neu = try? await k.daten.mandatNachsehen() else { return offen }
+        guard let neu = try? await k.daten.nachsehen(.mandat) else { return offen }
         if neu.erledigt(.mandat) { return await vorhanden(neu, angaben, lauf) }
         k.zeige(neu)
         return offen
@@ -424,40 +455,29 @@ struct SchrittMandat: View {
 
     /// Es liegt schon ein Mandat vor. Das eigene ist es nur, wenn nichts anderes hinausging als genau diese Angaben.
     private func vorhanden(_ stand: OnboardingZustand, _ angaben: Angaben, _ lauf: Int) async -> Fehlschlag? {
-        if unbeantwortet == [angaben] { return await rest(lauf, eigenes: true, neu: true) }
+        if unbeantwortet == [angaben] { return await rest(vorgang, lauf, eigenes: true, neu: true) }
         k.zeige(stand)
         // Der Knopf fuehrt danach weiter: erst lesen lassen.
         return Fehlschlag(text: OnboardingLogik.mandatInzwischen, ohneAntwort: true, sofort: true)
     }
 
-    /// Neu laden und freischalten. `neu`: Das Mandat steht erst seit diesem Versuch.
-    private func rest(_ lauf: Int, eigenes: Bool, neu: Bool) async -> Fehlschlag? {
-        switch await k.naechstes() {
+    /// Neu laden und freischalten, auch beim Ueberspringen. `eigenes`: Der Haken bestaetigt das Mandat von hier. `neu`: Es
+    /// steht erst seit diesem Versuch.
+    private func rest(_ knopf: Vorgang, _ lauf: Int, eigenes: Bool = false, neu: Bool = false) async -> Fehlschlag? {
+        let danach = await k.naechstes()
+        if Task.isCancelled { return nil }
+        switch danach {
+        case let .geschafft(stand, freigeschaltet, _):
+            return k.wechsle(danach, knopf, lauf, freigeschaltet && eigenes && stand?.erledigt(.mandat) == true)
         case let .gescheitert(grund, stand):
-            if Task.isCancelled { return nil }
-            // Ist es inzwischen widerrufen, steht wieder das Formular da, und der Knopf erteilt ein neues: erst lesen lassen.
-            let steht = stand?.erledigt(.mandat) != false
-            erteilt = eigenes && steht
+            let gabEs = eigenes || schritt == .liegtVor
+            let widerrufen = gabEs && stand?.erledigt(.mandat) == false
+            erteilt = (erteilt || eigenes) && !widerrufen
             // Das Ja und die Versuche davor gehoerten zum widerrufenen.
-            if !steht { (zugestimmt, unbeantwortet) = (nil, []) }
+            if widerrufen { (zugestimmt, unbeantwortet) = (nil, []) }
             if let stand { k.zeige(stand) }
-            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort && steht, ohneAntwort: !steht, sofort: neu)
-        case let .geschafft(stand, freigeschaltet, gehe):
-            if Task.isCancelled { return nil }
-            let titel = OnboardingLogik.freigeschaltetTitel
-            if freigeschaltet, eigenes, stand?.erledigt(.mandat) == true, vorgang.gilt(lauf) {
-                let konto = sitzung.kontoRunde
-                vorgang.gelungen(lauf) { _ in
-                    // Verschwindet die Seite mit der Abmeldung, traefe der Wechsel schon das naechste Konto.
-                    guard sitzung.kontoRunde == konto else { return }
-                    FehlerAnsage.beimWechsel(titel)
-                    gehe()
-                }
-            } else {
-                if freigeschaltet { _ = vorgang.sofortGelungen(lauf, meldung: titel) }
-                gehe()
-            }
-            return nil
+            // Nach einem Widerruf steht wieder das Formular da, und der Knopf erteilt ein neues: erst lesen lassen.
+            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort && !widerrufen, ohneAntwort: widerrufen, sofort: neu)
         }
     }
 }
@@ -470,6 +490,13 @@ struct MandatFelder: View {
     @Binding var iban: String
     @Binding var bestaetigt: Bool
     var ibanFehler: String?
+    /// Faellt der Haken mit einem neuen Text von selbst weg, ist davon nichts zu spueren.
+    @State private var getippt = 0
+
+    private func tippe() {
+        bestaetigt.toggle()
+        getippt += 1
+    }
 
     var body: some View {
         Group {
@@ -510,7 +537,7 @@ struct MandatFelder: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 // Zustimmung als Haken vor dem Satz
-                Button { bestaetigt.toggle() } label: {
+                Button(action: tippe) {
                     HStack(spacing: 12) {
                         Image(systemName: bestaetigt ? "checkmark.circle.fill" : "circle")
                             .font(.title2)
@@ -526,12 +553,12 @@ struct MandatFelder: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.vertical, 6)
-                .sensoryFeedback(.selection, trigger: bestaetigt)
+                .sensoryFeedback(.selection, trigger: getippt)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis.")
                 .accessibilityAddTraits(bestaetigt ? [.isButton, .isSelected] : .isButton)
                 // Mit children: .ignore ausdruecklich: Doppeltipp mit VoiceOver setzt den Haken.
-                .accessibilityAction { bestaetigt.toggle() }
+                .accessibilityAction(.default, tippe)
             } header: {
                 KleinKopf(titel: "Mandat").padding(.top, 10)
             }
@@ -561,15 +588,24 @@ struct SchrittEinwilligungen: View {
                 )
             }
         }
-        .fuss(OnboardingAktionen(k: k) {
-            // Nur was sich geaendert hat; ein boolesches Merkmal ist "ja", sobald die Zeile existiert.
-            for m in merkmale {
-                let neu = wahl[m.code] ?? m.gesetzt
-                if neu == m.gesetzt { continue }
-                let r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
-                if !r.ok { return r }
+        .fuss(OnboardingAktionen(k: k, eingaben: wahl) {
+            if wahl.isEmpty { return .erfolg("") }
+            do {
+                // Nur was wirklich noch fehlt: Denselben Wert lehnt die Datenbank ein zweites Mal ab (TCM-185). Ein boolesches
+                // Merkmal ist "ja", sobald die Zeile existiert.
+                let stand = try await k.daten.nachsehen(.einwilligungen)
+                for m in stand.merkmale {
+                    guard let neu = wahl[m.code], neu != m.gesetzt else { continue }
+                    let r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
+                    if !r.ok {
+                        k.zeige(stand)
+                        return r
+                    }
+                }
+                return .erfolg("")
+            } catch {
+                return .fehler(Meldung.aus(error))
             }
-            return await k.weiter()
         })
     }
 }
@@ -601,10 +637,10 @@ struct SchrittTennis: View {
         } footer: {
             if fehler == nil { Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
         }
-        .fuss(OnboardingAktionen(k: k) {
+        .fuss(OnboardingAktionen(k: k, eingaben: [lk, nuliga]) {
             let r = await k.daten.speichereTennis(lk: lk, nuligaId: nuliga)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            return r.ok ? await k.weiter() : r
+            return r
         })
         .onAppear {
             guard !bereit else { return }
@@ -661,13 +697,16 @@ struct SchrittEinstellungen: View {
                     .padding(16)
             }
         }
-        .fuss(OnboardingAktionen(k: k, weiterText: k.letzter ? "Fertig" : "Weiter") {
-            let gewaehlt = mails ?? OnboardingLogik.mailWert(gespeichert, optionen: optionen.map(\.wert))
-            if !optionen.isEmpty, OnboardingLogik.mailSpeichern(gewaehlt: gewaehlt, gespeichert: gespeichert) {
-                let r = await k.daten.setzeMerkmal(code: OnboardingZustand.mailMerkmal, option: gewaehlt)
-                if !r.ok { return r }
+        .fuss(OnboardingAktionen(k: k, weiterText: k.letzter ? "Fertig" : "Weiter", eingaben: mails, haken: k.letzter) {
+            do {
+                // Wer hier nichts antippt, laesst stehen, was inzwischen im Web gewaehlt ist.
+                let stand = try await k.daten.nachsehen(.einstellungen)
+                let gewaehlt = mails ?? OnboardingLogik.mailWert(stand.mail, optionen: stand.mailOptionen.map(\.wert))
+                guard !stand.mailOptionen.isEmpty, OnboardingLogik.mailSpeichern(gewaehlt: gewaehlt, gespeichert: stand.mail) else { return .erfolg("") }
+                return await k.daten.setzeMerkmal(code: OnboardingZustand.mailMerkmal, option: gewaehlt)
+            } catch {
+                return .fehler(Meldung.aus(error))
             }
-            return await k.weiter()
         })
     }
 }

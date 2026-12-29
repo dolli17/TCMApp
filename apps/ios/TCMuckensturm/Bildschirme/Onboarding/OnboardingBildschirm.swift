@@ -79,20 +79,21 @@ struct OnboardingBildschirm: View {
         let (aktuell, index) = OnboardingLogik.aktuell(gewaehlt: schritt, zustand: zustand)
         let info = schritte[index]
         let erster = OnboardingLogik.ersterErreichbarer(schritte, freigeschaltet: freigeschaltet)
-        let weiter: @MainActor () async -> Ergebnis = { await self.weiter(von: aktuell) }
+        let zurueck = index > erster ? {
+            hinweis = nil
+            schritt = schritte[index - 1].key
+        } : nil
         let kontext = OnboardingKontext(
             zustand: zustand,
             daten: daten,
-            weiter: weiter,
-            zurueck: index > erster ? {
-                hinweis = nil
-                schritt = schritte[index - 1].key
-            } : nil,
-            ueberspringen: info.pflicht ? nil : weiter,
+            zurueck: zurueck,
+            freiwillig: !info.pflicht,
             letzter: index == schritte.count - 1,
-            neuLaden: { await neuLaden() },
             naechstes: { await naechstes(von: aktuell) },
-            zeige: { zeige($0, in: aktuell) }
+            wechsle: { wechsle($0, $1, $2, haken: $3, von: aktuell, zurueck: zurueck) },
+            zeige: { if !Task.isCancelled { zeige($0, in: aktuell) } },
+            // "Gespeichert." vom Schritt danach laese sich neben einem Grund wie das Ergebnis von diesem.
+            gescheitert: { if hinweis?.ok == true { hinweis = nil } }
         )
 
         let fortschritt = OnboardingLogik.fortschritt(schritte, index: index)
@@ -127,7 +128,7 @@ struct OnboardingBildschirm: View {
         do {
             let zustand = try await daten.laden()
             // Kein Mitglied (etwa der Kiosk) oder schon fertig: in die Tabs.
-            guard let zustand, !zustand.schritte.isEmpty, zustand.abgeschlossenAm == nil || freigeschaltet else {
+            guard let zustand, zustand.abgeschlossenAm == nil || freigeschaltet else {
                 sitzung.onboardingVerlassen()
                 return
             }
@@ -144,24 +145,39 @@ struct OnboardingBildschirm: View {
         }
     }
 
-    /// Den Zustand neu lesen und im selben Schritt bleiben; ein Fehler aendert nichts.
-    private func neuLaden() async {
-        guard let neu = try? await daten.laden(), !neu.schritte.isEmpty else { return }
-        laden = .da(neu)
-    }
-
-    /// Nach dem Speichern eines Schritts gleich zum naechsten.
-    private func weiter(von aktuell: OnboardingSchrittKey) async -> Ergebnis {
-        let danach = await naechstes(von: aktuell)
+    /// Wechselt die Seite oder nennt den Grund. `haken`: Der Knopf bestaetigt es davor.
+    private func wechsle(
+        _ danach: Naechstes, _ vorgang: Vorgang, _ lauf: Int, haken: Bool, von aktuell: OnboardingSchrittKey, zurueck: (() -> Void)?
+    ) -> Fehlschlag? {
         // Abgemeldet: Die Seite blendet nur noch aus, und wohin es geht, entscheidet schon das naechste Konto.
-        guard !Task.isCancelled else { return .erfolg("") }
+        if Task.isCancelled { return nil }
         switch danach {
         case let .gescheitert(grund, neu):
             if let neu { zeige(neu, in: aktuell) }
-            return grund
-        case let .geschafft(_, _, gehe):
-            gehe()
-            return .erfolg("")
+            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort)
+        case let .geschafft(neu, freigeschaltet, gehe):
+            let text = freigeschaltet ? OnboardingLogik.freigeschaltetTitel : OnboardingLogik.eingerichtet
+            guard haken, let neu, vorgang.gilt(lauf) else {
+                if freigeschaltet { _ = vorgang.sofortGelungen(lauf, meldung: text) }
+                gehe()
+                if vorgang.gilt(lauf) { vorgang.vergiss() }
+                return nil
+            }
+            let konto = sitzung.kontoRunde
+            vorgang.gelungen(lauf) { haken in
+                // Verschwindet die Seite mit der Abmeldung, traefe der Wechsel schon das naechste Konto.
+                guard sitzung.kontoRunde == konto else { return }
+                if haken.schliesst || freigeschaltet {
+                    FehlerAnsage.beimWechsel(text)
+                    return gehe()
+                }
+                // "Zurück" beim Haken von "Fertig": Das Onboarding bleibt offen.
+                zeige(neu, in: aktuell)
+                zurueck?()
+                hinweis = .erfolg("Gespeichert.")
+                FehlerAnsage.beimWechsel("Gespeichert.")
+            }
+            return nil
         }
     }
 
@@ -182,7 +198,7 @@ struct OnboardingBildschirm: View {
         } catch {
             return .gescheitert(.fehler(Meldung.aus(error)), nil)
         }
-        guard let neu, !neu.schritte.isEmpty else { return .geschafft(nil, freigeschaltet: false) { sitzung.onboardingVerlassen() } }
+        guard let neu else { return .geschafft(nil, freigeschaltet: false) { sitzung.onboardingVerlassen() } }
 
         let liste = neu.schritte
         let hier = liste.firstIndex { $0.key == aktuell } ?? 0
@@ -195,7 +211,7 @@ struct OnboardingBildschirm: View {
                 guard !abschluss.ohneAntwort, let ziel = neu.naechsterPflichtschritt, ziel != aktuell else {
                     return .gescheitert(abschluss, neu)
                 }
-                return .geschafft(neu, freigeschaltet: false) { (laden, schritt, hinweis) = (.da(neu), ziel, abschluss) }
+                return .geschafft(nil, freigeschaltet: false) { (laden, schritt, hinweis) = (.da(neu), ziel, abschluss) }
             }
             // Mit dem Abschluss aendert sich ich(): Mitglied, Onboarding fertig (TCM-114).
             await sitzung.ladeIch()
@@ -215,24 +231,29 @@ struct OnboardingBildschirm: View {
 enum Naechstes {
     /// Mit dem neuen Stand, wenn er schon da ist.
     case gescheitert(Ergebnis, OnboardingZustand?)
-    /// Erst `gehe` wechselt die Seite: Beim Mandat stehen davor Kreis und Haken.
+    /// Erst `gehe` wechselt die Seite: Davor stehen vielleicht Kreis und Haken. Ohne Stand gibt es nichts zu bestaetigen.
     case geschafft(OnboardingZustand?, freigeschaltet: Bool, gehe: () -> Void)
 }
 
 /// Was jeder Schritt braucht (SchrittEigenschaften in onboarding.tsx).
-struct OnboardingKontext {
+@MainActor struct OnboardingKontext {
     let zustand: OnboardingZustand
     let daten: Onboardingdaten
-    let weiter: @MainActor () async -> Ergebnis
     let zurueck: (() -> Void)?
-    let ueberspringen: (@MainActor () async -> Ergebnis)?
+    let freiwillig: Bool
     let letzter: Bool
-    /// Liest den Zustand neu, ohne weiterzugehen (etwa nach einer abgelehnten Zustimmung).
-    var neuLaden: () async -> Void = {}
-    /// Wie `weiter`, wechselt die Seite aber noch nicht.
+    /// Was nach dem Speichern kommt. Zu sehen ist es erst mit `wechsle`.
     let naechstes: () async -> Naechstes
+    let wechsle: (Naechstes, Vorgang, Int, _ haken: Bool) -> Fehlschlag?
     /// Zeigt einen neuen Stand, ohne weiterzugehen.
     let zeige: (OnboardingZustand) -> Void
+    /// Ein Versuch ist gescheitert, und gleich steht der Grund am Knopf.
+    let gescheitert: () -> Void
+
+    /// Der Schritt ist gespeichert oder bleibt aus.
+    func weiter(_ vorgang: Vorgang, _ lauf: Int, haken: Bool = false) async -> Fehlschlag? {
+        wechsle(await naechstes(), vorgang, lauf, haken)
+    }
 }
 
 // MARK: - Rahmen
@@ -267,7 +288,7 @@ struct OnboardingRahmen<Inhalt: View>: View {
             .navigationTitle(ort)
             .toolbar(.hidden, for: .navigationBar)
             // Schritte sind keine Seiten im Stack: Wischen vom Rand wie der runde Zurueckknopf.
-            .randWischen(oben.wartet?.laeuft == true ? nil : oben.zurueck)
+            .randWischen(oben.sendet ? nil : oben.zurueck)
             .zurueckWischen()
         }
         .disabled(beendet)
@@ -297,7 +318,7 @@ private struct OnboardingKopfzeile: View {
     var body: some View {
         HStack(spacing: 14) {
             if let z = oben.zurueck {
-                RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: z).disabled(oben.wartet?.laeuft == true)
+                RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: z).disabled(oben.sendet)
             }
             if let fortschritt {
                 Fortschrittslinie(anteil: fortschritt).accessibilityLabel(schritt)
@@ -319,10 +340,10 @@ private struct OnboardingKopfzeile: View {
 @Observable @MainActor final class OnboardingOben {
     /// Wohin "Zurück" fuehrt.
     var zurueck: (() -> Void)?
-    /// So lange dieser Vorgang sendet, bleibt der Schritt stehen.
-    var wartet: Vorgang?
-    /// Was beim Abmelden endet.
+    /// Die Knoepfe des Schritts. Beim Abmelden enden sie.
     var vorgaenge: [Vorgang] = []
+    /// So lange bleibt der Schritt stehen: Die Antwort gehoert zu ihm.
+    var sendet: Bool { vorgaenge.contains(where: \.laeuft) }
 }
 
 /// Wie im Entwurf: klein und blau "Konto einrichten · Schritt n von N", darunter gross der Titel.
@@ -414,27 +435,28 @@ private struct OnboardingFusszeile: View {
 
 /// Weiter und Ueberspringen in der festen Leiste. "Zurück" steht wie im Entwurf rund oben links (OnboardingKopfzeile).
 struct OnboardingAktionen {
+    /// Bekommt den Versuch. nil: Es ist nichts mehr zu melden.
+    typealias Senden = @MainActor (Vorgang, Int) async -> Fehlschlag?
+
     let k: OnboardingKontext
     var weiterText = "Weiter"
     var gesperrt = false
-    /// Nur wenn der Schritt selbst zeigt, dass es geklappt hat. Bis dahin geht es auch nicht zurueck.
+    /// Was eingetragen ist: Aendert es sich, gilt der letzte Grund nicht mehr.
+    var eingaben: AnyHashable?
+    /// Nur wenn der Schritt selbst etwas davon zeigt.
     var vorgang: Vorgang?
-    /// Bekommt den Versuch. nil: Es ist nichts mehr zu melden.
-    let senden: @MainActor (Vorgang, Int) async -> Fehlschlag?
+    /// nil: Es geht einfach weiter.
+    var ueberspringen: Senden?
+    let senden: Senden
 }
 
 extension OnboardingAktionen {
-    /// Ein Schritt ohne Haken: Klappt es, ist schon der naechste da. Ein Fehler mit `feld` steht am Feld und wird hier nur angesagt.
-    init(k: OnboardingKontext, weiterText: String = "Weiter", gesperrt: Bool = false, speichern: @escaping @MainActor () async -> Ergebnis) {
-        self.init(k: k, weiterText: weiterText, gesperrt: gesperrt, senden: Self.ohneHaken(speichern))
-    }
-
-    static func ohneHaken(_ speichern: @escaping @MainActor () async -> Ergebnis) -> @MainActor (Vorgang, Int) async -> Fehlschlag? {
-        { vorgang, lauf in
+    /// Speichern und weiter. Ein Fehler mit `feld` steht am Feld und wird hier nur angesagt. Fehlt die Antwort, ergibt ein
+    /// zweiter Versuch denselben Stand.
+    init(k: OnboardingKontext, weiterText: String = "Weiter", eingaben: AnyHashable?, haken: Bool = false, speichern: @escaping @MainActor () async -> Ergebnis) {
+        self.init(k: k, weiterText: weiterText, eingaben: eingaben) { vorgang, lauf in
             let r = await speichern()
-            if !r.ok { return Fehlschlag(text: r.meldung, feld: r.feld) }
-            if vorgang.gilt(lauf) { vorgang.vergiss() }
-            return nil
+            return r.ok ? await k.weiter(vorgang, lauf, haken: haken) : Fehlschlag(text: r.meldung, feld: r.feld, wiederholbar: r.ohneAntwort)
         }
     }
 }
@@ -457,7 +479,8 @@ private struct OnboardingSeite<Inhalt: View>: View {
         VorgangSeite(vorgang: weiter, imInhalt: ueberspringen, fuss: aktionen.map(knoepfe)) {
             VStack(alignment: .leading, spacing: 12) {
                 kopf
-                inhalt
+                // Was jetzt getippt wuerde, ginge mit der Seite verloren.
+                inhalt.eingabenStehen(weiter.gesperrt || ueberspringen.gesperrt)
                 OnboardingFusszeile()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -466,8 +489,10 @@ private struct OnboardingSeite<Inhalt: View>: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        // Waehrend des Sendens steht alles: Was jetzt noch ankommt, war schon beim Tipp getippt.
+        .onChange(of: aktionen?.eingaben) { for v in [weiter, ueberspringen] where !v.gesperrt { v.eingabeGeaendert() } }
         .onAppear {
-            (oben.wartet, oben.vorgaenge) = (aktionen?.vorgang, [weiter, ueberspringen])
+            oben.vorgaenge = [weiter, ueberspringen]
             // Steht schon der Haken, geht es sofort dorthin, wohin er fuehrt.
             oben.zurueck = aktionen?.k.zurueck.map { zurueck in { weiter.bestaetigt ? weiter.verlassen() : zurueck() } }
         }
@@ -478,8 +503,8 @@ private struct OnboardingSeite<Inhalt: View>: View {
             VStack(spacing: 6) {
                 BreiterKnopf(text: a.weiterText, gesperrt: a.gesperrt, vorgang: weiter) { los(weiter, neben: ueberspringen, a.senden) }
                     .disabled(ueberspringen.gesperrt)
-                if let tun = a.k.ueberspringen {
-                    Button { los(ueberspringen, neben: weiter, OnboardingAktionen.ohneHaken(tun)) } label: {
+                if a.k.freiwillig {
+                    Button { los(ueberspringen, neben: weiter, a.ueberspringen ?? { await a.k.weiter($0, $1) }) } label: {
                         KnopfText("Überspringen").overlay(alignment: .leading) {
                             if ueberspringen.laeuft { ProgressView().offset(x: -28) }
                         }
@@ -494,13 +519,15 @@ private struct OnboardingSeite<Inhalt: View>: View {
         }
     }
 
-    private func los(_ vorgang: Vorgang, neben anderer: Vorgang, _ senden: @escaping @MainActor (Vorgang, Int) async -> Fehlschlag?) {
+    private func los(_ vorgang: Vorgang, neben anderer: Vorgang, _ senden: @escaping OnboardingAktionen.Senden) {
         guard !anderer.knopfZu, let lauf = vorgang.starte() else { return }
         anderer.eingabeGeaendert()
         sitzung.imKonto {
             let fehler = await senden(vorgang, lauf)
             // Abgemeldet: Das Ergebnis geht die naechste Person nichts an.
-            if let fehler, !Task.isCancelled { vorgang.gescheitert(lauf, fehler) }
+            guard let fehler, !Task.isCancelled else { return }
+            aktionen?.k.gescheitert()
+            vorgang.gescheitert(lauf, fehler)
         }
     }
 }

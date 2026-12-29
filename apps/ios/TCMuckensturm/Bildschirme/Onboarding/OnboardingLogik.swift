@@ -12,6 +12,7 @@ import Foundation
 enum OnboardingLogik {
     static let kicker = "Konto einrichten"
     static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
+    static let eingerichtet = "Dein Konto ist eingerichtet."
     static let freigeschaltetText = "Du kannst direkt zum Start oder jetzt noch Angaben ergänzen."
 
     /// Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet".
@@ -113,6 +114,13 @@ enum OnboardingLogik {
         guard freigeschaltet else { return 0 }
         return max(0, letzterVorAbschluss(schritte) + 1)
     }
+
+    // MARK: - Passwort
+
+    /// Das Passwort blieb ohne Antwort, und niemand weiss, ob es schon gilt.
+    static let passwortOffen = "Keine Antwort erhalten. Dein Passwort gilt vielleicht schon. Beim nächsten Versuch sieht die App zuerst nach."
+    /// Es ist eins gesetzt, aber nicht sicher das zuletzt eingegebene.
+    static let passwortInzwischen = "Es ist schon ein Passwort gesetzt, vielleicht das davor eingegebene. Ändern kannst du es später im Konto."
 
     // MARK: - Rechtliches
 
