@@ -402,7 +402,10 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
   const benachrichtigt = (titel: string) => `${titel}: ${VEROEFFENTLICHT} ${nachrichten(titel)} Mitglieder sind benachrichtigt.`;
 
   test("veröffentlichen: erst der Haken, dann der neue Stand und die Zahl der Benachrichtigten", async ({ page }) => {
-    const v = fest("Raus", { stand: "entwurf" }), haken = await hakenHalten(page), gesagt = await mithoeren(page);
+    // Mit kurzem Titel passt „Anmeldung offen“ nicht mehr daneben: Käme es vor dem Haken, bräche die Zeile mit den Knöpfen um.
+    const v = { ...fest("Raus", { stand: "entwurf" }), titel: "ZZTestHaken" }, haken = await hakenHalten(page), gesagt = await mithoeren(page);
+    sqlLokal(`update public.veranstaltungen set titel = '${v.titel}' where id = '${v.id}'`, "Titel kürzen");
+    await page.setViewportSize({ width: 1440, height: 900 });
     const { kopf, k, marke, nachricht } = await oeffnen(page, v, (kopf) => knopf(kopf, "Veröffentlichen")), aktion = await aktionenHalten(page);
     const vorher = await lage(k);
     await k.dblclick();

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { EventStatus } from "@tcm/core";
 import {
   veranstaltungAbsagen, veranstaltungLoeschen, veranstaltungVeroeffentlichen,
@@ -15,7 +15,7 @@ import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 import { mitNeuemStand } from "@/lib/finanzen";
 
 /**
- * Die Knöpfe im Kopf einer Veranstaltung: Bearbeiten, Liste exportieren,
+ * Der Kopf einer Veranstaltung mit seinen Knöpfen: Bearbeiten, Liste exportieren,
  * Veröffentlichen, Absagen, Löschen. Absagen und Löschen fragen einmal nach -
  * im Knopf selbst, nicht in einem Browser-Dialog. Jede Meldung nennt den Titel: Wer schon weiter ist, liest sie woanders.
  */
@@ -26,12 +26,14 @@ export function VeranstaltungsAktionen({ id, titel, liste, ...neu }: {
   status: EventStatus;
   /** Entwurf ohne Anmeldungen */
   loeschbar: boolean;
+  /** Titel und Eckdaten links. Auch sie wechseln erst nach dem Haken: Kommt „Anmeldung offen“ dazu, brächen die Knöpfe sonst um. */
+  children: ReactNode;
 }) {
   const router = useRouter();
   const [frage, setFrage] = useState<"absagen" | "loeschen" | null>(null);
   const [benachrichtigen, setBenachrichtigen] = useState(true);
   const { meldung, laeuft, abschicken } = useAbschluss("Veranstaltungen");
-  const { status, loeschbar } = useGehalten(neu, meldung);
+  const { status, loeschbar, children } = useGehalten(neu, meldung);
   const zu = () => setFrage(null);
 
   const tue = (aktion: () => Promise<Ergebnis>, pruefen: string, sonst?: (fehler: Meldung) => number) => abschicken(async () => {
@@ -56,7 +58,7 @@ export function VeranstaltungsAktionen({ id, titel, liste, ...neu }: {
   }
   const ruht = laeuft || geloescht !== null;
 
-  return (
+  const knoepfe = (
     <section className="veranstaltung-aktionen">
       <div className="knopfreihe">
         <span className={`statusmarke ${status === "veroeffentlicht" ? "gruen" : status === "entwurf" ? "grau" : "rot"}`}>
@@ -128,4 +130,5 @@ export function VeranstaltungsAktionen({ id, titel, liste, ...neu }: {
       )}
     </section>
   );
+  return <header className="verwaltung-kopf">{children}{knoepfe}</header>;
 }

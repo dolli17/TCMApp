@@ -1838,8 +1838,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .listenzeile .titel .marke-klein { vertical-align: 2px; margin-right: 2px; }
 
 .event-marken { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
-/* Die Marke kommt erst mit dem Veröffentlichen dazu. Würde die Zeile davon höher, rutschte der Knopf unter seinem Haken weg. */
-.veranstaltung-detail .unterzeile > .statusmarke { margin-block: -3px; }
 .veranstaltung-detail .beschreibung { margin: 8px 0 0; max-width: 720px; color: var(--ink-2); line-height: 1.5; }
 .veranstaltung-aktionen { display: grid; gap: 10px; justify-items: end; }
 .veranstaltung-aktionen .knopfreihe, .rueckfrage .knopfreihe { display: flex; flex-wrap: wrap; gap: 8px; }
