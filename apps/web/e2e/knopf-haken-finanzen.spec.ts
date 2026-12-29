@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request, type Route } from "@playwright/test";
 import {
   ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss, testName,
 } from "./hilfen";
@@ -34,6 +34,28 @@ async function holtDieSeite(page: Page, k: Locator, aktion: Awaited<ReturnType<t
 async function dieselbeSeite(page: Page) {
   const griff = await page.evaluateHandle(() => document.body);
   return () => griff.evaluate((b) => b.isConnected).catch(() => false);
+}
+/**
+ * Klickt auf einen Link, während `aktion` noch unterwegs ist. Die nächste Seite steht dann schon fest, kommt aber erst mit
+ * `kommtAn`: So lange hat Next die Aktion verworfen und noch nichts Neues angefangen.
+ */
+async function geheWeiter(page: Page, link: string) {
+  const offen: (() => Promise<void>)[] = [];
+  let frei = false;
+  await page.route((url) => url.searchParams.has("_rsc"), async (route: Route) => {
+    if (frei) return route.fallback();
+    const response = await route.fetch();
+    offen.push(() => route.fulfill({ response }));
+  });
+  await page.getByRole("link", { name: link, exact: true }).click();
+  await expect.poll(() => offen.length).toBeGreaterThan(0);
+  return {
+    async kommtAn() {
+      await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)))); // die Antwort ist verarbeitet
+      frei = true;
+      for (const los of offen.splice(0)) await los();
+    },
+  };
 }
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
 /** Geschütztes Leerzeichen wie in formatCents. */
@@ -480,7 +502,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       abriss.verliere("");
       const grund = d.getByLabel("Grund"), anlegen = dialog(page, "Forderung von Hand");
       await knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`).click();
-      await seite.weiter();
+      await seite.weiter(2); // die Akte zur neuen Tabelle und diese
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await grund.fill("K".repeat(501));
       await k.click();
@@ -488,7 +510,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await knopf(page, "Forderung anlegen").click();
       await expect(anlegen).toBeVisible();
       await page.keyboard.press("Escape");
-      await seite.weiter();
+      await seite.weiter(3);
       const datei = page.waitForEvent("download");
       await csv.click();
       await datei;
@@ -525,6 +547,26 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await name.click();
       await expect(d.locator(".fz-wofuer")).not.toContainText("andere");
       await expect(page.locator(".hinweis.fehler")).toHaveCount(0);
+    });
+
+    test("kommt das Nein, während schon die nächste Seite lädt, steht es dort einmal, und nichts hängt", async ({ page }) => {
+      await forderung(ZWECK);
+      const { d, k, name } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await d.getByRole("radio", { name: /^Erlassen/ }).check();
+      await d.getByLabel("Grund").fill("K".repeat(501));
+      await k.click();
+      await aktion.unterwegs();
+      const seite = await geheWeiter(page, "Beitragslauf");
+      await aktion.antworte();
+      await aktion.laufen();
+      await seite.kommtAn();
+      await expect(page.getByRole("heading", { name: `Beitragslauf ${diesesJahr()}` })).toBeVisible();
+      await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
+      await expect(toast(page)).toContainText(`Clara Cross, ${euro(1250)}: `);
+      await expect(toast(page)).toContainText("500");
+      await page.getByRole("link", { name: "Forderungen", exact: true }).click();
+      await name.click();
+      await expect(k).toBeEnabled();
     });
 
     test("geklärt gilt es für alle Forderungen der Lastschrift, das sagt danach die Meldung", async ({ page }) => {
@@ -1159,6 +1201,27 @@ test.describe("Knopf: Haken bei den Läufen", () => {
       await aktion.laufen();
       await expect(toast(page)).toHaveText(MONATSLAUF);
       await expect(page.getByRole("row").filter({ hasText: NACHNAME })).toContainText(euro(preis));
+    });
+
+    test("fehlt die Antwort, während schon die Forderungen laden, zeigen sie den neuen Stand, und nichts hängt", async ({ page }) => {
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page), dieselbe = await dieselbeSeite(page);
+      abriss.verliere("rpc/monatslauf_jetzt");
+      await ausloeser.click();
+      await k.click();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
+      await expect(frage).toHaveCount(0);
+      const seite = await geheWeiter(page, "Forderungen"); // so, wie sie vor dem Lauf waren
+      await aktion.antworte();
+      await aktion.laufen();
+      await seite.kommtAn();
+      const neue = page.getByRole("row").filter({ hasText: NACHNAME });
+      await expect(neue).toContainText(euro(preis));
+      await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
+      await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Ein zweiter bucht nichts doppelt.");
+      await neue.getByRole("button", { name: /öffnen$/ }).click();
+      await expect(page.getByRole("list", { name: "Verlauf" })).toContainText("Angelegt");
+      expect(await dieselbe()).toBe(true);
     });
 
     test("kommen Antwort und neuer Stand nicht, holt der Klick auf einen Monat die ganze Seite", async ({ page }) => {
