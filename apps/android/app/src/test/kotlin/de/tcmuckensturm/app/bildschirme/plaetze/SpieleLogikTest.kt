@@ -71,6 +71,14 @@ class SpieleLogikTest {
         assertEquals("Mitspielen: Doppel Heute 18:00", SpieleLogik.mitspielenLabel(o, jetzt))
     }
 
+    /** Zwei Gaeste heissen beide "Gast". Die Karte zeigt so viele Kreise, wie sie Leute zaehlt. */
+    @Test
+    fun zweiGaesteSindZweiKreise() {
+        val o = offen[0].copy(spieler = listOf("Gast", "Gast"), frei = 1)
+        assertEquals("Doppel · 3 von 4 dabei", SpieleLogik.besetzung(o))
+        assertEquals(listOf("Erika Muster", "Gast", "Gast"), SpieleLogik.leute(o))
+    }
+
     /** Laden beide Antworten nebeneinander, gilt, was meine_buchungen schon weiss. */
     @Test
     fun abgleichMitMeinenBuchungen() {

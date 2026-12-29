@@ -323,7 +323,7 @@ private fun DeineTermine(
 private fun TerminZeile(b: MeineBuchung, ich: MeinName?, jetzt: Instant, oeffnen: () -> Unit) {
     val f = TcmTheme.farben
     val (oben, tag) = HomeLogik.wochentagKachel(b.beginn)
-    val mit = SpieleLogik.mitspieler(b, ich)
+    val mit = HomeLogik.mitNamen(b, ich)
     Karte(
         Modifier.clearAndSetSemantics {
             contentDescription = SpieleLogik.terminLabel(b, ich, jetzt)

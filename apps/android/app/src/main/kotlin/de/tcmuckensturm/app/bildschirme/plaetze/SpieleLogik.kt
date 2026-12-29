@@ -28,12 +28,9 @@ object SpieleLogik {
     fun aufzaehlung(namen: List<String>): String =
         if (namen.size <= 1) namen.firstOrNull() ?: "" else "${namen.dropLast(1).joinToString(", ")} und ${namen.last()}"
 
-    /** Wer schon dabei ist, der Bucher zuerst, ohne Doppelte und Leere. */
+    /** Wer schon dabei ist, der Bucher zuerst, ohne Leere. Zwei Gaeste heissen beide "Gast" und zaehlen beide. */
     fun leute(o: OffenesSpiel): List<String> =
-        (listOf(o.bucherName ?: "") + o.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
-
-    /** Die anderen eines eigenen Termins fuer die Kreise: ohne einen selbst, ohne Doppelte. */
-    fun mitspieler(b: MeineBuchung, ich: MeinName?): List<String> = HomeLogik.mitNamen(b, ich).distinct()
+        (listOf(o.bucherName ?: "") + o.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }
 
     /** "2 von 4 dabei" */
     fun besetzungKurz(dabei: Int, frei: Int): String = "$dabei von ${dabei + maxOf(frei, 0)} dabei"

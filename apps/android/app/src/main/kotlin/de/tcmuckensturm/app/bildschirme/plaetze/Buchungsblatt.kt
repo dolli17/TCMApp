@@ -1137,7 +1137,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         // Ohne Namen (TCM-120) keine Spielerliste: leere Felder heissen nicht, dass niemand spielt.
         if (!v.nurStorno && !v.darfVerwalten && !v.namenVerborgen) {
             // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
-            val leute = (listOf(b.bucherName ?: "") + b.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
+            val leute = (listOf(b.bucherName ?: "") + b.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }
             Column {
                 AbschnittKopf(
                     "Spieler",
@@ -1149,8 +1149,9 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     Modifier.randlos(BlattRand).horizontalScroll(rememberScrollState()).padding(horizontal = BlattRand, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    for (n in leute) {
-                        val du = b.istEigene == true && n == b.bucherName
+                    leute.forEachIndexed { i, n ->
+                        // Vorn steht, wer gebucht hat. Weiter hinten kann jemand genauso heissen.
+                        val du = b.istEigene == true && i == 0
                         SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, if (du) "" else Initialen.ausName(n), n.substringBefore(" "))
                     }
                     repeat(maxOf(b.frei ?: 0, 0)) { SpielerKreis(KreisArt.FREI, name = "frei") }

@@ -597,6 +597,28 @@ class PlaetzeAblaufTest {
         assertEquals(listOf("[Schließen]", "[Mitspielen]"), imBlatt(PlatzAttrappe.SUCHT, platzrechte = true, vorBeginn).filter { it.startsWith("[") })
     }
 
+    /** Zwei Gaeste heissen beide "Gast". Trotzdem sind es zwei, und "Du" ist nur, wer gebucht hat. */
+    @Test
+    fun werGleichHeisstStehtEinzelnImBlatt() {
+        val gaeste = listOf("Gast", "Gast")
+        val voll = PlatzAttrappe.FREMD.copy(spieler = listOf("Anna Schmidt") + gaeste, spielerIds = listOf("m4"), gaeste = gaeste)
+        val sucht = PlatzAttrappe.SUCHT.copy(spieler = gaeste, spielerIds = emptyList(), gaeste = gaeste, frei = 1)
+        val eigene = voll.copy(
+            beginn = PlatzAttrappe.zeit(18 * 60), ende = PlatzAttrappe.zeit(19 * 60),
+            bucherId = "ich", bucherName = "Lucas Beispiel", istEigene = true, spieler = listOf("Lucas Beispiel") + gaeste,
+        )
+        fun spieler(b: TagesBelegung, jetzt: Instant) =
+            imBlatt(b, platzrechte = true, jetzt).dropWhile { "dabei" !in it }.filter { "dabei" in it || Regex("\\S+, \\S+").matches(it) }
+        assertEquals(
+            listOf(
+                listOf("4 von 4 dabei", "MM, Max", "AS, Anna", "G, Gast", "G, Gast"),
+                listOf("3 von 4 dabei", "JB, Jonas", "G, Gast", "G, Gast"),
+                listOf("4 von 4 dabei", "Du, Lucas", "LB, Lucas", "G, Gast", "G, Gast"),
+            ),
+            listOf(spieler(voll, vorBeginn), spieler(sucht, vorBeginn), spieler(eigene, nachBeginn)),
+        )
+    }
+
     // ---- Mitspieler und Suche ---------------------------------------------------------
 
     /** Zweimal gespeichert gilt derselbe Stand. Auch die alten Mitspieler lassen sich danach wieder speichern. */
