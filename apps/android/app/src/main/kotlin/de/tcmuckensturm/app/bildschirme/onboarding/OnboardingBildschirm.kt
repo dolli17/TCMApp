@@ -270,9 +270,12 @@ class OnboardingModell(
      */
     suspend fun nachsehen(): OnboardingZustand {
         val neu = checkNotNull(aktionen.laden()) { "keine Person" }
-        _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
+        zeigen(neu)
         return neu
     }
+
+    /** Auch fuer das, was seit dem [nachsehen] bestaetigt gespeichert ist: Der naechste Versuch baut darauf auf. */
+    fun zeigen(neu: OnboardingZustand) = _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
 
     /** Wie [nachsehen], aber null, wenn es nicht geht. */
     suspend fun neuLaden(): OnboardingZustand? = try {
@@ -427,6 +430,8 @@ class OnboardingKontext(
     val nachsehen: suspend () -> OnboardingZustand,
     /** [OnboardingModell.neuLaden] */
     val neuLaden: suspend () -> OnboardingZustand?,
+    /** [OnboardingModell.zeigen] */
+    val zeigen: (OnboardingZustand) -> Unit,
 ) {
     val vorgang: Knopfvorgang get() = knoepfe.weiter
 }
@@ -475,6 +480,7 @@ fun OnboardingBildschirm() {
             verlassen = sitzung::onboardingVerlassen,
             nachsehen = modell::nachsehen,
             neuLaden = modell::neuLaden,
+            zeigen = modell::zeigen,
         )
     }
 }
@@ -492,6 +498,7 @@ fun OnboardingAnsicht(
     pushSchalter: @Composable (String) -> Unit,
     nachsehen: suspend () -> OnboardingZustand = { (stand.laden as OnboardingLaden.Da).zustand },
     neuLaden: suspend () -> OnboardingZustand? = { null },
+    zeigen: (OnboardingZustand) -> Unit = {},
     /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
     gefeiert: (OnboardingSchrittKey?) -> Unit = {},
     verlassen: () -> Unit = {},
@@ -541,6 +548,7 @@ fun OnboardingAnsicht(
                 pushSchalter = pushSchalter,
                 nachsehen = nachsehen,
                 neuLaden = neuLaden,
+                zeigen = zeigen,
             )
             // Auch vom ersten Schritt aus nicht aus der App, solange gesendet wird.
             BackHandler(enabled = zurueckZu != null || knoepfe.weiter.laeuft || knoepfe.ueberspringen.laeuft) { zurueckZu?.invoke() }
