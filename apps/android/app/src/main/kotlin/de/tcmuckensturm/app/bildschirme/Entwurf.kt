@@ -263,7 +263,7 @@ fun AbschnittKopf(
 
 /** Blauer Verweis rechts in einem Kopf ("Alle anzeigen"). */
 @Composable
-fun Verweis(text: String, aktion: () -> Unit) {
+private fun Verweis(text: String, aktion: () -> Unit) {
     Text(
         text,
         style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
