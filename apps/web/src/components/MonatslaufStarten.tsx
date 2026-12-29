@@ -5,7 +5,7 @@ import { monatslaufStarten } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { gesperrt, undToast, useAbschluss } from "@/lib/abschluss";
-import { mitNeuemStand, useStand } from "@/lib/finanzen";
+import { laufMitNeuemStand, useStand } from "@/lib/finanzen";
 
 /**
  * Notweg „Monatslauf jetzt starten“ (Teil 21, W8): Der Monatslauf läuft sonst
@@ -35,10 +35,9 @@ export function MonatslaufStarten({ stand }: {
           <div className="knopfreihe">
             <button
               type="button" className="knopf haupt" disabled={laeuft}
-              onClick={() => abschicken(() => mitNeuemStand(
+              onClick={() => abschicken(() => laufMitNeuemStand(
                 monatslaufStarten(),
                 "Der Monatslauf kann trotzdem durch sein. Ein zweiter bucht nichts doppelt.",
-                false,
               ), zu, undToast(zu))}
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gestartet…">Ja, starten</KnopfInhalt>

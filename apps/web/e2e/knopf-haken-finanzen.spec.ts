@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import {
   ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss, testName,
 } from "./hilfen";
@@ -869,9 +869,10 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
 });
 
 test.describe("Knopf: Haken bei den Läufen", () => {
-  const CODE = "zz_haken_lauf", NACHNAME = "ZZTestHakenLauf";
+  const CODE = "zz_haken_lauf", NACHNAME = "ZZTestHakenLauf", MONAT = "2021-03-01";
   /** Zwei eigene Mitglieder: Die Seite zählt nur, was bei ihnen fehlt, alle anderen sind berechnet. */
   let mitglieder: string[] = [];
+  const leute = `(select id from public.personen where nachname like '${NACHNAME}%')`;
   const unsere = `(select m.id from public.mitgliedschaften m join public.personen p on p.id = m.person_id where p.nachname like '${NACHNAME}%')`;
   const nachziehen = () => sqlLokal("select private.beitraege_nachziehen();", "Beiträge nachziehen");
   /** Dem Mitglied fehlt der Beitrag dieses Jahres wieder. */
@@ -888,14 +889,17 @@ test.describe("Knopf: Haken bei den Läufen", () => {
   const aufraeumen = () => sqlLokal(
     `begin;
      set local session_replication_role = replica;
-     delete from public.forderungen where mitgliedschaft_id in ${unsere};
+     delete from public.forderungen where person_id in ${leute};
+     delete from public.entnahmen where person_id in ${leute};
+     delete from public.abrechnungsmonate where monat = '${MONAT}';
      delete from public.beitragszuordnungen where mitgliedschaft_id in ${unsere};
      delete from public.beitragsarten where code = '${CODE}';
-     commit;`, "Beiträge der Testmitglieder wegräumen");
+     commit;`, "Beiträge und Getränke der Testmitglieder wegräumen");
   const preisVon = (art: string) => Number(sqlWert(
     `select private.beitragspreis(id, extract(year from private.heute())::integer) from public.beitragsarten where code = '${art}'`, "Preis lesen"));
   let preis = 0, EINE = "";
-  const SATZ = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.";
+  const SATZ = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu und sieh unter "
+    + `„Beitragslauf ${diesesJahr()}“ nach, was noch fehlt.`;
   const NEIN = "Das dürfen nur Vorstand und App Admin.";
   /** Die Datenbank lehnt den Lauf ab, den `aktion` gerade festhält. */
   async function lehntAb(aktion: Awaited<ReturnType<typeof aktionenHalten>>) {
@@ -951,7 +955,9 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await aktion.antworte();
     await haken.steht();
     expect(await toast(page).count()).toBe(0); // nicht warten: Ein Erfolg ginge nach 4 s von selbst
+    await aktion.antworte(); // der Haken wartet nicht auf den neuen Stand
     await expect(page.locator(".kennzahl").first()).toContainText("0"); // die Seite ist schon neu
+    await expect(knopf(karte, "Doch nicht")).toBeDisabled();
     await expect(erzeugen).toBeVisible();
     await expect(hinweis).toBeVisible();
     expect(await lage(erzeugen)).toEqual(vorher);
@@ -959,7 +965,20 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await expect(karte).toContainText("ist alles berechnet");
     await expect(hinweis).toHaveCount(0);
     await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
-    expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
+    expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 2]); // ein Lauf und einmal neu laden
+  });
+
+  test("wer beim Senden das Jahr wechselt, sieht alles vom neuen, und der Toast nennt das Ergebnis", async ({ page }) => {
+    await hakenHalten(page); // ein Haken hielte die alte Karte fest
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page), jahr = diesesJahr() + 1;
+    await nochmal.click();
+    await erzeugen.click();
+    await aktion.unterwegs();
+    await page.getByRole("link", { name: `${jahr} ›` }).click();
+    await aktion.laufen();
+    await expect(page.getByRole("heading", { name: `Beitragslauf ${jahr}` })).toBeVisible();
+    await expect(karte).toContainText(`Die Beiträge für ${jahr} entstehen von selbst`);
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
   });
 
   test("lädt die Seite nach dem Haken noch, lässt sich so lange nichts noch einmal nachziehen", async ({ page }) => {
@@ -1101,7 +1120,9 @@ test.describe("Knopf: Haken bei den Läufen", () => {
       await haken.weiter();
       await expect(frage).toHaveCount(0);
       await expect(toast(page)).toHaveText(MONATSLAUF);
-      expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
+      await aktion.antworte();
+      await expect(ausloeser).toBeEnabled();
+      expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 2]); // ein Lauf und einmal neu laden
     });
 
     test("wer die Rückfrage beim Senden schließt, liest das Ergebnis auf der Seite", async ({ page }) => {
@@ -1114,7 +1135,45 @@ test.describe("Knopf: Haken bei den Läufen", () => {
       await expect(ausloeser).toBeDisabled();
       await aktion.antworte();
       await expect(toast(page)).toHaveText(MONATSLAUF);
+      await aktion.antworte();
       await expect(ausloeser).toBeEnabled();
+    });
+
+    test("wer beim Senden zu den Forderungen weitergeht, sieht dort die neuen", async ({ page }) => {
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.click();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
+      await expect(frage).toHaveCount(0);
+      // Ihre Seite ist fertig geladen, bevor der Lauf beginnt. Next holt sie in Teilen und bricht jeden ab, sobald er gelesen ist.
+      const offen = new Set<Request>();
+      let begonnen = false;
+      page.on("request", (r) => { if (r.method() === "GET" && r.url().includes("abschnitt=forderungen")) begonnen = !!offen.add(r); });
+      for (const ende of ["requestfinished", "requestfailed"] as const) page.on(ende as "requestfinished", (r) => offen.delete(r));
+      await page.getByRole("link", { name: "Forderungen", exact: true }).click();
+      await expect.poll(() => begonnen && !offen.size).toBe(true);
+      await aktion.laufen();
+      await expect(toast(page)).toHaveText(MONATSLAUF);
+      await expect(page.getByRole("row").filter({ hasText: NACHNAME })).toContainText(euro(preis));
+    });
+
+    test("kommen Antwort und neuer Stand nicht, holt der Klick auf einen Monat die ganze Seite", async ({ page }) => {
+      sqlLokal(
+        `begin;
+         set local session_replication_role = replica;
+         insert into public.entnahmen (person_id, getraenk_id, menge, einzelpreis_cent, quelle, monat, angelegt_am)
+           select '${mitglieder[0]}', id, 1, 150, 'theke', '${MONAT}', '${MONAT} 18:00+01' from public.getraenke limit 1;
+         commit;
+         select private.getraenke_abrechnen(private.heute());`, "Getränkemonat abrechnen");
+      const { ausloeser, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.click();
+      await aktion.verliere();
+      await aktion.verliere();
+      await expect(toast(page)).toContainText("Es kam keine Antwort.");
+      await holtDieSeite(page, page.getByRole("button", { name: /März 2021/ }), aktion);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
     });
 
     test("ohne Antwort sagt die Meldung, was ein zweiter Lauf tut, nach einem Nein geht es gleich weiter", async ({ page }) => {

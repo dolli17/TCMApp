@@ -381,6 +381,7 @@ function Jahresbeitraege({
       </div>
 
       <BeitragslaufKarte
+        key={jahr}
         jahr={jahr}
         aktuellesJahr={aktuellesJahr}
         geplant={vorschau.forderungen}
