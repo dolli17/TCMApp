@@ -1222,6 +1222,10 @@ dialog.fenster.blatt.blatt-neu {
   background: var(--surf); padding: 24px; border: 1px solid var(--line); border-radius: 24px;
   font-family: var(--font-text);
 }
+@media (width < 1024px) {
+  /* Am Rechner geöffnet, dann schmal gezogen: Das Blatt bleibt im Bild, statt unter den Plan zu rutschen. */
+  .plan-buehne > dialog.fenster.blatt.blatt-neu:not(:modal) { position: fixed; inset: 0; z-index: 41; }
+}
 @media (min-width: 1024px) {
   .mitglieder-plaetze.neu .plan-buehne > dialog.fenster.blatt.blatt-neu:not(:modal) { max-height: 100%; }
   /* Nicht modal (show): als Spalte rechts neben dem Raster */

@@ -131,6 +131,7 @@ test("wechselt die Breite bei offenem Blatt, bleibt es, wie es aufging", async (
   await breite(page, 820);
   await expect.poll(() => oeffnetEtwas(page, FREMD)).toBe(false);
   await expect(blatt.getByLabel("Grund", { exact: true })).toHaveValue("ZZTest nass");
+  await expect(blatt.getByLabel("Grund", { exact: true }), "das Blatt bleibt im Bild").toBeInViewport({ ratio: 1 });
   await expect(blatt.getByRole("button", { name: "Hierhin umsetzen" })).toBeEnabled();
   await blatt.getByRole("button", { name: "Doch nicht" }).click();
   await blatt.getByRole("button", { name: "Buchung stornieren" }).click();
