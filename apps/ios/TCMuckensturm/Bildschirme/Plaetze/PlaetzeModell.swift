@@ -370,6 +370,8 @@ final class PlaetzeModell {
             let r = await mitLauf(tun)
             if Task.isCancelled { return }
             guard r.ok else { return await scheitere(v, lauf, r, vielleicht, imKopf: imKopf) }
+            // Bestaetigt: Was davor an dieser Buchung offen blieb, zaehlt nicht mehr.
+            if case let .buchung(id)? = ziel { unbeantwortet = unbeantwortet.filter { $0.key.first != AnyHashable(id) } }
             v.gelungen(lauf, ohneHaken: imKopf) { [self] haken in
                 markiert = ziel
                 // Weggewischt, und schon ist ein anderes offen: Das bleibt. Dasselbe geht nach einer Aenderung mit zu, es
@@ -503,15 +505,17 @@ final class PlaetzeModell {
         _ v: Vorgang, _ id: String, alt: Kartenstand, neu: Kartenstand, merke: @escaping (Kartenstand) -> Void
     ) {
         let tag = fenster?.tag ?? datum
-        let mitspieler = alt.besetzungOffen || alt.besetzung != neu.besetzung
+        let mitspieler = !alt.versucht.isEmpty || alt.besetzung != neu.besetzung
         let suche = alt.sucheOffen || alt.suche != neu.suche
         sende(v, ziel: .buchung(id), imKopf: true) { [self] in
             var stand = alt
             defer { merke(stand) }
             if mitspieler {
-                let r = await setzeBesetzung(id, tag: tag, neu.besetzung, vorher: alt.besetzung)
-                stand.besetzungOffen = !r.ok && (alt.besetzungOffen || r.ohneAntwort)
-                if r.ok { stand.besetzung = neu.besetzung }
+                let r = await setzeBesetzung(id, tag: tag, neu.besetzung, &stand)
+                if r.ok {
+                    (stand.besetzung, stand.versucht) = (neu.besetzung, [])
+                    zustand.besetzungOffen.remove(id)
+                }
                 if !r.ok || !suche || Task.isCancelled { return r }
             }
             let erfolg = neu.suche == nil ? "Die Buchung ist nicht mehr ausgeschrieben."
@@ -533,26 +537,27 @@ final class PlaetzeModell {
 
     /**
      * Die Liste ersetzt die ganze Besetzung. Blieb schon ein Versuch ohne Antwort, kommt darum erst der Plan: Hat sich dort
-     * inzwischen jemand ein- oder ausgetragen, geht nichts hinaus.
+     * inzwischen jemand ein- oder ausgetragen, geht nichts hinaus. Bekannt ist nur, was diese Karte zeigt oder selbst
+     * geschickt hat.
      */
-    private func setzeBesetzung(_ id: String, tag: String, _ neu: Besetzung, vorher: Besetzung) async -> PlatzErgebnis {
-        let offen = zustand.besetzungen[id] ?? []
+    private func setzeBesetzung(_ id: String, tag: String, _ neu: Besetzung, _ stand: inout Kartenstand) async -> PlatzErgebnis {
+        let (offen, bekannt) = (zustand.besetzungOffen.contains(id), stand.versucht.union([stand.besetzung]))
         /// nil: Dort steht, was man hier schon kennt.
         func nachsehen() async -> PlatzErgebnis? {
             let jetzt = await plan(tag)?.first { $0.belegungId == id && !Platzplan.namenVerborgen($0) }.map { Besetzung($0) }
-            if jetzt == neu {
-                zustand.besetzungen[id] = nil
-                return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt)
-            }
-            if let jetzt, jetzt == vorher || offen.contains(jetzt) { return nil }
+            if jetzt == neu { return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt) }
+            if let jetzt, bekannt.contains(jetzt) { return nil }
             let vielleicht = jetzt == nil ? "Die Mitspieler sind vielleicht schon gespeichert." : "Die Besetzung hat sich inzwischen geändert."
             return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true, vielleicht: vielleicht)
         }
-        if !offen.isEmpty, let ergebnis = await nachsehen() { return ergebnis }
-        zustand.besetzungen[id] = offen.union([neu])
+        if offen, let ergebnis = await nachsehen() { return ergebnis }
+        zustand.besetzungOffen.insert(id)
         let r = await daten.aendereMitspieler(bookingId: id, mitglieder: neu.mitglieder.sorted(), gaeste: neu.gaeste)
-        if r.ohneAntwort { return await nachsehen() ?? r }
-        zustand.besetzungen[id] = r.ok || offen.isEmpty ? nil : offen
+        if r.ohneAntwort {
+            stand.versucht.insert(neu)
+            return await nachsehen() ?? r
+        }
+        if !offen { zustand.besetzungOffen.remove(id) }
         return r
     }
 

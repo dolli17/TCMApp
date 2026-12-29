@@ -30,8 +30,8 @@ final class PlaetzeZustand {
     /// die Liste mit jedem Reiterwechsel neu entsteht.
     var beitrittUnterwegs = false
     var beitrittUnbeantwortet: Set<String> = []
-    /// Je Buchung die Besetzungen, die ohne Antwort hinausgingen. Hier gelten sie auch fuer die Karte aus "Deine Termine".
-    @ObservationIgnored var besetzungen: [String: Set<Besetzung>] = [:]
+    /// Buchungen, deren Mitspieler ohne Antwort hinausgingen. Hier gilt es auch fuer die Karte aus "Deine Termine".
+    @ObservationIgnored var besetzungOffen: Set<String> = []
 
     func oeffne(_ ziel: PlaetzeZiel) {
         wunsch = nil

@@ -161,6 +161,43 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await sieht("Die Buchung ist umgesetzt.")
     }
 
+    /// Ein bestaetigter Umzug beendet, was davor offen blieb: Das naechste Nein ist wieder ein Nein.
+    func testBestaetigterUmzugBeendetDenVersuchDavor() async {
+        a.setze("tagesplan", Self.plan())
+        a.setze("buchung_umsetzen") { [a] _ in
+            a.setze("tagesplan", .netzfehler(.notConnectedToInternet))
+            return .netzfehler(.networkConnectionLost)
+        }
+        await umsetzen()
+        await sende("Hierhin umsetzen", "buchung_umsetzen")
+        await sieht(Self.umsetzenOffen)
+        a.setze("tagesplan", Self.verlegt(Self.platz5))
+        a.setze("buchung_umsetzen", .leer)
+        await gelesen("Hierhin umsetzen")
+        await rolleZu("Platz 5")
+        XCTAssertTrue(buehne.tippe("Platz 5"))
+        await sende("Hierhin umsetzen", "buchung_umsetzen")
+        await blattZu()
+        await sieht("Die Buchung ist umgesetzt.")
+
+        await erreicht("Neuer Plan") { self.buehne.tippe("Platz 5, 10:00", genau: false) }
+        await erreicht("Umsetzen") { self.frei("Umsetzen") }
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippe("Umsetzen"))
+        await erreicht("Hierhin umsetzen") { self.frei("Hierhin umsetzen") }
+        await buehne.atme(0.6)
+        await rolleZu("Platz 2")
+        XCTAssertTrue(buehne.tippe("Platz 2"))
+        a.setze("buchung_umsetzen") { [a] _ in
+            a.setze("tagesplan", Self.verlegt())
+            return .fehler("22023", "Die Buchung liegt schon dort.")
+        }
+        await sende("Hierhin umsetzen", "buchung_umsetzen")
+        await sieht("Die Buchung liegt schon dort.")
+        XCTAssertTrue(blattOffen)
+        XCTAssertEqual(a.aufrufe("buchung_umsetzen").map { $0.werte["p_platz"] as? String }, [Self.platz2, Self.platz5, Self.platz2])
+    }
+
     /// Nachgesehen wird am Zieltag, nicht am Tag der Buchung.
     func testUmsetzenAufEinenAnderenTag() async {
         a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? .json("[]") : Self.plan() }
@@ -251,14 +288,18 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
 
     /// „Zurueck“ geht waehrend der Anfrage. Das Ergebnis kommt auf der Karte an: Der Grund steht dort, ein Erfolg schliesst sie.
     func testZurueckWaehrendDesUmsetzens() async {
-        for klappt in [false, true] {
+        for (klappt, imGehen) in [(false, false), (false, true), (true, false)] {
             let antwort = warteschlange("buchung_umsetzen", klappt ? .leer : .fehler("P0001", "Das geht nicht mehr."))
             await umsetzen()
             await sende("Hierhin umsetzen", "buchung_umsetzen")
             await erreicht("Eingaben gesperrt") { !self.frei("Platz 5") }
-            await zurueck()
-            XCTAssertFalse(frei("Bearbeiten"), "Solange etwas läuft, geht nichts Zweites hinaus.")
-            antwort.leave()
+            if imGehen {
+                await zurueck(animiert: true) { antwort.leave() }
+            } else {
+                await zurueck()
+                XCTAssertFalse(frei("Bearbeiten"), "Solange etwas läuft, geht nichts Zweites hinaus.")
+                antwort.leave()
+            }
             if klappt {
                 await blattZu()
                 await sieht("Die Buchung ist umgesetzt.")
@@ -269,15 +310,16 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             }
             buehne.raeumeAb()
         }
-        XCTAssertEqual(haptik, [.error, .success])
-        XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, ["Das geht nicht mehr."])
+        XCTAssertEqual(haptik, [.error, .error, .success])
+        XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, ["Das geht nicht mehr.", "Das geht nicht mehr."])
     }
 
     /// Zurueck auf die Karte, wie der Knopf „Zurueck“.
-    private func zurueck(line: UInt = #line) async {
+    private func zurueck(animiert: Bool = false, line: UInt = #line, dabei: () -> Void = {}) async {
         func alle(_ c: UIViewController) -> [UIViewController] { [c] + c.children.flatMap(alle) }
         let leiste = buehne.fenster.rootViewController?.presentedViewController.map(alle)?.lazy.compactMap { $0 as? UINavigationController }.first
-        XCTAssertNotNil(leiste?.popViewController(animated: false), line: line)
+        XCTAssertNotNil(leiste?.popViewController(animated: animiert), line: line)
+        dabei()
         await sieht("Teilen", line: line)
         await buehne.atme(0.5)
     }
@@ -391,7 +433,8 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
 
     /// Dasselbe, wenn man das Blatt schliesst und die Buchung neu oeffnet, auch aus „Deine Termine“.
     func testNachDemWiederoeffnenSiehtErstNach() async throws {
-        for ausTerminen in [false, true] {
+        // Zuletzt kam der erste Versuch doch noch an, die Karte zeigt ihn aber nicht.
+        for (ausTerminen, danach) in [(false, nil), (true, nil), (false, 2)] as [(Bool, Int?)] {
             a.setze("tagesplan", Self.doppel())
             a.setze("meine_buchungen", json: Beispiel.veraendert("meine_buchungen") { zeilen in
                 [zeilen[0].merging(Self.buchung().filter { ["belegung_id", "beginn", "ende"].contains($0.key) }) { $1 }]
@@ -417,12 +460,21 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             await erreicht("Karte") { self.frei("Bearbeiten") }
             await buehne.atme(0.6)
             // Erst nach dem Oeffnen traegt sich Erika ein.
-            a.setze("tagesplan", Self.doppel(dazu: [Self.erika]))
+            a.setze("tagesplan", danach.map { Self.doppel(gaeste: $0) } ?? Self.doppel(dazu: [Self.erika]))
             XCTAssertTrue(buehne.tippe("Bearbeiten"))
             await erreicht("Fertig") { self.frei("Fertig") }
-            await mitGast()
-            XCTAssertTrue(buehne.tippe("Fertig"))
-            await sieht(Self.inzwischen)
+            if danach == nil { await mitGast() } else {
+                await rolleZu("Gast entfernen")
+                XCTAssertTrue(buehne.tippe("Gast entfernen"))
+                await buehne.atme(0.3)
+            }
+            for _ in 1...2 {
+                await gelesen("Fertig")
+                let ergebnisse = haptik.count
+                XCTAssertTrue(buehne.tippe("Fertig"))
+                await erreicht("Ergebnis") { self.haptik.count > ergebnisse }
+                await sieht(Self.inzwischen)
+            }
             XCTAssertEqual(gesendeteGaeste().count, bisher + 1, "aus Terminen: \(ausTerminen)")
             buehne.raeumeAb()
         }
@@ -524,7 +576,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             let danach = Self.doppel(s.nachher)
             a.setze("buchung_suche_setzen") { [a] _ in
                 a.setze("tagesplan", danach)
-                return Self.html
+                return .fehler("P0001", "Das geht nicht mehr.")
             }
             await gelesen("Fertig")
             await sende("Fertig", "buchung_suche_setzen")

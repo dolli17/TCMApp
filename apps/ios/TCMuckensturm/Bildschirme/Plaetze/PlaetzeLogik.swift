@@ -301,8 +301,8 @@ struct Kartenstand: Equatable {
     var besetzung: Besetzung
     /// nil: Es wird niemand gesucht.
     var suche: Suchfilter?
-    /// Ein Versuch blieb ohne Antwort: Dann geht der Teil wieder hinaus, auch wenn man ihn zurueckgestellt hat.
-    var besetzungOffen = false
+    /// Was von hier ohne Antwort hinausging. Der Teil geht dann wieder mit, auch wenn man ihn zurueckgestellt hat.
+    var versucht: Set<Besetzung> = []
     var sucheOffen = false
 }
 

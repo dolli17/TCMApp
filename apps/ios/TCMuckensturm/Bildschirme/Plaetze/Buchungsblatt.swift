@@ -1742,6 +1742,7 @@ private struct UmsetzAnsicht: View {
     /// Fuer welchen Tag schon vorgewaehlt ist.
     @State private var vorgewaehlt: String?
     @State private var grund = ""
+    @State private var liefNoch = false
     @FocusState private var grundFokus: Bool
 
     init(modell: PlaetzeModell, umsetzen: Vorgang, b: TagesBelegung, planTag: String, jetzt: Date, bisher: String) {
@@ -1921,8 +1922,9 @@ private struct UmsetzAnsicht: View {
                 }
             }
         }
-        // Laeuft es noch, meldet die Karte den Ausgang.
-        .onDisappear { if !umsetzen.gesperrt { umsetzen.vergiss() } }
+        // Laeuft es beim Zurueckgehen noch, meldet die Karte den Ausgang.
+        .beimSeitenwechsel { geht, _ in if geht { liefNoch = umsetzen.gesperrt } }
+        .onDisappear { if !liefNoch { umsetzen.vergiss() } }
     }
 
     /// Der gewuenschte Platz, sonst ein anderer als bisher, und dort die gewuenschte, sonst dieselbe Zeit.
