@@ -172,7 +172,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 
 - **Die Kapsel mit Text nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
   `Meldung` (`useMeldung`, an `erfolg`) `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei
-  Stammdaten, Notfallkontakt, Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
+  Stammdaten, Notfallkontakt, Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis, Thekengerät und „Getränk anlegen“
+  (das Blatt bleibt leer für das nächste offen).
 - **Gesehen ist der Erfolg erst, wenn der Haken steht** und die Mitte des Knopfs dabei frei liegt. Sonst sagt es die
   Meldung, ein einziges Mal. `KnopfInhalt` prüft das, wenn das Ergebnis kommt (nach Enter im Feld steht der Knopf oft
   unter der festen Navigation) und noch einmal beim fertigen Haken (gedreht, weggescrollt, etwas liegt darüber): Der
@@ -207,8 +208,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     überschriebe das nächste Speichern, was gerade gespeichert wurde. Der Hook gehört deshalb zum Auslöser, nicht ins Blatt.
     So lange wechselt das Blatt auch die Adresse nicht (`MandatBlatt`): Next verwirft sonst mit der Antwort die neuen Werte.
   - Geht mit einem Fehler die Rückfrage zu, kommt der Grund als Toast (`undToast`): Die Karte dahinter kann weit außerhalb
-    des Bilds liegen. Nur die Kündigung zeigt ihn in ihrer Karte. Mit dem nächsten Ergebnis derselben Karte oder Liste
-    geht dieser Toast, fremde bleiben. Kennt `useAbschluss` den Bereich (`useAbschluss("Anträge")`), gilt das auch nach
+    des Bilds liegen. Nur Kündigung und Abmelden von einer Veranstaltung zeigen ihn in ihrer Karte. Mit dem nächsten
+    Ergebnis derselben Karte oder Liste geht dieser Toast, fremde bleiben. Kennt `useAbschluss` den Bereich (`useAbschluss("Anträge")`), gilt das auch nach
     einem Umweg über eine andere Seite.
   - Der neue Stand ist mit der Antwort schon geladen. Was sich dadurch im Blatt oder in der Karte ändern würde (Knopfname,
     Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
@@ -233,10 +234,18 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht. Tabelle, Leiste und der Hinweis
     über dem Beitragslauf wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht
     anders als sonst (`bewegung.md`, Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
+  - **Veranstaltungen:** Der Haken gilt für das, was der Knopf angekündigt hat, auch für „Auf die Warteliste“. Wird aus der
+    Zusage die Warteliste oder umgekehrt, steht das sofort und ohne Haken da, mit denselben Sätzen wie in den Apps. Kam
+    ein Versuch ohne Antwort doch an, ersetzt das Ergebnis den Grund, sobald der neue Stand es zeigt.
+    In der Verwaltung kommt nach dem Haken der Toast mit der Zahl der Benachrichtigten oder den Gebühren. Ging die Nachricht
+    an die Mitglieder nicht oder vielleicht nicht hinaus, bleibt das als Fehler stehen, denn nachholen lässt sie sich nicht.
+    Das Formular führt danach zur Veranstaltung, Löschen zur Liste, beides nur, wenn niemand schon selbst weiterging. Ihre
+    Aktionen laden deshalb nicht neu: Knöpfe oder Seite wechselten sonst vor dem Haken. Bis die nächste Seite da ist,
+    bleiben die Knöpfe gesperrt, sonst entstünde eine zweite Veranstaltung.
   - Noch mit Toast: Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
-  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag). Der Satz kommt dann auch, wenn die
+  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag, Veranstaltung, Getränk). Der Satz kommt dann auch, wenn die
   Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen und bei Anträgen auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,

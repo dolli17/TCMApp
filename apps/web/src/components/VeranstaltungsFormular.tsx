@@ -1,12 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   EVENT_KINDS, EVENT_KIND_LABEL, eventFormularPruefen, type EventFormular, type EventKind,
 } from "@tcm/core";
 import { veranstaltungSpeichern } from "@/app/admin/veranstaltungen/aktionen";
 import { HinweisFeld } from "@/components/HinweisFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { mitAntwort, Rueckmeldung, toast } from "@/components/Rueckmeldung";
+import { weitergegangen } from "@/instrumentation-client";
+import { useAbschluss } from "@/lib/abschluss";
+import { neuLaden } from "@/lib/finanzen";
 import { KapselFeld } from "./KapselFeld";
 
 /**
@@ -39,29 +44,38 @@ export function VeranstaltungsFormular({
 }) {
   const router = useRouter();
   const [f, setF] = useState<EventFormular>(anfang);
-  const [fehler, setFehler] = useState<string | null>(null);
   // Beim Veröffentlichen alle Mitglieder benachrichtigen - Vorgabe an.
   const [benachrichtigen, setBenachrichtigen] = useState(true);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss("Veranstaltungen");
+  /** Nach dem Haken lädt die Veranstaltung. Bis sie da ist, legte ein zweiter Klick sie noch einmal an. */
+  const [geht, gehe] = useTransition();
+  /** Wie viele benachrichtigt sind, sagt der Toast. Lud die nächste Seite so lange, dass ihn dort niemand mehr liest, kommt er noch einmal. */
+  const gesagt = useRef({ text: "", um: 0 });
+  useEffect(() => () => { const { text, um } = gesagt.current; if (text && Date.now() - um > 2000) toast({ ok: true, text }); }, []);
 
   const setze = <K extends keyof EventFormular>(k: K, v: EventFormular[K]) => setF((alt) => ({ ...alt, [k]: v }));
 
   function absenden(veroeffentlichen: boolean) {
     const r = eventFormularPruefen(f, { id, veroeffentlichen, bisher });
-    if (!r.ok) {
-      setFehler(r.fehler);
-      return;
-    }
-    setFehler(null);
-    starte(async () => {
-      const e = await veranstaltungSpeichern(r.daten, benachrichtigen);
-      if (!e.ok) {
-        setFehler(e.meldung);
-        return;
-      }
-      router.push(detail ?? `/admin/veranstaltungen/${e.id ?? id}`);
-      router.refresh();
-    });
+    if (!r.ok) return setMeldung({ ok: false, text: r.fehler });
+    const vorher = weitergegangen, nachricht = veroeffentlichen && benachrichtigen;
+    // Neu gibt es keinen Schutz vor einer zweiten: Die Datenbank kennt nur, was schon eine Kennung hat.
+    const pruefen = id
+      ? `Deine Eingaben sind vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht${nachricht ? ", die Nachricht geht nur einmal hinaus" : ""}.`
+      : `Sieh zuerst in einem neuen Tab ${veroeffentlichen ? "in der Liste der Veranstaltungen" : "unter „Entwürfe“"} nach: Steht sie dort schon, legt ein zweiter Versuch sie doppelt an${nachricht ? ", und alle bekommen eine zweite Nachricht" : ""}.`;
+    let ziel = "";
+    const weiter = () => {
+      if (weitergegangen === vorher) gehe(() => { router.push(ziel); router.refresh(); });
+    };
+    abschicken(async () => {
+      const e = await mitAntwort(veranstaltungSpeichern(r.daten, nachricht), pruefen);
+      const text = `${r.daten.p_titel}: ${e.meldung}`;
+      if ("id" in e && e.id) ziel = detail ?? `/admin/veranstaltungen/${e.id}`;
+      if (ziel && weitergegangen > vorher) void neuLaden(); // sonst lädt es mit der nächsten Seite
+      if (e.mehr) gesagt.current = { text, um: Date.now() };
+      return { ...e, meldung: text };
+      // Gespeichert, aber die Nachricht ging nicht hinaus: Es geht trotzdem weiter, und der Grund bleibt dort stehen.
+    }, weiter, (fehler) => { setMeldung(ziel ? null : fehler); if (ziel) { weiter(); return toast(fehler); } });
   }
 
   return (
@@ -210,18 +224,22 @@ export function VeranstaltungsFormular({
         </p>
       )}
 
-      {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
+      {meldung && <Rueckmeldung meldung={meldung} rolle="alert" />}
 
       <div className="formular-fuss">
         {entwurf ? (
           <>
-            <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => absenden(false)}>
-              Als Entwurf speichern
+            <button type="button" className="knopf leise" disabled={laeuft || geht} onClick={() => absenden(false)}>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Als Entwurf speichern</KnopfInhalt>
             </button>
-            <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Veröffentlichen</button>
+            <button type="submit" className="knopf haupt" disabled={laeuft || geht}>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird veröffentlicht…">Veröffentlichen</KnopfInhalt>
+            </button>
           </>
         ) : (
-          <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Speichern</button>
+          <button type="submit" className="knopf haupt" disabled={laeuft || geht}>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
+          </button>
         )}
       </div>
     </form>

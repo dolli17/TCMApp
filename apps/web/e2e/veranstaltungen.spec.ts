@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, PERSON_ID, testName, erfolgIn } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, PERSON_ID, testName } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -193,7 +193,7 @@ test.describe("Veranstaltungen verwalten", () => {
     // Spontan mitgeholfen: der Vorstand trägt nach.
     await page.getByLabel("Mitglied nachtragen").fill(ANNA.liste);
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Angemeldet");
+    await expect(page.getByRole("list", { name: "Teilnehmer" }).locator("> li").filter({ hasText: ANNA.anzeige })).toBeVisible();
 
     await nachtragenBeiSchmalemFenster(page);
 
@@ -392,7 +392,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.getByRole("button", { name: "Eine Begleitperson mehr" }).click();
       await page.getByLabel("Bemerkung").fill("vegetarisch");
       await page.getByRole("button", { name: /^Verbindlich anmelden · 25,00/ }).click();
-      await expect(erfolgIn(page)).toContainText("Du bist angemeldet");
+      await expect(page.locator(".event-mein.angemeldet")).toContainText("Du bist angemeldet");
       await expect(page.getByText("Du + 1 Begleitperson")).toBeVisible();
       await expect(page.getByText("2 angemeldet · noch 8 frei")).toBeVisible();
       // Vor dem Lauf: Betrag und Fälligkeit, noch keine Forderung.
@@ -403,7 +403,6 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.getByRole("button", { name: "Anmeldung ändern" }).click();
       await page.getByRole("button", { name: "Eine Begleitperson weniger" }).click();
       await page.getByRole("button", { name: /^Änderung sichern/ }).click();
-      await expect(erfolgIn(page)).toContainText("geändert");
       await expect(page.getByText("Du allein")).toBeVisible();
       await expect(page.locator(".event-mein .betrag")).toContainText("12,50");
 
@@ -439,7 +438,6 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.goto(`/verein/veranstaltungen/${id}`);
       await page.getByRole("button", { name: /^Abmelden \(bis .* kostenlos\)/ }).click();
       await page.getByRole("button", { name: "Ja, abmelden" }).click();
-      await expect(erfolgIn(page)).toContainText("abgemeldet");
       await expect(page.getByRole("heading", { name: "Anmelden" })).toBeVisible();
 
       const mitglied = await alsKonto(NUTZER.mitglied);

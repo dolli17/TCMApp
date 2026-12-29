@@ -2,23 +2,26 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import type { EventStatus } from "@tcm/core";
 import {
   veranstaltungAbsagen, veranstaltungLoeschen, veranstaltungVeroeffentlichen,
 } from "@/app/admin/veranstaltungen/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "./Rueckfrage";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
+import { weitergegangen } from "@/instrumentation-client";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { mitNeuemStand } from "@/lib/finanzen";
 
 /**
  * Die Knöpfe im Kopf einer Veranstaltung: Bearbeiten, Liste exportieren,
  * Veröffentlichen, Absagen, Löschen. Absagen und Löschen fragen einmal nach -
- * im Knopf selbst, nicht in einem Browser-Dialog.
+ * im Knopf selbst, nicht in einem Browser-Dialog. Jede Meldung nennt den Titel: Wer schon weiter ist, liest sie woanders.
  */
-export function VeranstaltungsAktionen({
-  id, status, loeschbar, liste,
-}: {
+export function VeranstaltungsAktionen({ id, titel, liste, ...neu }: {
   id: string;
+  titel: string;
   liste: string;
   status: EventStatus;
   /** Entwurf ohne Anmeldungen */
@@ -26,24 +29,35 @@ export function VeranstaltungsAktionen({
 }) {
   const router = useRouter();
   const [frage, setFrage] = useState<"absagen" | "loeschen" | null>(null);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [benachrichtigen, setBenachrichtigen] = useState(true);
-  const [laeuft, starte] = useTransition();
+  const { meldung, laeuft, abschicken } = useAbschluss("Veranstaltungen");
+  const { status, loeschbar } = useGehalten(neu, meldung);
+  const zu = () => setFrage(null);
 
-  function tue(was: "veroeffentlichen" | "absagen" | "loeschen") {
-    starte(async () => {
-      const e = was === "veroeffentlichen"
-        ? await veranstaltungVeroeffentlichen(id, benachrichtigen)
-        : was === "absagen" ? await veranstaltungAbsagen(id) : await veranstaltungLoeschen(id);
-      setFrage(null);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok && was === "loeschen") router.push(liste);
-      else router.refresh();
-    });
+  const tue = (aktion: () => Promise<Ergebnis>, pruefen: string, sonst?: (fehler: Meldung) => number) => abschicken(async () => {
+    const e = await mitNeuemStand(aktion(), pruefen);
+    return { ...e, meldung: `${titel}: ${e.meldung}` };
+  }, zu, sonst);
+
+  // Gelöscht gibt es diese Seite nicht mehr: Ist die Rückfrage zu, geht es zur Liste, außer jemand ging schon selbst weiter.
+  const [geloescht, setGeloescht] = useState<number | null>(null);
+  useEffect(() => {
+    if (frage || geloescht !== weitergegangen) return;
+    router.push(liste);
+    router.refresh();
+  }, [frage, geloescht]);
+  function loeschen() {
+    const vorher = weitergegangen;
+    tue(async () => {
+      const e = await veranstaltungLoeschen(id);
+      if (e.ok) setGeloescht(vorher);
+      return e;
+    }, "Steht der Entwurf nicht mehr in der Liste, ist er gelöscht.", undToast(zu));
   }
+  const ruht = laeuft || geloescht !== null;
 
   return (
-    <div className="veranstaltung-aktionen">
+    <section className="veranstaltung-aktionen">
       <div className="knopfreihe">
         <span className={`statusmarke ${status === "veroeffentlicht" ? "gruen" : status === "entwurf" ? "grau" : "rot"}`}>
           {status === "veroeffentlicht" ? "Veröffentlicht" : status === "entwurf" ? "Entwurf" : "Abgesagt"}
@@ -57,34 +71,53 @@ export function VeranstaltungsAktionen({
               <input type="checkbox" role="switch" className="schalter-feld" checked={benachrichtigen} onChange={(e) => setBenachrichtigen(e.target.checked)} />
               <span>Mitglieder benachrichtigen</span>
             </label>
-            <button data-laden type="button" className="knopf haupt" disabled={laeuft} onClick={() => tue("veroeffentlichen")}>
-              Veröffentlichen
+            <button
+              type="button" className="knopf haupt" disabled={ruht}
+              onClick={() => tue(
+                () => veranstaltungVeroeffentlichen(id, benachrichtigen),
+                `Steht dort „Veröffentlicht“, hat es geklappt${benachrichtigen ? ", nur die Nachricht an die Mitglieder ging vielleicht nicht hinaus" : ""}.`,
+              )}
+            >
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird veröffentlicht…">Veröffentlichen</KnopfInhalt>
             </button>
           </>
         )}
         {status === "veroeffentlicht" && frage !== "absagen" && (
-          <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => setFrage("absagen")}>
+          <button type="button" className="knopf leise" onClick={() => setFrage("absagen")} {...gesperrt(ruht)}>
             Absagen
           </button>
         )}
         {loeschbar && frage !== "loeschen" && (
-          <button data-laden type="button" className="knopf gefahr-leise" disabled={laeuft} onClick={() => setFrage("loeschen")}>
+          <button type="button" className="knopf gefahr-leise" onClick={() => setFrage("loeschen")} {...gesperrt(ruht)}>
             Löschen
           </button>
         )}
       </div>
       {frage && (
-        <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(null)}>
+        <Rueckfrage name="Rückfrage" onAbbrechen={zu}>
           <span>
             {frage === "absagen"
               ? "Absagen? Offene Gebühren werden storniert; was schon bezahlt oder im Einzug ist, bleibt stehen. Angemeldete und Wartende bekommen eine Nachricht."
               : "Den Entwurf endgültig löschen?"}
           </span>
           <span className="knopfreihe">
-            <button data-laden type="button" className="knopf gefahr klein" disabled={laeuft} onClick={() => tue(frage)}>
-              {frage === "absagen" ? "Ja, absagen" : "Ja, löschen"}
-            </button>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(null)}>
+            {frage === "absagen" ? (
+              <button
+                type="button" className="knopf gefahr klein" disabled={laeuft}
+                onClick={() => tue(
+                  () => veranstaltungAbsagen(id),
+                  "Steht dort „Abgesagt“, hat es geklappt. Sieh dann in den Finanzen nach, ob noch Gebühren zu erstatten sind.",
+                  undToast(zu),
+                )}
+              >
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird abgesagt…">Ja, absagen</KnopfInhalt>
+              </button>
+            ) : (
+              <button type="button" className="knopf gefahr klein" disabled={laeuft} onClick={loeschen}>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gelöscht…">Ja, löschen</KnopfInhalt>
+              </button>
+            )}
+            <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft, meldung)}>
               Abbrechen
             </button>
           </span>
@@ -93,6 +126,6 @@ export function VeranstaltungsAktionen({
       {meldung && (
         <Rueckmeldung meldung={meldung} />
       )}
-    </div>
+    </section>
   );
 }

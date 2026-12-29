@@ -75,7 +75,7 @@ export default async function VeranstaltungSeite({ params, searchParams }: {
             {e.stand === "veroeffentlicht" && <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>} {unter}
           </p>
         </div>
-        <VeranstaltungsAktionen liste={veranstaltungsLink(filter)} id={id} status={e.stand} loeschbar={e.stand === "entwurf" && teilnehmer.length === 0} />
+        <VeranstaltungsAktionen liste={veranstaltungsLink(filter)} id={id} titel={e.titel} status={e.stand} loeschbar={e.stand === "entwurf" && teilnehmer.length === 0} />
       </header>
 
       <nav className="va-reiter" aria-label="Ansicht">
