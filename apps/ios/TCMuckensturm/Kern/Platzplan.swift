@@ -4,9 +4,8 @@
  * Portierung aus packages/core/src: courtStatus.ts (courtStatusAt),
  * freeSlots.ts (freeSlotsOfDay, freeGaps, startInGap, occupancyLabel),
  * home.ts (blockingLabel, namenVerborgen) und booking.ts (bookingActions, checkPlayers,
- * missingPlayers, otherPlayersLabel, umsetzZiele). Gerechnet wird in
- * Europe/Berlin (Zeit). Gepruefte Faelle: packages/core/golden/<funktion>.json
- * (KernGoldenTests).
+ * missingPlayers, otherPlayersLabel). Gerechnet wird in Europe/Berlin (Zeit).
+ * Gepruefte Faelle: packages/core/golden/<funktion>.json (KernGoldenTests).
  *
  * Wie ueberall gilt: Durchgesetzt werden die Regeln nur in den RPCs. Die App
  * blendet nur aus, was die Datenbank ohnehin ablehnen wuerde.
@@ -20,11 +19,6 @@ protocol PlanSlot: BelegterSlot, Belegungsmerkmale {
     var artName: String? { get }
     var bucherId: String? { get }
     var bucherName: String? { get }
-}
-
-/// Eine Belegung mit Kennung - fuers Umsetzen (UmsetzBuchung).
-protocol BuchungsSlot: BelegterSlot {
-    var belegungId: String { get }
 }
 
 enum CourtStatusKind: String, Sendable, Codable {
@@ -93,12 +87,6 @@ struct BookingTypeInfo: Equatable, Sendable {
     let minPlayers: Int
     let maxPlayers: Int
     let requiresPartner: Bool
-}
-
-struct UmsetzZiel: Equatable, Sendable {
-    let courtId: String
-    /// Startzeit in Minuten seit Mitternacht (Berlin)
-    let minute: Int
 }
 
 enum Platzplan {
@@ -421,61 +409,6 @@ enum Platzplan {
             return "„\(type.name)“ erlaubt höchstens \(type.maxPlayers) Spieler."
         }
         return nil
-    }
-
-    /**
-     * Wohin laesst sich eine Buchung umsetzen? Dieselbe Frei-Regel wie
-     * canStartAt, ohne die Buchung selbst; die Dauer bleibt. Eine laufende
-     * Buchung wechselt nur den Platz, eine vergangene hat keine Ziele. Den
-     * Buchungsvorlauf gibt es beim Umsetzen nicht.
-     */
-    static func umsetzZiele<B: BuchungsSlot, T: BuchungsSlot>(
-        booking: B,
-        day: String,
-        courtIds: [String],
-        openingMinutes: Int,
-        closingMinutes: Int,
-        slotMinutes: Int,
-        occupied: [T],
-        now: Date = Date()
-    ) -> [UmsetzZiel] {
-        guard let beginn = Zeit.datum(booking.beginn), let ende = Zeit.datum(booking.ende), ende > now else { return [] }
-
-        let dauer = jsRound(ende.timeIntervalSince(beginn) / 60)
-        let andere = occupied.filter { $0.belegungId != booking.belegungId }
-        var out: [UmsetzZiel] = []
-
-        if beginn <= now {
-            guard day == Zeit.berlinDay(beginn) else { return [] }
-            let minute = Zeit.minutesOf(booking.beginn)
-            for courtId in courtIds where courtId != booking.platzId {
-                // Die Zeit steht schon fest: nur ob der Platz frei ist.
-                let frei = Belegung.canStartAt(
-                    day: day, courtId: courtId, minute: minute, durationMinutes: dauer,
-                    closingMinutes: Int.max / 2, occupied: andere, now: beginn
-                )
-                if frei { out.append(UmsetzZiel(courtId: courtId, minute: minute)) }
-            }
-            return out
-        }
-
-        // Das Raster zaehlt wie in der Datenbank ab Mitternacht, nicht ab Oeffnung.
-        let erste = Int((Double(openingMinutes) / Double(slotMinutes)).rounded(.up)) * slotMinutes
-        for courtId in courtIds {
-            var minute = erste
-            while minute + dauer <= closingMinutes {
-                let dortSchon = courtId == booking.platzId && Zeit.berlinTime(day: day, minutes: minute) == beginn
-                if !dortSchon {
-                    let frei = Belegung.canStartAt(
-                        day: day, courtId: courtId, minute: minute, durationMinutes: dauer,
-                        closingMinutes: closingMinutes, occupied: andere, now: now
-                    )
-                    if frei { out.append(UmsetzZiel(courtId: courtId, minute: minute)) }
-                }
-                minute += slotMinutes
-            }
-        }
-        return out
     }
 
     // MARK: - apps/mobile/src/lib/plan.ts

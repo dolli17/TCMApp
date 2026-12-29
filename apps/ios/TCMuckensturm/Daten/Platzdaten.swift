@@ -13,7 +13,7 @@
 import Foundation
 import Supabase
 
-extension TagesBelegung: PlanSlot, BuchungsSlot, Identifiable {
+extension TagesBelegung: PlanSlot, Identifiable {
     var id: String { belegungId }
 }
 
@@ -92,7 +92,6 @@ struct Platzdaten: Sendable {
 
     static let gebucht = "Platz gebucht."
     static let eingetragen = "Du bist eingetragen. Viel Spaß!"
-    static let umgesetzt = "Die Buchung ist umgesetzt."
     static let besetzt = "Mitspieler aktualisiert."
 
     /// Fuehrt eine schreibende RPC aus. Glaubt nur der Datenbank und trennt ihr Nein von einer fehlenden Antwort.
@@ -153,19 +152,15 @@ struct Platzdaten: Sendable {
         ])
     }
 
-    private func mitGrund(_ id: String, _ grund: String?) -> RpcParameter {
-        var p: RpcParameter = ["p_id": .string(id)]
-        p.wennDa("p_grund", Platzplan.nichtLeer(grund))
-        return p
-    }
-
-    func storniereBuchung(_ bookingId: String, grund: String?) async -> PlatzErgebnis {
-        await versuche("Buchung storniert.", "buchung_stornieren", mitGrund(bookingId, grund))
+    func storniereBuchung(_ bookingId: String) async -> PlatzErgebnis {
+        await versuche("Buchung storniert.", "buchung_stornieren", ["p_id": .string(bookingId)])
     }
 
     /// Ein Serientermin faellt aus, die Serie bleibt.
     func sageSerienterminAb(_ bookingId: String, grund: String?) async -> PlatzErgebnis {
-        await versuche("Der Termin ist abgesagt.", "serientermin_absagen", mitGrund(bookingId, grund))
+        var p: RpcParameter = ["p_id": .string(bookingId)]
+        p.wennDa("p_grund", Platzplan.nichtLeer(grund))
+        return await versuche("Der Termin ist abgesagt.", "serientermin_absagen", p)
     }
 
     /// Eine Sperrung aufheben (sperrung_aufheben, nur mit Platzrechten).
@@ -200,16 +195,6 @@ struct Platzdaten: Sendable {
     }
 
     // MARK: Platzrechte
-
-    /// Auf einen anderen Platz, Tag oder Beginn (buchung_umsetzen), nur mit Platzrechten.
-    func setzeUm(bookingId: String, platzId: String, tag: String, minute: Int, grund: String?) async -> PlatzErgebnis {
-        var p: RpcParameter = [
-            "p_id": .string(bookingId), "p_platz": .string(platzId),
-            "p_beginn": .string(Zeit.iso(Zeit.berlinTime(day: tag, minutes: minute))),
-        ]
-        p.wennDa("p_grund", Platzplan.nichtLeer(grund))
-        return await versuche(Self.umgesetzt, "buchung_umsetzen", p)
-    }
 
     private func sperrParameter(id: String?, platzIds: [String], von: Date, bis: Date, typCode: String, grund: String, verdraengen: Bool) -> RpcParameter {
         var p: RpcParameter = [

@@ -62,6 +62,35 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(Set(a.rpcs), ["meine_buchungen", "offene_spiele", "meine_ungelesenen", "plaetze_aktiv", "buchungsregeln"])
     }
 
+    /// Zwei Gaeste heissen beide "Gast". Auf der Karte stehen so viele Kreise wie bei zwei verschiedenen Namen mit G.
+    func testSpieleMitZweiGaesten() async throws {
+        let a = Attrappe()
+        let sitzung = a.sitzung()
+        sitzung.starten()
+        let da = await buehne.warte { sitzung.ich != nil }
+        XCTAssertTrue(da)
+        for (rpc, andere, spieler) in [("meine_buchungen", "offene_spiele", ["Noah Brandt"]), ("offene_spiele", "meine_buchungen", [])] {
+            a.setze(andere, json: "[]")
+            var bilder: [Data?] = []
+            for zweiter in ["Gustav", "Gast"] {
+                a.setze(rpc, json: Beispiel.veraendert(rpc) { zeilen in
+                    zeilen.filter { $0["bucher_name"] as? String == "Julia Stein" }
+                        .map { $0.merging(["spieler": spieler + ["Gast", zweiter], "frei": 1]) { $1 } }
+                })
+                let zustand = PlaetzeZustand()
+                zustand.sicht = .spiele
+                buehne.zeige(PlaetzeBildschirm().environment(zustand).environment(sitzung))
+                let fehlt = await buehne.warteAuf(["Julia Stein"])
+                XCTAssertEqual(fehlt, [], rpc)
+                await buehne.atme(0.6)
+                let bild = buehne.bild()
+                haengeAn(bild, name: "plaetze-spiele-zwei-gaeste-\(rpc)-\(zweiter)")
+                bilder.append(bild.pngData())
+            }
+            XCTAssertTrue(bilder[0] == bilder[1], "\(rpc): Es fehlt ein Kreis.")
+        }
+    }
+
     func testSpieleOffeneZuerst() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele-offen", schemata: [.hell], erwartet: ["Julia Stein"]) { plaetze(a, .spiele, offeneZuerst: true) }
@@ -322,11 +351,46 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         await blatt("plaetze-serientermin", m, .verwalten(belegung: b, platzName: "Platz 8", tag: m.datum), erwartet: ["Platz 8", "Jugendtraining"], schemata: [.hell])
     }
 
-    /// Fremde Buchung mit Platzrechten: Umsetzen und Stornieren mit Grund.
+    /// Fremde Buchung mit Platzrechten: wie fuer alle anderen, mitspielen, solange gesucht wird, nach Spielbeginn nichts mehr.
     func testBlattFremdeBuchungMitPlatzrechten() async throws {
-        let m = await modell(Attrappe(), platzrechte: true)
-        let b = try belegung(m, "0002")
-        await blatt("plaetze-fremde-buchung", m, .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum), erwartet: ["Platz 2", "Julia Stein", "Umsetzen"])
+        let a = Attrappe()
+        let beginn = Date() - 600
+        for (name, angebot, laeuft) in [
+            ("plaetze-fremde-buchung", "Mitspielen", false),
+            ("plaetze-fremde-buchung-laeuft", "Die Spielzeit läuft bereits, ändern geht nicht mehr.", true),
+        ] {
+            if laeuft {
+                a.setze("tagesplan", json: Beispiel.veraendert("tagesplan") { zeilen in
+                    zeilen.map { $0.merging(["beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600)]) { $1 } }
+                })
+            }
+            let m = await modell(a, platzrechte: true)
+            let b = try belegung(m, "0002")
+            await blatt(
+                name, m, .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum), erwartet: ["Platz 2", "Julia Stein", angebot],
+                nicht: ["Umsetzen", "Bearbeiten", "Buchung stornieren", "Platzrechten"], schemata: [.hell]
+            )
+        }
+    }
+
+    /// Zwei Gaeste heissen beide "Gast". Jeder bekommt seinen Kreis und zaehlt mit.
+    func testBlattFremdesDoppelMitZweiGaesten() async throws {
+        let a = Attrappe()
+        for (name, spieler, frei, dabei) in [
+            ("plaetze-zwei-gaeste", ["Jan Bauer", "Gast", "Gast"], 0, "4 von 4 dabei"),
+            ("plaetze-zwei-gaeste-gesucht", ["Gast", "Gast"], 1, "3 von 4 dabei"),
+        ] {
+            a.setze("tagesplan", json: Beispiel.veraendert("tagesplan") { zeilen in
+                zeilen.map { $0.merging(["spieler": spieler, "frei": frei, "sucht_mitspieler": frei > 0]) { $1 } }
+            })
+            let m = await modell(a)
+            let b = try belegung(m, "0002")
+            await pruefe(name, schemata: [.hell], erwartet: ["Platz 2", dabei], danach: { buehne in
+                XCTAssertEqual(buehne.texte().count { $0 == "Gast" }, 2, name)
+            }) {
+                Buchungsblatt(modell: m, fenster: .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum))
+            }
+        }
     }
 
     /// Schlaegt eine Aktion fehl, steht der Satz der Datenbank im Blatt.
@@ -402,7 +466,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let b = try belegung(m, "0001")
         m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
         let (vorgang, geladen) = (Vorgang(), a.aufrufe("tagesplan").count)
-        m.stornieren(vorgang, b.belegungId, grund: "")
+        m.stornieren(vorgang, b.belegungId)
         let haken = await warte { vorgang.bestaetigt }
         XCTAssertTrue(haken, "Der Knopf zeigt den Haken nicht")
         m.schliesseFenster()

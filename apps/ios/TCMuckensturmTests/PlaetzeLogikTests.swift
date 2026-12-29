@@ -201,8 +201,6 @@ final class PlaetzeLogikTests: XCTestCase {
         let v = Verwalten(b, darfPlaetze: false, jetzt: jetzt)
         XCTAssertTrue(v.darfVerwalten)
         XCTAssertFalse(v.kannMitspielen)
-        XCTAssertFalse(v.kannUmsetzen)
-        XCTAssertFalse(v.grundNoetig)
         XCTAssertEqual(v.untertitel, "Einzel · gebucht von dir")
         XCTAssertEqual(v.stornoText(bestaetigen: false), "Buchung stornieren")
         XCTAssertEqual(v.stornoText(bestaetigen: true), "Wirklich stornieren")
@@ -221,44 +219,52 @@ final class PlaetzeLogikTests: XCTestCase {
         let dabei = try belegung(["sucht_mitspieler": true, "frei": 1, "bin_dabei": true])
         XCTAssertFalse(Verwalten(dabei, darfPlaetze: false, jetzt: jetzt).kannMitspielen)
         XCTAssertTrue(Verwalten(dabei, darfPlaetze: false, jetzt: jetzt).kannAustragen)
-        // Mit Platzrechten storniert man die Buchung, statt sich auszutragen.
-        XCTAssertFalse(Verwalten(dabei, darfPlaetze: true, jetzt: jetzt).kannAustragen)
+    }
+
+    /// Ob fremd, dabei oder eigen, vor und nach Spielbeginn: An einer Buchung aendern Platzrechte nichts.
+    func testBuchungMitPlatzrechtenWieFuerAlle() throws {
+        let faelle: [[String: Any?]] = [
+            ["bucher_name": "Eva Muster"], ["bucher_name": "Eva Muster", "sucht_mitspieler": true, "frei": 1], ["bin_dabei": true], ["ist_eigene": true],
+        ]
+        for felder in faelle {
+            let b = try belegung(felder)
+            for um in [jetzt, Zeit.datum("2026-10-29T16:30:00Z")!] {
+                XCTAssertEqual(Verwalten(b, darfPlaetze: true, jetzt: um), Verwalten(b, darfPlaetze: false, jetzt: um), "\(felder) um \(um)")
+            }
+        }
     }
 
     func testPlatzrechte() throws {
-        let fremd = try belegung(["bucher_name": "Eva Muster", "art_name": "Einzel"])
-        let v = Verwalten(fremd, darfPlaetze: true, jetzt: jetzt)
-        XCTAssertTrue(v.darfVerwalten)
-        XCTAssertTrue(v.kannUmsetzen)
-        XCTAssertTrue(v.grundNoetig)
-
         let sperre = try belegung(["sorte": "sperrung", "art_name": "Platzpflege", "titel": "Regen"])
         let s = Verwalten(sperre, darfPlaetze: true, jetzt: jetzt)
         XCTAssertTrue(s.nurStorno)
+        XCTAssertTrue(s.darfVerwalten)
         XCTAssertTrue(s.kannSperreAendern)
-        XCTAssertFalse(s.kannUmsetzen)
-        XCTAssertFalse(s.grundNoetig)
-        XCTAssertFalse(s.grundFeld)
         XCTAssertEqual(s.untertitel, "Gesperrt · Platzpflege")
         XCTAssertEqual(s.stornoText(bestaetigen: false), "Sperrung aufheben")
 
         let training = try belegung(["sorte": "sperrung", "serie_id": "s1", "titel": "Training", "art_name": "Training"])
         let t = Verwalten(training, darfPlaetze: true, jetzt: jetzt)
         XCTAssertTrue(t.serientermin)
+        XCTAssertTrue(t.darfVerwalten)
         XCTAssertFalse(t.kannSperreAendern)
-        XCTAssertTrue(t.grundFeld)
         XCTAssertEqual(t.untertitel, "Training · Serientermin")
         XCTAssertEqual(t.stornoText(bestaetigen: false), "Fällt diese Woche aus")
         XCTAssertEqual(t.stornoText(bestaetigen: true), "Termin wirklich absagen")
+        XCTAssertFalse(Verwalten(training, darfPlaetze: false, jetzt: jetzt).darfVerwalten)
     }
 
     func testNachBeginn() throws {
-        // Laeuft seit 14:30 Berlin: der Bucher darf nichts mehr, Platzrechte schon.
+        // Laeuft seit 14:30 Berlin: An der Buchung geht nichts mehr.
         let b = try belegung(["ist_eigene": true, "beginn": "2026-10-29T13:30:00Z", "ende": "2026-10-29T14:30:00Z"])
         XCTAssertFalse(Verwalten(b, darfPlaetze: false, jetzt: jetzt).darfVerwalten)
         XCTAssertTrue(Verwalten(b, darfPlaetze: false, jetzt: jetzt).laeuftSchon)
-        XCTAssertTrue(Verwalten(b, darfPlaetze: true, jetzt: jetzt).darfVerwalten)
-        XCTAssertTrue(Verwalten(b, darfPlaetze: true, jetzt: jetzt).kannUmsetzen)
+        // Eine laufende Sperrung laesst sich noch aendern und aufheben, ein laufender Serientermin absagen.
+        let laufend: [String: Any?] = ["sorte": "sperrung", "beginn": "2026-10-29T13:30:00Z", "ende": "2026-10-29T14:30:00Z"]
+        let sperre = Verwalten(try belegung(laufend), darfPlaetze: true, jetzt: jetzt)
+        XCTAssertTrue(sperre.darfVerwalten)
+        XCTAssertTrue(sperre.kannSperreAendern)
+        XCTAssertTrue(Verwalten(try belegung(laufend.merging(["serie_id": "s1"]) { $1 }), darfPlaetze: true, jetzt: jetzt).darfVerwalten)
         // Austragen geht nur bis Spielbeginn.
         let dabei = try belegung(["bin_dabei": true, "beginn": "2026-10-29T13:30:00Z", "ende": "2026-10-29T14:30:00Z"])
         XCTAssertFalse(Verwalten(dabei, darfPlaetze: false, jetzt: jetzt).kannAustragen)
@@ -301,7 +307,6 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertTrue(v.namenVerborgen)
         XCTAssertFalse(v.darfVerwalten)
         XCTAssertFalse(v.kannMitspielen)
-        XCTAssertFalse(v.kannUmsetzen)
         XCTAssertFalse(Verwalten(try ohneNamen(["ist_eigene": true]), darfPlaetze: false, jetzt: jetzt).namenVerborgen)
         XCTAssertEqual(Verwalten(try ohneNamen(["art_name": nil]), darfPlaetze: false, jetzt: jetzt).untertitel, "Gebucht")
         // Mit Namen bleibt die Zeile, wie sie war.

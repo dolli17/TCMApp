@@ -314,10 +314,10 @@ extension Kartenstand {
 /**
  * Was das Blatt an einer bestehenden Belegung anbietet (VerwaltenInhalt).
  *
- * Drei Rollen an demselben Blatt: der Bucher verwaltet, wer Platzrechte hat,
- * verwaltet fremd, und wer nur eingeladen ist, kann ausschliesslich
- * mitspielen. Ab Spielbeginn bleibt nur, wer Platzrechte hat - so eng wie
- * die RPCs (bookingActions).
+ * Eine Buchung verwaltet nur, wer sie gebucht hat, und nur bis Spielbeginn;
+ * alle anderen koennen mitspielen oder sich austragen (bookingActions). Die
+ * Platzrechte zaehlen hier nur fuer Sperrungen und Serientermine: Fremde
+ * Buchungen verwaltet man im Web.
  */
 struct Verwalten: Equatable {
     /// Eine Sperrung (auch ein Serientermin): nur aufheben bzw. absagen.
@@ -325,15 +325,12 @@ struct Verwalten: Equatable {
     /// Training einer Serie: faellt ueber serientermin_absagen aus.
     let serientermin: Bool
     let laeuftSchon: Bool
-    /// Stornieren und Mitspieler aendern
+    /// Die eigene Buchung stornieren und ihre Mitspieler aendern, eine Sperrung aufheben oder einen Serientermin absagen
     let darfVerwalten: Bool
     let kannMitspielen: Bool
-    /// Sich als Mitspieler austragen; wer die Buchung verwaltet, storniert stattdessen (wie im Web).
+    /// Sich als Mitspieler austragen
     let kannAustragen: Bool
-    let kannUmsetzen: Bool
     let kannSperreAendern: Bool
-    /// Nur beim Storno einer fremden Buchung ist ein Grund Pflicht.
-    let grundNoetig: Bool
     /// Fremde Buchung ohne sichtbare Namen (Platzplan.namenVerborgen): keine Spieler zeigen.
     let namenVerborgen: Bool
     /// Die Zeile unter dem Titel: "Doppel · gebucht von dir", "Gebucht · Doppel" (Namen verborgen), "Gesperrt · Platzpflege", "Training · Serientermin"
@@ -343,18 +340,15 @@ struct Verwalten: Equatable {
         nurStorno = b.sorte == "sperrung"
         serientermin = !(b.serieId ?? "").isEmpty
         let beginn = Zeit.datum(b.beginn) ?? .distantPast
-        let ende = Zeit.datum(b.ende) ?? .distantPast
         laeuftSchon = beginn <= jetzt
         let darf = Platzplan.bookingActions(
             startsAt: b.beginn, own: b.istEigene == true, joined: b.binDabei == true, partnerWanted: b.suchtMitspieler == true,
-            free: b.frei, managesCourts: darfPlaetze, now: jetzt
+            free: b.frei, now: jetzt
         )
-        darfVerwalten = darf.cancel
+        darfVerwalten = nurStorno ? darfPlaetze : darf.cancel
         kannMitspielen = darf.join
-        kannAustragen = darf.leave && !darf.cancel
-        kannUmsetzen = darfPlaetze && b.sorte == "buchung" && !serientermin && ende > jetzt
+        kannAustragen = darf.leave
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
-        grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"
 
         // Die eigene Rolle geht vor, wie in occupancyLabel.
         namenVerborgen = Startseite.occupancyKind(b) != .eigen && Platzplan.namenVerborgen(b)
@@ -378,9 +372,6 @@ struct Verwalten: Equatable {
         }
         return serientermin ? "Fällt diese Woche aus" : nurStorno ? "Sperrung aufheben" : "Buchung stornieren"
     }
-
-    /// Ein Grundfeld gibt es beim Absagen eines Serientermins und beim Stornieren einer Buchung.
-    var grundFeld: Bool { serientermin || !nurStorno }
 
     /// "Hier wird noch ein Mitspieler gesucht." bzw. "… werden noch 2 Mitspieler …", dazu "Eingeschränkt: LK 10–16 · Herren."
     static func suchtText(_ b: TagesBelegung) -> String? {

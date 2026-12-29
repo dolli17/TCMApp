@@ -306,7 +306,6 @@ private struct TerminZeile: View {
     var body: some View {
         let kachel = DatumKachel.wochentag(b.beginn)
         let mit = HomeLogik.mitNamen(b, ich: ich)
-            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         Button(action: oeffnen) {
             HStack(alignment: .top, spacing: 14) {
                 DatumKachel(oben: kachel.oben, tag: kachel.tag, groesse: 52, grund: Farbe.blueSoft)
@@ -459,8 +458,7 @@ private struct OffeneSpielZeile: View {
     var body: some View {
         let text = SpieleLogik.offenesSpielText(o, eigene: eigene)
         let wann = HomeLogik.offenesSpielWann(o, jetzt: jetzt)
-        // Ohne Doppelte: players kann den Bucher schon enthalten.
-        let leute = SpieleLogik.leute(o).filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let leute = SpieleLogik.leute(o).filter { !$0.isEmpty }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {

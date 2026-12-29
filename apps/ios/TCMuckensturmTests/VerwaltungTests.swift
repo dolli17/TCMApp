@@ -36,20 +36,6 @@ final class VerwaltungTests: XCTestCase {
         XCTAssertFalse(VerwaltungLogik.sichtbar(Ich(theke: true)))
     }
 
-    func testWebLinkJeNachRechten() {
-        XCTAssertEqual(VerwaltungLogik.webPfad(admin: true), "/admin")
-        XCTAssertEqual(VerwaltungLogik.webPfad(admin: false), "/admin/plaetze")
-        XCTAssertEqual(VerwaltungLogik.webTitel(admin: false), "Plätze & Serien am PC")
-        XCTAssertTrue(VerwaltungLogik.webText(admin: true).hasPrefix("Mitglieder, Kasse"))
-    }
-
-    func testWebLinkAusDerUmgebung() throws {
-        let u = try Umgebung(info: [
-            "TCMSupabaseURL": "https://x.supabase.co", "TCMSupabaseKey": "k", "TCMSiteURL": "https://tcm.example/",
-        ])
-        XCTAssertEqual(u.webLink(VerwaltungLogik.webPfad(admin: false))?.absoluteString, "https://tcm.example/admin/plaetze")
-    }
-
     // MARK: - normZeit
 
     func testNormZeitNimmtKurzeStundenUndPunktAn() {

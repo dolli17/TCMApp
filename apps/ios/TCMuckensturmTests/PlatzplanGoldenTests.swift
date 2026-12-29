@@ -26,7 +26,7 @@ final class PlatzplanGoldenTests: XCTestCase {
         try XCTUnwrap(Zeit.datum(iso), iso)
     }
 
-    /// Eine Belegung, wie die Golden Files sie schreiben (CourtSlot, UmsetzBuchung).
+    /// Eine Belegung, wie die Golden Files sie schreiben (CourtSlot).
     struct Slot: Decodable, Equatable, PlanSlot {
         let platzId: String
         let beginn: String
@@ -46,16 +46,6 @@ final class PlatzplanGoldenTests: XCTestCase {
             case platzId = "platz_id", istEigene = "ist_eigene", binDabei = "bin_dabei"
             case suchtMitspieler = "sucht_mitspieler", serieId = "serie_id", artName = "art_name"
             case bucherId = "bucher_id", bucherName = "bucher_name"
-        }
-    }
-
-    struct UmsetzSlot: Decodable, BuchungsSlot {
-        let belegungId: String
-        let platzId: String
-        let beginn: String
-        let ende: String
-        enum CodingKeys: String, CodingKey {
-            case belegungId = "belegung_id", platzId = "platz_id", beginn, ende
         }
     }
 
@@ -270,28 +260,6 @@ final class PlatzplanGoldenTests: XCTestCase {
         struct In: Decodable { let type: Art }
         for f in try faelle("otherPlayersLabel", In.self, String.self) {
             XCTAssertEqual(Platzplan.otherPlayersLabel(f.input.type.info), f.output, f.name)
-        }
-    }
-
-    func testUmsetzZiele() throws {
-        struct In: Decodable {
-            let booking: UmsetzSlot
-            let day: String
-            let courtIds: [String]
-            let openingMinutes: Int
-            let closingMinutes: Int
-            let slotMinutes: Int
-            let occupied: [UmsetzSlot]
-            let now: String
-        }
-        struct Ziel: Decodable, Equatable { let courtId: String; let minute: Int }
-        for f in try faelle("umsetzZiele", In.self, [Ziel].self) {
-            let i = f.input
-            let ziele = Platzplan.umsetzZiele(
-                booking: i.booking, day: i.day, courtIds: i.courtIds, openingMinutes: i.openingMinutes,
-                closingMinutes: i.closingMinutes, slotMinutes: i.slotMinutes, occupied: i.occupied, now: try zeit(i.now)
-            )
-            XCTAssertEqual(ziele.map { Ziel(courtId: $0.courtId, minute: $0.minute) }, f.output, f.name)
         }
     }
 }

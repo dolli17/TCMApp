@@ -85,32 +85,10 @@ class PlaetzeTestfall: BildschirmTestfall {
         await rolleZu(knopf, line: line)
     }
 
-    /// Der laengste Scrollbereich in `v`.
-    func rolle(_ v: UIView?) -> UIScrollView? {
-        func alle(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(alle) }
-        return v.map(alle)?.max { $0.contentSize.height < $1.contentSize.height }
-    }
-
     /// Wo `text` gerade steht, falls ganz auf dem Bildschirm.
     func lage(_ text: String) -> CGRect? {
         let lage = buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame
         return lage.flatMap { CGRect(origin: .zero, size: Buehne.groesse).contains($0) ? $0 : nil }
-    }
-
-    /// Rollt die Liste im Blatt von oben bis zu `text`: Sie legt nur an, was sichtbar ist.
-    func rolleZu(_ text: String, line: UInt = #line) async {
-        guard let liste = rolle(buehne.fenster.rootViewController?.presentedViewController?.view) else {
-            return XCTFail("Kein Blatt offen", line: line)
-        }
-        var y = -liste.adjustedContentInset.top
-        for _ in 0..<40 {
-            liste.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-            await buehne.atme()
-            let lage = buehne.knoten().last { $0.label.contains(text) }?.objekt.accessibilityFrame
-            if let lage, lage.midY < liste.convert(liste.bounds, to: nil).maxY - 40 { return }
-            y = min(y + 160, max(y, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom))
-        }
-        XCTFail("\(text) fehlt in \(buehne.texte())", line: line)
     }
 
     /// Tippt und wartet, bis die Anfrage draussen ist.

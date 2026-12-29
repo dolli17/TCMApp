@@ -57,7 +57,7 @@ enum AbrechnungKurz: Equatable, Sendable {
 }
 
 enum Abrechnung {
-    static func forderungZeileLesen(_ o: [String: JSONWert]) -> ForderungZeile {
+    private static func forderungZeileLesen(_ o: [String: JSONWert]) -> ForderungZeile {
         ForderungZeile(
             id: Leser.text(o["id"]),
             art: Leser.text(o["art"]),

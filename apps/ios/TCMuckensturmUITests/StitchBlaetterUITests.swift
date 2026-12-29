@@ -3,9 +3,9 @@ import XCTest
 /**
  * Bildschirmfotos der Blaetter im Tab Plaetze zum Vergleich mit den Entwuerfen
  * (docs/design/stitch/screens/blatt-*): Buchen, "Mitspieler gesucht", und -
- * nur mit TCM_BUCHEN=1 - das eigene Spiel, Stornieren und, mit Platzrechten,
- * Umsetzen und Sperren. Mit TCM_BUCHEN=1 wird heute 17:00 auf Platz 2 gebucht
- * und am Ende wieder storniert.
+ * nur mit TCM_BUCHEN=1 - das eigene Spiel und Stornieren; mit Platzrechten
+ * auch Sperren. Mit TCM_BUCHEN=1 wird heute 17:00 auf Platz 2 gebucht und am
+ * Ende wieder storniert.
  *
  * Braucht heute um 17:00 einen freien Platz 2 im lokalen Stack. Ziel der
  * Bilder: TCM_SCREENSHOTS (beim Aufruf als TEST_RUNNER_TCM_SCREENSHOTS
@@ -85,14 +85,6 @@ final class StitchBlaetterUITests: XCTestCase {
         XCTAssertTrue(storno.waitForExistence(timeout: 5), "Stornieren fehlt")
         foto("blatt-eigenes-spiel")
 
-        let umsetzen = app.buttons["Umsetzen"]
-        if umsetzen.exists {
-            umsetzen.tap()
-            XCTAssertTrue(app.buttons["Hierhin umsetzen"].waitForExistence(timeout: 5))
-            foto("blatt-umsetzen")
-            zurueck()
-        }
-
         // Stornieren fragt per Action Sheet nach - und raeumt damit auf
         storno.tap()
         let wirklich = app.sheets.buttons["Buchung stornieren"].firstMatch
@@ -102,7 +94,7 @@ final class StitchBlaetterUITests: XCTestCase {
         XCTAssertTrue(storno.waitForNonExistence(timeout: 10), "Stornieren hat nicht geklappt")
     }
 
-    /// Unterseiten im Blatt (Sperren, Umsetzen) verlaesst man ueber den Zurueck-Knopf der Leiste.
+    /// Die Unterseite "Sperren" im Blatt verlaesst man ueber den Zurueck-Knopf der Leiste.
     private func zurueck() {
         let knopf = app.navigationBars.buttons["BackButton"].firstMatch
         XCTAssertTrue(knopf.waitForExistence(timeout: 5), "Zurück fehlt")

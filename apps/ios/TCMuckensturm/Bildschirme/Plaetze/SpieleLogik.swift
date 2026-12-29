@@ -197,7 +197,7 @@ enum SpieleLogik {
         return nil
     }
 
-    /// Bucher und Mitspieler; players nennt die Mitspieler ohne den Bucher.
+    /// Der Bucher zuerst, `spieler` nennt ihn nicht. Zwei Gaeste heissen beide "Gast" und zaehlen beide.
     static func leute(_ o: OffenesSpiel) -> [String] {
         [o.bucherName ?? ""] + (o.spieler ?? []).compactMap { $0 }
     }
