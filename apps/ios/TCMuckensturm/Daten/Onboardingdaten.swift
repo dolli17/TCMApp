@@ -201,7 +201,7 @@ struct Onboardingdaten: Sendable {
     /// Schaltet das Konto frei. Fehlt noch etwas, nennt die Meldung der Datenbank es.
     func schliesseAb() async -> Abschluss {
         do {
-            // Sie antwortet mit dem Zeitpunkt. Was davor steht, antwortet auch mit 200, aber nicht so.
+            // Sie antwortet mit dem Zeitpunkt als Text. Eine Seite von davor ist keiner, auch mit Status 200.
             let _: String = try await rpc.wert("onboarding_abschliessen")
             return Abschluss(ergebnis: .erfolg("Dein Konto ist freigeschaltet."))
         } catch {

@@ -433,11 +433,11 @@ struct SchrittMandat: View {
         switch await k.naechstes() {
         case let .gescheitert(grund, stand):
             if Task.isCancelled { return nil }
-            // Ist es inzwischen widerrufen, steht wieder das Formular da, und der Knopf erteilt ein neues.
+            // Ist es inzwischen widerrufen, steht wieder das Formular da, und der Knopf erteilt ein neues: erst lesen lassen.
             let steht = stand?.erledigt(.mandat) != false
             erteilt = eigenes && steht
             if let stand { k.zeige(stand) }
-            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort && steht, sofort: neu)
+            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort && steht, ohneAntwort: !steht, sofort: neu)
         case let .geschafft(stand, freigeschaltet, gehe):
             if Task.isCancelled { return nil }
             let titel = OnboardingLogik.freigeschaltetTitel

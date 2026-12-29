@@ -165,9 +165,9 @@ struct OnboardingBildschirm: View {
         }
     }
 
-    /// Ein neuer Stand im selben Schritt.
+    /// Ein neuer Stand im selben Schritt. Wer inzwischen zurueckging, bleibt dort.
     private func zeige(_ neu: OnboardingZustand, in aktuell: OnboardingSchrittKey) {
-        (laden, schritt, hinweis) = (.da(neu), aktuell, nil)
+        (laden, schritt, hinweis) = (.da(neu), schritt ?? aktuell, nil)
     }
 
     /**
@@ -495,7 +495,7 @@ private struct OnboardingSeite<Inhalt: View>: View {
     }
 
     private func los(_ vorgang: Vorgang, neben anderer: Vorgang, _ senden: @escaping @MainActor (Vorgang, Int) async -> Fehlschlag?) {
-        guard !anderer.gesperrt, let lauf = vorgang.starte() else { return }
+        guard !anderer.knopfZu, let lauf = vorgang.starte() else { return }
         anderer.eingabeGeaendert()
         sitzung.imKonto {
             let fehler = await senden(vorgang, lauf)

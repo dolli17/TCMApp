@@ -376,7 +376,11 @@ final class OnboardingMandatTests: BildschirmTestfall {
         await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
         stand(mandat: false)
         XCTAssertTrue(buehne.tippe("Erneut versuchen"))
-        await erreicht("Formular") { self.buehne.enthaelt("IBAN") }
+        await erreicht("Formular") { self.buehne.enthaelt("IBAN") && self.haptik.count == 2 }
+        // Noch im roten Kreis: Ein schneller zweiter Tipp zaehlt nicht, egal wie der Knopf gerade heisst.
+        _ = buehne.tippe("Erneut versuchen") || buehne.tippe(Self.knopf)
+        await buehne.atme(0.8)
+        XCTAssertEqual(mandate, 1, "Der zweite Tipp")
         await bisZumGrund(uhr)
         XCTAssertTrue(frei(Self.knopf), "\(buehne.texte())")
         XCTAssertEqual(mandate, 1)
@@ -416,6 +420,30 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertEqual(buehne.texte().filter { $0.contains("Es fehlt noch: Vereinsregeln.") }.count, 1)
         XCTAssertTrue(frei("Weiter"))
         XCTAssertEqual(haptik, [])
+    }
+
+    /// Wer nicht zahlt, braucht kein Mandat und kann es ueberspringen. Scheitert das, bleibt man, wo man inzwischen ist.
+    func testZurueckWaehrendDesUeberspringens() async {
+        a.setze("mein_onboarding", json: Beispiel.objekt("mein_onboarding-offen") { o in
+            o["schritte"] = (o["schritte"] as! [[String: Any]]).map {
+                var s = $0
+                let davor = ["passwort", "stammdaten", "rechtliches"].contains(s["schluessel"] as! String)
+                (s["pflicht"], s["erledigt"]) = (davor, davor)
+                return s
+            }
+        })
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("onboarding_abschliessen", .sobald(antwort, #"{"code":"P0001","message":"Gerade gesperrt."}"#, status: 400))
+        buehne.zeige(OnboardingBildschirm().environment(s))
+        await erreicht("Mandat") { self.buehne.enthaelt("IBAN") }
+        XCTAssertTrue(buehne.tippe("Überspringen"))
+        await erreicht("Unterwegs") { !self.a.aufrufe("onboarding_abschliessen").isEmpty }
+        XCTAssertTrue(buehne.tippe("Zurück"))
+        await erreicht("Notfallkontakt") { self.buehne.enthaelt("Verhältnis") }
+        antwort.leave()
+        await buehne.atme(0.8)
+        XCTAssertTrue(buehne.enthaelt("Verhältnis"), "\(buehne.texte())")
     }
 
     // MARK: Zustimmung
