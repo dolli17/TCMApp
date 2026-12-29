@@ -332,6 +332,88 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(k).toBeEnabled();
     });
 
+    test("kommt die Akte erst nach dem Haken, bleibt es beim neuen Stand, und nichts geht zweimal hinaus", async ({ page }) => {
+      await forderung(ZWECK);
+      await forderung(`${ZWECK} zwei`);
+      const haken = await hakenHalten(page), { d, verlauf, k, stand, marke } = await oeffnen(page), aktion = await aktionenHalten(page);
+      let gesendet = 0;
+      page.on("request", (r) => { if (r.headers()["next-action"] && r.postData()?.includes("von Hand als bezahlt vermerkt")) gesendet++; });
+      await k.click();
+      await aktion.antworte();
+      await aktion.unterwegs(); // die Akte. Die Tabelle wartet auf sie
+      await haken.steht();
+      await haken.weiter();
+      await expect(k).toBeDisabled();
+      await k.click({ force: true });
+      await aktion.antworte();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(marke).toHaveText("Bezahlt");
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      await expect(d).toBeFocused();
+      await aktion.antworte(); // die zur neuen Zeile
+
+      // Ging derweil jemand weiter, und die Seite behält das Detail, holt Next die Tabelle selbst und die Akte zur Buchung nie.
+      await knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`).click();
+      await aktion.antworte();
+      await expect(k).toBeEnabled();
+      await k.click();
+      await aktion.unterwegs();
+      const seite = await geheWeiter(page, "Finanzen"), zwei = zeile(page, `${ZWECK} zwei`).locator(".statusmarke");
+      await aktion.antworte();
+      await haken.steht();
+      await seite.kommtAn();
+      await expect(knopf(page, "CSV")).toBeEnabled();
+      await aktion.unterwegs(); // die Akte zur neuen Zeile
+      await expect(stand).toHaveText("Offen");
+      await haken.weiter();
+      await expect(zwei).toHaveText("Bezahlt");
+      expect(await stand.innerText()).toBe("Bezahlt");
+      await expect(k).toHaveCount(0);
+      await aktion.antworte();
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      await expect(knopf(d, "Zahlung zurücknehmen")).toBeVisible();
+      expect([gesendet, buchungen()]).toEqual([2, "2"]);
+    });
+
+    test("ein Fehler steht nicht mehr da, wenn es danach klappt, und weggeklickt kommt er nicht wieder", async ({ page }) => {
+      await forderung(ZWECK);
+      const { d, verlauf, k, stand, name } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await k.click();
+      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Tabelle und die Akte
+      await expect(toast(page)).toContainText("Es kam keine Antwort.");
+      await knopf(d, "Erneut versuchen").click();
+      for (let i = 0; i < 2; i++) await aktion.antworte();
+      await expect(k).toBeEnabled();
+      await k.click();
+      for (let i = 0; i < 2; i++) await aktion.antworte();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      await expect(page.getByText("Es kam keine Antwort.")).toHaveCount(0);
+      await aktion.antworte(); // die Akte zur neuen Zeile
+
+      await d.getByLabel("Grund").fill("falsche Person");
+      await knopf(d, "Zahlung zurücknehmen").click();
+      await aktion.verliere();
+      await aktion.antworte();
+      await aktion.unterwegs(); // die Akte
+      await expect(d.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
+      await page.getByRole("link", { name: "Beitragslauf", exact: true }).click();
+      await expect(page.getByRole("heading", { name: `Beitragslauf ${diesesJahr()}` })).toBeVisible();
+      await expect(toast(page)).toContainText("Es kam keine Antwort.");
+      await toast(page).click();
+      await expect(toast(page)).toHaveCount(0);
+      const weg = page.waitForEvent("requestfailed");
+      await aktion.verliere();
+      await weg;
+      await page.evaluate(() => new Promise((f) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(f)))));
+      await expect(toast(page)).toHaveCount(0);
+      await aktion.laufen();
+      await page.getByRole("link", { name: "Forderungen", exact: true }).click();
+      await name.click();
+      await expect(stand).toHaveText("Bezahlt");
+      expect(buchungen()).toBe("1");
+    });
+
     test("lädt die Seite noch, bewegt sich der Knopf für den Rückweg nicht mit", async ({ page }) => {
       await forderung(ZWECK);
       const haken = await hakenHalten(page), { d, k, stand } = await oeffnen(page), seite = await seiteHalten(page);
