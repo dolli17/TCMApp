@@ -173,8 +173,8 @@ export async function beitraegeNachziehen(angekuendigt: { anzahl: number; summe_
 /**
  * Den Monatslauf von Hand starten (monatslauf_jetzt): schließt den
  * Getränkemonat, zieht Beiträge nach, legt den automatischen Einzug an und
- * erinnert, wer kein Mandat hat. Ein zweiter Lauf im selben Monat holt nur
- * nach, was noch fehlt; dazu zählt auch ein abgebrochener Einzug.
+ * erinnert, wer kein Mandat hat. Ein zweiter Lauf im selben Monat bucht nichts
+ * doppelt. Einen abgebrochenen Einzug legt er aber neu an.
  */
 export async function monatslaufStarten(): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();

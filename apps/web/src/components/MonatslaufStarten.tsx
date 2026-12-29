@@ -10,8 +10,8 @@ import { mitNeuemStand, useStand } from "@/lib/finanzen";
 /**
  * Notweg „Monatslauf jetzt starten“ (Teil 21, W8): Der Monatslauf läuft sonst
  * nachts von selbst. Von Hand nur mit Rückfrage; ein zweiter Lauf im selben
- * Monat holt nur nach, was noch fehlt (monatslauf_jetzt). Dazu zählt auch ein
- * abgebrochener Einzug: Ihn legt er neu an und kündigt ihn noch einmal an.
+ * Monat bucht nichts doppelt (monatslauf_jetzt). Einen abgebrochenen Einzug legt
+ * er aber neu an und kündigt ihn noch einmal an.
  */
 export function MonatslaufStarten({ stand }: {
   /** Was die Seite geladen hat (useStand). */

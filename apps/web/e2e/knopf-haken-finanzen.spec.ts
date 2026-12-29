@@ -892,9 +892,10 @@ test.describe("Knopf: Haken bei den Läufen", () => {
      delete from public.beitragszuordnungen where mitgliedschaft_id in ${unsere};
      delete from public.beitragsarten where code = '${CODE}';
      commit;`, "Beiträge der Testmitglieder wegräumen");
-  const preis = Number(sqlWert(
-    `select private.beitragspreis(id, extract(year from private.heute())::integer) from public.beitragsarten where code = 'erwachsener'`, "Preis lesen"));
-  const EINE = `1 Forderung über ${euro(preis)}`;
+  const preisVon = (art: string) => Number(sqlWert(
+    `select private.beitragspreis(id, extract(year from private.heute())::integer) from public.beitragsarten where code = '${art}'`, "Preis lesen"));
+  let preis = 0, EINE = "";
+  const SATZ = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.";
   const NEIN = "Das dürfen nur Vorstand und App Admin.";
   /** Die Datenbank lehnt den Lauf ab, den `aktion` gerade festhält. */
   async function lehntAb(aktion: Awaited<ReturnType<typeof aktionenHalten>>) {
@@ -911,6 +912,8 @@ test.describe("Knopf: Haken bei den Läufen", () => {
   test.beforeAll(async () => {
     const supabase = await alsKonto(NUTZER.admin);
     mitglieder = [];
+    preis = preisVon("erwachsener");
+    EINE = `1 Forderung über ${euro(preis)}`;
     for (const vorname of ["Erste", "Zweite"]) {
       const nachname = testName("HakenLauf");
       const { data, error } = await supabase.rpc("person_anlegen", {
@@ -947,11 +950,11 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await expect(knopf(karte, "Doch nicht")).toBeDisabled();
     await aktion.antworte();
     await haken.steht();
+    expect(await toast(page).count()).toBe(0); // nicht warten: Ein Erfolg ginge nach 4 s von selbst
     await expect(page.locator(".kennzahl").first()).toContainText("0"); // die Seite ist schon neu
     await expect(erzeugen).toBeVisible();
     await expect(hinweis).toBeVisible();
     expect(await lage(erzeugen)).toEqual(vorher);
-    expect(await toast(page).count()).toBe(0); // nicht warten: Ein Erfolg ginge nach 4 s von selbst
     await haken.weiter();
     await expect(karte).toContainText("ist alles berechnet");
     await expect(hinweis).toHaveCount(0);
@@ -973,7 +976,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
 
   test("kommt es anders als angekündigt, nennt die Meldung sofort, was entstanden ist, ohne Haken", async ({ page }) => {
     await hakenHalten(page); // ein Haken bliebe hier stehen
-    const { karte, nochmal, erzeugen } = await karteOeffnen(page), fertig = () => expect(karte).toContainText("ist alles berechnet");
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page), fertig = () => expect(karte.getByRole("button")).toHaveCount(0);
     await nochmal.click();
     nachziehen(); // jemand anderes ist schneller
     await erzeugen.click();
@@ -995,8 +998,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await nochmal.click();
     fehlt(mitglieder[0]!, "erwachsener_passiv");
     await erzeugen.click();
-    await expect(toast(page)).toHaveText(/^1 Forderung über .* erzeugt\.$/);
-    await expect(toast(page)).not.toContainText(euro(preis));
+    await expect(toast(page)).toHaveText(`1 Forderung über ${euro(preisVon("erwachsener_passiv"))} erzeugt.`);
     await fertig();
 
     // Zahl und Summe stimmen, aber eine Mitgliedschaft bekommt keinen Beitrag.
@@ -1028,10 +1030,9 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
   });
 
-  test("ohne Antwort zeigt die Karte, was noch fehlt, und nichts entsteht doppelt", async ({ page }) => {
+  test("ohne Antwort zeigt die Karte, was noch fehlt, und erst mit neuen Daten geht es weiter", async ({ page }) => {
     await hakenHalten(page);
     const { karte, nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
-    const SATZ = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.";
     await nochmal.click();
     await erzeugen.click();
     await aktion.verliere();
@@ -1052,9 +1053,12 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await aktion.verliere();
     await expect(toast(page)).toHaveText(SATZ);
     await holtDieSeite(page, nochmal, aktion);
+  });
 
-    // Angekommen ist sie, nur die Antwort fehlt: abgerissen, von unterwegs (502) oder ohne die Zeile mit Zahl und Summe.
-    await aktion.laufen();
+  test("ist der Lauf durch und nur die Antwort fehlt, steht kein Haken, und die Karte zeigt den neuen Stand", async ({ page }) => {
+    await hakenHalten(page);
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page);
+    // Abgerissen, von unterwegs (502) oder ohne die Zeile mit Zahl und Summe.
     for (const art of ["", "502 ", "leer "]) {
       abriss.verliere(`${art}rpc/beitraege_nachziehen_jetzt`);
       fehlt(mitglieder[0]!);
@@ -1092,8 +1096,8 @@ test.describe("Knopf: Haken bei den Läufen", () => {
       await expect(knopf(frage, "Abbrechen")).toBeDisabled();
       await aktion.antworte();
       await haken.steht();
-      await expect(frage).toBeVisible();
       expect(await toast(page).count()).toBe(0);
+      await expect(frage).toBeVisible();
       await haken.weiter();
       await expect(frage).toHaveCount(0);
       await expect(toast(page)).toHaveText(MONATSLAUF);
