@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import {
-  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss, testName,
+  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss, tagIn, testName,
 } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
@@ -56,7 +56,7 @@ async function linkHalten(page: Page, dorthin: (url: URL) => boolean) {
 
 test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
   const SEED = "00000000-0000-4000-c000-000000000001";
-  const angelegt: string[] = [];
+  const angelegt: string[] = [], bestehend: string[] = [];
 
   /** Ein bestätigter Antrag. Der älteste steht in der Liste oben, also vor dem aus dem Seed. */
   function antrag(vorname: string, vorTagen: number, email: string | null = null) {
@@ -70,6 +70,13 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     angelegt.push(id);
     return { id, name, nachname };
   }
+  /** Eine Akte mit derselben Adresse wie im Antrag, aber anderem Namen und Geburtstag. */
+  function bestehende(email: string, geburtsdatum: string) {
+    const nachname = testName("Vorher");
+    const id = sqlWert(`insert into public.personen (vorname, nachname, geburtsdatum, email) values ('Ali', '${nachname}', '${geburtsdatum}', '${email}') returning id`, "Bestehende Person anlegen");
+    bestehend.push(id);
+    return { id, name: `Ali ${nachname}` };
+  }
   test.afterEach(async () => {
     const supabase = await alsKonto(NUTZER.admin);
     sqlLokal(`update public.mitgliedsantraege set spam_am = null where id = '${SEED}'`, "Seed-Antrag zurück");
@@ -80,6 +87,9 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
         await supabase.rpc("konto_loeschen_verwaltung", { p_person_id: person });
       }
       sqlLokal(`delete from public.mitgliedsantraege where id = '${id}'`, "Antrag wegräumen");
+    }
+    for (const id of bestehend.splice(0)) {
+      sqlLokal(`delete from public.personen p where id = '${id}' and not exists (select 1 from public.mitgliedschaften m where m.person_id = p.id)`, "Nicht aufgenommene Person wegräumen");
     }
   });
 
@@ -229,24 +239,60 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     expect(mitgliedschaften(a.nachname)).toBe("1");
   });
 
-  test("kommt auch der neue Stand nicht, holt der nächste Handgriff erst die ganze Seite", async ({ page }) => {
-    const a = antrag("Kim", 9), { karte, k, titel } = await oeffnen(page, a), aktion = await aktionenHalten(page);
-    for (const handgriff of [k, knopf(karte, "Ablehnen …"), knopf(karte, "Antrag ist Spam")]) {
+  for (const was of ["aufnehmen", "ablehnen"]) {
+    test(`kommt nach dem Weiterklicken der neue Stand nicht, geht der nächste Antrag trotzdem hinaus, wie er dasteht: ${was}`, async ({ page }) => {
+      const a = antrag("Kim", 9), b = antrag("Lea", 8), { karte, titel, k, ablehnen, nummer, grund, zeile } = await oeffnen(page, a);
+      const aktion = await aktionenHalten(page), neu = `ZZ${Date.now().toString().slice(-6)}`, beginn = tagIn(20);
       await k.click();
-      await aktion.verliere();
-      await aktion.verliere();
+      await aktion.unterwegs();
+      await zeile(b).click();
+      await aktion.antworte();
+      await aktion.verliere(); // der neue Stand
+      await expect(titel).toHaveText(`${b.name} aufnehmen`);
+      if (was === "aufnehmen") {
+        await nummer.fill(neu);
+        await karte.getByLabel("Mitglied ab").fill(beginn);
+        await karte.locator("select[name=beitragsart]").selectOption({ label: "Erwachsener" });
+        await nummer.press("Enter");
+      } else {
+        await knopf(karte, "Ablehnen …").click();
+        await grund.fill("zu spät");
+        await ablehnen.click();
+      }
+      await aktion.antworte();
+      if (was === "aufnehmen") await expect(karte.locator(".hinweis")).toContainText(`Aufgenommen mit Nummer ${neu}.`);
+      else await expect(toast(page)).toContainText(`${b.name}: Abgelehnt.`);
+      expect(aktion.anzahl()).toBe(3);
+      expect(stand(b.id)).toBe(was === "aufnehmen" ? "angenommen" : "abgelehnt zu spät");
+      if (was === "aufnehmen") expect(sqlWert(
+        `select concat_ws(' ', m.nummer, m.beginn, b.name) from public.mitgliedschaften m join public.personen p on p.id = m.person_id
+         join public.beitragszuordnungen z on z.mitgliedschaft_id = m.id join public.beitragsarten b on b.id = z.beitragsart_id
+         where p.nachname = '${b.nachname}'`, "Mitgliedschaft lesen")).toBe(`${neu} ${beginn} Erwachsener`);
+    });
+  }
+
+  for (const handgriff of ["Aufnehmen", "Wirklich ablehnen", "Als Spam markieren"]) {
+    test(`steht der Antrag noch da, obwohl er schon aufgenommen ist, entsteht nichts doppelt, und die Meldung sagt es: ${handgriff}`, async ({ page }) => {
+      const a = antrag("Kim", 9), b = antrag("Lea", 8), { karte, titel, k, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page);
+      abriss.verliere("rpc/antragsperson_annehmen");
+      await k.click();
+      await aktion.antworte();
+      await aktion.verliere(); // der neue Stand
       await expect(toast(page)).toHaveText(NACHSEHEN(a.name));
       await expect(k).toBeEnabled();
-      const vorher = aktion.anzahl(), neu = page.waitForEvent("load");
-      await handgriff.click();
-      await neu;
-      await gestartet(k);
-      expect(aktion.anzahl()).toBe(vorher);
-      await expect(titel).toHaveText(`${a.name} aufnehmen`);
+      abriss.verliere("");
+      if (handgriff === "Wirklich ablehnen") await knopf(karte, "Ablehnen …").click();
+      if (handgriff === "Als Spam markieren") await knopf(karte, "Antrag ist Spam").click();
+      await knopf(page, handgriff).click();
+      await aktion.laufen();
+      await expect(toast(page)).toHaveText(`${a.name}: Dieser Antrag wurde bereits bearbeitet.`);
+      await expect(titel).toHaveText(`${b.name} aufnehmen`);
+      await expect(zeile(a)).toHaveCount(0);
       await expect(page.getByRole("dialog")).toHaveCount(0);
-    }
-    expect(stand(a.id)).toBe("neu");
-  });
+      expect([stand(a.id), mitgliedschaften(a.nachname)]).toEqual(["angenommen", "1"]);
+      expect(sqlWert(`select count(*) from public.personen where nachname = '${a.nachname}'`, "Personen zählen")).toBe("1");
+    });
+  }
 
   test("ablehnen: Liste und Karte wechseln erst mit dem Haken, der Grund geht nicht zum nächsten Antrag", async ({ page }) => {
     const a = antrag("Kim", 9), b = antrag("Lea", 8), haken = await hakenHalten(page);
@@ -492,25 +538,37 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
   });
 
   test("aufgenommen als bestehende Person: Karte, Ansage und Akte nennen deren Namen und nicht den aus dem Antrag", async ({ page }) => {
-    const email = `${testName("gleich")}@example.com`.toLowerCase(), a = antrag("Kim", 9, email), nachname = testName("Vorher");
-    const haken = await hakenHalten(page), gesagt = await mithoeren(page);
-    const person = sqlWert(`insert into public.personen (vorname, nachname, geburtsdatum, email) values ('Kim', '${nachname}', '1990-05-17', '${email}') returning id`, "Bestehende Person anlegen");
-    try {
-      const { karte, titel, k } = await oeffnen(page, a);
-      await karte.locator("select[name=person]").selectOption(person);
-      sqlLokal(`update public.personen set email = null where id = '${person}'`, "Ohne Adresse keine Einladung, also mit Haken");
-      await k.click();
-      await haken.steht();
-      await haken.weiter();
-      await expect(titel).toHaveText(`Kim ${nachname}`);
-      await expect(karte.locator(".hinweis")).toContainText(/^Aufgenommen mit Nummer \S+\./);
-      await expect.poll(() => gesagt(`Kim ${nachname}: Aufgenommen mit Nummer`)).toBe(1);
-      expect(await gesagt(a.name)).toBe(0);
-      await knopf(karte, "Zur Akte").click();
-      await expect(page).toHaveURL(new RegExp(`/admin/mitglieder/${person}$`));
-    } finally {
-      sqlLokal(`delete from public.personen p where id = '${person}' and not exists (select 1 from public.mitgliedschaften m where m.person_id = p.id)`, "Nicht aufgenommene Person wegräumen");
-    }
+    const email = `${testName("gleich")}@example.com`.toLowerCase(), a = antrag("Kim", 9, email), ali = bestehende(email, "1990-05-17");
+    const haken = await hakenHalten(page), gesagt = await mithoeren(page), { karte, titel, k } = await oeffnen(page, a);
+    await karte.locator("select[name=person]").selectOption(ali.id);
+    sqlLokal(`update public.personen set email = null where id = '${ali.id}'`, "Ohne Adresse keine Einladung, also mit Haken");
+    await k.click();
+    await haken.steht();
+    await haken.weiter();
+    await expect(titel).toHaveText(ali.name);
+    await expect(karte.locator(".hinweis")).toContainText(/^Aufgenommen mit Nummer \S+\./);
+    await expect.poll(() => gesagt(`${ali.name}: Aufgenommen mit Nummer`)).toBe(1);
+    expect(await gesagt(a.name)).toBe(0);
+    await knopf(karte, "Zur Akte").click();
+    await expect(page).toHaveURL(new RegExp(`/admin/mitglieder/${ali.id}$`));
+  });
+
+  test("ein Nein zu den Angaben nennt die gewählte Person, alles andere den Antrag, unter dem er in der Liste steht", async ({ page }) => {
+    const email = `${testName("gleich")}@example.com`.toLowerCase(), a = antrag("Kim", 9, email), ali = bestehende(email, "2015-05-17");
+    const { karte, k, fehler } = await oeffnen(page, a), aktion = await aktionenHalten(page), wer = karte.locator("select[name=person]");
+    await wer.selectOption(ali.id);
+    await k.click();
+    await aktion.antworte();
+    await expect(fehler).toHaveText(`${ali.name}: Diese Person ist minderjährig. Dem Antrag fehlt die Zustimmung einer erziehungsberechtigten Person.`);
+    await k.click();
+    await aktion.verliere();
+    await expect(toast(page)).toHaveText(NACHSEHEN(a.name));
+    await aktion.laufen();
+    await expect(k).toBeEnabled();
+    await expect(wer).toHaveValue(ali.id);
+    sqlLokal(`update public.antragspersonen set stand = 'abgelehnt', entschieden_am = now() where antrag_id = '${a.id}'`, "Anderswo ablehnen");
+    await k.click();
+    await expect(toast(page)).toHaveText(`${a.name}: Dieser Antrag wurde bereits bearbeitet.`);
   });
 
   test("Spam klappt nach einem Umweg: Der alte Fehler geht mit dem Haken, auch wenn die Rückfrage schon zu war", async ({ page }) => {

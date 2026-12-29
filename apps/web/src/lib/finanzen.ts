@@ -11,7 +11,7 @@ const kamBei = new WeakMap<object, number>();
 export const neuLaden = () => finanzenNeuLaden().catch(() => false).then((neu) => { if (!neu) ausgeblieben++; });
 
 /**
- * Für jede Seite, die `neuLaden` benutzt, mit ihren Daten vom Server: Erst neue heben `istAlt` auf. Alte tun es nicht,
+ * Für jede Seite, die `istAlt` benutzt, mit ihren Daten vom Server: Erst neue heben es auf. Alte tun es nicht,
  * wenn der Browser sie beim Zurückblättern noch einmal zeigt.
  */
 export function useStand(daten: object) {

@@ -219,7 +219,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Sofort und ohne Haken kommt sie, wenn es mit der Einladung anders lief als angekündigt. Ein Nein zu den Angaben steht
     über dem Knopf, die Eingaben bleiben. Ist der Antrag schon entschieden oder fehlt die Antwort, kommen der neue Stand
     und der Grund als Toast. Jede Meldung nennt die Person: Liste und Karte zeigen dann oft schon den nächsten Antrag.
-    Wurde eine bestehende Person gewählt, steht deren Name da und nicht der aus dem Antrag.
+    Wurde eine bestehende Person gewählt, steht bei der Aufnahme und bei einem Nein zu den Angaben deren Name da. Ist der
+    Antrag schon entschieden oder fehlt die Antwort, bleibt es der aus dem Antrag: Unter dem steht er in der Liste.
   - **Finanzen:** Der Toast nennt Person und Betrag oder die Beitragsart: Er steht oft neben einer anderen Ansicht.
     Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“, beim Klären einer Rückgabe (gilt
     für die ganze Lastschrift), beim Preis mit Betrag und Jahr (die Liste zeigt nur den nächsten) und bei beiden Läufen.
@@ -241,7 +242,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     kennt die Aktion (`Bewegung`): Eine fremde reicht Next nur weiter und lädt dann nichts neu. Kam der neue Stand nicht,
     holt der nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
     exportieren, „Jetzt nachziehen“), die ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die
-    `neuLaden` benutzt). Lehnt die Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau
+    `istAlt` benutzt). Bei Anträgen nicht: Dort ginge ein Entwurf verloren, und ob der Antrag noch offen ist, prüft die
+    Datenbank selbst. Lehnt die Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau
     hinge an derselben Sperre. Lädt die Seite noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung
     lädt nach jeder Antwort auch die Akte neu, und nur die jüngste zählt. Sie geht nach der Tabelle hinaus, sonst bliebe
     eine ältere stehen, wenn dazwischen jemand anders bucht. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt:

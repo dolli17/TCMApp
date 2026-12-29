@@ -19,7 +19,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { mitAntwort, Rueckmeldung, toast } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 import { weitergegangen } from "@/instrumentation-client";
-import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
+import { neuLaden } from "@/lib/finanzen";
 
 /** Eine Zeile aus antraege_uebersicht(p_filter): ein Antrag, eine Person. */
 export interface AntragZeile {
@@ -71,7 +71,6 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
   const abschluss = useAbschluss("Anträge");
   /** Der Antrag, der gerade unterwegs ist. Jeder andere bleibt frei. */
   const [gesendet, setGesendet] = useState<{ id: string; wahl: string } | null>(null);
-  useStand(neu.antraege);
   // Entschieden fällt der Antrag aus der Liste, und der nächste steht da. Bis der Haken stand, bleibt beides, wie es war,
   // es sei denn, jemand hat inzwischen selbst einen anderen Antrag oder eine andere Ansicht gewählt.
   const { antraege, akte } = useGehalten(neu, gesendet?.wahl === wahl ? abschluss.meldung : null);
@@ -160,9 +159,9 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   const stand = antragsstand(antrag);
   const titel = person ? `${person.vorname} ${person.nachname}` : antrag.email;
   const offen = stand === "offen" && person?.stand === "neu" ? person : null;
-  /** Um wen es im Ergebnis geht. Die gewählte bestehende Person kann inzwischen anders heißen als im Antrag. */
-  const nameZu = (e: AntragsErgebnis) => {
-    const d = person?.dubletten.find((x) => x.person_id === e.personId);
+  /** Eine gewählte bestehende Person heißt womöglich anders als im Antrag. Der steht in der Liste unter seinem eigenen. */
+  const nameZu = (id: unknown) => {
+    const d = person?.dubletten.find((x) => x.person_id === id);
     return d ? `${d.vorname} ${d.nachname}` : titel;
   };
   // Ein Link wartet auf die Antwort. Was dann nur in dieser Karte stünde, sähe niemand mehr: Dafür gibt es den Toast.
@@ -190,17 +189,16 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
 
   /**
    * Ein Nein zu den Angaben steht am Formular. Sonst ist der Antrag womöglich schon entschieden: Dann kommt der Grund als
-   * Toast, denn die Karte ist mit dem neuen Stand vielleicht weg. Bis der da ist, ruht sie. Immer mit Namen, daneben
-   * steht oft ein anderer.
+   * Toast, denn die Karte ist mit dem neuen Stand vielleicht weg. Bis der da ist, ruht sie. Kommt er nicht, geht es auf
+   * dem alten weiter: Die Datenbank prüft selbst, ob noch offen ist. Immer mit Namen, daneben steht oft ein anderer.
    */
-  function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}) {
-    if (istAlt()) return;
+  function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}, gewaehlt?: unknown) {
     onSenden();
     const vorher = weitergegangen;
     let e: AntragsErgebnis;
     abschicken(async () => {
       e = await mitAntwort(aktion(), pruefen);
-      const text = `${nameZu(e)}: ${e.meldung}`;
+      const text = `${nameZu(e.zurEingabe ? gewaehlt : e.personId)}: ${e.meldung}`;
       if (e.personId || e.zurEingabe) ungesehen.current = { e, text };
       else if (!e.ok || weitergegangen > vorher) void neuLaden(); // wie mitNeuemStand
       return { ...e, meldung: text };
@@ -250,7 +248,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
           </>
         ) : aufgenommen ? (
           <div>
-            <h2>{nameZu(aufgenommen)}</h2>
+            <h2>{nameZu(aufgenommen.personId)}</h2>
             {/* Mit dem Haken ist es schon angesagt. */}
             <div className="hinweis erfolg einblenden" role={aufgenommen.sofort ? "status" : undefined}>{aufgenommen.meldung}</div>
             <div className="antrag-knoepfe">
@@ -267,7 +265,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
               entscheiden={entscheiden} onAufgenommen={setAufgenommen}
             />
             <div className="antrag-knoepfe">
-              <button data-laden type="button" className="knopf leise" onClick={() => istAlt() || setSpamOffen(true)} {...gesperrt(laedt)}>
+              <button data-laden type="button" className="knopf leise" onClick={() => setSpamOffen(true)} {...gesperrt(laedt)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
                 Antrag ist Spam
               </button>
@@ -355,7 +353,7 @@ function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldu
   beitragsarten: Beitragsart[];
   abschluss: ReturnType<typeof useAbschluss>;
   laedt: boolean;
-  entscheiden: (aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach?: (e: AntragsErgebnis) => void) => void;
+  entscheiden: (aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach?: (e: AntragsErgebnis) => void, gewaehlt?: unknown) => void;
   onAufgenommen: (e: AntragsErgebnis) => void;
 }) {
   const [ablehnenOffen, setAblehnenOffen] = useState(false);
@@ -374,6 +372,7 @@ function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldu
       () => antragspersonAnnehmen(fd),
       "Sieh unter „Erledigt“ nach, bevor du es noch einmal versuchst. Steht der Antrag dort als aufgenommen, prüfe in der Akte, ob die Einladung raus ist.",
       onAufgenommen,
+      fd.get("person"),
     );
   }
   const ablehnen = () => entscheiden(
@@ -381,7 +380,6 @@ function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldu
     "Sieh unter „Erledigt“ nach, ob der Antrag schon abgelehnt ist, bevor du es noch einmal versuchst.",
   );
   function wechseln(zumAblehnen: boolean) {
-    if (istAlt()) return;
     setMeldung(null);
     setAblehnenOffen(zumAblehnen);
   }
