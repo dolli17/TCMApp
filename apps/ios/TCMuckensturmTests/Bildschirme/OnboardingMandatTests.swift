@@ -61,14 +61,21 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertTrue(da, "\(was): \(buehne.texte())", line: line)
     }
 
+    /// Gleich nach einem Schrittwechsel liegen auf iOS 18 noch kurz die Felder des alten Schritts da.
+    private func trageEin(_ text: String, _ feld: String, line: UInt = #line) async {
+        var da = false
+        for _ in 1...20 where !da {
+            da = await buehne.tippeText(text, feld: feld)
+            if !da { await buehne.atme() }
+        }
+        XCTAssertTrue(da, feld, line: line)
+    }
+
     /// Bis der Schritt fertig ausgefuellt dasteht.
     private func ausgefuellt(iban: String = iban) async {
         buehne.zeige(OnboardingBildschirm().environment(s))
         await erreicht("Formular") { self.buehne.enthaelt("IBAN") }
-        for (text, feld) in [("Eva Beispiel", "Kontoinhaber"), (iban, "IBAN")] {
-            let da = await buehne.tippeText(text, feld: feld)
-            XCTAssertTrue(da, feld)
-        }
+        for (text, feld) in [("Eva Beispiel", "Kontoinhaber"), (iban, "IBAN")] { await trageEin(text, feld) }
         await stimmeZu()
     }
 
@@ -295,8 +302,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         await ausgefuellt()
         XCTAssertTrue(buehne.tippe(Self.knopf))
         await bisZumGrund(uhr)
-        let da = await buehne.tippeText(" Muster", feld: "Kontoinhaber")
-        XCTAssertTrue(da)
+        await trageEin(" Muster", "Kontoinhaber")
         a.setze("mandat_erteilen") { [unowned a] _ in Self.stand(a, mandat: true); return .netzfehler(.timedOut) }
         await tippeNochmal()
         await erreicht("Grund") { self.buehne.enthaelt(OnboardingLogik.mandatInzwischen) }
@@ -526,8 +532,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertEqual(angesagt, [satz])
         XCTAssertEqual(haptik, [.error])
         XCTAssertEqual(a.rpcs.count, bisher)
-        let da = await buehne.tippeText("4", feld: "IBAN")
-        XCTAssertTrue(da)
+        await trageEin("4", "IBAN")
         await erreicht("Korrigiert") { !self.buehne.enthaelt(satz) }
     }
 
@@ -554,10 +559,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe("Überspringen"))
         await buehne.atme(0.6)
         XCTAssertFalse(frei("Weiter"))
-        for (text, feld) in [("Eva", "Name"), ("0711 1", "Telefon")] {
-            let da = await buehne.tippeText(text, feld: feld)
-            XCTAssertTrue(da, feld)
-        }
+        for (text, feld) in [("Eva", "Name"), ("0711 1", "Telefon")] { await trageEin(text, feld) }
         antwort.leave()
         await erreicht("Grund") { self.buehne.enthaelt("Bitte versuche es erneut.") && self.frei("Weiter") }
         XCTAssertTrue(frei("Überspringen"))
@@ -579,9 +581,8 @@ final class OnboardingMandatTests: BildschirmTestfall {
         a.setze("mein_onboarding", .fehler("P0001", "Grund vom Überspringen."))
         XCTAssertTrue(buehne.tippe("Überspringen"))
         await erreicht("Grund") { self.buehne.enthaelt("Grund vom Überspringen.") }
-        let da = await buehne.tippeText("Eva", feld: "Name")
-        XCTAssertTrue(da)
-        _ = await buehne.tippeText("0711 1", feld: "Telefon")
+        await trageEin("Eva", "Name")
+        await trageEin("0711 1", "Telefon")
         a.setze("person_aendern", .fehler("P0001", "Grund vom Weiter."))
         XCTAssertTrue(buehne.tippe("Weiter"))
         await erreicht("Neuer Grund") { self.buehne.enthaelt("Grund vom Weiter.") }
@@ -602,10 +603,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt(OnboardingLogik.mandatOffen))
         XCTAssertFalse(zugestimmt)
         // Kam der Versuch von vorhin doch an, weiss dieser Schritt nichts mehr davon: kein Haken, aber auch kein zweites Mandat.
-        for (text, feld) in [("Eva Beispiel", "Kontoinhaber"), (Self.iban, "IBAN")] {
-            let da = await buehne.tippeText(text, feld: feld)
-            XCTAssertTrue(da, feld)
-        }
+        for (text, feld) in [("Eva Beispiel", "Kontoinhaber"), (Self.iban, "IBAN")] { await trageEin(text, feld) }
         await stimmeZu()
         stand(mandat: true)
         XCTAssertTrue(buehne.tippe(Self.knopf))
@@ -620,10 +618,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         s.starten()
         buehne.zeige(StartAnsicht().environment(s))
         await erreicht("Formular") { self.buehne.enthaelt("IBAN") }
-        for (text, feld) in [("Eva Beispiel", "Kontoinhaber"), (Self.iban, "IBAN")] {
-            let da = await buehne.tippeText(text, feld: feld)
-            XCTAssertTrue(da, feld)
-        }
+        for (text, feld) in [("Eva Beispiel", "Kontoinhaber"), (Self.iban, "IBAN")] { await trageEin(text, feld) }
         await stimmeZu()
     }
 
