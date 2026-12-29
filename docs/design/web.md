@@ -233,11 +233,12 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
     `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt der
     nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
-    exportieren, „Jetzt nachziehen“), die ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die `neuLaden` benutzt). Lehnt die
-    Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau hinge an derselben Sperre. Lädt
-    die Seite noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung lädt nach jeder Antwort auch die
-    Akte neu, und nur die jüngste zählt. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt: Ein berichtigter
-    Grund ginge sonst verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler als Toast.
+    exportieren, „Jetzt nachziehen“), die ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die
+    `neuLaden` benutzt). Lehnt die Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau
+    hinge an derselben Sperre. Lädt die Seite noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung
+    lädt nach jeder Antwort auch die Akte neu, und nur die jüngste zählt. Mit ihr geht es dort weiter, auch wenn die
+    Tabelle fehlt: Ein berichtigter Grund ginge sonst verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“
+    und dem Fehler als Toast.
   - **Auf eine zweite Aktion wartet in `abschicken` niemand**, auch nicht auf den neuen Stand oder die Akte: `void neuLaden()`.
     Klickt jemand weiter, und die Antwort kommt, während die nächste Seite noch lädt, startet Next die zweite nie. Mit
     `await` hinge die ganze Oberfläche daran, bis man neu lädt. `laeuft` endet auch so erst mit dem neuen Stand.
