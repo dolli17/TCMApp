@@ -27,7 +27,7 @@ xcodebuild test -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
 scripts/test-optimiert.sh
 ```
 
-- **Tests ohne Netz:** `TCMuckensturmTests` prüft die portierte Kernlogik gegen alle Golden Files (`packages/core/golden`), Datenschicht/Sitzung/Push gegen `Hilfen/Attrappe.swift` (`Antworten/*.json` + `packages/core/src/beispiele/`) sowie alle Bildschirme in Hell/Dunkel (`*BildschirmTests`).
+- **Tests ohne Netz:** `TCMuckensturmTests` prüft die portierte Kernlogik gegen ihre Golden Files (`packages/core/golden`), Datenschicht/Sitzung/Push gegen `Hilfen/Attrappe.swift` (`Antworten/*.json` + `packages/core/src/beispiele/`) sowie alle Bildschirme in Hell/Dunkel (`*BildschirmTests`).
 - **UI-Tests gegen lokalen Stack:** Scheme `TCMuckensturm Lokal anmelden` (`LokalAnmeldenUITests`) meldet das Seed-Konto `mitglied@tcm.local` an.
 - **CI:** Der Job `ios` (macOS-Runner) läuft bei Änderungen an `apps/ios`, `packages/core/golden` oder `packages/ui/generated`.
 

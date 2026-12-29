@@ -112,14 +112,12 @@
   "bucher_id": "1b8c965f-bae7-5029-0000-000000000000",
   "ist_eigene": false,
   "spieler": [
-   "Uwe Engel"
+   "Noah Brandt"
   ],
   "spieler_ids": [
-   "1b8c965f-bae7-5029-0000-000000000000"
+   "e2e00000-0000-4000-8000-000000000002"
   ],
-  "gaeste": [
-   "Gast"
-  ],
+  "gaeste": [],
   "sucht_mitspieler": false,
   "frei": 0,
   "bin_dabei": true,
