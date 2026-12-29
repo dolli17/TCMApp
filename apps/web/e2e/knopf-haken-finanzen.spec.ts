@@ -385,6 +385,28 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       expect([gesendet, buchungen()]).toEqual([2, "2"]);
     });
 
+    test("ist die nächste Seite schon da und kommt nur die Tabelle nicht neu, gilt trotzdem die neue Akte", async ({ page }) => {
+      await forderung(ZWECK);
+      const haken = await hakenHalten(page), { verlauf, k, stand } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await k.click();
+      await aktion.unterwegs();
+      const seite = await geheWeiter(page, "Finanzen");
+      // Nach dem Wechsel lädt Next von selbst noch einmal, hier noch vor der Buchung.
+      const frisch = page.waitForResponse((r) => r.url().includes("_rsc=") && !r.request().headers()["next-router-prefetch"]);
+      await seite.kommtAn();
+      await frisch;
+      await expect(page).toHaveURL(/\/admin\/finanzen$/);
+      await aktion.antworte();
+      await aktion.verliere(); // die Tabelle
+      await aktion.laufen();
+      await haken.steht();
+      await haken.weiter();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(k).toHaveCount(0);
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      expect(buchungen()).toBe("1");
+    });
+
     test("ein Fehler steht nicht mehr da, wenn es danach klappt, und weggeklickt kommt er nicht wieder", async ({ page }) => {
       await forderung(ZWECK);
       const { d, verlauf, k, stand, name } = await oeffnen(page), aktion = await aktionenHalten(page);
