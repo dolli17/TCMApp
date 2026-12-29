@@ -5,7 +5,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { ForderungAnlegen, type PersonWahl } from "@/components/ForderungAnlegen";
 import { Listenzeile } from "@/components/Listenzeile";
 import { gesperrt, useAbschluss } from "@/lib/abschluss";
-import { istAlt, neuLaden } from "@/lib/finanzen";
+import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
 
 /**
  * „Von Hand“ als Zeile und, mit `alsKnopf`, als Knopf im Kopf der Finanzen
@@ -29,6 +29,7 @@ export function ForderungVonHand({
   const [offen, setOffen] = useState(anfangsOffen);
   const abschluss = useAbschluss();
   const { meldung, setMeldung, laeuft, starte } = abschluss;
+  useStand(personen);
   const oeffnen = () => { setMeldung(null); setOffen(!istAlt()); };
 
   function schliessen() {

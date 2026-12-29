@@ -2482,6 +2482,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-wahl select { height: 32px !important; padding: 0 22px 0 2px !important; border: 0 !important; background-color: transparent !important; box-shadow: none !important; font-weight: 600; font-size: 14px; min-width: 0; width: auto; }
 .fz-csv { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--surf-2); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .fz-csv svg { width: 16px; height: 16px; }
+.fz-csv:disabled { opacity: .5; cursor: not-allowed; }
 /* Suche und Auswahl sind Labels: ohne den alten Abstand darunter stehen sie auf einer Höhe mit „CSV“. */
 .fz-leiste > :is(.fz-suche, .fz-wahl) { margin: 0; }
 .fz-tabelle { width: 100%; border-collapse: collapse; }

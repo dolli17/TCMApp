@@ -231,9 +231,11 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
   - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
     `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt
-    der nächste Klick, der etwas öffnet, bucht oder exportiert, die ganze Seite (`istAlt`). Das Detail einer Forderung
-    lädt nach jeder Antwort auch die Akte neu, und nur die jüngste zählt. Ohne sie ruhen die Handgriffe, mit „Erneut
-    versuchen“ und dem Fehler als Toast.
+    der nächste Klick, der auf Tabelle oder Liste aufbaut (öffnen, „Mehrere auf einmal“, exportieren), die ganze Seite
+    (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die `neuLaden` benutzt). Lädt die Seite noch, ruhen
+    Export und „Mehrere auf einmal“. Das Detail einer Forderung lädt nach jeder Antwort auch die Akte neu, und nur die
+    jüngste zählt. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt: Ein berichtigter Grund ginge sonst
+    verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler als Toast.
   - Nach der Antwort sind die Felder wieder frei, auch wenn die Seite noch lädt. Ob etwas ungespeichert ist, vergleicht
     das Blatt deshalb erst beim nächsten Speichern mit der Seite (`BeitragsartenPflege`). Eine Begründung gehört zu
     der einen Buchung, beim Zurücknehmen zur Zahlung: Nach dem Erfolg ist sie leer, nach einem Fehler steht sie noch da.

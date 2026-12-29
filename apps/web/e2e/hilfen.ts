@@ -306,7 +306,8 @@ export async function serverMitAbriss() {
 /**
  * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
  * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
- * Folgt auf die Aktion gleich die nächste (die Akte im Detail einer Forderung), schickt `weiter` beide.
+ * Folgt auf die Aktion gleich die nächste (die Akte im Detail einer Forderung), schickt `weiter` beide. Ein Ergebnis ist
+ * hier `{ ok: … }` oder ein bloßes `true` (finanzenNeuLaden).
  */
 export async function seiteHalten(page: Page) {
   await page.evaluate(() => {
@@ -317,7 +318,7 @@ export async function seiteHalten(page: Page) {
       if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
       const alles = new Uint8Array(await antwort.arrayBuffer());
       // Je Zeile „<Nummer>:<Inhalt>“, ein Zeichen je Byte. Nach der mit dem Ergebnis ist Schluss.
-      const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:\{"ok":/m)) + 1;
+      const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:(\{"ok":|true$)/m)) + 1;
       return new Response(new ReadableStream({
         start(strom) {
           strom.enqueue(alles.slice(0, schnitt));

@@ -22,11 +22,18 @@ const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, ex
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
 /** Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. */
 const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible").count()).toBe(0);
-/** Der nächste Klick auf einer alten Seite bucht und öffnet nichts, sondern holt die ganze Seite. */
-async function holtDieSeite(page: Page, k: Locator) {
-  const neu = page.waitForEvent("load");
+/** Der nächste Klick auf einer alten Seite bucht, öffnet und exportiert nichts, sondern holt die ganze Seite. */
+async function holtDieSeite(page: Page, k: Locator, aktion: Awaited<ReturnType<typeof aktionenHalten>>) {
+  const vorher = aktion.anzahl(), neu = page.waitForEvent("load"), dateien: string[] = [];
+  page.on("download", (d) => dateien.push(d.suggestedFilename()));
   await k.click();
   await neu;
+  expect([aktion.anzahl(), dateien]).toEqual([vorher, []]);
+}
+/** Ob seitdem jemand die ganze Seite geholt hat. */
+async function dieselbeSeite(page: Page) {
+  const griff = await page.evaluateHandle(() => document.body);
+  return () => griff.evaluate((b) => b.isConnected).catch(() => false);
 }
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
 /** Geschütztes Leerzeichen wie in formatCents. */
@@ -421,16 +428,70 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(marke).toHaveText("Offen");
       await knopf(d, "Schließen").click(); // das geht immer
       await expect(d).toHaveCount(0);
-      await holtDieSeite(page, zwei);
+      await holtDieSeite(page, zwei, aktion);
       await expect(marke).toHaveText("Bezahlt");
-
-      await zwei.click();
-      await aktion.antworte();
-      await k.click();
-      for (const was of ["verliere", "verliere", "antworte"] as const) await aktion[was](); // angekommen ist sie diesmal nicht
-      await expect(d.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
-      await holtDieSeite(page, k);
       expect(buchungen()).toBe("1");
+    });
+
+    test("kommt nach einem Nein nur die Tabelle nicht neu, geht es im Detail mit dem berichtigten Grund weiter", async ({ page }) => {
+      await forderung(ZWECK);
+      await forderung(`${ZWECK} zwei`);
+      const { d, verlauf, k, stand, marke } = await oeffnen(page), grund = d.getByLabel("Grund"), fehler = d.locator(".hinweis.fehler");
+      const aktion = await aktionenHalten(page), dieselbe = await dieselbeSeite(page);
+      await d.getByRole("radio", { name: /^Erlassen/ }).check();
+      await grund.fill("K".repeat(501));
+      await k.click();
+      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Seite und die Akte
+      await expect(fehler).toContainText("500");
+      await grund.fill("Kulanz");
+      await k.click();
+      await aktion.laufen();
+      await expect(stand).toHaveText("Erlassen");
+      await expect(verlauf).toContainText("Kulanz");
+      await expect(marke).toHaveText("Erlassen");
+
+      // Mit der Buchung kam auch die Tabelle neu. Ab da holt kein Klick mehr die ganze Seite.
+      await knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`).click();
+      await expect(stand).toHaveText("Offen");
+      await expect(k).toBeEnabled();
+      expect([await dieselbe(), buchungen()]).toEqual([true, "1"]);
+    });
+
+    test("bis die Tabelle neu ist, lässt sich aus der alten nichts exportieren und nichts noch einmal buchen", async ({ page }) => {
+      await forderung(ZWECK);
+      await forderung(`${ZWECK} zwei`);
+      const { d, k, stand, marke } = await oeffnen(page), seite = await seiteHalten(page), dieselbe = await dieselbeSeite(page);
+      const csv = knopf(page, "CSV"), leiste = page.getByRole("region", { name: "Auswahl" }), bezahlt = knopf(leiste, "Als bezahlt vermerken");
+      await page.getByRole("checkbox", { name: `Clara Cross, ${ZWECK} auswählen` }).check();
+      abriss.verliere("rpc/zahlung_erfassen");
+      await k.click();
+      await expect(stand).toHaveText("Bezahlt"); // die Akte
+      await expect(marke).toHaveText("Offen");
+      for (const ruht of [csv, bezahlt, knopf(leiste, "Erlassen …"), knopf(leiste, "Exportieren")]) await expect(ruht).toBeDisabled();
+      await seite.weiter();
+      await expect(csv).toBeEnabled();
+      expect(await marke.innerText()).toBe("Bezahlt"); // nicht gewartet: frei erst mit den neuen Zeilen
+      await expect(leiste).toContainText("1 ist nicht mehr offen");
+      await expect(bezahlt).toBeDisabled();
+
+      // Nach einem Nein, zu dem alles neu kam, holt kein Klick die ganze Seite, auch nicht, solange sie noch lädt.
+      abriss.verliere("");
+      const grund = d.getByLabel("Grund"), anlegen = dialog(page, "Forderung von Hand");
+      await knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`).click();
+      await seite.weiter();
+      await d.getByRole("radio", { name: /^Erlassen/ }).check();
+      await grund.fill("K".repeat(501));
+      await k.click();
+      await expect(d.locator(".hinweis.fehler")).toContainText("500");
+      await knopf(page, "Forderung anlegen").click();
+      await expect(anlegen).toBeVisible();
+      await page.keyboard.press("Escape");
+      await seite.weiter();
+      const datei = page.waitForEvent("download");
+      await csv.click();
+      await datei;
+      await expect(grund).toHaveValue("K".repeat(501));
+      expect([await dieselbe(), buchungen()]).toEqual([true, "1"]);
     });
 
     test("wer beim Senden schließt, liest, um welche es geht, und öffnet erst mit dem neuen Stand wieder", async ({ page }) => {
@@ -571,7 +632,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await aktion.verliere();
       await expect(toast(page)).toContainText("Es kam keine Antwort.");
       await expect(leiste).toContainText("2 ausgewählt");
-      await holtDieSeite(page, bezahlt);
+      await holtDieSeite(page, bezahlt, aktion);
       await expect(zeile(page, `${ZWECK} 3`)).toBeVisible();
       await expect(zeile(page, `${ZWECK} 1`)).toHaveCount(0);
 
@@ -580,7 +641,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
         await bezahlt.click();
         for (let i = 0; i < 2; i++) await aktion.verliere(); // auch angekommen ist sie nicht
         await expect(toast(page)).toContainText("Es kam keine Antwort.");
-        await holtDieSeite(page, k);
+        await holtDieSeite(page, k, aktion);
       }
       expect(buchungen()).toBe("2");
     });
@@ -746,6 +807,19 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await expect(meldung).toHaveText(`${NAME}: Preis ab ${jahr} auf ${euro(9300)} gesetzt.`);
   });
 
+  test("nach einer schnellen Korrektur steht nirgends mehr der erste Preis", async ({ page }) => {
+    const { d, preis, setzen, meldung } = await angelegt(page), jahr = diesesJahr() + 1;
+    await preis.fill("95,00");
+    await setzen.click();
+    await expect(toast(page)).toHaveText(`${NAME}: Preis ab ${jahr} auf ${euro(9500)} gesetzt.`);
+    await zeile(page).click();
+    expect(await toast(page).count()).toBe(0); // nicht gewartet: Nach 4 s ginge er von selbst
+    await d.getByLabel("Beschreibung").fill("ZZTest Text");
+    await preis.fill("99,00");
+    await setzen.click();
+    await expect(meldung).toHaveText(`${NAME}: Preis ab ${jahr} auf ${euro(9900)} gesetzt.`);
+  });
+
   test("stilllegen: gleich zu, die Meldung nennt die Art, auch ohne Antwort", async ({ page }) => {
     await hakenHalten(page);
     const { d, preis, meldung } = await angelegt(page);
@@ -788,10 +862,7 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     // Kommt auch der neue Stand nicht, geht mit dem alten kein Blatt mehr auf: Der nächste Klick holt die Seite.
     await aktion.verliere();
     await expect(zeile(page)).toBeEnabled();
-    await aktion.laufen();
-    const neu = page.waitForEvent("load");
-    await zeile(page).click();
-    await neu;
+    await holtDieSeite(page, zeile(page), aktion);
     await zeile(page).click();
     await expect(text).toHaveValue("ZZTest gespeichert");
   });

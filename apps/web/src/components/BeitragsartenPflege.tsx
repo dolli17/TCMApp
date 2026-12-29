@@ -11,9 +11,9 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { StaffelEditor, staffelInhalt } from "@/components/StaffelEditor";
-import { mitAntwort, Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung, toast, toastWeg, type Ergebnis } from "@/components/Rueckmeldung";
 import { useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, neuLaden } from "@/lib/finanzen";
+import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -67,6 +67,7 @@ export function BeitragsartenPflege({
   const [staffelEntwurf, setStaffelEntwurf] = useState<string | null>(null);
   const [blattOffen, setBlattOffen] = useState(false);
   const abgeschickt = useRef(false);
+  useStand(arten);
 
   const blattMeldung = (abschnitt: Abschnitt) => meldung && wo === abschnitt && <Rueckmeldung bleibt meldung={meldung} />;
 
@@ -79,6 +80,7 @@ export function BeitragsartenPflege({
     setPreis("");
     setStaffelEntwurf(null);
     setMeldung(null);
+    toastWeg(toast({ ok: true, text: "" })); // auch die vorige: Sonst stünde der alte Preis noch neben dem nächsten
     abgeschickt.current = false;
     setBlattOffen(true);
   }

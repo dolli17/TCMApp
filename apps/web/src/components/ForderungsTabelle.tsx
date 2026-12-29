@@ -16,7 +16,7 @@ import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
 import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, mitNeuemStand, neuLaden } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, neuLaden, useStand } from "@/lib/finanzen";
 import { STAENDE } from "@/lib/forderungen";
 
 /** Rückläufer und offene Posten zuerst (Board Finanzen). */
@@ -76,6 +76,9 @@ export function ForderungsTabelle({
   const [gewaehlt, setGewaehlt] = useState<string | null>(forderungVorwahl ?? null);
   const [markiert, setMarkiert] = useState<Set<string>>(new Set());
   const detail = useAbschluss(), stapel = useAbschluss();
+  useStand(forderungen);
+  // Endet erst mit den neuen Zeilen. Bis dahin stünde Bezahltes noch als „Offen“ im Export und in der Auswahl.
+  const laedt = detail.laeuft || stapel.laeuft;
 
   const jahre = useMemo(
     () => [...new Set([String(jahr), ...forderungen.map(jahrVon)])].sort().reverse(),
@@ -157,7 +160,7 @@ export function ForderungsTabelle({
               {jahre.map((j) => <option key={j} value={j}>{j}</option>)}
             </select>
           </label>
-          <button type="button" className="fz-csv" onClick={() => csv()}>
+          <button type="button" className="fz-csv" disabled={laedt} onClick={() => csv()}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             CSV
           </button>
@@ -222,6 +225,7 @@ export function ForderungsTabelle({
           <StapelLeiste
             zeilen={markierteZeilen}
             abschluss={stapel}
+            ruht={laedt}
             onExport={() => csv(markierteZeilen)}
             onFertig={() => setMarkiert(new Set())}
           />
@@ -369,7 +373,6 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
 
   /** Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
-    if (istAlt()) return;
     let neu: AkteAntwort;
     setGesendetBei(jetzt);
     abschicken(async () => {
@@ -527,9 +530,10 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
  * gehen nur, wo sich von Hand etwas tun lässt (offen, angekündigt,
  * Rückläufer, Klärung); der Rest wird übersprungen und so benannt.
  */
-function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, onExport, onFertig }: {
+function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, ruht, onExport, onFertig }: {
   zeilen: ForderungUebersichtZeile[];
   abschluss: ReturnType<typeof useAbschluss>;
+  ruht: boolean;
   onExport: () => void;
   onFertig: () => void;
 }) {
@@ -565,7 +569,7 @@ function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, onEx
             <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
           </label>
           <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setErlassen(false)}>Zurück</button>
-          <button type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
+          <button type="button" className="knopf gefahr" disabled={ruht || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erlassen…">{ids.length} erlassen</KnopfInhalt>
           </button>
         </div>
@@ -575,13 +579,13 @@ function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, onEx
             <option value="ueberweisung">{ZAHLUNGSWEG.ueberweisung.bezeichnung}</option>
             <option value="bar">{ZAHLUNGSWEG.bar.bezeichnung}</option>
           </select>
-          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
+          <button type="button" className="knopf leise" disabled={ruht || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird vermerkt…">Als bezahlt vermerken</KnopfInhalt>
           </button>
-          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => setErlassen(!istAlt())}>
+          <button type="button" className="knopf leise" disabled={ruht || ids.length === 0} onClick={() => setErlassen(!istAlt())}>
             Erlassen …
           </button>
-          <button type="button" className="knopf leise" onClick={onExport}>Exportieren</button>
+          <button type="button" className="knopf leise" disabled={ruht} onClick={onExport}>Exportieren</button>
         </div>
       )}
     </div>
