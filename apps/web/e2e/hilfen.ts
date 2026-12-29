@@ -240,8 +240,11 @@ export async function hakenHalten(page: Page) {
       return a;
     };
   });
+  const anzahl = () => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.length);
   return {
-    steht: () => expect.poll(() => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.length), { timeout: 15_000 }).toBeGreaterThan(0),
+    steht: () => expect.poll(anzahl, { timeout: 15_000 }).toBeGreaterThan(0),
+    /** 0: Bis jetzt kam seit dem letzten `weiter` keiner. */
+    anzahl,
     /** Lässt sie laufen und wartet, bis auch der Knopf ihr Ende erfahren hat. */
     weiter: () => page.evaluate(async () => {
       const alle = (window as unknown as { angehalten: Animation[] }).angehalten.splice(0);
@@ -283,7 +286,7 @@ export async function aktionenHalten(page: Page) {
 }
 
 /** Hier läuft der Server aus serverMitAbriss: `test.use({ baseURL: ABRISS_URL })`. */
-export const ABRISS_URL = "http://localhost:3137";
+export const ABRISS_URL = process.env.ABRISS_URL ?? "http://localhost:3137";
 
 /**
  * Startet denselben Build ein zweites Mal, mit abriss.mjs. Nach `verliere("person_sperren")` kommt jede Anfrage mit

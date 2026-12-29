@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   eventAbmeldbar, eventAbmeldenKnopf, eventAenderbar, eventAnmeldbar, eventAnmeldenKnopf, eventBegonnen,
   eventGebuehrCents, eventGebuehrHinweis, eventNurWarteliste, eventPersonenText, eventSchlussVorbei,
@@ -8,26 +8,35 @@ import {
 } from "@tcm/core";
 import { abmelden, anmelden, anmeldungAendern, wartelisteAktualisieren } from "@/app/verein/veranstaltungen/aktionen";
 import { HinweisFeld } from "@/components/HinweisFeld";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "./Rueckfrage";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Ergebnis } from "@/components/Rueckmeldung";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { mitNeuemStand } from "@/lib/finanzen";
 
 const MAX_BEGLEITUNG = 20;
+
+// Ohne Antwort wird nichts behauptet. Dieselben Sätze wie in den Apps.
+const ANMELDEN_OFFEN = "Du bist vielleicht schon angemeldet. Ein zweiter Versuch meldet dich nicht doppelt an.";
+const AENDERN_OFFEN = "Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht.";
+const ABMELDEN_OFFEN = "Du bist vielleicht schon abgemeldet. Lade neu und sieh zuerst nach.";
 
 /**
  * Die eigene Anmeldung (Entwurf Detail): anmelden mit Begleitpersonen und
  * Bemerkung, ändern, abmelden, Stand auf der Warteliste.
  *
  * Ob es klappt, entscheidet die Datenbank; die Knöpfe zeigen nur an, was
- * gerade geht, und die Meldung sagt, was daraus geworden ist.
+ * gerade geht, und die Meldung sagt, was daraus geworden ist. Sie nennt die
+ * Veranstaltung: Wer schon weiter ist, liest sie auf einer anderen Seite.
  */
-export function EventAnmeldung({
-  e, jetztIso, wartePlatz,
-}: {
+export function EventAnmeldung(neu: {
   e: MitgliedEvent;
   jetztIso: string;
   /** mein_wartelistenplatz() */
   wartePlatz: number | null;
 }) {
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss("eigene Anmeldung");
+  const { e, jetztIso, wartePlatz } = useGehalten(neu, meldung);
   const jetzt = new Date(jetztIso);
   // Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis.
   const dabei = e.stand !== "abgesagt" && eventIchDabei(e);
@@ -35,9 +44,7 @@ export function EventAnmeldung({
   const [bemerkung, setBemerkung] = useState(dabei ? e.meine_bemerkung ?? "" : "");
   const [bearbeiten, setBearbeiten] = useState(false);
   const [abmeldenFrage, setAbmeldenFrage] = useState(false);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [standVeraltet, setStandVeraltet] = useState(false);
-  const [laeuft, starte] = useTransition();
   const status = useRef<HTMLDivElement>(null);
   const vorher = useRef(e.mein_stand);
 
@@ -47,7 +54,7 @@ export function EventAnmeldung({
     let aktiv = true;
     async function beimZurueckkehren() {
       if (document.visibilityState !== "visible") return;
-      setMeldung((m) => m?.ok ? null : m);
+      setMeldung((m) => m?.ok && !m.danach ? null : m); // weder den Haken noch den Grund eines Neins
       // Bei einem Netzfehler darf der Browser die offene Seite nicht ersetzen.
       try {
         await wartelisteAktualisieren(e.id);
@@ -64,6 +71,7 @@ export function EventAnmeldung({
       window.removeEventListener("online", beimZurueckkehren);
     };
   }, [e.id, e.mein_stand, e.stand, laeuft]);
+  useEffect(() => setStandVeraltet(false), [e]);
 
   useEffect(() => {
     if (vorher.current === e.mein_stand) return;
@@ -75,16 +83,20 @@ export function EventAnmeldung({
     });
   }, [e.mein_stand]);
 
-  function tue(aktion: () => Promise<{ ok: boolean; meldung: string }>, danach?: () => void) {
-    starte(async () => {
-      const r = await aktion();
-      setMeldung({ ok: r.ok, text: r.meldung });
-      if (r.ok) {
-        setStandVeraltet(false);
-        danach?.();
-      }
-    });
-  }
+  const leeren = () => { setBegleitung(0); setBemerkung(""); };
+  // Es kam keine Antwort, aber der neue Stand zeigt sie: Dann steht statt der Frage da, was daraus wurde.
+  useEffect(() => {
+    if (!meldung?.text.endsWith(dabei ? ANMELDEN_OFFEN : ABMELDEN_OFFEN)) return;
+    if (!dabei) leeren();
+    setMeldung({ ok: true, text: `${e.titel}: ${dabei ? e.mein_stand === "wartend" ? "Du stehst auf der Warteliste." : "Du bist angemeldet." : "Du bist abgemeldet."}` });
+  }, [meldung, dabei]);
+
+  /** Der Grund eines Neins bleibt in der Karte, auch nach der Rückfrage: Sie steht gleich dahinter. */
+  const tue = (aktion: () => Promise<Ergebnis>, offen: string, zu: () => void) => abschicken(async () => {
+    const r = await mitNeuemStand(aktion(), offen);
+    return { ...r, meldung: `${e.titel}: ${r.meldung}` };
+  }, zu, (fehler) => { frageZu(); setMeldung(fehler); });
+  const fertig = () => setBearbeiten(false), frageZu = () => setAbmeldenFrage(false);
 
   const gebuehr = eventGebuehrHinweis(e, begleitung);
   const hinweis = meldung && (
@@ -96,10 +108,8 @@ export function EventAnmeldung({
       className="event-formular kasten-felder"
       onSubmit={(ev) => {
         ev.preventDefault();
-        tue(
-          () => aendern ? anmeldungAendern(e.id, begleitung, bemerkung) : anmelden(e.id, begleitung, bemerkung),
-          () => setBearbeiten(false),
-        );
+        if (aendern) tue(() => anmeldungAendern(e.id, begleitung, bemerkung, e.mein_stand), AENDERN_OFFEN, fertig);
+        else tue(() => anmelden(e.id, begleitung, bemerkung, eventNurWarteliste(e, begleitung) ? "wartend" : "angemeldet"), ANMELDEN_OFFEN, fertig);
       }}
     >
       {e.begleitpersonen_erlaubt && (
@@ -140,15 +150,17 @@ export function EventAnmeldung({
       )}
       {/* Was es kostet, steht vor dem Knopf und nicht erst danach. */}
       {!aendern && gebuehr && <p className="unterzeile gebuehr-hinweis">{gebuehr}</p>}
-      <button data-laden type="submit" className="knopf haupt block" disabled={laeuft}>
-        {aendern
-          ? e.gebuehr_cent && e.mein_stand === "angemeldet"
-            ? `Änderung sichern · ${formatCents(eventGebuehrCents(e.gebuehr_cent, begleitung))}`
-            : "Änderung sichern"
-          : eventAnmeldenKnopf(e, begleitung)}
+      <button type="submit" className="knopf haupt block" disabled={laeuft}>
+        <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext={aendern ? "Wird gesichert…" : "Wird angemeldet…"}>
+          {aendern
+            ? e.gebuehr_cent && e.mein_stand === "angemeldet"
+              ? `Änderung sichern · ${formatCents(eventGebuehrCents(e.gebuehr_cent, begleitung))}`
+              : "Änderung sichern"
+            : eventAnmeldenKnopf(e, begleitung)}
+        </KnopfInhalt>
       </button>
       {aendern && (
-        <button type="button" className="knopf leise block" onClick={() => setBearbeiten(false)}>
+        <button type="button" className="knopf leise block" onClick={fertig}>
           Abbrechen
         </button>
       )}
@@ -197,33 +209,29 @@ export function EventAnmeldung({
             {e.meine_bemerkung && <p className="unterzeile">Bemerkung: {e.meine_bemerkung}</p>}
 
             {abmeldenFrage ? (
-              <Rueckfrage name="Abmelden" gefahr onAbbrechen={() => setAbmeldenFrage(false)}>
+              <Rueckfrage name="Abmelden" gefahr onAbbrechen={frageZu}>
                 <p>
                   {!wartet && e.gebuehr_cent && eventSchlussVorbei(e, jetzt)
                     ? "Der Anmeldeschluss ist vorbei – die Gebühr bleibt trotzdem fällig. Wirklich abmelden?"
                     : "Wirklich abmelden?"}
                 </p>
-                <button data-laden
+                <button
                   type="button" className="knopf gefahr" disabled={laeuft}
-                  onClick={() => tue(() => abmelden(e.id), () => {
-                    setAbmeldenFrage(false);
-                    setBegleitung(0);
-                    setBemerkung("");
-                  })}
+                  onClick={() => tue(() => abmelden(e.id).then((r) => { if (r.ok) leeren(); return r; }), ABMELDEN_OFFEN, frageZu)}
                 >
-                  Ja, abmelden
+                  <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird abgemeldet…">Ja, abmelden</KnopfInhalt>
                 </button>
-                <button type="button" className="knopf leise" onClick={() => setAbmeldenFrage(false)}>Nein</button>
+                <button type="button" className="knopf leise" onClick={frageZu} {...gesperrt(laeuft, meldung)}>Nein</button>
               </Rueckfrage>
             ) : (
               <div className="event-knoepfe">
                 {eventAenderbar(e, jetzt) && (
-                  <button type="button" className="knopf" onClick={() => { setMeldung(null); setBearbeiten(true); }}>
+                  <button type="button" className="knopf" onClick={() => { setMeldung(null); setBearbeiten(true); }} {...gesperrt(laeuft)}>
                     Anmeldung ändern
                   </button>
                 )}
                 {eventAbmeldbar(e, jetzt) && (
-                  <button type="button" className="gefahr-link" onClick={() => setAbmeldenFrage(true)}>
+                  <button type="button" className="gefahr-link" onClick={() => setAbmeldenFrage(true)} {...gesperrt(laeuft)}>
                     {eventAbmeldenKnopf(e, jetzt)}
                   </button>
                 )}
