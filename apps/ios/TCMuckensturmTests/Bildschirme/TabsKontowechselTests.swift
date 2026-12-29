@@ -29,9 +29,9 @@ final class TabsKontowechselTests: BildschirmTestfall {
     }
 
     /// Noah ist angemeldet und steht in den Tabs, wo `ziel` hinfuehrt.
-    private func noah(_ ziel: PushZiel, sieht text: String, ich: String = "ich", umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line) async {
+    private func noah(_ ziel: PushZiel, sieht text: String, umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line) async {
         a.setze("ich") { anfrage in
-            .json(Beispiel.objekt(anfrage.kopf["Authorization"] == Self.clara ? "ich" : ich) {
+            .json(Beispiel.objekt("ich") {
                 if anfrage.kopf["Authorization"] == Self.clara { $0["person"] = ["id": UUID().uuidString, "vorname": "Clara", "nachname": "Stein"] }
             })
         }
@@ -53,12 +53,13 @@ final class TabsKontowechselTests: BildschirmTestfall {
     private func aufrufe(_ zugang: String, _ rpc: String) -> Int { a.aufrufe(rpc).count { $0.kopf["Authorization"] == zugang } }
 
     /// Noah tippt, und die Antwort auf `rpc` bleibt aus, bis der Test die Gruppe verlaesst. Clara bekommt ihre sofort.
-    private func tippe(_ knopf: String, haelt rpc: String, _ json: String, line: UInt = #line) async -> DispatchGroup {
+    private func tippe(_ knopf: String, dialog: String? = nil, haelt rpc: String, _ json: String, line: UInt = #line) async -> DispatchGroup {
         let antwort = DispatchGroup()
         antwort.enter()
         a.setze(rpc) { $0.kopf["Authorization"] == Self.noah ? .sobald(antwort, json) : .json(json) }
         let vorher = aufrufe(Self.noah, rpc)
         XCTAssertTrue(buehne.tippe(knopf, genau: false), knopf, line: line)
+        if let dialog { await erreicht("Rückfrage", line: line) { self.buehne.tippeImDialog(dialog) } }
         await erreicht("\(rpc) unterwegs", line: line) { self.aufrufe(Self.noah, rpc) == vorher + 1 }
         return antwort
     }
@@ -205,15 +206,17 @@ final class TabsKontowechselTests: BildschirmTestfall {
         await bleibtBeiNoah("buchung_mitspieler_setzen", await tippe("Fertig", haelt: "buchung_mitspieler_setzen", ""))
     }
 
-    func testUmsetzen() async {
+    func testStornieren() async {
         a.setze("tagesplan", PlaetzeTestfall.plan())
-        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Platz 1, 10:00", ich: "ich-admin")
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Platz 1, 10:00")
         await buehne.atme(0.3)
-        for knopf in ["Platz 1, 10:00", "Umsetzen"] {
-            XCTAssertTrue(buehne.tippe(knopf, genau: false), "\(knopf) fehlt in \(buehne.texte())")
-            await buehne.atme(0.9)
-        }
-        await bleibtBeiNoah("buchung_umsetzen", await tippe("Hierhin umsetzen", haelt: "buchung_umsetzen", ""))
+        XCTAssertTrue(buehne.tippe("Platz 1, 10:00", genau: false))
+        await erreicht("Karte") { self.buehne.enthaelt("Dein Spiel") }
+        await buehne.atme(0.6)
+        await rolleZu("Buchung stornieren")
+        await bleibtBeiNoah(
+            "buchung_stornieren", await tippe("Buchung stornieren", dialog: "Buchung stornieren", haelt: "buchung_stornieren", "")
+        )
     }
 
     // MARK: - Was sonst stehen bleibt

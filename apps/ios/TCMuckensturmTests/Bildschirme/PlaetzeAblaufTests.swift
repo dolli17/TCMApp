@@ -420,7 +420,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             let antwort = DispatchGroup()
             antwort.enter()
             a.setze(rpc, .sobald(antwort, "<html>", status: 502))
-            if bucht { await buchungsblatt(gross: gross) } else { await karte(x.eintrag, platzrechte: !gross, knopf: x.knopf, gross: gross) }
+            if bucht { await buchungsblatt(gross: gross) } else { await karte(x.eintrag, knopf: x.knopf, gross: gross) }
             await sende(knopf, rpc, dialog: bucht ? nil : x.dialog)
             let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
             let oben = -seite.adjustedContentInset.top
@@ -453,7 +453,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         let (x, antwort) = (Self.absagen[0], DispatchGroup())
         antwort.enter()
         a.setze(x.rpc, .sobald(antwort, "", status: 204))
-        await karte(x.eintrag, platzrechte: true, knopf: x.knopf)
+        await karte(x.eintrag, knopf: x.knopf)
         await sende(x.knopf, x.rpc, dialog: x.dialog)
         let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
         seite.setContentOffset(CGPoint(x: 0, y: -seite.adjustedContentInset.top), animated: false)

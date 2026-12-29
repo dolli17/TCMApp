@@ -98,7 +98,7 @@ struct Verwaltungsdaten: Sendable {
 
     private var start: Startdaten { Startdaten(rpc) }
 
-    /// ich() fuer Sichtbarkeit und den Weg ins Web.
+    /// ich() fuer Sichtbarkeit und den Hinweis aufs Web.
     func ich() async throws -> Ich? {
         try await start.ich()
     }

@@ -2,14 +2,13 @@
  * Das Buchungsblatt (apps/mobile/src/components/BuchungsFenster.tsx)
  *
  * Dasselbe Blatt fuer Buchen, Bearbeiten, Mitspielen, Stornieren und - als
- * eigene Ansicht im selben Blatt - fuer Sperren und Umsetzen mit
- * Platzrechten. Aufbau nach docs/design/stitch ("Platz buchen", "Eigenes
- * Spiel", "Umsetzen", "Plaetze sperren"): oben fest die Uhrzeit gross mit dem
- * Schliessen-Knopf, in der Mitte der rollende Inhalt mit Kicker-Abschnitten,
- * unten fest und abgesetzt die eine Hauptaktion. Nur
- * Darstellung: ob gebucht werden darf, entscheidet buchung_anlegen; die
- * Startzeiten, die hier waehlbar sind, kommen aus canStartAt, die Knoepfe aus
- * bookingActions. Texte wortgleich mit der Expo-App.
+ * eigene Ansicht im selben Blatt - fuer Sperren mit Platzrechten. Aufbau nach
+ * docs/design/stitch ("Platz buchen", "Eigenes Spiel", "Plaetze sperren"):
+ * oben fest die Uhrzeit gross mit dem Schliessen-Knopf, in der Mitte der
+ * rollende Inhalt mit Kicker-Abschnitten, unten fest und abgesetzt die eine
+ * Hauptaktion. Nur Darstellung: ob gebucht werden darf, entscheidet
+ * buchung_anlegen; die Startzeiten, die hier waehlbar sind, kommen aus
+ * canStartAt, die Knoepfe aus bookingActions. Texte wortgleich mit der Expo-App.
  */
 
 import SwiftUI
@@ -765,7 +764,7 @@ private struct BuchenInhalt: View {
             .navigationTitle("Neue Buchung")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
-            // Sperren als Unterseite mit "‹ Zurück", wie Umsetzen in der Buchungskarte.
+            // Sperren als Unterseite mit "‹ Zurück", wie "Sperrung bearbeiten" in der Karte.
             .navigationDestination(isPresented: $sperrenOffen) {
                 SperrAnsicht(modell: m, courtId: courtId, platzName: platzName, tag: tag, stunde: stunde, kicker: kicker)
             }
@@ -1025,12 +1024,13 @@ private struct SperrAnsicht: View {
  * Eine bestehende Buchung, Sperrung oder ein Training als Karte - nach dem
  * Vorbild der Karten-App (Blatt mit halber und ganzer Hoehe, Aktionsreihe)
  * und der Kontakte-App (Bearbeiten in derselben Ansicht: ✕ verwirft, ✓
- * speichert). Stornieren fragt per Action Sheet, mit Grund per Alert.
+ * speichert). Stornieren fragt per Action Sheet, ein Serientermin per Alert
+ * auch nach dem Grund.
  */
 private struct VerwaltenInhalt: View {
     @State private var absage = Vorgang()
     @State private var beitritt = Vorgang()
-    /// Der ✓ im Kopf, beim Bearbeiten und beim Umsetzen.
+    /// Der ✓ im Kopf beim Bearbeiten.
     @State private var speichern = Vorgang()
     /// Womit die Eingaben verglichen werden. Weicht er von `b` ab, zeigt die Karte noch den alten Stand.
     @State private var stand: Kartenstand
@@ -1047,7 +1047,6 @@ private struct VerwaltenInhalt: View {
     /// "Nur für …" der Suche, beim Oeffnen aus tagesplan
     @State private var filter: Suchfilter
     @State private var bearbeiten = false
-    @State private var umsetzOffen = false
     @State private var sperreOffen = false
     @State private var stornoFragen = false
     @State private var austragenFragen = false
@@ -1079,19 +1078,18 @@ private struct VerwaltenInhalt: View {
     var body: some View {
         let v = Verwalten(b, darfPlaetze: modell.darfPlaetze, jetzt: jetzt)
         karte(v)
-        .presentationDetents(umsetzOffen || sperreOffen ? [.large] : [.medium, .large], selection: $hoehe)
+        .presentationDetents(sperreOffen ? [.large] : [.medium, .large], selection: $hoehe)
         // Beim Bearbeiten nicht versehentlich wegwischen; ✕ fragt nach, wenn etwas geaendert ist.
         .interactiveDismissDisabled(bearbeiten)
-        .onChange(of: umsetzOffen || sperreOffen || bearbeiten) { _, gross in
+        .onChange(of: sperreOffen || bearbeiten) { _, gross in
             if gross { hoehe = .large }
         }
         #if DEBUG
         // Fuer Bildschirmfotos per simctl: `-TCMBearbeiten` oeffnet die Karte gleich zum Bearbeiten.
-        // `-TCMUmsetzen` und `-TCMSperre` oeffnen die Unterseiten (nur mit Platzrechten).
+        // `-TCMSperre` oeffnet "Sperrung bearbeiten" (nur mit Platzrechten).
         .onAppear {
             let argumente = ProcessInfo.processInfo.arguments
             if argumente.contains("-TCMBearbeiten") { bearbeiten = true }
-            if argumente.contains("-TCMUmsetzen") { umsetzOffen = true }
             if argumente.contains("-TCMSperre") { sperreOffen = true }
         }
         #endif
@@ -1128,8 +1126,7 @@ private struct VerwaltenInhalt: View {
     private func karte(_ v: Verwalten) -> some View {
         let m = modell
         let eigen = b.istEigene == true
-        // Ohne Namen keine Spieler und kein Bearbeiten: Speichern ersetzt die ganze Besetzung, auch die nicht gezeigte.
-        let kannBearbeiten = !v.nurStorno && v.darfVerwalten && !v.namenVerborgen
+        let kannBearbeiten = !v.nurStorno && v.darfVerwalten
         let gesuchtZeile = kannBearbeiten && ((b.frei ?? 0) > 0 || b.suchtMitspieler == true)
         let mitspielen = v.kannMitspielen && !bearbeiten
         let fuss = !mitspielen ? nil : VStack(spacing: 8) {
@@ -1143,7 +1140,7 @@ private struct VerwaltenInhalt: View {
         return NavigationStack {
             VorgangSeite(vorgang: beitritt, imInhalt: absage, imKopf: speichern, alsListe: true, fuss: fuss) {
                 kopf(v, eigen: eigen)
-                if !bearbeiten { aktionen(v) }
+                if !bearbeiten && !v.nurStorno { teilen }
                 if !v.nurStorno && !v.namenVerborgen { spieler(v, kannBearbeiten: kannBearbeiten) }
                 if !v.nurStorno { details(v, gesuchtZeile: gesuchtZeile) }
                 if (v.darfVerwalten || v.kannAustragen) && !bearbeiten {
@@ -1158,7 +1155,7 @@ private struct VerwaltenInhalt: View {
                             ) {
                                 m.fensterFehler = nil
                                 speichern.vergiss()
-                                if v.kannAustragen { austragenFragen = true } else if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
+                                if v.kannAustragen { austragenFragen = true } else if v.serientermin { grundFragen = true } else { stornoFragen = true }
                             }
                             // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
                             .confirmationDialog(
@@ -1178,7 +1175,7 @@ private struct VerwaltenInhalt: View {
                     } footer: {
                         if v.kannAustragen {
                             Text("Austragen geht bis Spielbeginn").foregroundStyle(Farbe.muted).frame(maxWidth: .infinity)
-                        } else if eigen && !v.nurStorno && !v.laeuftSchon {
+                        } else if !v.nurStorno {
                             Text("Stornieren geht bis Spielbeginn").foregroundStyle(Farbe.muted).frame(maxWidth: .infinity)
                         }
                     }
@@ -1191,10 +1188,7 @@ private struct VerwaltenInhalt: View {
             .navigationTitle(bearbeiten ? "Bearbeiten" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { leiste(v, kannBearbeiten: kannBearbeiten) }
-            // Umsetzen und Sperrung bearbeiten als Unterseiten der Karte, mit "‹ Zurück" wie in Einstellungen.
-            .navigationDestination(isPresented: Binding(get: { umsetzOffen && v.kannUmsetzen }, set: { umsetzOffen = $0 })) {
-                UmsetzAnsicht(modell: modell, umsetzen: speichern, b: b, planTag: tag, jetzt: jetzt, bisher: "\(kicker), \(zeit)")
-            }
+            // Sperrung bearbeiten als Unterseite der Karte, mit "‹ Zurück" wie in Einstellungen.
             .navigationDestination(isPresented: Binding(get: { sperreOffen && v.kannSperreAendern }, set: { sperreOffen = $0 })) {
                 SperreBearbeiten(modell: modell, sperre: b, tag: tag)
             }
@@ -1209,18 +1203,11 @@ private struct VerwaltenInhalt: View {
         .vorgangImKopf(speichern)
         .onChange(of: eingaben) { if !speichern.gesperrt { speichern.eingabeGeaendert() } }
         .alert(v.stornoText(bestaetigen: false), isPresented: $grundFragen) {
-            TextField(v.grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund)
-            Button(v.stornoText(bestaetigen: false), role: .destructive) {
-                if v.grundNoetig && grund.trimmingCharacters(in: .whitespaces).isEmpty {
-                    guard let lauf = absage.starte() else { return }
-                    absage.gescheitert(lauf, Fehlschlag(text: "Bitte gib einen Grund an – er steht in der Nachricht an die Betroffenen."))
-                } else {
-                    ausfuehren(v)
-                }
-            }
+            TextField("Grund (freiwillig)", text: $grund)
+            Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
             Button("Abbrechen", role: .cancel) { grund = "" }
         } message: {
-            Text(v.serientermin ? "z. B. Ferien" : "Der Grund steht in der Nachricht an die Betroffenen.")
+            Text("z. B. Ferien")
         }
     }
 
@@ -1231,7 +1218,7 @@ private struct VerwaltenInhalt: View {
         } else if v.nurStorno {
             m.sperreAufheben(absage, b.belegungId)
         } else {
-            m.stornieren(absage, b.belegungId, grund: grund)
+            m.stornieren(absage, b.belegungId)
         }
     }
 
@@ -1343,11 +1330,8 @@ private struct VerwaltenInhalt: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .padding(.top, 8)
                 }
-                if modell.darfPlaetze && !eigen && !v.nurStorno {
-                    Text("Du bearbeitest eine fremde Buchung mit Platzrechten.").font(.footnote).foregroundStyle(Farbe.muted)
-                }
                 if v.laeuftSchon && !v.nurStorno {
-                    Text("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.").font(.footnote).foregroundStyle(Farbe.muted)
+                    Text("Die Spielzeit läuft bereits, ändern geht nicht mehr.").font(.footnote).foregroundStyle(Farbe.muted)
                 }
             }
             .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 4, trailing: Entwurf.rand))
@@ -1356,47 +1340,25 @@ private struct VerwaltenInhalt: View {
         }
     }
 
-    // MARK: Aktionsreihe wie in Karten
+    // MARK: Teilen
 
-    @ViewBuilder private func aktionen(_ v: Verwalten) -> some View {
-        let teilen = !v.nurStorno
-        if teilen || v.kannUmsetzen {
-            Section {
-                HStack(spacing: 10) {
-                    if teilen {
-                        ShareLink(item: "Tennis: \(kicker), \(zeit) Uhr") {
-                            aktionsKnopf("Teilen", symbol: "square.and.arrow.up")
-                        }
-                    }
-                    if v.kannUmsetzen {
-                        Button {
-                            modell.fensterFehler = nil
-                            speichern.vergiss()
-                            umsetzOffen = true
-                        } label: {
-                            aktionsKnopf("Umsetzen", symbol: "arrow.left.arrow.right")
-                        }
-                        .disabled(ruht)
-                    }
+    private var teilen: some View {
+        let form = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Section {
+            ShareLink(item: "Tennis: \(kicker), \(zeit) Uhr") {
+                VStack(spacing: 4) {
+                    Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold))
+                    Text("Teilen").font(.footnote.weight(.semibold)).lineLimit(1)
                 }
-                .buttonStyle(Eintauchend(form: aktionsForm, grund: Farbe.blueSoft))
-                .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                .foregroundStyle(Farbe.blueInk)
+                .frame(maxWidth: .infinity, minHeight: 64)
+                .background(Farbe.blueSoft, in: form)
             }
+            .buttonStyle(Eintauchend(form: form, grund: Farbe.blueSoft))
+            .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
-    }
-
-    private let aktionsForm = RoundedRectangle(cornerRadius: 16, style: .continuous)
-
-    private func aktionsKnopf(_ text: String, symbol: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).font(.body.weight(.semibold))
-            Text(text).font(.footnote.weight(.semibold)).lineLimit(1)
-        }
-        .foregroundStyle(Farbe.blueInk)
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .background(Farbe.blueSoft, in: aktionsForm)
     }
 
     // MARK: Spieler
@@ -1412,11 +1374,12 @@ private struct VerwaltenInhalt: View {
             ? [] : PlaetzeLogik.treffer(suche, in: verzeichnis, ohne: mitglieder)
         let umfang = art.map { Platzplan.otherPlayersLabel($0.info) }
 
-        let fremd = !eigen && b.binDabei != true && !bearbeiten
+        let fremd = !eigen && b.binDabei != true
         let leute = ([b.bucherName ?? ""] + (b.spieler ?? []).compactMap { $0 }).filter { !$0.isEmpty }
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return Section {
             if fremd {
+                // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(leute, id: \.self) { n in
@@ -1476,9 +1439,6 @@ private struct VerwaltenInhalt: View {
                     .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                     .gruppenZeile()
                 }
-            } else if !eigen && b.binDabei != true {
-                // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
-                EmptyView()
             } else {
                 ForEach(Array((b.spieler ?? []).compactMap { $0 }.enumerated()), id: \.offset) { _, p in
                     personZeile(PlaetzeLogik.initialen(name: p), p)
@@ -1516,7 +1476,7 @@ private struct VerwaltenInhalt: View {
 
     @ViewBuilder private func details(_ v: Verwalten, gesuchtZeile: Bool) -> some View {
         let sucheText = Verwalten.suchtText(b)
-        if b.istEigene != true && b.binDabei != true && !bearbeiten {
+        if b.istEigene != true && b.binDabei != true {
             // Fremdes Spiel wie im Entwurf: die Spielform steht im Kopf, hier nur, wer gesucht wird.
             if b.suchtMitspieler == true {
                 Section {
@@ -1710,255 +1670,6 @@ private struct SperreBearbeiten: View {
             kollisionen = await modell.sperreAendern(
                 sperre.belegungId, platzIds: plaetze, tag: tag, von: von, bis: bis, typ: art, grund: grund, verdraengen: verdraengen
             )
-        }
-    }
-}
-
-// MARK: - Umsetzen
-
-/**
- * Wohin mit der Buchung? Tag, Platz und Beginn - eine Unterseite der Karte.
- * Was waehlbar ist, rechnet umsetzZiele aus der Belegung des Zieltags; fuer
- * einen anderen Tag wird tagesplan nachgeladen. Eine laufende Buchung
- * wechselt nur den Platz. Belegte Plaetze stehen grau mit "belegt" da.
- * Vorgewaehlt wird einmal: Ist das Ziel nach einem neuen Plan vergeben, ist
- * nichts gewaehlt, statt dass die App still ein anderes nimmt.
- */
-private struct UmsetzAnsicht: View {
-    let modell: PlaetzeModell
-    let umsetzen: Vorgang
-    let b: TagesBelegung
-    let planTag: String
-    let jetzt: Date
-    /// "Platz 3 · Montag, 16.11., 18:00 – 19:00"
-    let bisher: String
-
-    @State private var tag: String
-    @State private var andererTag: (tag: String, belegung: [TagesBelegung])?
-    @State private var ladeFehler: String?
-    /// Was ausdruecklich angetippt ist. Es gilt weiter, wenn man danach den Tag oder den Platz wechselt.
-    @State private var platzWahl: String?
-    @State private var minuteWahl: Int?
-    @State private var wahl: UmsetzZiel?
-    /// Fuer welchen Tag schon vorgewaehlt ist.
-    @State private var vorgewaehlt: String?
-    @State private var anfrage = 0
-    @State private var grund = ""
-    @State private var liefNoch = false
-    @FocusState private var grundFokus: Bool
-
-    init(modell: PlaetzeModell, umsetzen: Vorgang, b: TagesBelegung, planTag: String, jetzt: Date, bisher: String) {
-        self.modell = modell
-        self.umsetzen = umsetzen
-        self.b = b
-        self.planTag = planTag
-        self.jetzt = jetzt
-        self.bisher = bisher
-        _tag = State(initialValue: planTag)
-    }
-
-    var body: some View {
-        let m = modell
-        let laeuftSchon = (Zeit.datum(b.beginn) ?? .distantPast) <= jetzt
-        let belegung: [TagesBelegung]? = tag == planTag ? m.belegung : andererTag?.tag == tag ? andererTag?.belegung : nil
-        let ziele: [UmsetzZiel]? = belegung.map {
-            Platzplan.umsetzZiele(
-                booking: b, day: tag, courtIds: m.plaetze.map(\.id), openingMinutes: m.oeffnung,
-                closingMinutes: m.schluss, slotMinutes: m.raster, occupied: $0, now: jetzt
-            )
-        }
-        let ziel = wahl.flatMap { vorgewaehlt == tag && ziele?.contains($0) == true ? $0 : nil }
-        let platz = m.plaetze.first { $0.id == ziel?.courtId }
-        let dauer = Zeit.minutesOf(b.ende) - Zeit.minutesOf(b.beginn)
-        let grundNoetig = b.istEigene != true
-        let bereit = ziel != nil && !(grundNoetig && Platzplan.nichtLeer(grund) == nil)
-        // Der Tag der Buchung steht immer zur Wahl.
-        let tage = Array(Set([planTag] + m.tage)).filter { $0 >= Zeit.berlinDay(jetzt) }.sorted()
-
-        let inhalt = Group {
-            Section {
-                LabeledContent("Bisher") { Text(bisher).foregroundStyle(Farbe.ink2).multilineTextAlignment(.trailing) }
-                    .gruppenZeile()
-                if let ziel {
-                    LabeledContent("Neu") {
-                        Text("\(platz?.name ?? "") · \(PlaetzeLogik.tagText(tag)), \(Zeit.minutesToTime(ziel.minute)) – \(Zeit.minutesToTime(ziel.minute + dauer))")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Farbe.blueInk)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    .gruppenZeile()
-                } else if vorgewaehlt == tag {
-                    Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.ink2).gruppenZeile()
-                }
-            } footer: {
-                Text("Bucher und Mitspieler werden benachrichtigt.").foregroundStyle(Farbe.muted)
-            }
-
-            if laeuftSchon {
-                Section {
-                    Label("Die Buchung läuft schon – sie kann nur noch den Platz wechseln.", systemImage: "clock")
-                        .foregroundStyle(Farbe.ink2)
-                        .gruppenZeile()
-                }
-            } else {
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(tage, id: \.self) { t in
-                                TagKachel(tag: t, heute: Zeit.berlinDay(jetzt), aktiv: t == tag) { waehle(t) }
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                    }
-                } header: {
-                    GruppenKopf(titel: "Tag")
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
-
-            // Neben der Liste nicht, wenn auch das Umsetzen ohne Antwort blieb: Das steht schon unten.
-            if let ladeFehler, ziele == nil || umsetzen.fehler?.ohneAntwort != true {
-                Section { Text(ladeFehler).foregroundStyle(Farbe.redInk).gruppenZeile() }
-            }
-            if ziele == nil, ladeFehler == nil {
-                Section { ProgressView().frame(maxWidth: .infinity).gruppenZeile() }
-            } else if let ziele, ziele.isEmpty {
-                Section {
-                    Text("An diesem Tag ist kein Platz frei, auf den die Buchung passt.").foregroundStyle(Farbe.muted).gruppenZeile()
-                }
-            } else if let ziele {
-                Section {
-                    ForEach(m.plaetze) { p in
-                        let frei = ziele.contains { $0.courtId == p.id }
-                        let aktiv = p.id == ziel?.courtId
-                        Button {
-                            platzWahl = p.id
-                            (wahl, vorgewaehlt) = (vorschlag(ziele), tag)
-                            umsetzen.eingabeGeaendert()
-                        } label: {
-                            HStack {
-                                Text(p.name ?? p.kurzname ?? "").foregroundStyle(frei ? Farbe.ink : Farbe.muted)
-                                if p.id == b.platzId {
-                                    Text("bisher").font(.footnote).foregroundStyle(Farbe.muted)
-                                }
-                                Spacer()
-                                if !frei {
-                                    Text("belegt").font(.subheadline).foregroundStyle(Farbe.muted)
-                                } else if aktiv {
-                                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Farbe.blue)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!frei)
-                        .gruppenZeile()
-                        .accessibilityAddTraits(aktiv ? [.isSelected] : [])
-                    }
-                } header: {
-                    GruppenKopf(titel: "Platz")
-                }
-                if let ziel {
-                    Section {
-                        Picker("Beginn", selection: Binding(get: { ziel.minute }, set: { neu in
-                            minuteWahl = neu
-                            wahl = UmsetzZiel(courtId: ziel.courtId, minute: neu)
-                            umsetzen.eingabeGeaendert()
-                        })) {
-                            ForEach(ziele.filter { $0.courtId == ziel.courtId }.map(\.minute), id: \.self) { Text(Zeit.minutesToTime($0)).tag($0) }
-                        }
-                        .pickerStyle(.menu)
-                        .gruppenZeile()
-                    } footer: {
-                        Text("Die Dauer bleibt: \(dauer) Minuten.").foregroundStyle(Farbe.muted)
-                    }
-                }
-            }
-
-            Section {
-                RahmenFeld(
-                    label: grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund, zeilen: 1...3,
-                    bedienName: grundNoetig ? "Grund fürs Umsetzen" : "Grund fürs Umsetzen, freiwillig",
-                    hinweis: "z. B. Platz 3 steht unter Wasser"
-                )
-                .focused($grundFokus)
-                .feldZeile()
-                .id("grund")
-            } footer: {
-                if grundNoetig { Text("Bei fremden Buchungen erfährt der Bucher den Grund.").foregroundStyle(Farbe.muted) }
-            }
-        }
-        List { inhalt.eingabenStehen(umsetzen.gesperrt) }
-        .gruppenListe()
-        .listSectionSpacing(20)
-        .scrollDismissesKeyboard(.interactively)
-        .aktivesFeldZeigen(grundFokus ? "grund" : nil)
-        // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
-        .grundUnten(umsetzen)
-        .onChange(of: ziele.map { [tag: $0] }, initial: true) {
-            guard let ziele else { return }
-            if vorgewaehlt != tag {
-                wahl = vorschlag(ziele)
-                vorgewaehlt = wahl == nil ? nil : tag
-            } else if let wahl, !ziele.contains(wahl) {
-                self.wahl = nil
-            }
-        }
-        // Die Autokorrektur aendert ihn vielleicht erst, wenn beim Absenden die Tastatur zugeht: Das Nein gilt trotzdem.
-        .onChange(of: grund) { if !umsetzen.gesperrt { umsetzen.eingabeGeaendert() } }
-        // Auch der Plan eines anderen Tags zeigt nach einem Fehler, was gilt.
-        .onChange(of: umsetzen.laeuft) { if !umsetzen.laeuft, umsetzen.fehler != nil { ladeTag() } }
-        .navigationTitle("Umsetzen")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                if m.laeuft || umsetzen.gesperrt {
-                    ProgressView()
-                } else {
-                    Button {
-                        guard let ziel else { return }
-                        grundFokus = false
-                        m.umsetzen(umsetzen, b.belegungId, courtId: ziel.courtId, tag: tag, minute: ziel.minute, dauer: dauer, grund: grund)
-                    } label: { Image(systemName: "checkmark") }
-                    .disabled(!bereit || umsetzen.knopfZu)
-                    .accessibilityLabel("Hierhin umsetzen")
-                }
-            }
-        }
-        // Laeuft es beim Zurueckgehen noch, meldet die Karte den Ausgang.
-        .beimSeitenwechsel { geht, _ in if geht { liefNoch = umsetzen.gesperrt } }
-        .onDisappear { if !liefNoch { umsetzen.vergiss() } }
-    }
-
-    /// Der gewuenschte Platz, sonst ein anderer als bisher, und dort die gewuenschte, sonst dieselbe Zeit.
-    private func vorschlag(_ ziele: [UmsetzZiel]) -> UmsetzZiel? {
-        let plaetze = modell.plaetze.map(\.id).filter { id in ziele.contains { $0.courtId == id } }
-        let platz = plaetze.first { $0 == platzWahl } ?? plaetze.first { $0 != b.platzId } ?? plaetze.first
-        let dort = ziele.filter { $0.courtId == platz }
-        return dort.first { $0.minute == minuteWahl } ?? dort.first { $0.minute == Zeit.minutesOf(b.beginn) } ?? dort.first
-    }
-
-    private func waehle(_ neu: String) {
-        if neu != tag { vorgewaehlt = nil }
-        tag = neu
-        ladeFehler = nil
-        umsetzen.eingabeGeaendert()
-        ladeTag()
-    }
-
-    /// Nur die letzte Anfrage zaehlt, wenn schnell durch die Tage getippt wird.
-    private func ladeTag() {
-        anfrage += 1
-        let (gefragt, meine) = (tag, anfrage)
-        guard gefragt != planTag else { return }
-        modell.tagesplan(gefragt) { plan in
-            guard anfrage == meine else { return }
-            if let belegung = plan.wert {
-                (andererTag, ladeFehler) = ((gefragt, belegung), nil)
-            } else {
-                ladeFehler = plan.fehler
-            }
         }
     }
 }

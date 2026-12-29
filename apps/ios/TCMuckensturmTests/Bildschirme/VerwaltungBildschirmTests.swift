@@ -33,9 +33,19 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
         }
     }
 
-    func testOhneAdminRechte() async {
-        let a = attrappe()
-        await pruefe("verwaltung-platzwart", schemata: [.hell], erwartet: ["Verwaltung", "Platz 1"]) { verwaltung(a, admin: false) }
+    /// Volle Rechte und Platzwart sehen dasselbe. Nur der Satz ganz unten, was es im Web gibt, unterscheidet sich.
+    func testUmfangJeRolle() async {
+        let alles = "Mitglieder, Finanzen und alles Weitere verwaltest du im Web am Rechner."
+        let plaetze = "Alles Weitere zu den Plätzen verwaltest du im Web am Rechner."
+        for (name, admin, satz) in [("vorstand", true, alles), ("platzwart", false, plaetze), ("ohne-antwort", nil, nil)] as [(String, Bool?, String?)] {
+            await pruefe("verwaltung-\(name)", schemata: [.hell], erwartet: ["Verwaltung", "Platz 1"] + [satz].compactMap { $0 }, danach: { buehne in
+                await buehne.rolle()
+                let knoten = buehne.knoten()
+                XCTAssertEqual(knoten.map(\.label).filter { ["Plätze", "Serien", "Mitglieder"].contains($0) }, ["Plätze", "Serien"], name)
+                XCTAssertEqual(knoten.map(\.label).filter { $0.contains("im Web") }, [satz].compactMap { $0 }, name)
+                XCTAssertFalse(knoten.contains { $0.merkmale.contains(.link) }, name)
+            }) { verwaltung(attrappe(), admin: admin) }
+        }
     }
 
     func testLadefehler() async {

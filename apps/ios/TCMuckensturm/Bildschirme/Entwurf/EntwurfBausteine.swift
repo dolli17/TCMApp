@@ -281,9 +281,9 @@ struct SymbolZeile: View {
 
 // MARK: - Pillen und Marken
 
-/// Kleine runde Marke: frei gruen, rot, blau, grau.
+/// Kleine runde Marke, gruen oder grau.
 struct Pille: View {
-    enum Ton { case gruen, rot, blau, grau, gold }
+    enum Ton { case gruen, grau }
     let text: String
     var ton: Ton = .grau
     var punkt = false
@@ -304,20 +304,14 @@ struct Pille: View {
     private var vorne: Color {
         switch ton {
         case .gruen: Farbe.greenInk
-        case .rot: Farbe.redInk
-        case .blau: Farbe.blueInk
         case .grau: Farbe.ink2
-        case .gold: Farbe.onGold
         }
     }
 
     private var hinten: Color {
         switch ton {
         case .gruen: Farbe.green.opacity(0.14)
-        case .rot: Farbe.red.opacity(0.12)
-        case .blau: Farbe.blueSoft
         case .grau: Farbe.chip
-        case .gold: Farbe.gold
         }
     }
 }

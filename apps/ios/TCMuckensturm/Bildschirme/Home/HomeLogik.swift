@@ -35,6 +35,16 @@ enum Abschnitt<T> {
 
 extension Abschnitt: Sendable where T: Sendable {}
 
+extension Abschnitt: Equatable where T: Equatable {
+    static func == (a: Abschnitt<T>, b: Abschnitt<T>) -> Bool {
+        switch (a, b) {
+        case let (.wert(x), .wert(y)): x == y
+        case let (.fehler(x), .fehler(y)): x == y
+        default: false
+        }
+    }
+}
+
 extension Abschnitt {
     /// Der Wert umgewandelt, der Fehler bleibt.
     func map<U>(_ f: (T) -> U) -> Abschnitt<U> {

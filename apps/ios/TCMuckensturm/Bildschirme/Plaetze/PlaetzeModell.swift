@@ -479,8 +479,8 @@ final class PlaetzeModell {
 
     // Beim Absagen beweist der Plan nichts: Fehlt die Buchung dort, liegt sie vielleicht nur an einem anderen Tag.
 
-    func stornieren(_ v: Vorgang, _ id: String, grund: String) {
-        sende(v, "Die Buchung ist vielleicht schon storniert.") { [daten] in await daten.storniereBuchung(id, grund: grund) }
+    func stornieren(_ v: Vorgang, _ id: String) {
+        sende(v, "Die Buchung ist vielleicht schon storniert.") { [daten] in await daten.storniereBuchung(id) }
     }
 
     /// Als Mitspieler austragen - das storniert die ganze Buchung.
@@ -576,17 +576,6 @@ final class PlaetzeModell {
         }
     }
 
-    func umsetzen(_ v: Vorgang, _ id: String, courtId: String, tag: String, minute: Int, dauer: Int, grund: String) {
-        let ziel = Markierung.stelle(courtId: courtId, beginn: Zeit.berlinTime(day: tag, minutes: minute))
-        sende(v, ziel: .buchung(id), "Die Buchung ist vielleicht schon umgesetzt.", imKopf: true) { [self] in
-            let r = await versuche([id, courtId, tag, minute, Platzplan.nichtLeer(grund)], tag: tag, erfolg: Platzdaten.umgesetzt) {
-                await daten.setzeUm(bookingId: id, platzId: courtId, tag: tag, minute: minute, grund: grund)
-            } steht: { b, _ in b.belegungId == id && ziel.trifft(b) }
-            if r.ok { raeumeAuswahl(courtId, tag: tag, von: minute, dauer: dauer) }
-            return r
-        }
-    }
-
     /**
      * Sperren. Liegen Buchungen im Weg, kommt deren Zahl zurueck und das Blatt
      * fragt selbst nach ("1 Buchung verdraengen") - sonst nil.
@@ -621,14 +610,5 @@ final class PlaetzeModell {
         }
         await ergebnis(r, ziel: ziel)
         return nil
-    }
-
-    /// Belegung eines anderen Tages, fuer das Umsetzen dorthin.
-    func tagesplan(_ tag: String, _ dann: @escaping (Abschnitt<[TagesBelegung]>) -> Void) {
-        let start = daten.start
-        sitzung.imKonto {
-            let plan = await Abschnitt.von { @Sendable in try await start.tagesplan(tag) }
-            if !Task.isCancelled { dann(plan) }
-        }
     }
 }

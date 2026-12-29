@@ -322,11 +322,26 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         await blatt("plaetze-serientermin", m, .verwalten(belegung: b, platzName: "Platz 8", tag: m.datum), erwartet: ["Platz 8", "Jugendtraining"], schemata: [.hell])
     }
 
-    /// Fremde Buchung mit Platzrechten: Umsetzen und Stornieren mit Grund.
+    /// Fremde Buchung mit Platzrechten: wie fuer alle anderen, mitspielen, solange gesucht wird, nach Spielbeginn nichts mehr.
     func testBlattFremdeBuchungMitPlatzrechten() async throws {
-        let m = await modell(Attrappe(), platzrechte: true)
-        let b = try belegung(m, "0002")
-        await blatt("plaetze-fremde-buchung", m, .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum), erwartet: ["Platz 2", "Julia Stein", "Umsetzen"])
+        let a = Attrappe()
+        let beginn = Date() - 600
+        for (name, angebot, laeuft) in [
+            ("plaetze-fremde-buchung", "Mitspielen", false),
+            ("plaetze-fremde-buchung-laeuft", "Die Spielzeit läuft bereits, ändern geht nicht mehr.", true),
+        ] {
+            if laeuft {
+                a.setze("tagesplan", json: Beispiel.veraendert("tagesplan") { zeilen in
+                    zeilen.map { $0.merging(["beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600)]) { $1 } }
+                })
+            }
+            let m = await modell(a, platzrechte: true)
+            let b = try belegung(m, "0002")
+            await blatt(
+                name, m, .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum), erwartet: ["Platz 2", "Julia Stein", angebot],
+                nicht: ["Umsetzen", "Bearbeiten", "Buchung stornieren", "Platzrechten"], schemata: [.hell]
+            )
+        }
     }
 
     /// Schlaegt eine Aktion fehl, steht der Satz der Datenbank im Blatt.
@@ -402,7 +417,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let b = try belegung(m, "0001")
         m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
         let (vorgang, geladen) = (Vorgang(), a.aufrufe("tagesplan").count)
-        m.stornieren(vorgang, b.belegungId, grund: "")
+        m.stornieren(vorgang, b.belegungId)
         let haken = await warte { vorgang.bestaetigt }
         XCTAssertTrue(haken, "Der Knopf zeigt den Haken nicht")
         m.schliesseFenster()

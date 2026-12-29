@@ -151,19 +151,11 @@ enum VerwaltungLogik {
 
     // MARK: - Web
 
-    /// Admins in die ganze Verwaltung, der Platzwart gleich zu den Plaetzen.
-    static func webPfad(admin: Bool) -> String {
-        admin ? "/admin" : "/admin/plaetze"
-    }
-
-    static func webTitel(admin: Bool) -> String {
-        admin ? "Weitere Verwaltung am PC" : "Plätze & Serien am PC"
-    }
-
-    static func webText(admin: Bool) -> String {
-        admin
-            ? "Mitglieder, Kasse, Getränke, Plätze und Buchungsregeln pflegst du in der Verwaltung im Web."
-            : "Sperren und Serien pflegst du bequemer in der Verwaltung im Web."
+    /// Was es nur im Web gibt, je nach Rechten.
+    static func webHinweis(volleRechte: Bool) -> String {
+        volleRechte
+            ? "Mitglieder, Finanzen und alles Weitere verwaltest du im Web am Rechner."
+            : "Alles Weitere zu den Plätzen verwaltest du im Web am Rechner."
     }
 
     // MARK: - Einstellungen

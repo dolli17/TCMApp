@@ -3,19 +3,15 @@ import XCTest
 @testable import TCMuckensturm
 
 /**
- * Umsetzen, Mitspieler speichern und die Suche: Der ✓ oben im Blatt sagt, was passiert ist, auch ohne Antwort
+ * Mitspieler speichern und die Suche: Der ✓ oben im Blatt sagt, was passiert ist, auch ohne Antwort
  * (docs/design/bewegung.md, Abschnitt 3 bis 5). Bedient ueber die echte Oberflaeche.
  */
 final class PlaetzeSpeichernTests: PlaetzeTestfall {
-    private nonisolated static let platz1 = "8b74ad2b-92e7-4273-b9e9-5c1ad7a4bd32"
-    private nonisolated static let platz2 = "238cef6a-3249-4ad5-b0f6-800b266cb345"
     private nonisolated static let erika = "25c31169-2299-a28e-c06a-d4d6555fdcd6"
-    private nonisolated static let uebermorgen = Beispiel.tag(2)
 
     private static func offen(_ vielleicht: String) -> String {
         "Keine Antwort erhalten. \(vielleicht) Schließe das Blatt, lade neu und sieh zuerst nach."
     }
-    private static let umsetzenOffen = offen("Die Buchung ist vielleicht schon umgesetzt.")
     private static let speichernOffen = offen("Die Mitspieler sind vielleicht schon gespeichert.")
     private static let inzwischen = offen("Die Besetzung hat sich inzwischen geändert.")
     private static let keineVerbindung = "Keine Verbindung zum Server. Bitte prüfe die Internetverbindung und versuche es erneut."
@@ -43,389 +39,6 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         gruppe.enter()
         a.setze(rpc, .unterwegs(gruppe) { antwort })
         return gruppe
-    }
-
-    // MARK: - Umsetzen
-
-    /// Der Plan mit der Buchung auf Platz 1 an einem anderen Ziel.
-    private nonisolated static func verlegt(_ platz: String = platz2, tag: String = morgen, minute: Int = 600) -> Attrappe.Antwort {
-        let beginn = Zeit.berlinTime(day: tag, minutes: minute)
-        return plan(ohne: "0001", buchung("01", ["platz_id": platz, "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600)]))
-    }
-
-    /// Die Umsetz-Ansicht der eigenen Buchung auf Platz 1. Vorgewaehlt ist Platz 2 zur selben Zeit.
-    private func umsetzen(gross: Bool = false, line: UInt = #line) async {
-        await karte("Platz 1, 10:00", platzrechte: true, knopf: "Umsetzen", gross: gross, line: line)
-        XCTAssertTrue(buehne.tippe("Umsetzen"), line: line)
-        await erreicht("Hierhin umsetzen", line: line) { self.frei("Hierhin umsetzen") }
-        await buehne.atme(0.6)
-    }
-
-    func testUmsetzen() async {
-        a.setze("tagesplan", Self.plan())
-        await umsetzen()
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await blattZu()
-        await sieht("Die Buchung ist umgesetzt.")
-        XCTAssertEqual(a.letzte("buchung_umsetzen")?["p_platz"] as? String, Self.platz2)
-        XCTAssertEqual(haptik, [.success])
-        XCTAssertEqual(angesagt, [], "Die Leiste liest sich selbst vor.")
-    }
-
-    /// Zwei Tipps im selben Augenblick, bevor das Blatt neu gezeichnet ist.
-    func testDoppeltippSetztEinmalUm() async {
-        a.setze("buchung_umsetzen", .spaeter("", nach: 0.3))
-        await umsetzen()
-        buehne.tippe("Hierhin umsetzen")
-        buehne.tippe("Hierhin umsetzen")
-        await blattZu()
-        XCTAssertEqual(a.aufrufe("buchung_umsetzen").count, 1)
-    }
-
-    /// Umgesetzt ist sie, nur die Antwort kam nicht.
-    func testUmsetzenOhneAntwortSiehtImPlanNach() async {
-        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html)] {
-            a.setze("tagesplan", Self.plan())
-            a.setze("buchung_umsetzen") { [a] _ in
-                a.setze("tagesplan", Self.verlegt())
-                return antwort
-            }
-            await umsetzen()
-            await sende("Hierhin umsetzen", "buchung_umsetzen")
-            await blattZu()
-            await sieht("Die Buchung ist umgesetzt.")
-            XCTAssertFalse(buehne.enthaelt("Verbindung"), fall)
-            buehne.raeumeAb()
-        }
-        XCTAssertEqual(haptik, [.success, .success])
-    }
-
-    /// Steht sie nicht am Ziel oder laedt der Plan nicht, bleibt es offen. Eine andere Buchung dort zaehlt nicht.
-    func testUmsetzenOhneAntwortBleibtOffen() async {
-        let faelle: [(String, Attrappe.Antwort)] = [
-            ("noch dort", Self.plan()), ("anderer Platz", Self.verlegt(Self.platz5)), ("andere Zeit", Self.verlegt(minute: 660)),
-            ("fremde Buchung", Self.plan(Self.buchung("ff", ["platz_id": Self.platz2]))), ("kein Plan", .netzfehler(.notConnectedToInternet)),
-        ]
-        for (i, (fall, danach)) in faelle.enumerated() {
-            a.setze("tagesplan", Self.plan())
-            a.setze("buchung_umsetzen") { [a] _ in
-                a.setze("tagesplan", danach)
-                return i.isMultiple(of: 2) ? .netzfehler(.timedOut) : Self.html
-            }
-            await umsetzen()
-            await sende("Hierhin umsetzen", "buchung_umsetzen")
-            await sieht(Self.umsetzenOffen)
-            XCTAssertTrue(blattOffen, fall)
-            XCTAssertFalse(buehne.enthaelt("Die Buchung ist umgesetzt."), fall)
-            buehne.raeumeAb()
-        }
-        XCTAssertEqual(haptik, Array(repeating: .error, count: faelle.count))
-        XCTAssertEqual(angesagt.filter { $0 == Self.umsetzenOffen }.count, faelle.count)
-    }
-
-    /// Nach einem Versuch ohne Antwort heisst „liegt schon dort“: Der kam an.
-    func testNeinBeimUmsetzen() async {
-        a.setze("tagesplan", Self.plan())
-        let antwort = warteschlange("buchung_umsetzen", .fehler("22023", "Die Buchung liegt schon dort."))
-        await umsetzen()
-        let grund = "Grund fürs Umsetzen, freiwillig"
-        await rolleZu(grund)
-        let geschrieben = await buehne.tippeText("Regen", feld: grund)
-        XCTAssertTrue(geschrieben, "\(buehne.texte())")
-        let feld = buehne.aktivesFeld
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        // Wie die Autokorrektur, wenn die Tastatur zugeht. Der Grund fuers Nein geht damit nicht verloren.
-        feld?.insertText(" ")
-        await buehne.atme()
-        a.setze("tagesplan", Self.verlegt())
-        antwort.leave()
-        await sieht("Die Buchung liegt schon dort.")
-        XCTAssertTrue(blattOffen, "Ohne verlorene Antwort davor bleibt ein Nein ein Nein.")
-        XCTAssertEqual(haptik, [.error])
-        XCTAssertEqual(angesagt, ["Die Buchung liegt schon dort."])
-        buehne.raeumeAb()
-
-        a.setze("tagesplan", Self.plan())
-        a.setze("buchung_umsetzen") { [a] _ in
-            a.setze("tagesplan", .netzfehler(.notConnectedToInternet))
-            return .netzfehler(.networkConnectionLost)
-        }
-        await umsetzen()
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await sieht(Self.umsetzenOffen)
-        await gelesen("Hierhin umsetzen")
-        a.setze("tagesplan", Self.verlegt())
-        a.setze("buchung_umsetzen", .fehler("22023", "Die Buchung liegt schon dort."))
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await blattZu()
-        await sieht("Die Buchung ist umgesetzt.")
-    }
-
-    /// Ein bestaetigter Umzug beendet, was davor offen blieb: Das naechste Nein ist wieder ein Nein.
-    func testBestaetigterUmzugBeendetDenVersuchDavor() async {
-        a.setze("tagesplan", Self.plan())
-        a.setze("buchung_umsetzen") { [a] _ in
-            a.setze("tagesplan", .netzfehler(.notConnectedToInternet))
-            return .netzfehler(.networkConnectionLost)
-        }
-        await umsetzen()
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await sieht(Self.umsetzenOffen)
-        a.setze("tagesplan", Self.verlegt(Self.platz5))
-        a.setze("buchung_umsetzen", .leer)
-        await gelesen("Hierhin umsetzen")
-        await rolleZu("Platz 5")
-        XCTAssertTrue(buehne.tippe("Platz 5"))
-        await sieht("Platz 5 · ")
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await blattZu()
-        await sieht("Die Buchung ist umgesetzt.")
-
-        await erreicht("Neuer Plan") { self.buehne.tippe("Platz 5, 10:00", genau: false) }
-        await erreicht("Umsetzen") { self.frei("Umsetzen") }
-        await buehne.atme(0.6)
-        XCTAssertTrue(buehne.tippe("Umsetzen"))
-        await erreicht("Hierhin umsetzen") { self.frei("Hierhin umsetzen") }
-        await buehne.atme(0.6)
-        await rolleZu("Platz 2")
-        XCTAssertTrue(buehne.tippe("Platz 2"))
-        await sieht("Platz 2 · ")
-        a.setze("buchung_umsetzen") { [a] _ in
-            a.setze("tagesplan", Self.verlegt())
-            return .fehler("22023", "Die Buchung liegt schon dort.")
-        }
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await sieht("Die Buchung liegt schon dort.")
-        XCTAssertTrue(blattOffen)
-        XCTAssertEqual(a.aufrufe("buchung_umsetzen").map { $0.werte["p_platz"] as? String }, [Self.platz2, Self.platz5, Self.platz2])
-    }
-
-    /// Nachgesehen wird am Zieltag, nicht am Tag der Buchung.
-    func testUmsetzenAufEinenAnderenTag() async {
-        a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? .json("[]") : Self.plan() }
-        a.setze("buchung_umsetzen") { [a] _ in
-            a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? Self.verlegt(tag: Self.uebermorgen) : Self.plan(ohne: "0001") }
-            return .netzfehler(.networkConnectionLost)
-        }
-        await umsetzen()
-        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.uebermorgen)), "\(buehne.texte())")
-        await sieht("Platz 2 · \(PlaetzeLogik.tagText(Self.uebermorgen)), 10:00")
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await blattZu()
-        await sieht("Die Buchung ist umgesetzt.")
-        let beginn = a.letzte("buchung_umsetzen")?["p_beginn"] as? String
-        XCTAssertEqual(beginn.flatMap(Zeit.datum), Zeit.berlinTime(day: Self.uebermorgen, minutes: 600))
-    }
-
-    /// Schnell durch die Tage getippt: Eine alte Antwort, die spaeter kommt, nimmt das Ziel aus dem neueren Plan nicht weg.
-    func testAlterPlanKommtZuSpaet() async {
-        let gruppe = DispatchGroup()
-        gruppe.enter()
-        a.setze("tagesplan") {
-            guard $0.text("p_tag") == Self.uebermorgen else { return Self.plan() }
-            let beginn = Zeit.berlinTime(day: Self.uebermorgen, minutes: 600)
-            let vergeben = ["platz_id": Self.platz2, "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600)]
-            return .unterwegs(gruppe) { Self.plan(Self.buchung("ff", vergeben)) }
-        }
-        await umsetzen()
-        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.uebermorgen)), "\(buehne.texte())")
-        await erreicht("Anfrage") { self.a.aufrufe("tagesplan").contains { $0.text("p_tag") == Self.uebermorgen } }
-        a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? .json("[]") : Self.plan() }
-        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.morgen)), "\(buehne.texte())")
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.uebermorgen)), "\(buehne.texte())")
-        await sieht("Platz 2 · \(PlaetzeLogik.tagText(Self.uebermorgen)), 10:00")
-        gruppe.leave()
-        await buehne.atme(1)
-        XCTAssertTrue(platzGewaehlt, "\(buehne.texte())")
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        XCTAssertEqual(a.letzte("buchung_umsetzen")?["p_platz"] as? String, Self.platz2)
-        let beginn = a.letzte("buchung_umsetzen")?["p_beginn"] as? String
-        XCTAssertEqual(beginn.flatMap(Zeit.datum), Zeit.berlinTime(day: Self.uebermorgen, minutes: 600))
-    }
-
-    /// Laedt ein schon bekannter Tag nicht neu, steht das neben der Liste, und waehlen laesst sich weiter. Fehlte auch dem
-    /// Umsetzen die Antwort, steht das nur unten.
-    func testLadefehlerNebenDemAltenPlan() async {
-        func waehle(_ tag: String) async {
-            XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(tag)), "\(buehne.texte())")
-            await sieht("Platz 2 · \(PlaetzeLogik.tagText(tag)), 10:00")
-        }
-        func plan(_ antwort: Attrappe.Antwort) { a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? antwort : Self.plan() } }
-        // Jedes Mal neu: Die Liste hebt eine entfernte Zeile unsichtbar auf.
-        for (antwort, grund, daneben) in [
-            (nil, nil, 1), (.fehler("P0001", "Das geht nicht mehr."), "Das geht nicht mehr.", 1), (.netzfehler(.timedOut), Self.umsetzenOffen, 0),
-        ] as [(Attrappe.Antwort?, String?, Int)] {
-            plan(.json("[]"))
-            await umsetzen()
-            await waehle(Self.uebermorgen)
-            plan(.netzfehler(.notConnectedToInternet))
-            if let antwort, let grund {
-                a.setze("buchung_umsetzen", antwort)
-                await sende("Hierhin umsetzen", "buchung_umsetzen")
-                await sieht(grund)
-                await gelesen("Hierhin umsetzen")
-            } else {
-                await waehle(Self.morgen)
-                await waehle(Self.uebermorgen)
-                await sieht(Self.keineVerbindung)
-            }
-            await buehne.atme(0.5)
-            XCTAssertEqual(buehne.knoten().filter { $0.label == Self.keineVerbindung }.count, daneben, "\(grund ?? "Tag"): \(buehne.texte())")
-            XCTAssertTrue(buehne.tippe("Platz 3"))
-            await sieht("Platz 3 · \(PlaetzeLogik.tagText(Self.uebermorgen)), 10:00")
-            XCTAssertTrue(frei("Hierhin umsetzen"))
-            buehne.raeumeAb()
-        }
-    }
-
-    /// Gleich nach „keine Antwort“ ein neuer Tag, und auch dessen Plan laedt nicht: Dann steht das da, sonst bliebe es leer.
-    func testLadefehlerOhneListe() async {
-        a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? .netzfehler(.notConnectedToInternet) : Self.plan() }
-        a.setze("buchung_umsetzen", .netzfehler(.timedOut))
-        await umsetzen()
-        await sende("Hierhin umsetzen", "buchung_umsetzen")
-        await sieht(Self.umsetzenOffen)
-        XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(Self.uebermorgen)), "\(buehne.texte())")
-        await sieht(Self.keineVerbindung)
-        XCTAssertFalse(frei("Hierhin umsetzen"))
-    }
-
-    /// Hin und gleich wieder zurueck, bevor etwas gezeichnet ist: Ein Tipp auf einen Platz waehlt ihn trotzdem.
-    func testPlatzNachSchnellemTagwechsel() async {
-        a.setze("tagesplan") { $0.text("p_tag") == Self.uebermorgen ? .json("[]") : Self.plan() }
-        await umsetzen()
-        let tage = [Self.uebermorgen, Self.morgen].map { tag in buehne.knoten().last { $0.label == PlaetzeLogik.lesbar(tag) } }
-        for tag in tage { XCTAssertEqual(tag?.objekt.accessibilityActivate(), true) }
-        await buehne.atme(0.5)
-        XCTAssertTrue(buehne.tippe("Platz 3"))
-        await sieht("Platz 3 · ")
-        XCTAssertTrue(frei("Hierhin umsetzen"))
-    }
-
-    /// Bei fremden Buchungen ist der Grund Pflicht. Ein Zeilenumbruch ist keiner: Er ginge gar nicht mit hinaus.
-    func testZeilenumbruchIstKeinGrund() async {
-        let fremd = Self.buchung("01", ["platz_id": Self.platz1, "ist_eigene": false, "bucher_name": "Erika Sommer"])
-        a.setze("tagesplan", Self.plan(ohne: "0001", fremd))
-        await karte("Platz 1, 10:00", platzrechte: true, knopf: "Umsetzen")
-        XCTAssertTrue(buehne.tippe("Umsetzen"))
-        await sieht("Platz 2 · ")
-        await rolleZu("Grund fürs Umsetzen")
-        for (text, geht) in [("\n", false), ("Regen", true)] {
-            let da = await buehne.tippeText(text, feld: "Grund fürs Umsetzen")
-            XCTAssertTrue(da)
-            await buehne.atme(0.3)
-            XCTAssertEqual(frei("Hierhin umsetzen"), geht, text)
-        }
-    }
-
-    /// Nicht am Text „Neu“ zu erkennen: Die Liste hebt eine entfernte Zeile unsichtbar auf.
-    private var platzGewaehlt: Bool { buehne.knoten().contains { $0.label.hasPrefix("Platz") && $0.merkmale.contains(.selected) } }
-
-    /// Neu geladen und das Ziel vergeben: Dann ist nichts gewaehlt, auch wenn anderes frei ist. Wird es wieder frei, waehlt
-    /// die App es nicht von selbst zurueck.
-    func testZielWechseltNieVonSelbst() async throws {
-        a.setze("ich", json: Beispiel.text("ich-admin")!)
-        a.setze("tagesplan", Self.plan(Self.buchung("ff", ["platz_id": Self.platz2])))
-        let m = PlaetzeModell(a.sitzung())
-        m.datum = Self.morgen
-        await m.laden()
-        let b = try XCTUnwrap(m.belegung.first { $0.belegungId.hasSuffix("0001") })
-        buehne.zeige(Buchungsblatt(modell: m, fenster: .verwalten(belegung: b, platzName: "Platz 1", tag: Self.morgen)))
-        await sieht("Umsetzen")
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe("Umsetzen"))
-        // Platz 2 hat um 10 Uhr nichts frei: Vorgewaehlt ist sein erster freier Beginn.
-        let vorschlag = "Platz 2 · \(PlaetzeLogik.tagText(Self.morgen)), "
-        await sieht(vorschlag)
-        let gewaehlt = try XCTUnwrap(buehne.texte().first { $0.contains(vorschlag) })
-        // Jetzt waere die eigene Zeit frei. Die Vorauswahl bleibt trotzdem.
-        a.setze("tagesplan", Self.plan())
-        await m.laden(still: true)
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.enthaelt(gewaehlt), "\(buehne.texte())")
-
-        XCTAssertTrue(buehne.tippe("Platz 5"))
-        await sieht("Platz 5 · ")
-        XCTAssertTrue(frei("Hierhin umsetzen"))
-        let vergeben = Self.plan(Self.buchung("ff", ["beginn": Self.buchung()["beginn"]!]))
-        for plan in [vergeben, Self.plan()] {
-            a.setze("tagesplan", plan)
-            await m.laden(still: true)
-            await buehne.atme(0.3)
-            XCTAssertFalse(frei("Hierhin umsetzen"), "\(buehne.texte())")
-            XCTAssertFalse(platzGewaehlt, "\(buehne.texte())")
-        }
-        XCTAssertTrue(buehne.tippe("Platz 5"))
-        await erreicht("neu gewählt") { self.frei("Hierhin umsetzen") }
-        XCTAssertTrue(buehne.enthaelt("Platz 5 · "))
-    }
-
-    /// Nach einem Nein laedt der Plan neu, auch der eines anderen Tags. Der Grund bleibt dabei stehen.
-    func testZielNachNeinVergeben() async {
-        for tag in [Self.morgen, Self.uebermorgen] {
-            a.setze("tagesplan") { .json($0.text("p_tag") == Self.uebermorgen ? "[]" : Self.text(Self.plan())) }
-            a.setze("buchung_umsetzen") { [a] _ in
-                a.setze("tagesplan") { anfrage in
-                    let beginn = Zeit.berlinTime(day: tag, minutes: 600)
-                    let dort = Self.buchung("ff", ["platz_id": Self.platz2, "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600)])
-                    return anfrage.text("p_tag") == tag ? Self.plan(dort) : Self.plan()
-                }
-                return .fehler("23P01", "Dieser Platz ist zu der Zeit bereits belegt.", status: 409)
-            }
-            await umsetzen()
-            if tag != Self.morgen {
-                XCTAssertTrue(buehne.tippe(PlaetzeLogik.lesbar(tag)))
-                await sieht("Platz 2 · \(PlaetzeLogik.tagText(tag)), 10:00")
-            }
-            await sende("Hierhin umsetzen", "buchung_umsetzen")
-            await sieht("Dieser Platz ist zu der Zeit bereits belegt.")
-            await erreicht("\(tag): nichts gewählt") { !self.frei("Hierhin umsetzen") && !self.platzGewaehlt }
-            XCTAssertTrue(buehne.enthaelt("Dieser Platz ist zu der Zeit bereits belegt."))
-            buehne.raeumeAb()
-        }
-    }
-
-    private nonisolated static func text(_ antwort: Attrappe.Antwort) -> String {
-        if case let .json(text, _) = antwort { text } else { "" }
-    }
-
-    /// „Zurueck“ geht waehrend der Anfrage. Das Ergebnis kommt auf der Karte an: Der Grund steht dort, ein Erfolg schliesst sie.
-    func testZurueckWaehrendDesUmsetzens() async {
-        for (klappt, imGehen) in [(false, false), (false, true), (true, false)] {
-            let antwort = warteschlange("buchung_umsetzen", klappt ? .leer : .fehler("P0001", "Das geht nicht mehr."))
-            await umsetzen()
-            await sende("Hierhin umsetzen", "buchung_umsetzen")
-            await erreicht("Eingaben gesperrt") { !self.frei("Platz 5") }
-            if imGehen {
-                await zurueck(animiert: true) { antwort.leave() }
-            } else {
-                await zurueck()
-                XCTAssertFalse(frei("Bearbeiten"), "Solange etwas läuft, geht nichts Zweites hinaus.")
-                antwort.leave()
-            }
-            if klappt {
-                await blattZu()
-                await sieht("Die Buchung ist umgesetzt.")
-            } else {
-                await sieht("Das geht nicht mehr.")
-                XCTAssertTrue(blattOffen)
-                await erreicht("Karte wieder frei") { self.frei("Bearbeiten") }
-            }
-            buehne.raeumeAb()
-        }
-        XCTAssertEqual(haptik, [.error, .error, .success])
-        XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, ["Das geht nicht mehr.", "Das geht nicht mehr."])
-    }
-
-    /// Zurueck auf die Karte, wie der Knopf „Zurueck“.
-    private func zurueck(animiert: Bool = false, line: UInt = #line, dabei: () -> Void = {}) async {
-        func alle(_ c: UIViewController) -> [UIViewController] { [c] + c.children.flatMap(alle) }
-        let leiste = buehne.fenster.rootViewController?.presentedViewController.map(alle)?.lazy.compactMap { $0 as? UINavigationController }.first
-        XCTAssertNotNil(leiste?.popViewController(animated: animiert), line: line)
-        dabei()
-        await sieht("Teilen", line: line)
-        await buehne.atme(0.5)
     }
 
     // MARK: - Mitspieler
@@ -790,6 +403,45 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         XCTAssertEqual(haptik, [.error, .success, .error, .success, .error, .success])
     }
 
+    /// Eine bestaetigte Aenderung beendet, was davor offen blieb: Das naechste Nein ist wieder ein Nein.
+    func testBestaetigteSucheBeendetDenVersuchDavor() async {
+        a.setze("tagesplan", Self.doppel())
+        a.setze("buchung_suche_setzen") { [a] _ in
+            a.setze("tagesplan", .netzfehler(.timedOut))
+            return .netzfehler(.timedOut)
+        }
+        await bearbeite(gast: false)
+        await aendereSuche(Self.suchen[0])
+        await sende("Fertig", "buchung_suche_setzen")
+        await sieht(Self.keineVerbindung)
+        a.setze("tagesplan", Self.doppel(Self.suchtDamen))
+        a.setze("buchung_suche_setzen", .leer)
+        await gelesen("Fertig")
+        await aendereSuche(Self.suchen[1])
+        await sende("Fertig", "buchung_suche_setzen")
+        await blattZu()
+
+        await buehne.atme(0.5)
+        XCTAssertTrue(buehne.tippe("Platz 5, 10:00", genau: false))
+        await erreicht("Karte") { self.frei("Bearbeiten") }
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippe("Bearbeiten"))
+        await erreicht("Fertig") { self.frei("Fertig") }
+        await buehne.atme(0.6)
+        await rolleZu("Damen")
+        XCTAssertTrue(buehne.tippe("Alle"), "\(buehne.texte())")
+        await buehne.atme(0.4)
+        let danach = Self.doppel(Self.sucht)
+        a.setze("buchung_suche_setzen") { [a] _ in
+            a.setze("tagesplan", danach)
+            return .fehler("P0001", "Das geht nicht mehr.")
+        }
+        await sende("Fertig", "buchung_suche_setzen")
+        await sieht("Das geht nicht mehr.")
+        XCTAssertTrue(blattOffen)
+        XCTAssertEqual(a.aufrufe("buchung_suche_setzen").map { $0.werte["p_fuer"] as? String }, [nil, "weiblich", nil])
+    }
+
     /// Nach einer fehlenden Antwort zurueckgestellt: Vielleicht laeuft die Suche schon, also geht das Aus hinaus.
     func testSucheZurueckgestellt() async {
         let s = Self.suchen[0]
@@ -986,14 +638,6 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
     /// Der Grund steht fest unten und ganz im Bild, auch in der groessten Schrift.
     func testGrundImBild() async throws {
         for gross in [false, true] {
-            a.setze("tagesplan", Self.plan())
-            a.setze("buchung_umsetzen") { [a] _ in
-                a.setze("tagesplan", .netzfehler(.timedOut))
-                return .netzfehler(.timedOut)
-            }
-            await umsetzen(gross: gross)
-            await sende("Hierhin umsetzen", "buchung_umsetzen")
-            await imBild(Self.umsetzenOffen, "umsetzen\(gross ? "-gross" : "")")
             a.setze("tagesplan", Self.doppel())
             a.setze("buchung_mitspieler_setzen") { [a] _ in
                 a.setze("tagesplan", .netzfehler(.timedOut))

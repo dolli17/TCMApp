@@ -71,18 +71,9 @@ struct Rpc: Sendable {
         _ = try await antwort(name, parameter)
     }
 
-    /// Ein schreibender Aufruf ohne Rueckgabe: nil heisst ok, sonst der Satz fuer die Anzeige.
-    func schreiben(_ name: String, _ parameter: RpcParameter = [:]) async -> String? {
-        do {
-            try await ausfuehren(name, parameter)
-            return nil
-        } catch {
-            return Meldung.aus(error).text
-        }
-    }
-
-    /// Wie `schreiben`, unterscheidet aber ein Nein von einer fehlenden Antwort und glaubt nur der Datenbank: Auch was
-    /// davor steht, antwortet mit 200. `gibtKennung`: Sie schickt die Kennung des Neuen, sonst nichts oder `null`.
+    /// Ein schreibender Aufruf: nil heisst ok, sonst steht da, warum nicht. Unterscheidet ein Nein von einer fehlenden
+    /// Antwort und glaubt nur der Datenbank: Auch was davor steht, antwortet mit 200. `gibtKennung`: Sie schickt die
+    /// Kennung des Neuen, sonst nichts oder `null`.
     func versuche(_ name: String, _ parameter: RpcParameter = [:], gibtKennung: Bool = false) async -> Meldung? {
         do {
             let daten = try await antwort(name, parameter).data

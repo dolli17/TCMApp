@@ -1,13 +1,13 @@
 /**
  * Verwaltung: Plaetze & Serien (apps/mobile/app/(tabs)/verwaltung/)
  *
- * Verwaltet wird am PC (Web unter /admin). Am Handy bleibt, was kurzfristig
- * an den Plaetzen passiert: Plaetze sperren und Serien pflegen. Zwei
- * Segmente; der Knopf oben rechts in der Leiste passt zum Segment (Plaetze
- * sperren / Serie anlegen). Die Plaetze stehen nur zum Lesen da, mit dem, was gerade auf
- * ihnen liegt - eine Sperrung fuehrt in den Tab Plaetze, wo sie bearbeitet
- * und aufgehoben wird. Unten verweist eine Karte ins Web: Admins auf
- * /admin, den Platzwart auf /admin/plaetze.
+ * Verwaltet wird am Rechner (Web unter /admin). Am Handy bleibt, was
+ * kurzfristig an den Plaetzen passiert: Plaetze sperren und Serien pflegen,
+ * fuer alle mit Platzrechten gleich. Zwei Segmente; der Knopf oben rechts in
+ * der Leiste passt zum Segment (Plaetze sperren / Serie anlegen). Die Plaetze
+ * stehen nur zum Lesen da, mit dem, was gerade auf ihnen liegt - eine
+ * Sperrung fuehrt in den Tab Plaetze, wo sie bearbeitet und aufgehoben wird.
+ * Unten steht, was es nur im Web gibt.
  *
  * Den Tab gibt es nur mit Platzrechten (VerwaltungZugang, HauptTabs). Das
  * ist wie im Web nur die Oberflaeche: die RPCs pruefen selbst.
@@ -39,14 +39,11 @@ final class VerwaltungZugang {
 
 enum VerwaltungAnsicht: String, CaseIterable, Hashable {
     case plaetze, serien
-    /// Nur mit vollen Rechten (TCM-134): Hinweise, Mitglieder, Beitragsarten, Rechtstexte.
-    case mitglieder
 
     var label: String {
         switch self {
         case .plaetze: "Plätze"
         case .serien: "Serien"
-        case .mitglieder: "Mitglieder"
         }
     }
 }
@@ -79,8 +76,6 @@ final class VerwaltungModell {
     /// Ergebnis der letzten Aktion, steht unter dem gelben Knopf.
     var meldung: PlatzErgebnis?
     var meinName: MeinName?
-    /// Zaehlt hoch, wenn das Segment "Mitglieder" neu laden soll (Herunterziehen).
-    var mitgliederNeu = 0
 
     init(client: SupabaseClient) {
         daten = Verwaltungsdaten(client: client)
@@ -96,11 +91,6 @@ final class VerwaltungModell {
         }
         laedt = false
         aktualisiert = false
-    }
-
-    /// Herunterziehen: das Segment "Mitglieder" laedt selbst, die anderen ueber `laden`.
-    func auffrischen() async {
-        if ansicht == .mitglieder { mitgliederNeu += 1 } else { await laden(nachladen: true) }
     }
 
     func ladeName() async {
@@ -142,14 +132,13 @@ private struct VerwaltungInhalt: View {
     var body: some View {
         let m = modell
         let serien = m.ansicht == .serien
-        let mitglieder = m.ansicht == .mitglieder && zugang.admin == true
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 18) {
                     SeitenKopf(titel: "Verwaltung") {
                         HStack(spacing: 10) {
                             Glocke()
-                            if m.stand != nil && !mitglieder {
+                            if m.stand != nil {
                                 // Wie im Entwurf: blau und rund; auf "Plätze" sperrt er, auf "Serien" legt er an.
                                 Button { m.blatt = serien ? .serieAnlegen : .sperren } label: {
                                     Image(systemName: "plus")
@@ -164,21 +153,17 @@ private struct VerwaltungInhalt: View {
                         }
                     }
                     ReiterWahl(
-                        optionen: MitgliederLogik.ansichten(volleRechte: zugang.admin).map { ($0, $0.label) },
+                        optionen: VerwaltungAnsicht.allCases.map { ($0, $0.label) },
                         auswahl: Binding(get: { m.ansicht }, set: { m.ansicht = $0 })
                     )
                 }
                 .padding(.top, 2)
                 .padding(.bottom, 22)
-                if mitglieder {
-                    MitgliederAnsicht(neu: m.mitgliederNeu)
-                } else if let f = m.fehler {
+                if let f = m.fehler {
                     FehlerZeile(text: f, erneut: Erneut(laeuft: m.aktualisiert) { Task { await m.laden(nachladen: true) } })
                         .padding(.bottom, 16)
                 }
-                if mitglieder {
-                    EmptyView()
-                } else if m.laedt && m.stand == nil {
+                if m.laedt && m.stand == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else if let s = m.stand {
                     if let e = m.meldung {
@@ -193,7 +178,11 @@ private struct VerwaltungInhalt: View {
                         PlatzListe(plaetze: s.plaetze, zustand: s.zustand)
                     }
                     if let admin = zugang.admin {
-                        WebHinweis(admin: admin).padding(.top, 18)
+                        Text(VerwaltungLogik.webHinweis(volleRechte: admin))
+                            .font(.footnote)
+                            .foregroundStyle(Farbe.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 18)
                     }
                 }
             }
@@ -203,13 +192,10 @@ private struct VerwaltungInhalt: View {
         .entwurfSeite()
         .navigationTitle("Verwaltung")
         .toolbar(.hidden, for: .navigationBar)
-        .tennisAktualisieren { await m.auffrischen() }
+        .tennisAktualisieren { await m.laden(nachladen: true) }
         .sensoryFeedback(trigger: m.meldung?.meldung) { _, neu in neu == nil ? nil : .success }
         .sheet(item: Binding(get: { m.blatt }, set: { m.blatt = $0 })) { b in
             VerwaltungBlattInhalt(modell: m, blatt: b)
-        }
-        .navigationDestination(for: VerwaltungZiel.self) { ziel in
-            VerwaltungZielSeite(ziel: ziel)
         }
         .task {
             async let name: Void = m.ladeName()
@@ -221,7 +207,6 @@ private struct VerwaltungInhalt: View {
             if let i = argumente.firstIndex(of: "-TCMVerwaltung"), i + 1 < argumente.count {
                 switch argumente[i + 1] {
                 case "serien": m.ansicht = .serien
-                case "mitglieder": m.ansicht = .mitglieder
                 case "sperren": m.blatt = .sperren
                 case "serie-anlegen":
                     m.ansicht = .serien
@@ -432,48 +417,6 @@ struct VerwaltungZeile: View {
         case .rot: Farbe.red.opacity(0.12)
         case .gold: Farbe.blueSoft
         case .gruen: Farbe.green.opacity(0.14)
-        }
-    }
-}
-
-// MARK: - Web
-
-/**
- * Mitglieder, Kasse, Getraenke und die Plaetze selbst gibt es nur im Web.
- * Ohne Webadresse (lokal) steht nur der Satz da.
- */
-struct WebHinweis: View {
-    @Environment(Sitzung.self) private var sitzung
-    @Environment(\.openURL) private var oeffnen
-    let admin: Bool
-
-    var body: some View {
-        let link = sitzung.umgebung.webLink(VerwaltungLogik.webPfad(admin: admin))
-        VStack(alignment: .leading, spacing: 8) {
-            Karte {
-                Button { if let link { oeffnen(link) } } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(Farbe.blueInk)
-                            .frame(width: 34, height: 34)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(VerwaltungLogik.webTitel(admin: admin)).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
-                            Text(VerwaltungLogik.webText(admin: admin)).font(.system(size: 14)).foregroundStyle(Farbe.ink2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        if link != nil { ZeilenPfeil() }
-                    }
-                    .padding(14)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(link == nil)
-                .accessibilityAddTraits(.isLink)
-                .accessibilityHint(link == nil ? "" : "Öffnet die Verwaltung im Browser")
-            }
         }
     }
 }

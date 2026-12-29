@@ -298,17 +298,14 @@ final class DatenschichtTests: XCTestCase {
     /// Status 200 allein bestaetigt nichts, er kann auch von einem Gateway kommen. Wo die Datenbank eine Kennung
     /// zurueckgibt, zaehlt nur die, sonst nur eine leere Antwort oder `null`.
     func testNurDieDatenbankBestaetigt() async {
-        let (k, v, i) = (Kontodaten(client: client), Mitgliederdaten(client: client), Ideendaten(client: client))
+        let (k, i) = (Kontodaten(client: client), Ideendaten(client: client))
         func absage(_ r: Ergebnis) -> Meldung? { r.ok ? nil : Meldung(text: r.meldung, ohneAntwort: r.ohneAntwort) }
         let kennung: [(String, () async -> Meldung?)] = [
-            ("rechtstext_anlegen", { await v.rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "§ 1", giltFuer: "alle") }),
-            ("beitragsgemeinschaft_bilden", { await v.gemeinschaftBilden(a: "m1", b: "m2", beitragsart: "b1", korrektur: false) }),
             ("mandat_erteilen", { absage(await k.erteileMandat(iban: "DE89370400440532013000", kontoinhaber: "Eva Beispiel", bestaetigt: true)) }),
             ("rueckmeldung_anlegen", { absage(await i.anlegen(art: .idee, titel: "Flutlicht", beschreibung: "")) }),
         ]
         let nichts: [(String, () async -> Meldung?)] = [
             ("kuendigen", { absage(await k.kuendigen(nil)) }),
-            ("rechtstext_aendern", { await v.rechtstextAendern(id: "r1", fassung: 1, titel: "Satzung", text: "§ 1") }),
         ]
         let (id, fremd) = (#""c0000000-0000-4000-8000-000000000009""#, Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true))
         for (aufrufe, gut) in [(kennung, [id]), (nichts, ["", "null"])] {
@@ -484,12 +481,11 @@ final class DatenschichtTests: XCTestCase {
         let d = Platzdaten(client: client)
         for (rpc, tun) in [
             ("buchung_anlegen", { await d.bucheplatz(courtId: "c1", beginn: Date(), typ: "einzel", mitspieler: [], gaeste: [], sucheMitspieler: false) }),
-            ("buchung_stornieren", { await d.storniereBuchung("b1", grund: nil) }), ("serientermin_absagen", { await d.sageSerienterminAb("b1", grund: nil) }),
+            ("buchung_stornieren", { await d.storniereBuchung("b1") }), ("serientermin_absagen", { await d.sageSerienterminAb("b1", grund: nil) }),
             ("sperrung_aufheben", { await d.hebeSperreAuf("b1") }), ("buchung_mitspielen", { await d.spieleMit("b1") }),
             ("buchung_austragen", { await d.verlasseBuchung("b1") }),
             ("buchung_mitspieler_setzen", { await d.aendereMitspieler(bookingId: "b1", mitglieder: [], gaeste: []) }),
             ("buchung_suche_setzen", { await d.sucheMitspieler("b1", gesucht: true) }),
-            ("buchung_umsetzen", { await d.setzeUm(bookingId: "b1", platzId: "c2", tag: "2026-11-19", minute: 540, grund: nil) }),
         ] as [(String, () async -> PlatzErgebnis)] {
             let kennung = "\"b0000000-0000-4000-8000-0000000000ff\""
             for (antwort, gilt) in [("<html></html>", false), (kennung, rpc == "buchung_anlegen"), ("null", rpc != "buchung_anlegen"), ("", rpc != "buchung_anlegen")] {
@@ -506,14 +502,14 @@ final class DatenschichtTests: XCTestCase {
         var r = await d.aendereMitspieler(bookingId: "b1", mitglieder: ["m2"], gaeste: [" Gast ", "  "])
         XCTAssertTrue(r.ok)
         XCTAssertEqual(a.letzte("buchung_mitspieler_setzen")?["p_gaeste"] as? [String], ["Gast"])
-        r = await d.storniereBuchung("b1", grund: "  ")
+        r = await d.storniereBuchung("b1")
         XCTAssertEqual(r.meldung, "Buchung storniert.")
-        XCTAssertEqual(a.letzte("buchung_stornieren") as? [String: String], ["p_id": "b1"], "Ohne Grund fehlt p_grund")
-        r = await d.storniereBuchung("b1", grund: "Regen")
-        XCTAssertEqual(a.letzte("buchung_stornieren") as? [String: String], ["p_id": "b1", "p_grund": "Regen"])
-        r = await d.sageSerienterminAb("b1", grund: "Feiertag")
+        XCTAssertEqual(a.letzte("buchung_stornieren") as? [String: String], ["p_id": "b1"])
+        r = await d.sageSerienterminAb("b1", grund: "  ")
         XCTAssertEqual(r.meldung, "Der Termin ist abgesagt.")
-        XCTAssertEqual(a.letzte("serientermin_absagen")?["p_grund"] as? String, "Feiertag")
+        XCTAssertEqual(a.letzte("serientermin_absagen") as? [String: String], ["p_id": "b1"], "Ohne Grund fehlt p_grund")
+        r = await d.sageSerienterminAb("b1", grund: "Feiertag")
+        XCTAssertEqual(a.letzte("serientermin_absagen") as? [String: String], ["p_id": "b1", "p_grund": "Feiertag"])
         r = await d.hebeSperreAuf("b9")
         XCTAssertEqual(r.meldung, "Die Sperrung ist aufgehoben.")
         r = await d.spieleMit("b2")
@@ -531,14 +527,8 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(r.meldung, "Die Buchung ist nicht mehr ausgeschrieben.")
         XCTAssertNil(a.letzte("buchung_suche_setzen")?["p_lk_von"], "Beim Abschalten geht kein Filter mit")
 
-        r = await d.setzeUm(bookingId: "b1", platzId: "c2", tag: "2026-11-19", minute: 9 * 60, grund: "")
-        XCTAssertEqual(r.meldung, "Die Buchung ist umgesetzt.")
-        XCTAssertEqual(a.letzte("buchung_umsetzen")?["p_platz"] as? String, "c2")
-        XCTAssertEqual(Zeit.datum(a.letzte("buchung_umsetzen")?["p_beginn"] as? String ?? ""), Zeit.berlinTime(day: "2026-11-19", minutes: 540))
-        XCTAssertNil(a.letzte("buchung_umsetzen")?["p_grund"])
-
         a.setze("buchung_stornieren", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
-        r = await d.storniereBuchung("dead", grund: nil)
+        r = await d.storniereBuchung("dead")
         XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: "Diese Buchung gibt es nicht."))
         a.setze("buchung_mitspielen", .abgelaufen)
         r = await d.spieleMit("b2")
