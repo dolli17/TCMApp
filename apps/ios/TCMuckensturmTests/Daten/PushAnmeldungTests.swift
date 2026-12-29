@@ -856,10 +856,12 @@ final class PushAnmeldungTests: XCTestCase {
     func testRueckmeldungNachDemTippenAufDemHauptthread() async throws {
         let antwort = try XCTUnwrap(UNNotificationResponse(coder: LeererCoder(requiringSecureCoding: false)))
         let delegate: any UNUserNotificationCenterDelegate = PushAppDelegate()
-        let aufHaupt: Bool = await withCheckedContinuation { fertig in
-            delegate.userNotificationCenter?(.current(), didReceive: antwort) { fertig.resume(returning: Thread.isMainThread) }
+        let gemeldet = expectation(description: "Rueckmeldung")
+        delegate.userNotificationCenter?(.current(), didReceive: antwort) {
+            XCTAssertTrue(Thread.isMainThread)
+            gemeldet.fulfill()
         }
-        XCTAssertTrue(aufHaupt)
+        await fulfillment(of: [gemeldet], timeout: 5)
     }
 }
 
