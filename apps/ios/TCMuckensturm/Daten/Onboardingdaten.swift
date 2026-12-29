@@ -48,7 +48,7 @@ struct Einwilligung: Equatable, Sendable {
     let code: String
     let name: String
     let beschreibung: String?
-    let gesetzt: Bool
+    var gesetzt: Bool
     let darfIch: Bool
 }
 
@@ -69,6 +69,11 @@ struct OnboardingZustand: Equatable, Sendable {
     func schritt(_ key: OnboardingSchrittKey) -> OnboardingSchritt? { schritte.first { $0.key == key } }
 
     func erledigt(_ key: OnboardingSchrittKey) -> Bool { schritt(key)?.erledigt == true }
+
+    /// Bestaetigt gespeichert, auch wenn danach kein neuer Stand kam.
+    mutating func erledige(_ key: OnboardingSchrittKey) {
+        for i in onboarding.schritte.indices where onboarding.schritte[i].key == key { onboarding.schritte[i].erledigt = true }
+    }
 
     var naechsterPflichtschritt: OnboardingSchrittKey? {
         schritte.first { $0.pflicht && !$0.erledigt && !Self.nachAbschluss.contains($0.key!) }?.key
@@ -93,6 +98,12 @@ struct Abschluss: Equatable, Sendable {
 
 // MARK: - Laden und Speichern
 
+private extension Result where Failure == any Error {
+    static func von(_ laden: () async throws -> Success) async -> Self {
+        do { return .success(try await laden()) } catch { return .failure(error) }
+    }
+}
+
 struct Onboardingdaten: Sendable {
     let rpc: Rpc
 
@@ -102,10 +113,10 @@ struct Onboardingdaten: Sendable {
 
     init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
 
-    private var konto: Kontodaten { Kontodaten(rpc, prueft: false) }
+    private var konto: Kontodaten { Kontodaten(rpc) }
 
     private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:]) async -> Ergebnis {
-        if let fehler = await rpc.schreiben(name, p) { return .fehler(fehler) }
+        if let fehler = await rpc.versuche(name, p) { return .fehler(fehler) }
         return .erfolg(erfolg)
     }
 
@@ -116,10 +127,17 @@ struct Onboardingdaten: Sendable {
         guard !Leser.objektListe(antwort["schritte"], { Leser.wahrOderNil($0["erledigt"]) }).contains(nil) else { throw Rpc.fremdeAntwort }
         let onboarding = Onboarding.meinOnboardingLesen(antwort)
         if onboarding.personId.isEmpty { return nil }
-        async let profil = konto.profil()
-        async let zustimmungen: [Zustimmung] = rpc.liste("meine_zustimmungen")
-        async let merkmale = konto.merkmale()
-        let zeilen = try await merkmale
+        // Eine Person ohne Schritte gibt es in der Datenbank nicht.
+        guard onboarding.schritte.contains(where: { $0.key != nil }) else { throw Rpc.fremdeAntwort }
+        let d = self
+        // Ohne `async let` (Daten/Gleichzeitig.swift, TCM-107). `Abschnitt` behielte vom Fehler nur den Text, ohne `ohneAntwort`.
+        let (merkmale, profil, zustimmungen) = await gleichzeitig(
+            { await Result.von { try await d.konto.merkmale() } },
+            // Aus einer Seite von davor wuerden leere Felder, und "Weiter" loeschte, was sie zeigen sollten.
+            { await Result.von { Profil.meinProfilLesen(try await d.rpc.json("mein_profil", felder: ["id", "vorname"])) } },
+            { await Result.von { () async throws -> [Zustimmung] in try await d.rpc.liste("meine_zustimmungen") } }
+        )
+        let zeilen = try merkmale.get()
         var gesehen = Set<String>()
         let einwilligungen = zeilen
             .filter { $0.einwilligung == true && $0.wertart == "ja_nein" }
@@ -127,16 +145,16 @@ struct Onboardingdaten: Sendable {
             .map { Einwilligung(code: $0.code, name: $0.name ?? $0.code, beschreibung: $0.beschreibung, gesetzt: $0.gesetztAm != nil, darfIch: $0.darfIch == true) }
         return OnboardingZustand(
             onboarding: onboarding,
-            profil: try await profil,
-            dokumente: try await zustimmungen,
+            profil: try profil.get(),
+            dokumente: try zustimmungen.get(),
             merkmale: einwilligungen,
             mailOptionen: zeilen.first { $0.code == OnboardingZustand.mailMerkmal }?.optionen ?? []
         )
     }
 
-    /// Wie `laden`, fuer die Frage, ob es schon ein Mandat gibt: Ohne Person und ohne den Schritt ist nicht nachgesehen.
-    func mandatNachsehen() async throws -> OnboardingZustand {
-        guard let stand = try await laden(), stand.schritt(.mandat) != nil else { throw Rpc.fremdeAntwort }
+    /// Wie `laden`, fuer die Frage, was in einem Schritt schon gespeichert ist: Ohne Person und ohne ihn ist nicht nachgesehen.
+    func nachsehen(_ key: OnboardingSchrittKey) async throws -> OnboardingZustand {
+        guard let stand = try await laden(), stand.schritt(key) != nil else { throw Rpc.fremdeAntwort }
         return stand
     }
 
@@ -181,7 +199,7 @@ struct Onboardingdaten: Sendable {
 
     /// Das SEPA-Mandat, wie im Konto (Kontodaten.erteileMandat).
     func erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Bool) async -> Ergebnis {
-        await Kontodaten(rpc).erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
+        await konto.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
     }
 
     /// LK und nuLiga-ID, wie im Konto.

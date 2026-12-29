@@ -245,6 +245,34 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertEqual(gewechselt, [.gezeigt])
     }
 
+    /// Ein ✓ im Kopf hat keinen Haken: Es geht sofort weiter, aber auch nicht unter dem Finger oder im Hintergrund.
+    func testOhneHakenGehtEsSofortWeiter() async throws {
+        for (ruhig, davor, danach, haken) in [
+            (false, {}, {}, .verpasst),
+            (true, {}, {}, .verpasst),
+            (false, { self.vorgang.appRuht(true) }, { self.vorgang.appRuht(false) }, .verpasst),
+            (true, { self.vorgang.seiteGeht(true) }, { self.vorgang.seiteGeht(false) }, .verpasst),
+            (false, { self.vorgang.seiteGeht(true) }, { self.vorgang.vergiss() }, .verlassen),
+        ] as [(Bool, () -> Void, () -> Void, Haken)] {
+            uhr.ruhig = ruhig
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let (bisher, lauf) = (haptik.count, try starte())
+            davor()
+            vorgang.gelungen(lauf, ohneHaken: true) { self.gewechselt.append($0) }
+            danach()
+            XCTAssertEqual(gewechselt, [haken])
+            for _ in 1...3 { await uhr.vor(1000) }
+            XCTAssertEqual(gewechselt, [haken])
+            XCTAssertEqual(haptik.count, bisher + 1)
+        }
+        (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+        let lauf = try starte()
+        vorgang.seiteGeht(true)
+        vorgang.gelungen(lauf, ohneHaken: true) { self.gewechselt.append($0) }
+        for _ in 1...3 { await uhr.vor(1000) }
+        XCTAssertEqual(gewechselt, [], "Unter dem Finger wechselt nichts.")
+    }
+
     /// Eine Absage, waehrend die Seite hinausgleitet, ginge mit ihr verloren: Sie gehoert auf die Seite dahinter.
     func testAbsageWaehrendDieSeiteGeht() async throws {
         let lauf = try starte()

@@ -283,6 +283,34 @@ enum PlaetzeLogik {
     }
 }
 
+/// Wer ausser dem Bucher mitspielt, verglichen wie in der Datenbank: ohne Reihenfolge und Leerzeichen.
+struct Besetzung: Hashable {
+    let mitglieder: Set<String>
+    let gaeste: [String]
+    var zahl: Int { mitglieder.count + gaeste.count }
+
+    init(_ mitglieder: [String], _ gaeste: [String]) {
+        self.mitglieder = Set(mitglieder)
+        self.gaeste = gaeste.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.sorted()
+    }
+
+    init(_ b: TagesBelegung) { self.init((b.spielerIds ?? []).compactMap { $0 }, (b.gaeste ?? []).compactMap { $0 }) }
+}
+
+/// Was ✓ auf der Karte speichert. Scheitert nur die Suche, geht beim naechsten ✓ auch nur noch sie hinaus.
+struct Kartenstand: Equatable {
+    var besetzung: Besetzung
+    /// nil: Es wird niemand gesucht.
+    var suche: Suchfilter?
+    /// Was von hier ohne Antwort hinausging. Der Teil geht dann wieder mit, auch wenn man ihn zurueckgestellt hat.
+    var versucht: Set<Besetzung> = []
+    var sucheOffen = false
+}
+
+extension Kartenstand {
+    init(_ b: TagesBelegung) { self.init(besetzung: Besetzung(b), suche: b.suchtMitspieler == true ? b.suchfilter : nil) }
+}
+
 /**
  * Was das Blatt an einer bestehenden Belegung anbietet (VerwaltenInhalt).
  *

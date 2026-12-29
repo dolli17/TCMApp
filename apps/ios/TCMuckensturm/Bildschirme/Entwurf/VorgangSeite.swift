@@ -139,6 +139,8 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     let vorgang: Vorgang
     /// Ein zweiter Knopf mit eigenem Vorgang, der mit `MitGrund` im Inhalt steht.
     var imInhalt: Vorgang?
+    /// Der Vorgang eines ✓ im Kopf: Sein Grund steht immer fest unten. Dazu gehoert `vorgangImKopf` am Blatt.
+    var imKopf: Vorgang?
     /// Der Inhalt sind die Abschnitte einer `List`. Ihre Eingaben stehen, solange ein Vorgang gesperrt ist.
     var alsListe = false
     var fuss: Fuss?
@@ -163,12 +165,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
             rollbereich
             .environment(\.knopfplatz, Knopfplatz(sicht: sicht))
             .platzUnterFeld()
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let grund = vorgang.feldfehler(Fehlschlag.unten) ?? imInhalt?.feldfehler(Fehlschlag.unten) {
-                    // Noch groesser deckte er ein halbhohes Blatt ganz zu.
-                    FussFlaeche { GrundZeile(text: grund) }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                }
-            }
+            .grundUnten(vorgang, imInhalt, imKopf)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let fuss, !rolltMit { leiste(fuss).environment(\.knopfplatz, Knopfplatz(fest: true, sicht: sicht)) }
             }
@@ -181,7 +178,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     @ViewBuilder private var rollbereich: some View {
         if alsListe {
             List {
-                inhalt.eingabenStehen(vorgang.gesperrt || imInhalt?.gesperrt == true)
+                inhalt.eingabenStehen([vorgang, imInhalt, imKopf].contains { $0?.gesperrt == true })
                 if let fuss, rolltMit {
                     Section { MitGrund(vorgang: vorgang) { fuss } }
                         .listRowInsets(EdgeInsets(top: 8, leading: Entwurf.rand, bottom: 8, trailing: Entwurf.rand))
@@ -222,7 +219,6 @@ private struct Begleitung: ViewModifier {
     let hoehe: CGFloat
     @Binding var luft: Bool
     @Environment(\.accessibilityReduceMotion) private var ruhig
-    @Environment(\.scenePhase) private var szene
 
     func body(content: Content) -> some View {
         if let vorgang { begleitet(content, vorgang) } else { content }
@@ -249,17 +245,7 @@ private struct Begleitung: ViewModifier {
             .onChange(of: vorgang.fehler) { _, neu in
                 if neu?.sofort ?? true, vorgang.phase != .gescheitert { nachfuehren(vorgang, neu) }
             }
-            .beimSeitenwechsel { geht, tab in
-                (sicht.geht, sicht.andererTab) = (geht, tab)
-                vorgang.seiteGeht(geht, andererTab: tab)
-            }
-            // Dazwischen liegt `inactive`: Beim Wiederkommen fliegt die App da noch herein.
-            .onChange(of: szene) { if szene != .inactive { vorgang.appRuht(szene == .background) } }
-            .onAppear { sicht.verlassen = false }
-            .onDisappear {
-                sicht.verlassen = true
-                sicht.andererTab ? vorgang.verdecke() : vorgang.vergiss()
-            }
+            .modifier(Seitenlauf(vorgang: vorgang, sicht: sicht))
     }
 
     private func takt(_ vorgang: Vorgang) -> Animation? {
@@ -293,6 +279,35 @@ private struct Begleitung: ViewModifier {
     }
 }
 
+/// Sagt einem Vorgang, wann seine Seite geht und wann die App ruht.
+private struct Seitenlauf: ViewModifier {
+    let vorgang: Vorgang
+    let sicht: Sicht
+    @Environment(\.scenePhase) private var szene
+
+    func body(content: Content) -> some View {
+        content
+            .beimSeitenwechsel { geht, tab in
+                (sicht.geht, sicht.andererTab) = (geht, tab)
+                vorgang.seiteGeht(geht, andererTab: tab)
+            }
+            // Dazwischen liegt `inactive`: Beim Wiederkommen fliegt die App da noch herein.
+            .onChange(of: szene) { if szene != .inactive { vorgang.appRuht(szene == .background) } }
+            .onAppear { sicht.verlassen = false }
+            .onDisappear {
+                sicht.verlassen = true
+                sicht.andererTab ? vorgang.verdecke() : vorgang.vergiss()
+            }
+    }
+}
+
+private struct ImKopf: ViewModifier {
+    let vorgang: Vorgang
+    @State private var sicht = Sicht()
+
+    func body(content: Content) -> some View { content.modifier(Seitenlauf(vorgang: vorgang, sicht: sicht)) }
+}
+
 /// Meldet dem Vorgang, ob etwas vom Knopf und ob seine Mitte, wo der Haken steht, im sichtbaren Teil des Scrollbereichs liegt.
 private struct ImBild: ViewModifier {
     let vorgang: Vorgang
@@ -321,6 +336,20 @@ private struct ImBild: ViewModifier {
 }
 
 extension View {
+    /// Fuer einen ✓ in der Kopfleiste, am `NavigationStack` des Blatts: Der Vorgang gehoert zum ganzen Blatt, auch wenn man
+    /// waehrenddessen von einer Unterseite zurueckgeht.
+    func vorgangImKopf(_ vorgang: Vorgang) -> some View { modifier(ImKopf(vorgang: vorgang)) }
+
+    /// Der Grund, der nicht am Knopf steht, fest unten und ueber der Tastatur.
+    func grundUnten(_ vorgaenge: Vorgang?...) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            if let grund = vorgaenge.lazy.compactMap({ $0?.feldfehler(Fehlschlag.unten) }).first {
+                // Noch groesser deckte er ein halbhohes Blatt ganz zu.
+                FussFlaeche { GrundZeile(text: grund) }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            }
+        }
+    }
+
     /// Meldet, wann die Seite zu verschwinden beginnt (`true`) und wann sie wieder ganz da ist. Beim Wegwischen liegt
     /// dazwischen der Finger: `onDisappear` kommt erst, wenn sie weg ist. Dazu, ob sie nur hinter einem anderen Tab
     /// verschwindet: Wer sofort zurueckwechselt, hat bei `onDisappear` schon wieder denselben vorn.

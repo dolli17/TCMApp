@@ -1030,6 +1030,10 @@ private struct SperrAnsicht: View {
 private struct VerwaltenInhalt: View {
     @State private var absage = Vorgang()
     @State private var beitritt = Vorgang()
+    /// Der ✓ im Kopf, beim Bearbeiten und beim Umsetzen.
+    @State private var speichern = Vorgang()
+    /// Womit die Eingaben verglichen werden. Weicht er von `b` ab, zeigt die Karte noch den alten Stand.
+    @State private var stand: Kartenstand
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.blattSchliessen) private var schliessen
     let modell: PlaetzeModell
@@ -1061,6 +1065,7 @@ private struct VerwaltenInhalt: View {
         self.b = b
         self.tag = tag
         self.kicker = kicker
+        _stand = State(initialValue: Kartenstand(b))
         _mitglieder = State(initialValue: (b.spielerIds ?? []).compactMap { $0 })
         _gaeste = State(initialValue: (b.gaeste ?? []).compactMap { $0 }.map { Gast(name: $0) })
         _sucht = State(initialValue: b.suchtMitspieler == true)
@@ -1098,16 +1103,12 @@ private struct VerwaltenInhalt: View {
         ((b.spielerIds ?? []).compactMap { $0 }, (b.gaeste ?? []).compactMap { $0 })
     }
 
-    private var spielerGeaendert: Bool {
-        let (m, g) = vorher()
-        return mitglieder.sorted() != m.sorted() || gaeste.map(\.name).sorted() != g.sorted()
-    }
-
-    private var sucheGeaendert: Bool {
-        sucht != (b.suchtMitspieler == true) || (sucht && filter != b.suchfilter)
+    private var eingaben: Kartenstand {
+        Kartenstand(besetzung: Besetzung(mitglieder, gaeste.map(\.name)), suche: sucht ? filter : nil)
     }
 
     private func verwerfen() {
+        guard stand == Kartenstand(b) else { return schliessen() }
         let (m, g) = vorher()
         mitglieder = m
         gaeste = g.map { Gast(name: $0) }
@@ -1115,7 +1116,7 @@ private struct VerwaltenInhalt: View {
         filter = b.suchfilter
         suche = ""
         bearbeiten = false
-        modell.fensterFehler = nil
+        speichern.vergiss()
     }
 
     private func titel(_ v: Verwalten) -> String {
@@ -1132,12 +1133,15 @@ private struct VerwaltenInhalt: View {
         let gesuchtZeile = kannBearbeiten && ((b.frei ?? 0) > 0 || b.suchtMitspieler == true)
         let mitspielen = v.kannMitspielen && !bearbeiten
         let fuss = !mitspielen ? nil : VStack(spacing: 8) {
-            GrossKnopf(titel: "Mitspielen", gesperrt: !beitritt.gesperrt && ruht, vorgang: beitritt) { m.beitreten(beitritt, b.belegungId) }
+            GrossKnopf(titel: "Mitspielen", gesperrt: !beitritt.gesperrt && ruht, vorgang: beitritt) {
+                speichern.vergiss()
+                m.beitreten(beitritt, b.belegungId)
+            }
             Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
         }
 
         return NavigationStack {
-            VorgangSeite(vorgang: beitritt, imInhalt: absage, alsListe: true, fuss: fuss) {
+            VorgangSeite(vorgang: beitritt, imInhalt: absage, imKopf: speichern, alsListe: true, fuss: fuss) {
                 kopf(v, eigen: eigen)
                 if !bearbeiten { aktionen(v) }
                 if !v.nurStorno && !v.namenVerborgen { spieler(v, kannBearbeiten: kannBearbeiten) }
@@ -1153,6 +1157,7 @@ private struct VerwaltenInhalt: View {
                                 gesperrt: !absage.gesperrt && ruht, federt: false, vorgang: absage
                             ) {
                                 m.fensterFehler = nil
+                                speichern.vergiss()
                                 if v.kannAustragen { austragenFragen = true } else if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
                             }
                             // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
@@ -1185,15 +1190,15 @@ private struct VerwaltenInhalt: View {
             // Wie im Entwurf ohne Titel in der Leiste; die Zeit steht gross darunter.
             .navigationTitle(bearbeiten ? "Bearbeiten" : "")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { leiste(v, kannBearbeiten: kannBearbeiten, gesuchtZeile: gesuchtZeile) }
+            .toolbar { leiste(v, kannBearbeiten: kannBearbeiten) }
             // Umsetzen und Sperrung bearbeiten als Unterseiten der Karte, mit "‹ Zurück" wie in Einstellungen.
             .navigationDestination(isPresented: Binding(get: { umsetzOffen && v.kannUmsetzen }, set: { umsetzOffen = $0 })) {
-                UmsetzAnsicht(modell: modell, b: b, planTag: tag, jetzt: jetzt, bisher: "\(kicker), \(zeit)")
+                UmsetzAnsicht(modell: modell, umsetzen: speichern, b: b, planTag: tag, jetzt: jetzt, bisher: "\(kicker), \(zeit)")
             }
             .navigationDestination(isPresented: Binding(get: { sperreOffen && v.kannSperreAendern }, set: { sperreOffen = $0 })) {
                 SperreBearbeiten(modell: modell, sperre: b, tag: tag)
             }
-            // Mitspieler und Suche speichert der Haken oben: Ihr Fehler steht immer fest unten.
+            // Eine Sperrung speichert der Haken auf ihrer Unterseite. Wer schon zurueck ist, sieht den Fehler hier.
             .safeAreaInset(edge: .bottom) {
                 if let fehler = m.fensterFehler {
                     FehlerText(text: fehler).padding(.horizontal, Entwurf.rand).padding(.top, 12).padding(.bottom, 6).background(Farbe.bg)
@@ -1201,6 +1206,8 @@ private struct VerwaltenInhalt: View {
             }
             .zurueckWischen()
         }
+        .vorgangImKopf(speichern)
+        .onChange(of: eingaben) { if !speichern.gesperrt { speichern.eingabeGeaendert() } }
         .alert(v.stornoText(bestaetigen: false), isPresented: $grundFragen) {
             TextField(v.grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund)
             Button(v.stornoText(bestaetigen: false), role: .destructive) {
@@ -1229,19 +1236,21 @@ private struct VerwaltenInhalt: View {
     }
 
     /// Eins nach dem anderen: Laeuft etwas oder ist es gerade gelungen, ruht der Rest der Karte.
-    private var ruht: Bool { modell.laeuft || absage.gesperrt || beitritt.gesperrt }
+    private var ruht: Bool { modell.laeuft || absage.gesperrt || beitritt.gesperrt || speichern.gesperrt }
 
     // MARK: Leiste: ✕ links, rechts "Bearbeiten" bzw. ✓
 
     @ToolbarContentBuilder
-    private func leiste(_ v: Verwalten, kannBearbeiten: Bool, gesuchtZeile: Bool) -> some ToolbarContent {
+    private func leiste(_ v: Verwalten, kannBearbeiten: Bool) -> some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             Button {
-                if !bearbeiten {
+                // Schon abgeschickt: Zu verwerfen gibt es dann nichts mehr.
+                if !bearbeiten || speichern.gesperrt {
                     schliessen()
                     absage.verlassen()
                     beitritt.verlassen()
-                } else if spielerGeaendert || sucheGeaendert {
+                    speichern.verlassen()
+                } else if eingaben != stand {
                     verwerfenFragen = true
                 } else {
                     verwerfen()
@@ -1249,7 +1258,7 @@ private struct VerwaltenInhalt: View {
             } label: {
                 Image(systemName: "xmark")
             }
-            .accessibilityLabel(bearbeiten ? "Abbrechen" : "Schließen")
+            .accessibilityLabel(bearbeiten && !speichern.gesperrt ? "Abbrechen" : "Schließen")
             .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfenFragen, titleVisibility: .visible) {
                 Button("Änderungen verwerfen", role: .destructive) { verwerfen() }
                 Button("Weiter bearbeiten", role: .cancel) {}
@@ -1257,20 +1266,19 @@ private struct VerwaltenInhalt: View {
         }
         if bearbeiten {
             ToolbarItem(placement: .confirmationAction) {
-                Button {
-                    let mitspieler = spielerGeaendert ? (mitglieder, gaeste.map(\.name)) : nil
-                    let neueSuche = gesuchtZeile && sucheGeaendert ? (sucht, filter) : nil
-                    if mitspieler == nil && neueSuche == nil {
-                        bearbeiten = false
-                    } else {
-                        Task { await modell.bearbeitungSpeichern(b.belegungId, mitspieler: mitspieler, suche: neueSuche) }
+                if ruht {
+                    ProgressView()
+                } else {
+                    Button {
+                        if eingaben == stand { return verwerfen() }
+                        modell.bearbeitungSpeichern(speichern, b, alt: stand, neu: eingaben) { stand = $0 }
+                    } label: {
+                        Image(systemName: "checkmark")
                     }
-                } label: {
-                    Image(systemName: "checkmark")
+                    .tint(Farbe.blue)
+                    .disabled(speichern.knopfZu)
+                    .accessibilityLabel("Fertig")
                 }
-                .tint(Farbe.blue)
-                .disabled(modell.laeuft)
-                .accessibilityLabel("Fertig")
             }
         } else if kannBearbeiten || v.kannSperreAendern {
             ToolbarItem(placement: .primaryAction) {
@@ -1278,6 +1286,7 @@ private struct VerwaltenInhalt: View {
                     modell.fensterFehler = nil
                     absage.vergiss()
                     beitritt.vergiss()
+                    speichern.vergiss()
                     if v.kannSperreAendern { sperreOffen = true } else { bearbeiten = true }
                 }
                 .disabled(ruht)
@@ -1362,10 +1371,12 @@ private struct VerwaltenInhalt: View {
                     if v.kannUmsetzen {
                         Button {
                             modell.fensterFehler = nil
+                            speichern.vergiss()
                             umsetzOffen = true
                         } label: {
                             aktionsKnopf("Umsetzen", symbol: "arrow.left.arrow.right")
                         }
+                        .disabled(ruht)
                     }
                 }
                 .buttonStyle(Eintauchend(form: aktionsForm, grund: Farbe.blueSoft))
@@ -1710,9 +1721,12 @@ private struct SperreBearbeiten: View {
  * Was waehlbar ist, rechnet umsetzZiele aus der Belegung des Zieltags; fuer
  * einen anderen Tag wird tagesplan nachgeladen. Eine laufende Buchung
  * wechselt nur den Platz. Belegte Plaetze stehen grau mit "belegt" da.
+ * Vorgewaehlt wird einmal: Ist das Ziel nach einem neuen Plan vergeben, ist
+ * nichts gewaehlt, statt dass die App still ein anderes nimmt.
  */
 private struct UmsetzAnsicht: View {
     let modell: PlaetzeModell
+    let umsetzen: Vorgang
     let b: TagesBelegung
     let planTag: String
     let jetzt: Date
@@ -1722,13 +1736,20 @@ private struct UmsetzAnsicht: View {
     @State private var tag: String
     @State private var andererTag: (tag: String, belegung: [TagesBelegung])?
     @State private var ladeFehler: String?
+    /// Was ausdruecklich angetippt ist. Es gilt weiter, wenn man danach den Tag oder den Platz wechselt.
     @State private var platzWahl: String?
     @State private var minuteWahl: Int?
+    @State private var wahl: UmsetzZiel?
+    /// Fuer welchen Tag schon vorgewaehlt ist.
+    @State private var vorgewaehlt: String?
+    @State private var anfrage = 0
     @State private var grund = ""
+    @State private var liefNoch = false
     @FocusState private var grundFokus: Bool
 
-    init(modell: PlaetzeModell, b: TagesBelegung, planTag: String, jetzt: Date, bisher: String) {
+    init(modell: PlaetzeModell, umsetzen: Vorgang, b: TagesBelegung, planTag: String, jetzt: Date, bisher: String) {
         self.modell = modell
+        self.umsetzen = umsetzen
         self.b = b
         self.planTag = planTag
         self.jetzt = jetzt
@@ -1740,37 +1761,34 @@ private struct UmsetzAnsicht: View {
         let m = modell
         let laeuftSchon = (Zeit.datum(b.beginn) ?? .distantPast) <= jetzt
         let belegung: [TagesBelegung]? = tag == planTag ? m.belegung : andererTag?.tag == tag ? andererTag?.belegung : nil
-        let ziele = belegung.map {
+        let ziele: [UmsetzZiel]? = belegung.map {
             Platzplan.umsetzZiele(
                 booking: b, day: tag, courtIds: m.plaetze.map(\.id), openingMinutes: m.oeffnung,
                 closingMinutes: m.schluss, slotMinutes: m.raster, occupied: $0, now: jetzt
             )
-        } ?? []
-        // Die Wahl bleibt, solange sie noch ein Ziel ist; vorgewaehlt wird ein anderer Platz zur selben Zeit.
-        let mitZiel = m.plaetze.filter { p in ziele.contains { $0.courtId == p.id } }
-        let platz = mitZiel.first { $0.id == platzWahl } ?? mitZiel.first { $0.id != b.platzId } ?? mitZiel.first
-        let zeiten = ziele.filter { $0.courtId == platz?.id }.map(\.minute)
-        let eigeneMinute = Zeit.minutesOf(b.beginn)
-        let minute = minuteWahl.flatMap { zeiten.contains($0) ? $0 : nil }
-            ?? (zeiten.contains(eigeneMinute) ? eigeneMinute : zeiten.first)
-        let dauer = Zeit.minutesOf(b.ende) - eigeneMinute
+        }
+        let ziel = wahl.flatMap { vorgewaehlt == tag && ziele?.contains($0) == true ? $0 : nil }
+        let platz = m.plaetze.first { $0.id == ziel?.courtId }
+        let dauer = Zeit.minutesOf(b.ende) - Zeit.minutesOf(b.beginn)
         let grundNoetig = b.istEigene != true
-        let bereit = platz != nil && minute != nil && !(grundNoetig && grund.trimmingCharacters(in: .whitespaces).isEmpty)
+        let bereit = ziel != nil && !(grundNoetig && Platzplan.nichtLeer(grund) == nil)
         // Der Tag der Buchung steht immer zur Wahl.
         let tage = Array(Set([planTag] + m.tage)).filter { $0 >= Zeit.berlinDay(jetzt) }.sorted()
 
-        List {
+        let inhalt = Group {
             Section {
                 LabeledContent("Bisher") { Text(bisher).foregroundStyle(Farbe.ink2).multilineTextAlignment(.trailing) }
                     .gruppenZeile()
-                if let platz, let minute {
+                if let ziel {
                     LabeledContent("Neu") {
-                        Text("\(platz.name ?? "") · \(PlaetzeLogik.tagText(tag)), \(Zeit.minutesToTime(minute)) – \(Zeit.minutesToTime(minute + dauer))")
+                        Text("\(platz?.name ?? "") · \(PlaetzeLogik.tagText(tag)), \(Zeit.minutesToTime(ziel.minute)) – \(Zeit.minutesToTime(ziel.minute + dauer))")
                             .fontWeight(.semibold)
                             .foregroundStyle(Farbe.blueInk)
                             .multilineTextAlignment(.trailing)
                     }
                     .gruppenZeile()
+                } else if vorgewaehlt == tag {
+                    Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.ink2).gruppenZeile()
                 }
             } footer: {
                 Text("Bucher und Mitspieler werden benachrichtigt.").foregroundStyle(Farbe.muted)
@@ -1787,7 +1805,7 @@ private struct UmsetzAnsicht: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(tage, id: \.self) { t in
-                                TagKachel(tag: t, heute: Zeit.berlinDay(jetzt), aktiv: t == tag) { Task { await waehle(t) } }
+                                TagKachel(tag: t, heute: Zeit.berlinDay(jetzt), aktiv: t == tag) { waehle(t) }
                             }
                         }
                         .padding(.horizontal, 4)
@@ -1799,20 +1817,26 @@ private struct UmsetzAnsicht: View {
                 .listRowBackground(Color.clear)
             }
 
-            if let ladeFehler {
+            // Neben der Liste nicht, wenn auch das Umsetzen ohne Antwort blieb: Das steht schon unten.
+            if let ladeFehler, ziele == nil || umsetzen.fehler?.ohneAntwort != true {
                 Section { Text(ladeFehler).foregroundStyle(Farbe.redInk).gruppenZeile() }
-            } else if belegung == nil {
+            }
+            if ziele == nil, ladeFehler == nil {
                 Section { ProgressView().frame(maxWidth: .infinity).gruppenZeile() }
-            } else if ziele.isEmpty {
+            } else if let ziele, ziele.isEmpty {
                 Section {
                     Text("An diesem Tag ist kein Platz frei, auf den die Buchung passt.").foregroundStyle(Farbe.muted).gruppenZeile()
                 }
-            } else {
+            } else if let ziele {
                 Section {
                     ForEach(m.plaetze) { p in
-                        let frei = mitZiel.contains(p)
-                        let aktiv = p.id == platz?.id
-                        Button { platzWahl = p.id } label: {
+                        let frei = ziele.contains { $0.courtId == p.id }
+                        let aktiv = p.id == ziel?.courtId
+                        Button {
+                            platzWahl = p.id
+                            (wahl, vorgewaehlt) = (vorschlag(ziele), tag)
+                            umsetzen.eingabeGeaendert()
+                        } label: {
                             HStack {
                                 Text(p.name ?? p.kurzname ?? "").foregroundStyle(frei ? Farbe.ink : Farbe.muted)
                                 if p.id == b.platzId {
@@ -1835,14 +1859,20 @@ private struct UmsetzAnsicht: View {
                 } header: {
                     GruppenKopf(titel: "Platz")
                 }
-                Section {
-                    Picker("Beginn", selection: Binding(get: { minute ?? -1 }, set: { minuteWahl = $0 })) {
-                        ForEach(zeiten, id: \.self) { Text(Zeit.minutesToTime($0)).tag($0) }
+                if let ziel {
+                    Section {
+                        Picker("Beginn", selection: Binding(get: { ziel.minute }, set: { neu in
+                            minuteWahl = neu
+                            wahl = UmsetzZiel(courtId: ziel.courtId, minute: neu)
+                            umsetzen.eingabeGeaendert()
+                        })) {
+                            ForEach(ziele.filter { $0.courtId == ziel.courtId }.map(\.minute), id: \.self) { Text(Zeit.minutesToTime($0)).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .gruppenZeile()
+                    } footer: {
+                        Text("Die Dauer bleibt: \(dauer) Minuten.").foregroundStyle(Farbe.muted)
                     }
-                    .pickerStyle(.menu)
-                    .gruppenZeile()
-                } footer: {
-                    Text("Die Dauer bleibt: \(dauer) Minuten.").foregroundStyle(Farbe.muted)
                 }
             }
 
@@ -1859,42 +1889,76 @@ private struct UmsetzAnsicht: View {
                 if grundNoetig { Text("Bei fremden Buchungen erfährt der Bucher den Grund.").foregroundStyle(Farbe.muted) }
             }
         }
+        List { inhalt.eingabenStehen(umsetzen.gesperrt) }
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
         .aktivesFeldZeigen(grundFokus ? "grund" : nil)
         // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
-        .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
+        .grundUnten(umsetzen)
+        .onChange(of: ziele.map { [tag: $0] }, initial: true) {
+            guard let ziele else { return }
+            if vorgewaehlt != tag {
+                wahl = vorschlag(ziele)
+                vorgewaehlt = wahl == nil ? nil : tag
+            } else if let wahl, !ziele.contains(wahl) {
+                self.wahl = nil
+            }
+        }
+        // Die Autokorrektur aendert ihn vielleicht erst, wenn beim Absenden die Tastatur zugeht: Das Nein gilt trotzdem.
+        .onChange(of: grund) { if !umsetzen.gesperrt { umsetzen.eingabeGeaendert() } }
+        // Auch der Plan eines anderen Tags zeigt nach einem Fehler, was gilt.
+        .onChange(of: umsetzen.laeuft) { if !umsetzen.laeuft, umsetzen.fehler != nil { ladeTag() } }
         .navigationTitle("Umsetzen")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                if m.laeuft {
+                if m.laeuft || umsetzen.gesperrt {
                     ProgressView()
                 } else {
                     Button {
-                        guard let platz, let minute else { return }
+                        guard let ziel else { return }
                         grundFokus = false
-                        Task { await m.umsetzen(b.belegungId, courtId: platz.id, tag: tag, minute: minute, grund: grund) }
+                        m.umsetzen(umsetzen, b.belegungId, courtId: ziel.courtId, tag: tag, minute: ziel.minute, dauer: dauer, grund: grund)
                     } label: { Image(systemName: "checkmark") }
-                    .disabled(!bereit)
+                    .disabled(!bereit || umsetzen.knopfZu)
                     .accessibilityLabel("Hierhin umsetzen")
                 }
             }
         }
-        .onDisappear { m.fensterFehler = nil }
+        // Laeuft es beim Zurueckgehen noch, meldet die Karte den Ausgang.
+        .beimSeitenwechsel { geht, _ in if geht { liefNoch = umsetzen.gesperrt } }
+        .onDisappear { if !liefNoch { umsetzen.vergiss() } }
+    }
+
+    /// Der gewuenschte Platz, sonst ein anderer als bisher, und dort die gewuenschte, sonst dieselbe Zeit.
+    private func vorschlag(_ ziele: [UmsetzZiel]) -> UmsetzZiel? {
+        let plaetze = modell.plaetze.map(\.id).filter { id in ziele.contains { $0.courtId == id } }
+        let platz = plaetze.first { $0 == platzWahl } ?? plaetze.first { $0 != b.platzId } ?? plaetze.first
+        let dort = ziele.filter { $0.courtId == platz }
+        return dort.first { $0.minute == minuteWahl } ?? dort.first { $0.minute == Zeit.minutesOf(b.beginn) } ?? dort.first
+    }
+
+    private func waehle(_ neu: String) {
+        if neu != tag { vorgewaehlt = nil }
+        tag = neu
+        ladeFehler = nil
+        umsetzen.eingabeGeaendert()
+        ladeTag()
     }
 
     /// Nur die letzte Anfrage zaehlt, wenn schnell durch die Tage getippt wird.
-    private func waehle(_ neu: String) async {
-        tag = neu
-        ladeFehler = nil
-        guard neu != planTag else { return }
-        do {
-            let belegung = try await modell.tagesplan(neu)
-            if tag == neu { andererTag = (neu, belegung) }
-        } catch {
-            if tag == neu { ladeFehler = Meldung.aus(error).text }
+    private func ladeTag() {
+        anfrage += 1
+        let (gefragt, meine) = (tag, anfrage)
+        guard gefragt != planTag else { return }
+        modell.tagesplan(gefragt) { plan in
+            guard anfrage == meine else { return }
+            if let belegung = plan.wert {
+                (andererTag, ladeFehler) = ((gefragt, belegung), nil)
+            } else {
+                ladeFehler = plan.fehler
+            }
         }
     }
 }

@@ -200,10 +200,8 @@ class OnboardingLogikTest {
 
     @Test
     fun mailbenachrichtigung() {
-        val optionen = listOf("alle", "wichtige", "keine")
-        assertEquals("wichtige", OnboardingLogik.mailWert(null, optionen))
-        assertEquals("alle", OnboardingLogik.mailWert("alle", optionen))
-        assertEquals("wichtige", OnboardingLogik.mailWert("quatsch", optionen))
+        assertEquals("wichtige", OnboardingLogik.mailWert(null))
+        assertEquals("alle", OnboardingLogik.mailWert("alle"))
         // Noch nichts gesetzt: speichern, auch wenn die Vorgabe bleibt.
         assertTrue(OnboardingLogik.mailSpeichern("wichtige", null))
         assertFalse(OnboardingLogik.mailSpeichern("alle", "alle"))

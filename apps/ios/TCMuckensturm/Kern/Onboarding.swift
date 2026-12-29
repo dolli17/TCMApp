@@ -22,7 +22,7 @@ enum OnboardingSchrittKey: String, CaseIterable, Sendable, Decodable {
 struct OnboardingSchritt: Equatable, Sendable {
     let schluessel: String
     let pflicht: Bool
-    let erledigt: Bool
+    var erledigt: Bool
     let titel: String
 
     var key: OnboardingSchrittKey? { OnboardingSchrittKey(rawValue: schluessel) }

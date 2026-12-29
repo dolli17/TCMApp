@@ -6,7 +6,8 @@
  * Meldung kommt als Toast und die betroffene Belegung ist kurz
  * hervorgehoben (U16). Scheitert sie, bleibt das Blatt offen und der Grund
  * der Datenbank steht ueber dem Knopf. Buchen, Absagen und Mitspielen zeigen
- * ihren Ausgang am Knopf selbst (KnopfVorgang).
+ * ihren Ausgang am Knopf selbst (KnopfVorgang), beim ✓ im Kopf steht er
+ * fest unten.
  */
 
 import Foundation
@@ -85,6 +86,7 @@ struct ToastMeldung: Equatable, Identifiable {
 final class PlaetzeModell {
     let daten: Platzdaten
     private let sitzung: Sitzung
+    private let zustand: PlaetzeZustand
 
     var datum = Zeit.berlinDay(Date())
     var auswahl: Auswahl?
@@ -106,7 +108,7 @@ final class PlaetzeModell {
     /// Fuer welchen Tag die Daten gerade stehen.
     var geladenFuer: String?
     var aktualisiert = false
-    var laeuft = false
+    var laeuft: Bool { zustand.laeuft }
     var meldung: ToastMeldung?
     /// Plan nicht ladbar: steht oben mit "Erneut versuchen" statt als Toast (U3).
     var ladeFehler: String?
@@ -116,11 +118,11 @@ final class PlaetzeModell {
 
     @ObservationIgnored private var letztesNachladen: Date?
     @ObservationIgnored private var nachladenWartet = false
-    /// Buchen und Mitspielen ohne Antwort, je Inhalt, und woran man sie im Plan erkennt.
+    /// Was ohne Antwort blieb, je Inhalt, und woran man sie im Plan erkennt.
     @ObservationIgnored private var unbeantwortet: [[AnyHashable]: ([TagesBelegung]) -> Bool] = [:]
 
-    init(_ sitzung: Sitzung) {
-        self.sitzung = sitzung
+    init(_ sitzung: Sitzung, _ zustand: PlaetzeZustand = PlaetzeZustand()) {
+        (self.sitzung, self.zustand) = (sitzung, zustand)
         daten = Platzdaten(sitzung.rpc)
     }
 
@@ -338,8 +340,8 @@ final class PlaetzeModell {
     // MARK: - Aktionen
 
     private func mitLauf(_ arbeit: () async -> PlatzErgebnis) async -> PlatzErgebnis {
-        laeuft = true
-        defer { laeuft = false }
+        zustand.laeuft = true
+        defer { zustand.laeuft = false }
         return await arbeit()
     }
 
@@ -356,19 +358,25 @@ final class PlaetzeModell {
         }
     }
 
-    /// Sendet aus dem Blatt. Klappt es, kommt erst der Haken am Knopf, dann schliesst das Blatt.
-    private func sende(_ v: Vorgang, ziel: Markierung? = nil, _ vielleicht: String, _ tun: @escaping () async -> PlatzErgebnis) {
+    /// Sendet aus dem Blatt. Klappt es, kommt erst der Haken am Knopf, dann schliesst das Blatt. `imKopf`: Es war ein ✓ in der
+    /// Kopfleiste, dann schliesst es sofort.
+    private func sende(
+        _ v: Vorgang, ziel: Markierung? = nil, _ vielleicht: String? = nil, imKopf: Bool = false, _ tun: @escaping () async -> PlatzErgebnis
+    ) {
         guard !laeuft, let lauf = v.starte() else { return }
         fensterFehler = nil
         let offen = fenster
         sitzung.imKonto { [self] in
             let r = await mitLauf(tun)
             if Task.isCancelled { return }
-            guard r.ok else { return await scheitere(v, lauf, r, vielleicht) }
-            v.gelungen(lauf) { [self] haken in
+            guard r.ok else { return await scheitere(v, lauf, r, vielleicht, imKopf: imKopf) }
+            // Bestaetigt: Was davor an dieser Buchung offen blieb, zaehlt nicht mehr.
+            if case let .buchung(id)? = ziel { unbeantwortet = unbeantwortet.filter { $0.key.first != AnyHashable(id) } }
+            v.gelungen(lauf, ohneHaken: imKopf) { [self] haken in
                 markiert = ziel
-                // Weggewischt, und schon ist ein anderes offen: Das bleibt.
-                if haken.schliesst, fenster == offen { schliesseFenster() }
+                // Weggewischt, und schon ist ein anderes offen: Das bleibt. Dasselbe geht nach einer Aenderung mit zu, es
+                // zeigt noch den alten Stand.
+                if haken.schliesst || imKopf, fenster == offen { schliesseFenster() }
                 if let text = haken.leiste(r.meldung) { meldung = ToastMeldung(ok: true, text: text, gespuert: true) }
             }
             await laden(still: true)
@@ -376,11 +384,13 @@ final class PlaetzeModell {
     }
 
     /// Der Grund steht am Knopf, und wenn das Blatt schon zu ist, in der Leiste. Dahinter laedt der Plan neu.
-    private func scheitere(_ v: Vorgang, _ lauf: Int, _ r: PlatzErgebnis, _ vielleicht: String) async {
-        func text(imBlatt: Bool) -> String { r.ohneAntwort ? Fehlschlag.ohneAntwort(vielleicht, imBlatt: imBlatt) : r.meldung }
+    private func scheitere(_ v: Vorgang, _ lauf: Int, _ r: PlatzErgebnis, _ vielleicht: String?, imKopf: Bool = false) async {
+        let vielleicht = r.ohneAntwort ? r.vielleicht ?? vielleicht : nil
+        func text(imBlatt: Bool) -> String { vielleicht.map { Fehlschlag.ohneAntwort($0, imBlatt: imBlatt) } ?? r.meldung }
         // Wer weggerollt hat, saehe ihn am Knopf nicht.
-        let feld = v.knopfImBild ? nil : Fehlschlag.unten
-        if !v.gescheitert(lauf, Fehlschlag(text: text(imBlatt: true), feld: feld, ohneAntwort: r.ohneAntwort), dahinter: true) {
+        let feld = v.knopfImBild && !imKopf ? nil : Fehlschlag.unten
+        let grund = Fehlschlag(text: text(imBlatt: true), feld: feld, ohneAntwort: r.ohneAntwort, sofort: imKopf)
+        if !v.gescheitert(lauf, grund, dahinter: true) {
             ErgebnisHaptik.senden(.error)
             meldung = ToastMeldung(ok: false, text: text(imBlatt: false), gespuert: true)
         }
@@ -401,14 +411,19 @@ final class PlaetzeModell {
         let erkannt = nochOffen ?? { plan in plan.contains { steht($0, davor?.contains($0.belegungId) == false) } }
         var r = await senden()
         if !r.ok, r.ohneAntwort || nochOffen != nil {
-            let start = daten.start
-            let plan = try? await mitFrist(.seconds(5)) { try await start.tagesplan(tag) }
+            let plan = await self.plan(tag)
             // Ein Nein nach einem Versuch ohne Antwort, und der Plan laedt nicht: Auch das bleibt offen.
             r = plan.map(erkannt) == true ? PlatzErgebnis(ok: true, meldung: erfolg)
                 : PlatzErgebnis(ok: false, meldung: r.meldung, ohneAntwort: r.ohneAntwort || plan == nil)
         }
         if r.ok { unbeantwortet[was] = nil } else if r.ohneAntwort { unbeantwortet[was] = erkannt }
         return r
+    }
+
+    /// Zum Nachsehen, nil ohne Antwort. Lange warten darf der Knopf darauf nicht.
+    private func plan(_ tag: String) async -> [TagesBelegung]? {
+        let start = daten.start
+        return try? await mitFrist(.seconds(5)) { try await start.tagesplan(tag) }
     }
 
     /// Der Zeitpunkt wird in Europe/Berlin gebildet, nicht in der Zeitzone des Telefons. Statt des Hakens kommt sofort
@@ -436,12 +451,8 @@ final class PlaetzeModell {
                 }
             }
             if Task.isCancelled { return }
-            // Dort steht jetzt die eigene Buchung, vielleicht: "Nicht mehr frei" waere falsch. Eine andere Auswahl bleibt, ohne
-            // Antwort auch eine, die sich damit ueberschneidet.
-            if datum == tag, let a = auswahl, a.courtId == courtId,
-               r.ok ? a.minute < start + dauer && start < a.minute + self.dauer : r.ohneAntwort && a.minute == start {
-                auswahl = nil
-            }
+            // Ohne Antwort bleibt auch eine andere Auswahl, die sich damit ueberschneidet.
+            if r.ok || r.ohneAntwort && auswahl?.minute == start { raeumeAuswahl(courtId, tag: tag, von: start, dauer: dauer) }
             guard r.ok else { return await scheitere(v, lauf, r, "Der Platz ist vielleicht schon gebucht.") }
             markiert = ziel
             nurFrei = false
@@ -461,11 +472,9 @@ final class PlaetzeModell {
         }
     }
 
-    func speichern(_ id: String, mitglieder: [String], gaeste: [String]) async {
-        await ergebnis(
-            await mitLauf { await daten.aendereMitspieler(bookingId: id, mitglieder: mitglieder, gaeste: gaeste) },
-            ziel: .buchung(id)
-        )
+    /// Dort steht jetzt die eigene Buchung: "Nicht mehr frei" waere falsch. Eine andere Auswahl bleibt.
+    private func raeumeAuswahl(_ courtId: String, tag: String, von: Int, dauer: Int) {
+        if datum == tag, let a = auswahl, a.courtId == courtId, a.minute < von + dauer, von < a.minute + self.dauer { auswahl = nil }
     }
 
     // Beim Absagen beweist der Plan nichts: Fehlt die Buchung dort, liegt sie vielleicht nur an einem anderen Tag.
@@ -488,25 +497,74 @@ final class PlaetzeModell {
     }
 
     /**
-     * Bearbeiten im Blatt (✓): erst die Mitspieler, dann die Suche - wie bei
-     * Kontakte ein Speichern fuer alles. Eine Meldung am Ende; schlaegt das
-     * Erste fehl, unterbleibt das Zweite.
+     * Bearbeiten im Blatt (✓): erst die Mitspieler, dann die Suche - wie bei Kontakte ein Speichern fuer alles, mit einer
+     * Meldung am Ende. Hinaus geht nur, was sich seit `alt` geaendert hat oder noch offen ist. Schlaegt das Erste fehl oder
+     * bleibt es offen, unterbleibt das Zweite. `merke` bekommt, was danach gilt.
      */
     func bearbeitungSpeichern(
-        _ id: String, mitspieler: (mitglieder: [String], gaeste: [String])?, suche: (gesucht: Bool, filter: Suchfilter)?
-    ) async {
-        let r = await mitLauf {
-            var letztes = PlatzErgebnis(ok: true, meldung: "Gespeichert.")
-            if let mitspieler {
-                letztes = await daten.aendereMitspieler(bookingId: id, mitglieder: mitspieler.mitglieder, gaeste: mitspieler.gaeste)
-                if !letztes.ok { return letztes }
+        _ v: Vorgang, _ b: TagesBelegung, alt: Kartenstand, neu: Kartenstand, merke: @escaping (Kartenstand) -> Void
+    ) {
+        let (id, tag) = (b.belegungId, fenster?.tag ?? datum)
+        let mitspieler = !alt.versucht.isEmpty || alt.besetzung != neu.besetzung
+        // Voll besetzt schaltet die Datenbank eine laufende Suche aus. Blieb eine groessere Besetzung ohne Antwort, geht die
+        // Suche darum wieder mit; dieselbe noch einmal lehnte sie nur ab.
+        let suche = alt.sucheOffen || alt.suche != neu.suche
+            || neu.suche != nil && alt.versucht.contains { $0.zahl > neu.besetzung.zahl }
+        sende(v, ziel: .buchung(id), imKopf: true) { [self] in
+            var stand = alt
+            defer { merke(stand) }
+            if mitspieler {
+                let r = await setzeBesetzung(b, tag: tag, neu.besetzung, &stand)
+                if r.ok { (stand.besetzung, stand.versucht) = (neu.besetzung, []) }
+                if !r.ok || !suche || Task.isCancelled { return r }
             }
-            if let suche {
-                letztes = await daten.sucheMitspieler(id, gesucht: suche.gesucht, filter: suche.filter)
+            let erfolg = neu.suche == nil ? "Die Buchung ist nicht mehr ausgeschrieben."
+                : alt.suche == nil ? "Die Buchung steht jetzt bei den offenen Spielen." : "Die Suche ist geändert."
+            let r = await versuche([id, neu.suche], tag: tag, erfolg: erfolg) {
+                await daten.sucheMitspieler(id, gesucht: neu.suche != nil, filter: neu.suche ?? .offen, erfolg: erfolg)
+            } steht: { b, _ in
+                b.belegungId == id && !Platzplan.namenVerborgen(b) && Kartenstand(b).suche == neu.suche
             }
-            return letztes
+            // Auch nach einem Nein: Dann war es voll.
+            stand.sucheOffen = !r.ok && (alt.sucheOffen || r.ohneAntwort || mitspieler && alt.suche != nil && neu.suche != nil)
+            if r.ok { stand.suche = neu.suche }
+            guard mitspieler else { return r }
+            return r.ok ? PlatzErgebnis(ok: true, meldung: "Gespeichert.") : PlatzErgebnis(
+                ok: false, meldung: "Die Mitspieler sind gespeichert, die Suche \(r.ohneAntwort ? "vielleicht " : "")nicht: \(r.meldung)",
+                ohneAntwort: r.ohneAntwort
+            )
         }
-        await ergebnis(r, ziel: .buchung(id))
+    }
+
+    /**
+     * Die Liste ersetzt die ganze Besetzung. Blieb schon ein Versuch ohne Antwort oder hat diese Karte seit dem Oeffnen
+     * gespeichert, kommt darum erst der Plan: Hat sich dort jemand ein- oder ausgetragen, geht nichts hinaus. Bekannt ist
+     * nur, was die Karte zeigt oder selbst geschickt hat.
+     */
+    private func setzeBesetzung(_ b: TagesBelegung, tag: String, _ neu: Besetzung, _ stand: inout Kartenstand) async -> PlatzErgebnis {
+        let (id, bekannt) = (b.belegungId, stand.versucht.union([stand.besetzung]))
+        /// nil: Dort steht, was man hier schon kennt.
+        func nachsehen() async -> PlatzErgebnis? {
+            let plan = await plan(tag)
+            let jetzt = plan?.first { $0.belegungId == id && !Platzplan.namenVerborgen($0) }.map { Besetzung($0) }
+            if jetzt == neu { return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt) }
+            if let jetzt, bekannt.contains(jetzt) { return nil }
+            let geaendert = "Die Besetzung hat sich inzwischen geändert."
+            if zustand.besetzungOffen.contains(id) {
+                let vielleicht = jetzt == nil ? "Die Mitspieler sind vielleicht schon gespeichert." : geaendert
+                return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true, vielleicht: vielleicht)
+            }
+            return PlatzErgebnis(ok: false, meldung: plan == nil ? DbFehler.verbindungsfehlerText : Fehlschlag.erstNeuLaden(geaendert))
+        }
+        if zustand.besetzungOffen.contains(id) || stand.besetzung != Besetzung(b), let r = await nachsehen() { return r }
+        var r = await daten.aendereMitspieler(bookingId: id, mitglieder: neu.mitglieder.sorted(), gaeste: neu.gaeste)
+        if r.ohneAntwort {
+            zustand.besetzungOffen.insert(id)
+            stand.versucht.insert(neu)
+            r = await nachsehen() ?? r
+        }
+        if r.ok { zustand.besetzungOffen.remove(id) }
+        return r
     }
 
     func beitreten(_ v: Vorgang, _ id: String) {
@@ -518,11 +576,15 @@ final class PlaetzeModell {
         }
     }
 
-    func umsetzen(_ id: String, courtId: String, tag: String, minute: Int, grund: String) async {
-        await ergebnis(
-            await mitLauf { await daten.setzeUm(bookingId: id, platzId: courtId, tag: tag, minute: minute, grund: grund) },
-            ziel: .buchung(id)
-        )
+    func umsetzen(_ v: Vorgang, _ id: String, courtId: String, tag: String, minute: Int, dauer: Int, grund: String) {
+        let ziel = Markierung.stelle(courtId: courtId, beginn: Zeit.berlinTime(day: tag, minutes: minute))
+        sende(v, ziel: .buchung(id), "Die Buchung ist vielleicht schon umgesetzt.", imKopf: true) { [self] in
+            let r = await versuche([id, courtId, tag, minute, Platzplan.nichtLeer(grund)], tag: tag, erfolg: Platzdaten.umgesetzt) {
+                await daten.setzeUm(bookingId: id, platzId: courtId, tag: tag, minute: minute, grund: grund)
+            } steht: { b, _ in b.belegungId == id && ziel.trifft(b) }
+            if r.ok { raeumeAuswahl(courtId, tag: tag, von: minute, dauer: dauer) }
+            return r
+        }
     }
 
     /**
@@ -562,7 +624,11 @@ final class PlaetzeModell {
     }
 
     /// Belegung eines anderen Tages, fuer das Umsetzen dorthin.
-    func tagesplan(_ tag: String) async throws -> [TagesBelegung] {
-        try await daten.start.tagesplan(tag)
+    func tagesplan(_ tag: String, _ dann: @escaping (Abschnitt<[TagesBelegung]>) -> Void) {
+        let start = daten.start
+        sitzung.imKonto {
+            let plan = await Abschnitt.von { @Sendable in try await start.tagesplan(tag) }
+            if !Task.isCancelled { dann(plan) }
+        }
     }
 }

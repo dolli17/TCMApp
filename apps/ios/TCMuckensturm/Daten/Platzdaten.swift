@@ -65,6 +65,8 @@ struct PlatzErgebnis: Equatable, Sendable {
     var kollisionen: Int?
     /// Nichts von der Datenbank gehoert: Es kann trotzdem geklappt haben.
     var ohneAntwort = false
+    /// Was dann vielleicht doch geschehen ist, soweit der Plan es verraet.
+    var vielleicht: String?
 }
 
 extension Buchungsart {
@@ -90,14 +92,10 @@ struct Platzdaten: Sendable {
 
     static let gebucht = "Platz gebucht."
     static let eingetragen = "Du bist eingetragen. Viel Spaß!"
+    static let umgesetzt = "Die Buchung ist umgesetzt."
+    static let besetzt = "Mitspieler aktualisiert."
 
-    /// Fuehrt eine schreibende RPC aus; jeder Fehler wird zur Meldung im PlatzErgebnis.
-    private func schreibe(_ erfolg: String, _ name: String, _ p: RpcParameter) async -> PlatzErgebnis {
-        if let fehler = await rpc.schreiben(name, p) { return PlatzErgebnis(ok: false, meldung: fehler) }
-        return PlatzErgebnis(ok: true, meldung: erfolg)
-    }
-
-    /// Wie `schreibe`, glaubt aber nur der Datenbank und trennt ihr Nein von einer fehlenden Antwort.
+    /// Fuehrt eine schreibende RPC aus. Glaubt nur der Datenbank und trennt ihr Nein von einer fehlenden Antwort.
     private func versuche(_ erfolg: String, _ name: String, _ p: RpcParameter, gibtKennung: Bool = false) async -> PlatzErgebnis {
         let fehler = await rpc.versuche(name, p, gibtKennung: gibtKennung)
         return PlatzErgebnis(ok: fehler == nil, meldung: fehler?.text ?? erfolg, ohneAntwort: fehler?.ohneAntwort == true)
@@ -149,7 +147,7 @@ struct Platzdaten: Sendable {
     /// Tauscht die Mitspieler komplett aus; leere Gastnamen fallen weg.
     func aendereMitspieler(bookingId: String, mitglieder: [String], gaeste: [String]) async -> PlatzErgebnis {
         let namen = gaeste.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        return await schreibe("Mitspieler aktualisiert.", "buchung_mitspieler_setzen", [
+        return await versuche(Self.besetzt, "buchung_mitspieler_setzen", [
             "p_id": .string(bookingId), "p_mitspieler": .array(mitglieder.map { .string($0) }),
             "p_gaeste": .array(namen.map { .string($0) }),
         ])
@@ -198,7 +196,7 @@ struct Platzdaten: Sendable {
         p.wennDa("p_lk_von", f.paramVon)
         p.wennDa("p_lk_bis", f.paramBis)
         p.wennDa("p_fuer", f.paramFuer)
-        return await schreibe(text, "buchung_suche_setzen", p)
+        return await versuche(text, "buchung_suche_setzen", p)
     }
 
     // MARK: Platzrechte
@@ -210,7 +208,7 @@ struct Platzdaten: Sendable {
             "p_beginn": .string(Zeit.iso(Zeit.berlinTime(day: tag, minutes: minute))),
         ]
         p.wennDa("p_grund", Platzplan.nichtLeer(grund))
-        return await schreibe("Die Buchung ist umgesetzt.", "buchung_umsetzen", p)
+        return await versuche(Self.umgesetzt, "buchung_umsetzen", p)
     }
 
     private func sperrParameter(id: String?, platzIds: [String], von: Date, bis: Date, typCode: String, grund: String, verdraengen: Bool) -> RpcParameter {

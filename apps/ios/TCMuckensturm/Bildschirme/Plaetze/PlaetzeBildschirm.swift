@@ -30,6 +30,11 @@ final class PlaetzeZustand {
     /// die Liste mit jedem Reiterwechsel neu entsteht.
     var beitrittUnterwegs = false
     var beitrittUnbeantwortet: Set<String> = []
+    /// Aus einem Blatt geht gerade etwas hinaus. Hier gilt es fuer beide Ansichten: Dieselbe Buchung oeffnet sich auch aus
+    /// "Deine Termine", und die Karte davor ist dann vielleicht noch nicht fertig.
+    var laeuft = false
+    /// Buchungen, deren Mitspieler ohne Antwort hinausgingen.
+    @ObservationIgnored var besetzungOffen: Set<String> = []
 
     func oeffne(_ ziel: PlaetzeZiel) {
         wunsch = nil
@@ -103,7 +108,7 @@ struct PlaetzeBildschirm: View {
             }
         } else {
             switch zustand.sicht {
-            case .belegung: PlaetzeInhalt(modell: PlaetzeModell(sitzung))
+            case .belegung: PlaetzeInhalt(modell: PlaetzeModell(sitzung, zustand))
             case .spiele: SpieleBildschirm()
             }
         }

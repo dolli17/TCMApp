@@ -26,7 +26,11 @@ struct Fehlschlag: Equatable {
 
     /// Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. `imBlatt`: Dafuer muss es erst zu.
     static func ohneAntwort(_ vielleicht: String, imBlatt: Bool = true) -> String {
-        "Keine Antwort erhalten. \(vielleicht) \(imBlatt ? "Schließe das Blatt, lade" : "Lade") neu und sieh zuerst nach."
+        "Keine Antwort erhalten. " + erstNeuLaden(vielleicht, imBlatt: imBlatt)
+    }
+
+    static func erstNeuLaden(_ grund: String, imBlatt: Bool = true) -> String {
+        "\(grund) \(imBlatt ? "Schließe das Blatt, lade" : "Lade") neu und sieh zuerst nach."
     }
 }
 
@@ -132,6 +136,7 @@ final class Vorgang {
     @ObservationIgnored private var geaendert: Set<String?> = []
     /// Bestaetigt, aber noch nicht gewechselt.
     @ObservationIgnored private var wechsel: ((Haken) -> Void)?
+    @ObservationIgnored private var ohneHaken = false
     @ObservationIgnored private var gespuert = false
     /// Die Seite ist im Gehen. Ob sie wirklich geht, entscheidet beim Wegwischen erst der Finger; so lange wechselt nichts.
     @ObservationIgnored private var zieht = false
@@ -193,8 +198,9 @@ final class Vorgang {
     /**
      * Bestaetigt. `dann` laeuft genau einmal: nach Kreis und Haken, beim
      * Verlassen davor oder sofort, wenn den Haken ohnehin niemand saehe.
+     * `ohneHaken` ist fuer einen ✓ im Kopf der Seite: Dort meldet es die Leiste dahinter.
      */
-    func gelungen(_ lauf: Int, dann: @escaping (Haken) -> Void) {
+    func gelungen(_ lauf: Int, ohneHaken: Bool = false, dann: @escaping (Haken) -> Void) {
         guard gilt(lauf) else {
             if lauf < self.lauf {
                 ErgebnisHaptik.senden(.success)
@@ -202,7 +208,7 @@ final class Vorgang {
             }
             return
         }
-        wechsel = dann
+        (wechsel, self.ohneHaken) = (dann, ohneHaken)
         // Bis zum Wiederkommen bleibt der Knopf, wie er ist: Niemand saehe, wie er zum Kreis wird.
         if ruht { danach?.cancel() } else { zeigeHaken() }
     }
@@ -212,9 +218,10 @@ final class Vorgang {
         fehler = nil
         let seit = uhr.jetzt()
         balkenBis = seit
-        faellig = false
+        faellig = ohneHaken
         phase = .kreis
-        if verdeckt, !zieht { return wechsle() }
+        if verdeckt || ohneHaken, !zieht { return wechsle() }
+        if ohneHaken { return }
         hakenBeginnt()
         nach(Self.gruenerKreis) {
             $0.phase = .haken
@@ -376,7 +383,7 @@ final class Vorgang {
     /// Mit dem Haken ist es zu spueren, und er zaehlt als gesehen. Bei "Bewegung reduzieren" steht er schon im Kreis.
     /// Geht die Seite gerade, gilt das erst, wenn sie doch bleibt.
     private func hakenBeginnt() {
-        if !zieht, phase == .haken || phase == .kreis && uhr.ruhig() { spuere() }
+        if !zieht, !ohneHaken, phase == .haken || phase == .kreis && uhr.ruhig() { spuere() }
     }
 
     private func spuere() {

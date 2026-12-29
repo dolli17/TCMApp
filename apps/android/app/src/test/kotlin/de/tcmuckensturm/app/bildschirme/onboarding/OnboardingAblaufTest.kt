@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -24,12 +25,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollTo
@@ -44,8 +47,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
 import de.tcmuckensturm.app.daten.Abschluss
+import de.tcmuckensturm.app.daten.Einwilligung
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.daten.Zustimmung
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -59,6 +64,7 @@ import de.tcmuckensturm.kern.OnboardingSchrittKey.PASSWORT
 import de.tcmuckensturm.kern.OnboardingSchrittKey.STAMMDATEN
 import de.tcmuckensturm.kern.OnboardingSchrittKey.TENNIS
 import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -133,7 +139,8 @@ class OnboardingAblaufTest {
                         val stand by m.stand.collectAsStateWithLifecycle()
                         OnboardingAnsicht(
                             stand, q, m::senden, m::zurueck, erneut = m::erstesLaden, webLink = { null }, abmelden = {}, pushSchalter = {},
-                            nachsehen = m::nachsehen, neuLaden = m::neuLaden, gefeiert = m::gefeiert, verlassen = { verlassen++ },
+                            nachsehen = m::nachsehen, neuLaden = m::neuLaden, zeigen = m::zeigen, gefeiert = m::gefeiert,
+                            verlassen = { verlassen++ },
                         )
                     }
                 }
@@ -154,8 +161,8 @@ class OnboardingAblaufTest {
     }
 
     /** Wie [zeige], aber mit schon freigeschaltetem Konto. */
-    private fun zeigeFrei(schritt: OnboardingSchrittKey) {
-        zeige(MANDAT)
+    private fun zeigeFrei(schritt: OnboardingSchrittKey, zustand: OnboardingZustand = OnboardingBeispiel.erwachsen) {
+        zeige(MANDAT, zustand)
         q.erledige(MANDAT)
         compose.runOnUiThread { m.senden(MANDAT, false) { null } }
         compose.runOnUiThread { m.gefeiert(schritt) }
@@ -709,6 +716,227 @@ class OnboardingAblaufTest {
         assertEquals(1, q.gesendet.size)
     }
 
+    // ---- Einwilligungen und E-Mail-Wahl -----------------------------------------------------
+
+    private val foto = Einwilligung("foto", "Fotos", "Auf der Website.", gesetzt = true, darfIch = true)
+    private val chat = Einwilligung("chat", "Messenger", "Für die Gruppe.", gesetzt = false, darfIch = true)
+
+    /** Was jetzt in der Datenbank steht, etwa nach einer Aenderung im Web. */
+    private fun jetzt(vararg m: Einwilligung) { q.zustand = q.zustand.copy(merkmale = m.toList()) }
+    private fun jetzt(mail: String?, vararg angebot: String) { q.zustand = mitMail(q.zustand, mail, *angebot) }
+    private fun mitMail(z: OnboardingZustand, mail: String?, vararg angebot: String) =
+        z.copy(onboarding = z.onboarding.copy(mailbenachrichtigung = mail), mailOptionen = angebot.map { MerkmalZeile.Option(it) })
+
+    private fun zeigeEinwilligungen(vararg m: Einwilligung = arrayOf(foto, chat)) =
+        zeigeFrei(EINWILLIGUNGEN, OnboardingBeispiel.erwachsen.copy(merkmale = m.toList()))
+
+    private fun schalter(name: String) = compose.onNode(hasText(name) and isToggleable())
+    private fun schalte(name: String) {
+        schalter(name).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    /**
+     * "Fotos" wird aus- und "Messenger" eingeschaltet, dann aendert der Verein etwas. Es geht nichts hinaus, die Seite
+     * zeigt den neuen Stand, und nur die Wahl dazu ist zurueckgesetzt; die andere geht mit dem naechsten Tipp hinaus.
+     */
+    private fun inzwischen(vararg neu: Einwilligung, bleibt: String, danach: String) {
+        zeigeEinwilligungen()
+        schalte("Fotos")
+        schalte("Messenger")
+        jetzt(*neu)
+        tippe("Weiter")
+        assertEquals(emptyList<String>(), q.gesendet)
+        drehen()
+        warte(1_000)
+        steht(INZWISCHEN)
+        assertEquals(EINWILLIGUNGEN, schritt)
+        compose.onAllNodes(isToggleable()).assertCountEquals(neu.size)
+        for (m in neu) {
+            schalter(m.name).assertTextContains(m.beschreibung!!)
+            if (m.gesetzt != (m.name == bleibt)) schalter(m.name).assertIsOn() else schalter(m.name).assertIsOff()
+        }
+        assertEquals("eine zurückgesetzte Wahl ist kein Tipp", listOf(HapticFeedbackType.Reject), impulse)
+        tippe("Weiter")
+        assertEquals(listOf(danach), q.gesendet)
+        antworte()
+        assertEquals(TENNIS, schritt)
+    }
+
+    /** Sonst verschwaende der Widerruf, und der Assistent ginge weiter, als waere er gespeichert. */
+    @Test
+    fun einwilligungInzwischenStillgelegt() = inzwischen(chat, bleibt = "Messenger", danach = "chat=ja")
+
+    /** Ein Ja gilt nur fuer den Text, der dabei zu lesen war. */
+    @Test
+    fun einwilligungInzwischenAndererName() =
+        inzwischen(foto, chat.copy(name = "Messenger und Werbung"), bleibt = "Fotos", danach = "foto weg")
+
+    @Test
+    fun einwilligungInzwischenAndereBeschreibung() =
+        inzwischen(foto, chat.copy(beschreibung = "Auch für Werbung."), bleibt = "Fotos", danach = "foto weg")
+
+    /** Bestaetigt Gespeichertes geht nicht noch einmal hinaus: Bis dahin ist es vielleicht im Web widerrufen. */
+    @Test
+    fun einTeilDerEinwilligungenIstGespeichert() {
+        zeigeEinwilligungen(foto.copy(gesetzt = false), chat)
+        schalte("Fotos")
+        schalte("Messenger")
+        tippe("Weiter")
+        antworte()
+        antworte(ohneAntwort)
+        warte(1_000)
+        drehen()
+        schalter("Fotos").assertIsOn()
+        schalter("Messenger").assertIsOn()
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals("offen ist nur, was ohne Antwort blieb", listOf("foto=ja", "chat=ja", "chat=ja"), q.gesendet)
+        antworte()
+        assertEquals(TENNIS, schritt)
+    }
+
+    /**
+     * "Fotos" lehnt die Datenbank ab, dann steht das Ja doch da (im Web erteilt), und "Messenger" heisst neu: Die Seite haelt an.
+     * Wird "Fotos" danach widerrufen, bleibt es beim Nein. Der einzige Aufruf ist der abgelehnte.
+     */
+    @Test
+    fun imWebErteiltUndWiderrufen() {
+        val neu = chat.copy(name = "Messenger und Werbung")
+        zeigeEinwilligungen(foto.copy(gesetzt = false), chat)
+        schalte("Fotos")
+        schalte("Messenger")
+        tippe("Weiter")
+        antworte(Ergebnis.fehler("Das ging nicht."))
+        warte(1_000)
+        jetzt(foto, neu)
+        tippe("Weiter")
+        warte(1_000)
+        steht(INZWISCHEN)
+        schalter("Fotos").assertIsOn()
+        jetzt(foto.copy(gesetzt = false), neu)
+        tippe("Weiter")
+        assertEquals(listOf("foto=ja"), q.gesendet)
+        assertEquals(TENNIS, schritt)
+    }
+
+    /** Faellt die Zeile darueber weg, rueckt ein Schalter nur nach: Er legt sich nicht um, als haette ihn jemand bewegt. */
+    @Test
+    fun derSchalterDarunterBewegtSichNicht() {
+        fun bild() = schalter("Messenger").captureToImage().toPixelMap().buffer
+        val an = chat.copy(gesetzt = true)
+        zeigeEinwilligungen(foto, an)
+        schalte("Fotos")
+        warte(1_000)
+        jetzt(an)
+        tippe("Weiter")
+        compose.onAllNodes(isToggleable()).assertCountEquals(1)
+        val nachgerueckt = bild()
+        warte(1_000)
+        assertArrayEquals(bild(), nachgerueckt)
+    }
+
+    /** Es ist alles gespeichert, nur der naechste Schritt laedt nicht. */
+    @Test
+    fun dieEinwilligungenGehenNurEinmalHinaus() {
+        zeigeEinwilligungen()
+        schalte("Messenger")
+        tippe("Weiter")
+        q.wartet = CompletableDeferred()
+        antworte()
+        warte(64)
+        schalter("Messenger").assertIsOn()
+        q.ladbar = false
+        compose.runOnUiThread { q.wartet!!.complete(Unit) }
+        compose.waitForIdle()
+        warte(1_000)
+        steht(OHNE_NETZ)
+        schalter("Messenger").assertIsOn()
+        q.ladbar = true
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals(listOf("chat=ja"), q.gesendet)
+        assertEquals(TENNIS, schritt)
+    }
+
+    /** Hin und zurueck ist keine eigene Wahl: Was im Web widerrufen ist, bleibt es. Kam das Hin ohne Antwort an, zaehlt das Zurueck. */
+    @Test
+    fun eineEinwilligungHinUndZurueck() {
+        zeigeEinwilligungen()
+        schalte("Fotos")
+        schalte("Fotos")
+        schalte("Messenger")
+        jetzt(foto.copy(gesetzt = false), chat)
+        tippe("Weiter")
+        assertEquals(listOf("chat=ja"), q.gesendet)
+        antworte(ohneAntwort)
+        warte(1_000)
+        schalter("Fotos").assertIsOff()
+        schalte("Messenger")
+        warte(500)
+        jetzt(foto.copy(gesetzt = false), chat.copy(gesetzt = true))
+        tippe("Weiter")
+        assertEquals(listOf("chat=ja", "chat weg"), q.gesendet)
+    }
+
+    @Test
+    fun dieAngetippteMailWahlGibtEsNichtMehr() {
+        zeigeFrei(EINSTELLUNGEN)
+        tippe("keine")
+        jetzt("alle", "alle", "wichtige")
+        q.wartet = CompletableDeferred()
+        tippe("Fertig")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.runOnUiThread { q.wartet!!.complete(Unit) }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        warte(1_000)
+        assertEquals(emptyList<String>(), q.gesendet)
+        steht(INZWISCHEN)
+        steht("keine", 0)
+        compose.onNode(isSelected()).assertTextContains("alle")
+        assertEquals(listOf(HapticFeedbackType.Reject), impulse)
+        tippe("Fertig")
+        warte(700)
+        assertEquals(emptyList<String>(), q.gesendet)
+        assertEquals(1, verlassen)
+    }
+
+    /** Fuer den Versand gilt eine gespeicherte Wahl weiter, auch wenn sie niemand mehr waehlen kann. */
+    @Test
+    fun eineStillgelegteMailWahlBleibt() = fertigOhneTipp("keine", "alle", "wichtige")
+
+    /** Eine Vorgabe, die nicht dasteht, speichert niemand ungelesen. Sie gilt auch so. */
+    @Test
+    fun dieVorgabeStehtNichtDa() = fertigOhneTipp(null, "alle", "keine")
+
+    private fun fertigOhneTipp(mail: String?, vararg angebot: String) {
+        zeigeFrei(EINSTELLUNGEN, mitMail(OnboardingBeispiel.erwachsen, mail, *angebot))
+        if (mail == null) jetzt(null, "alle", "wichtige", "keine")
+        tippe("Fertig")
+        assertEquals(emptyList<String>(), q.gesendet)
+        compose.onAllNodes(isSelected()).assertCountEquals(0)
+        warte(700)
+        assertEquals(1, verlassen)
+    }
+
+    /** Gespeichert, nur der Rest scheitert. Danach gilt, was im Web neuer ist. */
+    @Test
+    fun dieMailWahlGehtNurEinmalHinaus() {
+        zeigeFrei(EINSTELLUNGEN)
+        tippe("keine")
+        tippe("Fertig")
+        q.ladbar = false
+        antworte()
+        warte(1_000)
+        steht(OHNE_NETZ)
+        compose.onNode(isSelected()).assertTextContains("keine")
+        q.ladbar = true
+        tippe(ERNEUT_VERSUCHEN)
+        warte(700)
+        assertEquals(1, q.gesendet.size)
+        assertEquals(1, verlassen)
+    }
+
     // ---- Passwort --------------------------------------------------------------------------
 
     /** Dasselbe Passwort lehnte der Server ein zweites Mal ab. Steht es schon, geht es ohne neues Senden weiter. */
@@ -966,6 +1194,7 @@ class OnboardingAblaufTest {
     private companion object {
         const val ERTEILEN = "Mandat erteilen"
         const val OHNE_NETZ = "Keine Verbindung zum Server."
+        const val INZWISCHEN = "Die Auswahl hat sich inzwischen geändert. Bitte sieh sie dir noch einmal an."
         val FREI = OnboardingLogik.FREIGESCHALTET_TITEL
     }
 }
