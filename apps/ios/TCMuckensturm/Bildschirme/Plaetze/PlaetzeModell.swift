@@ -554,6 +554,8 @@ final class PlaetzeModell {
         zustand.besetzungOffen.insert(id)
         let r = await daten.aendereMitspieler(bookingId: id, mitglieder: neu.mitglieder.sorted(), gaeste: neu.gaeste)
         if r.ohneAntwort {
+            // Noch einmal: Inzwischen kann dieselbe Buchung unter "Meine & offene Spiele" gespeichert worden sein.
+            zustand.besetzungOffen.insert(id)
             stand.versucht.insert(neu)
             return await nachsehen() ?? r
         }

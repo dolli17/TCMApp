@@ -1376,6 +1376,7 @@ private struct VerwaltenInhalt: View {
                         } label: {
                             aktionsKnopf("Umsetzen", symbol: "arrow.left.arrow.right")
                         }
+                        .disabled(ruht)
                     }
                 }
                 .buttonStyle(Eintauchend(form: aktionsForm, grund: Farbe.blueSoft))
