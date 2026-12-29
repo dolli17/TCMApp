@@ -12,8 +12,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
  */
 export async function wartelisteAktualisieren(id: string) {
   const supabase = await createServerSupabase();
-  const { error, status } = await supabase.rpc("veranstaltungen_fuer_mich").eq("id", id).maybeSingle();
-  if (error || status > 299) throw new Error(error?.message);
+  const { data } = await supabase.rpc("veranstaltungen_fuer_mich").eq("id", id).maybeSingle();
+  if (!data) throw new Error("Die Veranstaltung ließ sich nicht laden.");
   revalidatePath(`/verein/veranstaltungen/${uuidSchema.parse(id)}`);
 }
 

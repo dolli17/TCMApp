@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   eventTagKurz, FORDERUNGSSTAND, formatCents, stundenText, type EventRegistrationStatus, type TeilnehmerZeile,
 } from "@tcm/core";
@@ -48,6 +48,9 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
   const [abmelden, setAbmelden] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [begleitung, setBegleitung] = useState("0");
+  const begleitungsfeld = mitBegleitung || Number(begleitung) > 0; // sonst ließe es sich nach einem Nein nicht mehr auf 0 stellen
+  /** Wen der letzte Versuch meinte. Steht er schon in der Liste, träfe derselbe Name sonst jemand anderen, der auch so heißt. */
+  const gemeint = useRef("");
   const [bemerkung, setBemerkung] = useState("");
   const [da, setDa] = useState<Record<string, boolean>>({});
   // Eingegebene Stunden je Anmeldung; ohne Eingabe die bestätigten bzw. die des Einsatzes.
@@ -110,12 +113,14 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
   }
 
   function hinzufuegen() {
-    const m = waehlbar.find((x) => x.name === name.trim());
-    if (!m) {
-      nachtrag.setMeldung({ ok: false, text: mitglieder.some((x) => x.name === name.trim())
+    const gleiche = mitglieder.filter((x) => x.name === name.trim());
+    const m = gleiche.find((x) => x.id === gemeint.current) ?? gleiche.find((x) => !schon.has(x.id));
+    if (!m || schon.has(m.id)) {
+      nachtrag.setMeldung({ ok: false, text: gleiche.length
         ? `${anzeigeName(name.trim())} steht schon in der Liste.` : "Bitte ein Mitglied aus der Liste wählen." });
       return;
     }
+    gemeint.current = m.id;
     nachtrag.abschicken(async () => {
       const e = await mitNeuemStand(
         teilnehmerHinzufuegen({ veranstaltungId, personId: m.id, begleitpersonen: Number(begleitung) || 0, bemerkung }),
@@ -324,7 +329,7 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
         </ul>
       )}
 
-      {!abgesagt && (
+      {(!abgesagt || nachtrag.meldung) && (
         <form
           id="nachtragen"
           className="teilnehmer-hinzu kasten-felder"
@@ -333,14 +338,14 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
         >
           {nachtrag.meldung && <Rueckmeldung meldung={nachtrag.meldung} />}
           <div className="formraster">
-            <label className={mitBegleitung ? undefined : "halb"}>
+            <label className={begleitungsfeld ? undefined : "halb"}>
               <span>Mitglied nachtragen</span>
-              <input list="event-mitglieder" value={name} onChange={(e) => setName(e.target.value)} placeholder=" " />
+              <input list="event-mitglieder" value={name} onChange={(e) => { gemeint.current = ""; setName(e.target.value); }} placeholder=" " />
               <datalist id="event-mitglieder">
                 {waehlbar.map((m) => <option key={m.id} value={m.name} />)}
               </datalist>
             </label>
-            {mitBegleitung && (
+            {begleitungsfeld && (
               <label className="halb">
                 <span>Begleitpersonen</span>
                 <input placeholder=" " inputMode="numeric" value={begleitung} onChange={(e) => setBegleitung(e.target.value)} />

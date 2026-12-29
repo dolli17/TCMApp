@@ -90,6 +90,8 @@ test.afterEach(() => sqlLokal(
    delete from public.benachrichtigungen where veranstaltung_id in (select id from weg);
    delete from public.anmeldungen where veranstaltung_id in (select id from weg);
    delete from public.veranstaltungen where id in (select id from weg);
+   delete from public.mitgliedschaften where person_id in (select id from public.personen where nachname like 'ZZTestHaken%');
+   delete from public.personen where nachname like 'ZZTestHaken%';
    commit;`, "Veranstaltungen wegräumen"));
 
 test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
@@ -207,19 +209,19 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     const v = fest("Nein", { plaetze: 10 }), haken = await hakenHalten(page);
     const { k, fehler, bemerkung, karte } = await oeffnen(page, v, "Anmelden");
     await bemerkung.fill("vegetarisch");
-    sqlLokal(`update public.veranstaltungen set begleitpersonen_erlaubt = false where id = '${v.id}'`, "Ohne Begleitung");
+    sqlLokal(`update public.veranstaltungen set begleitpersonen_erlaubt = false, ort = 'Halle' where id = '${v.id}'`, "Ohne Begleitung");
     await knopf(page, "Eine Begleitperson mehr").click();
     await gestartet(k);
     await k.click();
     await expect(fehler).toHaveText(`${v.titel}: Bei dieser Veranstaltung sind keine Begleitpersonen vorgesehen.`);
     await expect(bemerkung).toHaveValue("vegetarisch");
-    sqlLokal(`update public.veranstaltungen set begleitpersonen_erlaubt = true where id = '${v.id}'`, "Mit Begleitung");
-    await expect(k).toBeEnabled();
+    await expect(page.getByRole("region", { name: "Eckdaten" })).toContainText("Halle"); // der neue Stand ist da
+    await knopf(page, "Eine Begleitperson weniger").click(); // das Feld bleibt, bis es auf 0 steht
     await k.click();
     await haken.steht();
     await expect(fehler).toBeHidden();
     await haken.weiter();
-    await expect(karte).toContainText("Du + 1 Begleitperson");
+    await expect(karte).toContainText("Bemerkung: vegetarisch");
     await expect(fehler).toHaveCount(0);
   });
 
@@ -712,6 +714,47 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await k.click();
     await expect(fehler).toHaveText("Bernd Block steht schon in der Liste.");
     await expect(bemerkung).toHaveValue("kommt später");
+  });
+
+  test("nachtragen nach einem Nein oder ohne Antwort: Der zweite Versuch meint dieselbe Person", async ({ page }) => {
+    const v = fest("Zwilling"), haken = await hakenHalten(page), nach = testName("HakenZwilling"), name = `${nach}, Test`;
+    for (const nr of [1, 2]) sqlLokal(
+      `with p as (insert into public.personen (vorname, nachname, geburtsdatum) values ('Test', '${nach}', '1980-01-0${nr}') returning id)
+       insert into public.mitgliedschaften (person_id, nummer, beginn) select id, '${nach.slice(-12)}-${nr}', '2020-01-01' from p`, "Zwei Mitglieder gleichen Namens");
+    const { marke } = await oeffnen(page, v, (kopf) => knopf(kopf, "Absagen"));
+    const form = page.getByRole("form", { name: "Teilnehmer nachtragen" }), k = knopf(form, "Anmelden"), fehler = form.locator(".hinweis.fehler");
+    const feld = form.getByLabel("Mitglied nachtragen"), begleitung = form.getByLabel("Begleitpersonen"), da = page.getByRole("list", { name: "Teilnehmer" }).getByRole("listitem");
+    // Begleitpersonen gibt es inzwischen nicht mehr. Das Feld bleibt, bis es auf 0 steht.
+    sqlLokal(`update public.veranstaltungen set begleitpersonen_erlaubt = false, ort = 'Halle' where id = '${v.id}'`, "Ohne Begleitung");
+    await feld.fill(name);
+    await begleitung.fill("2");
+    await gestartet(k);
+    await k.click();
+    await expect(fehler).toHaveText(`Test ${nach}: Bei dieser Veranstaltung sind keine Begleitpersonen vorgesehen.`);
+    await expect(page.locator(".verwaltung-kopf")).toContainText("Halle"); // der neue Stand ist da
+    await begleitung.fill("0");
+    abriss.verliere("502 anmeldung_anlegen");
+    await k.click();
+    await expect(da).toHaveCount(1);
+    abriss.verliere("");
+    await expect(k).toBeEnabled();
+    await k.click();
+    await expect(fehler).toHaveText(`Test ${nach} steht schon in der Liste.`);
+    await expect(da).toHaveCount(1);
+    // Neu eingetippt ist die andere gemeint.
+    await feld.fill("");
+    await feld.fill(name);
+    await k.click();
+    await haken.steht();
+    await haken.weiter();
+    await expect(da).toHaveCount(2);
+
+    // Derweil abgesagt: Der Grund bleibt stehen.
+    sqlLokal(`update public.veranstaltungen set stand = 'abgesagt', abgesagt_am = now() where id = '${v.id}'`, "Absagen");
+    await feld.fill("Block, Bernd");
+    await k.click();
+    await expect(marke).toHaveText("Abgesagt");
+    await expect(fehler).toHaveText("Bernd Block: Anmelden geht nur bei einer veröffentlichten Veranstaltung.");
   });
 
   test.describe("Formular", () => {

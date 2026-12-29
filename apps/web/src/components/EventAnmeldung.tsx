@@ -120,7 +120,7 @@ export function EventAnmeldung(neu: {
         else tue(() => anmelden(e.id, begleitung, bemerkung, eventNurWarteliste(e, begleitung) ? "wartend" : "angemeldet"), ANMELDEN_OFFEN, fertig);
       }}
     >
-      {e.begleitpersonen_erlaubt && (
+      {(e.begleitpersonen_erlaubt || begleitung > 0) && (
         <div className="event-begleitung">
           <span>
             <b>Begleitpersonen</b>

@@ -19,8 +19,8 @@ function frisch(id: string) {
 /** Für mitNeuemStand. Ist die Veranstaltung gerade nicht zu lesen, bleibt die Seite, wie sie ist, samt allem Eingetippten. */
 export async function veranstaltungNeuLaden(id: string) {
   const supabase = await createServerSupabase();
-  const { error, status } = await supabase.rpc("veranstaltungen_uebersicht").eq("id", id).maybeSingle();
-  if (!error && status < 300) frisch(id);
+  const { status } = await supabase.rpc("veranstaltungen_uebersicht").eq("id", id).maybeSingle();
+  if (status === 200) frisch(id); // auch ohne Zeile: dann ist sie gelöscht
 }
 
 /**
