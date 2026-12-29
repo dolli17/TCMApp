@@ -253,6 +253,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`). Steht das Formular in der
     Seite selbst, lädt sie trotzdem gleich, aber nur, wenn die Veranstaltung gerade zu lesen ist (`laden` bei
     `mitNeuemStand`): Bei einer Störung ersetzte die Fehlerseite sonst das Formular samt Eingaben (`EventAnmeldung`).
+    Ging jemand weiter, gilt `neuLaden`: Eine Aktion, die die andere Seite nicht kennt, lädt dort nichts neu.
   - In den Finanzen, bei Anträgen und Rückmeldungen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über
     eine Aktion. Nicht mit `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Jede Seite
     kennt die Aktion (`Bewegung`): Eine fremde reicht Next nur weiter und lädt dann nichts neu. Kam der neue Stand nicht,

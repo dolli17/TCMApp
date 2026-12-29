@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, serverMitAbriss, testName } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
@@ -415,11 +415,14 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(k).toBeEnabled();
     expect(anmeldung(w)).toBe("keine");
 
-    // Zurück im Browser, während noch gesendet wird.
+    // Zurück im Browser, während noch gesendet wird. Next lädt die Liste dabei selbst einmal neu, und das ist zu früh.
     const zweite = await aktionenHalten(page);
     await k.click();
     await zweite.unterwegs();
+    const zuFrueh = (r: Request) => liste(new URL(r.url())) && r.headers()["rsc"] === "1" && !r.headers()["next-router-prefetch"];
+    const geladen = Promise.race([page.waitForEvent("requestfinished", zuFrueh), page.waitForEvent("requestfailed", zuFrueh)]);
     await page.goBack();
+    await geladen;
     await zweite.antworte();
     await zweite.laufen();
     await expect(andere).toBeVisible();
@@ -430,6 +433,8 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
 
 test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
   const stand = (v: { id: string }) => sqlWert(`select coalesce((select stand::text from public.veranstaltungen where id = '${v.id}'), 'weg')`, "Stand lesen");
+  const jeKonto = (titel: string) => sqlWert(
+    `select coalesce(max(n), 0) from (select count(*) n from public.benachrichtigungen b join public.veranstaltungen v on v.id = b.veranstaltung_id where v.titel = '${titel}' group by b.empfaenger_id) t`, "Nachrichten je Person zählen");
   const nachrichten = (titel: string) => Number(sqlWert(
     `select count(*) from public.benachrichtigungen b join public.veranstaltungen v on v.id = b.veranstaltung_id where v.titel = '${titel}'`, "Nachrichten zählen"));
   const anzahl = (titel: string) => Number(sqlWert(`select count(*) from public.veranstaltungen where titel = '${titel}'`, "Veranstaltungen zählen"));
@@ -838,6 +843,7 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
       await expect(page).toHaveURL(AKTE);
       await expect(toast(page)).toHaveText(benachrichtigt(v.titel));
       expect(nachrichten(v.titel)).toBeGreaterThan(1);
+      expect(jeKonto(v.titel)).toBe("1");
     });
 
     test("gespeichert, aber die Nachricht ist ungewiss: Es geht weiter, und dort bleibt es stehen", async ({ page }) => {

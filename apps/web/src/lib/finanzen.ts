@@ -40,13 +40,13 @@ export function istAlt() {
  * wartete womöglich auf denselben Lauf, an dem er gescheitert ist.
  *
  * `laden`: ein eigenes, wo jemand tippt. Es lädt nur, was gerade auch zu lesen ist: Sonst ersetzte die Fehlerseite das
- * Formular samt den Eingaben.
+ * Formular samt den Eingaben. Ging jemand weiter, kennt die andere Seite es nicht (`Bewegung`): Dann gilt `neuLaden`.
  */
 export async function mitNeuemStand(
   aktion: Promise<Ergebnis>, pruefen: string, nachNein = true, laden: () => Promise<unknown> = neuLaden,
 ): Promise<Ergebnis> {
-  const vorher = weitergegangen, e = await mitAntwort(aktion, pruefen);
-  if (e.ok ? weitergegangen > vorher : nachNein || e.meldung.endsWith(pruefen)) void laden().catch(() => {});
+  const vorher = weitergegangen, e = await mitAntwort(aktion, pruefen), weg = weitergegangen > vorher;
+  if (e.ok ? weg : nachNein || e.meldung.endsWith(pruefen)) void (weg ? neuLaden : laden)().catch(() => {});
   return e;
 }
 
