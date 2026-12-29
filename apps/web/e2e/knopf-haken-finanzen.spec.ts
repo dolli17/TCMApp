@@ -993,7 +993,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     fehlt(mitglieder[0]!);
     await page.reload();
     await nochmal.click();
-    fehlt(mitglieder[0]!, "jugend");
+    fehlt(mitglieder[0]!, "erwachsener_passiv");
     await erzeugen.click();
     await expect(toast(page)).toHaveText(/^1 Forderung über .* erzeugt\.$/);
     await expect(toast(page)).not.toContainText(euro(preis));
