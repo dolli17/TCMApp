@@ -107,8 +107,8 @@ export async function einzugVorbereiten(daten: {
   if (error || !data) return absage(error);
   frisch(data);
 
-  // Die Datenbank gibt nur die Id zurück. Zahl und Summe nennt die Meldung nur, wenn sie sich lesen lassen.
-  const { data: neu } = await supabase.from("einzuege").select("anzahl, summe_cent").eq("id", data).maybeSingle();
+  // Die Datenbank gibt nur die Id zurück. Zahl und Summe nennt die Meldung nur, wenn sie sich gleich lesen lassen.
+  const { data: neu } = await supabase.from("einzuege").select("anzahl, summe_cent").eq("id", data).retry(false).maybeSingle();
   const anders = !!neu && umfang(neu) !== gezeigt;
   return {
     ok: true, id: data, mehr: true, sofort: anders,

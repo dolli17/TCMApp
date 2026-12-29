@@ -87,7 +87,10 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
   async function oeffnen(page: Page) {
     await anmelden(page, NUTZER.vorstand);
     await page.goto("/admin/finanzen?abschnitt=einzuege");
-    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    // Ohne neu zu laden: Sonst verließe „Zurück“ die App.
+    await expect(async () => {
+      await page.evaluate(() => (window as unknown as { next: { router: { push: (wohin: string) => void } } }).next.router.push("/admin/finanzen/einzuege/neu?art=sonstiges"));
+    }).toPass();
     const fuss = page.getByRole("region", { name: "Ankündigen" }), d = dialog(page, "Rückfrage");
     await page.getByLabel("Bezeichnung").fill(ZWECK);
     await expect(knopf(fuss, "Ankündigen und Einzug anlegen")).toBeEnabled({ timeout: 20_000 });
@@ -467,7 +470,8 @@ test.describe("Knopf: Haken im Einzug", () => {
       await knopf(page, "Datei verwerfen").click();
       abriss.verliere("rest/v1/einzuege?");
       await knopf(d, "Ja, Datei verwerfen").click();
-      await expect(toast(page)).toHaveText(`${wer}: Der Einzug ließ sich nicht prüfen. Es ist nichts geschehen, versuche es noch einmal.`);
+      // Lesen wiederholt der Client der Datenbank von selbst, bis zu dreimal in 7 s.
+      await expect(toast(page)).toHaveText(`${wer}: Der Einzug ließ sich nicht prüfen. Es ist nichts geschehen, versuche es noch einmal.`, { timeout: 20_000 });
       expect(inDerDatenbank(id)).toBe(`datei_erzeugt ${id}/eins.xml 1 1250`);
     });
   });
