@@ -62,8 +62,8 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 ### 5. Native Apps & Cutover
 - [ ] Prod-Supabase-Werte in `apps/ios/Konfiguration/Prod.xcconfig` und `apps/android/app/build.gradle.kts` (`prod`) eintragen; Release-Keystore für Android anlegen; SHA-Fingerprints in `ANDROID_APP_FINGERPRINTS` für `assetlinks.json` setzen.
 - [ ] Zweite App „TCM Dev“ (`de.tcmuckensturm.app.dev`) in App Store Connect anlegen; Prod-App neu gegen Prod bauen und über TestFlight/App Store ausrollen.
-- [ ] Nach Umstellung von Dev **und** Prod auf `token_hash`-Mailvorlagen (+24 h) den alten `#access_token`-Fragment-Zweig aus Web, iOS und Android entfernen (TCM-18).
-- [ ] eBuSy-Import in Prod ausführen (TCM-22), Rauchtest mit einem Vorstandskonto, danach Mitglieder einladen.
+- [ ] Nach Umstellung von Dev **und** Prod auf `token_hash`-Mailvorlagen (+24 h) den alten `#access_token`-Fragment-Zweig aus Web, iOS und Android entfernen.
+- [ ] eBuSy-Import in Prod ausführen, Rauchtest mit einem Vorstandskonto, danach Mitglieder einladen.
 
 ## Hinweis: Versand lokal testen
 Im lokalen Stack fehlen die Vault-Einträge, daher ruft `pg_cron` die Versand-Functions nicht auf. Manuell auslösen (ohne `BREVO_API_KEY`/`PUSH_AKTIV=true` im Trockenlauf):
