@@ -58,13 +58,14 @@ for (const [konto, pfad] of [["vorstand", "/plan"], ["platzwart", "/admin/plaetz
     test.slow(); // rund zwanzig Blätter
     const fehler: string[] = [];
     page.on("pageerror", (e) => fehler.push(e.message));
-    await breite(page, 390);
+    await breite(page, 1280);
     await anmelden(page, NUTZER[konto]);
     await page.goto(`${pfad}?tag=${TAG}`);
     const verwaltung = pfad !== "/plan";
     const serie = `.spalte[aria-label="Platz 4"] .beleg.serie`;
 
-    for (const px of [390, 820, 1024, 1280]) {
+    // Breit zuerst: Erst mit React wird die fremde Buchung zum Knopf, danach zählt jeder Klick.
+    for (const px of [1280, 1024, 820, 390]) {
       const rechner = px >= 1024;
       await breite(page, px);
       await expect.poll(() => oeffnetEtwas(page, FREMD), `${px} px`).toBe(rechner);
@@ -86,16 +87,17 @@ for (const [konto, pfad] of [["vorstand", "/plan"], ["platzwart", "/admin/plaetz
       expect(await knoepfe(page, serie)).toEqual([verwaltung ? "Nur diesen Termin absagen" : "Fällt diese Woche aus"]);
       if (verwaltung) {
         await expect(page.getByText("Klick auf einen Termin zeigt Details.")).toBeVisible({ visible: rechner });
+        await waehleUndBuche(page, freieStunde(page, "Platz 7", "12:00"));
+        await expect(fenster(page).getByRole("button", { name: "Stattdessen sperren" })).toBeVisible();
+        await fenster(page).getByRole("button", { name: "Schließen" }).click();
+        // Am Handy bleibt die Zeit danach gewählt.
+        const auswahl = page.getByRole("region", { name: "Auswahl" });
+        if (!rechner) await auswahl.getByRole("button", { name: /buchen$/ }).press("Escape");
+        await expect(auswahl).toHaveCount(0);
       }
-      await waehleUndBuche(page, freieStunde(page, "Platz 7", "12:00"));
-      await expect(fenster(page).getByRole("button", { name: "Stattdessen sperren" })).toBeVisible();
-      await fenster(page).getByRole("button", { name: "Schließen" }).click();
-      // Am Handy bleibt die Zeit danach gewählt.
-      const auswahl = page.getByRole("region", { name: "Auswahl" });
-      if (!rechner) await auswahl.getByRole("button", { name: /buchen$/ }).press("Escape");
-      await expect(auswahl).toHaveCount(0);
     }
 
+    await breite(page, 1280);
     await page.goto(`${pfad}?tag=${FRUEHER}`);
     await expect.poll(() => oeffnetEtwas(page, GESPIELT)).toBe(true);
     expect(await knoepfe(page, GESPIELT)).toEqual(["Bearbeiten", "Teilen", "Buchung stornieren"]);
@@ -106,9 +108,12 @@ for (const [konto, pfad] of [["vorstand", "/plan"], ["platzwart", "/admin/plaetz
 }
 
 test("wechselt die Breite bei offenem Blatt, bleibt es, wie es aufging", async ({ page }) => {
-  await breite(page, 390);
+  await breite(page, 1280);
   await anmelden(page, NUTZER.platzwart);
   await page.goto(`/admin/plaetze?tag=${TAG}`);
+  await expect.poll(() => oeffnetEtwas(page, FREMD)).toBe(true);
+  await breite(page, 390);
+  await expect.poll(() => oeffnetEtwas(page, FREMD)).toBe(false);
   const blatt = fenster(page), umsetzen = blatt.getByRole("button", { name: "Umsetzen", exact: true });
 
   // Schmal geöffnet: Der Grund bleibt stehen, und auch danach kommt nichts dazu. Erst das nächste Blatt ist das vom Rechner.
