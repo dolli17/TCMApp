@@ -206,7 +206,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
       return { ...e, meldung: text };
     }, () => {
       if (ungesehen.current && !e.sofort) ungesehen.current.gesagt = true; // mit dem Haken
-      danach(e);
+      danach(weitergegangen > vorher ? { ...e, sofort: false } : e); // dann sagt es der Toast an und nicht auch noch die Karte
     }, (fehler) => (e.zurEingabe ? setMeldung(fehler) : undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler)));
   }
 

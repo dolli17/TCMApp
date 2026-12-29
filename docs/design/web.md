@@ -237,8 +237,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
   - In den Finanzen, bei Anträgen und Rückmeldungen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über
-    eine Aktion. Nicht mit `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue
-    Stand nicht, holt der nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
+    eine Aktion. Nicht mit `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Jede Seite
+    kennt die Aktion (`Bewegung`): Eine fremde reicht Next nur weiter und lädt dann nichts neu. Kam der neue Stand nicht,
+    holt der nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
     exportieren, „Jetzt nachziehen“), die ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die
     `neuLaden` benutzt). Lehnt die Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau
     hinge an derselben Sperre. Lädt die Seite noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung

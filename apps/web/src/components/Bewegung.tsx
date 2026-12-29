@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { KnopfBewegung } from "./KnopfBewegung";
+// Damit jede Seite `neuLaden` kennt. Wo Next eine Aktion erst weiterreichen muss, bringt sie keinen neuen Stand mit.
+import "@/lib/finanzen";
 
 /**
  * Bewegung zwischen den Seiten (Board „Animationen“, Paket 2). Hängt einmal

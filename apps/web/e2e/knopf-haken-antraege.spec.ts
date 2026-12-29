@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import {
   ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss, testName,
 } from "./hilfen";
@@ -455,8 +455,9 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
 
   test("lädt der nächste Antrag noch, wenn der Haken steht, wird das Ergebnis trotzdem nur einmal angesagt", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1400 }); // Liste und Knopf zugleich im Bild, sonst gäbe es keinen Haken
-    const a = antrag("Kim", 9), b = antrag("Lea", 8), haken = await hakenHalten(page), gesagt = await mithoeren(page);
-    const { titel, k, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page), zuB = await linkHalten(page, zu(b));
+    const a = antrag("Kim", 9), b = antrag("Lea", 8, `${testName("weg")}@example.com`.toLowerCase()), c = antrag("Mio", 7);
+    const haken = await hakenHalten(page), gesagt = await mithoeren(page), { karte, titel, k, zeile } = await oeffnen(page, a);
+    const aktion = await aktionenHalten(page), zuB = await linkHalten(page, zu(b));
     await k.click();
     await aktion.unterwegs();
     await zeile(b).click();
@@ -471,6 +472,20 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await aktion.antworte(); // Der neue Stand kommt nach der Meldung, falls es noch eine gäbe.
     await expect(zeile(a)).toHaveCount(0);
     expect(await gesagt(`${a.name}: Aufgenommen mit Nummer`)).toBe(1);
+
+    // Anders als erwartet: Gut möglich, dass die Karte gleich wieder weg ist. Vorgelesen wird deshalb erst der Toast.
+    const zuC = await linkHalten(page, zu(c));
+    await k.click();
+    await aktion.unterwegs();
+    await zeile(c).click();
+    await zuC.angefragt;
+    await aktion.antworte();
+    await expect(titel).toHaveText(b.name);
+    await expect(karte.locator(".hinweis")).toContainText("Testadresse");
+    await expect(karte.getByRole("status")).toHaveCount(0);
+    zuC.weiter();
+    await expect(titel).toHaveText(`${c.name} aufnehmen`);
+    await expect(toast(page)).toContainText(`${b.name}: Aufgenommen mit Nummer`);
   });
 
   test("aufgenommen als bestehende Person: Karte, Ansage und Akte nennen deren Namen und nicht den aus dem Antrag", async ({ page }) => {
@@ -537,19 +552,27 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(titel).toHaveText("Aufgenommen"); // derselbe Antrag, die Karte ist nur nicht neu
   });
 
-  test("wer beim Senden die Seite verlässt, sieht auch dort den neuen Stand", async ({ page }) => {
-    const a = antrag("Kim", 9), { karte, ablehnen } = await oeffnen(page, a), aktion = await aktionenHalten(page);
-    const antraege = page.getByRole("link", { name: /^Anträge/ }), vorher = await antraege.innerText();
-    await knopf(karte, "Ablehnen …").click();
-    await ablehnen.click();
-    await aktion.unterwegs();
-    await page.getByRole("link", { name: "Alle Mitglieder" }).click();
-    await aktion.antworte();
-    await expect(toast(page)).toContainText(`${a.name}: Abgelehnt.`);
-    await aktion.antworte();
-    await expect(page.getByRole("heading", { name: "Mitglieder", exact: true })).toBeVisible();
-    await expect.poll(() => antraege.innerText()).not.toBe(vorher);
-  });
+  for (const [was, meldung] of [["Aufnehmen", "Aufgenommen mit Nummer"], ["Wirklich ablehnen", "Abgelehnt."]] as const) {
+    test(`wer beim Senden die Seite verlässt, sieht auch dort den neuen Stand: ${was}`, async ({ page }) => {
+      const a = antrag("Kim", 9), { karte } = await oeffnen(page, a), aktion = await aktionenHalten(page);
+      const antraege = page.getByRole("link", { name: /^Anträge/ }), vorher = await antraege.innerText();
+      if (was !== "Aufnehmen") await knopf(karte, "Ablehnen …").click();
+      await knopf(karte, was).click();
+      await aktion.unterwegs();
+      // Die nächste Seite ist fertig geladen, bevor etwas gespeichert ist. Next bricht jeden Teil ab, sobald er gelesen ist.
+      const offen = new Set<Request>();
+      let begonnen = false;
+      page.on("request", (r) => { if (new URL(r.url()).pathname === "/admin/mitglieder" && !r.headers()["next-router-prefetch"]) begonnen = !!offen.add(r); });
+      for (const ende of ["requestfinished", "requestfailed"] as const) page.on(ende as "requestfinished", (r) => offen.delete(r));
+      await page.getByRole("link", { name: "Alle Mitglieder" }).click();
+      await expect.poll(() => begonnen && !offen.size).toBe(true);
+      await aktion.antworte();
+      await expect(toast(page)).toContainText(`${a.name}: ${meldung}`);
+      await aktion.antworte();
+      await expect(page.getByRole("heading", { name: "Mitglieder", exact: true })).toBeVisible();
+      await expect.poll(() => antraege.innerText()).not.toBe(vorher);
+    });
+  }
 
   test("wer beim Senden denselben Antrag noch einmal anklickt, behält ihn danach nicht", async ({ page }) => {
     const a = antrag("Kim", 9), b = antrag("Lea", 8), haken = await hakenHalten(page);
