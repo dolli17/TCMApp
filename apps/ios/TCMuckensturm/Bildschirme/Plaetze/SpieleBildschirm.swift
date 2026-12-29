@@ -203,7 +203,7 @@ struct SpieleBildschirm: View {
     private func oeffneKarte(_ t: MeineBuchung) {
         guard let beginn = Zeit.datum(t.beginn) else { return }
         if zustand.spiel == t.belegungId { zustand.spiel = nil }
-        let m = karte ?? PlaetzeModell(sitzung)
+        let m = karte ?? PlaetzeModell(sitzung, zustand)
         karte = m
         Task {
             m.datum = Zeit.berlinDay(beginn)

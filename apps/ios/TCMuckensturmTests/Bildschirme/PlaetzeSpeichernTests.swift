@@ -69,7 +69,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await sieht("Die Buchung ist umgesetzt.")
         XCTAssertEqual(a.letzte("buchung_umsetzen")?["p_platz"] as? String, Self.platz2)
         XCTAssertEqual(haptik, [.success])
-        XCTAssertEqual(angesagt, ["Die Buchung ist umgesetzt."])
+        XCTAssertEqual(angesagt, [], "Die Leiste liest sich selbst vor.")
     }
 
     /// Zwei Tipps im selben Augenblick, bevor das Blatt neu gezeichnet ist.
@@ -126,12 +126,19 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
     /// Nach einem Versuch ohne Antwort heisst „liegt schon dort“: Der kam an.
     func testNeinBeimUmsetzen() async {
         a.setze("tagesplan", Self.plan())
-        a.setze("buchung_umsetzen") { [a] _ in
-            a.setze("tagesplan", Self.verlegt())
-            return .fehler("22023", "Die Buchung liegt schon dort.")
-        }
+        let antwort = warteschlange("buchung_umsetzen", .fehler("22023", "Die Buchung liegt schon dort."))
         await umsetzen()
+        let grund = "Grund fürs Umsetzen, freiwillig"
+        await rolleZu(grund)
+        let geschrieben = await buehne.tippeText("Regen", feld: grund)
+        XCTAssertTrue(geschrieben, "\(buehne.texte())")
+        let feld = buehne.aktivesFeld
         await sende("Hierhin umsetzen", "buchung_umsetzen")
+        // Wie die Autokorrektur, wenn die Tastatur zugeht. Der Grund fuers Nein geht damit nicht verloren.
+        feld?.insertText(" ")
+        await buehne.atme()
+        a.setze("tagesplan", Self.verlegt())
+        antwort.leave()
         await sieht("Die Buchung liegt schon dort.")
         XCTAssertTrue(blattOffen, "Ohne verlorene Antwort davor bleibt ein Nein ein Nein.")
         XCTAssertEqual(haptik, [.error])
@@ -171,6 +178,9 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         XCTAssertEqual(beginn.flatMap(Zeit.datum), Zeit.berlinTime(day: Self.uebermorgen, minutes: 600))
     }
 
+    /// Nicht am Text „Neu“ zu erkennen: Die Liste hebt eine entfernte Zeile unsichtbar auf.
+    private var platzGewaehlt: Bool { buehne.knoten().contains { $0.label.hasPrefix("Platz") && $0.merkmale.contains(.selected) } }
+
     /// Neu geladen und das Ziel vergeben: Dann ist nichts gewaehlt, auch wenn anderes frei ist. Wird es wieder frei, waehlt
     /// die App es nicht von selbst zurueck.
     func testZielWechseltNieVonSelbst() async throws {
@@ -203,8 +213,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             await m.laden(still: true)
             await buehne.atme(0.3)
             XCTAssertFalse(frei("Hierhin umsetzen"), "\(buehne.texte())")
-            XCTAssertFalse(buehne.enthaelt("Neu"), "\(buehne.texte())")
-            XCTAssertFalse(buehne.knoten().contains { $0.label.hasPrefix("Platz") && $0.merkmale.contains(.selected) })
+            XCTAssertFalse(platzGewaehlt, "\(buehne.texte())")
         }
         XCTAssertTrue(buehne.tippe("Platz 5"))
         await erreicht("neu gewählt") { self.frei("Hierhin umsetzen") }
@@ -230,7 +239,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             }
             await sende("Hierhin umsetzen", "buchung_umsetzen")
             await sieht("Dieser Platz ist zu der Zeit bereits belegt.")
-            await erreicht("\(tag): nichts gewählt") { !self.frei("Hierhin umsetzen") && !self.buehne.enthaelt("Platz 2 · ") }
+            await erreicht("\(tag): nichts gewählt") { !self.frei("Hierhin umsetzen") && !self.platzGewaehlt }
             XCTAssertTrue(buehne.enthaelt("Dieser Platz ist zu der Zeit bereits belegt."))
             buehne.raeumeAb()
         }
@@ -246,6 +255,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             let antwort = warteschlange("buchung_umsetzen", klappt ? .leer : .fehler("P0001", "Das geht nicht mehr."))
             await umsetzen()
             await sende("Hierhin umsetzen", "buchung_umsetzen")
+            await erreicht("Eingaben gesperrt") { !self.frei("Platz 5") }
             await zurueck()
             XCTAssertFalse(frei("Bearbeiten"), "Solange etwas läuft, geht nichts Zweites hinaus.")
             antwort.leave()
@@ -260,7 +270,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             buehne.raeumeAb()
         }
         XCTAssertEqual(haptik, [.error, .success])
-        XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, ["Das geht nicht mehr.", "Die Buchung ist umgesetzt."])
+        XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, ["Das geht nicht mehr."])
     }
 
     /// Zurueck auf die Karte, wie der Knopf „Zurueck“.
@@ -301,7 +311,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await sieht("Mitspieler aktualisiert.")
         XCTAssertEqual(gesendeteGaeste(), [2])
         XCTAssertEqual(haptik, [.success])
-        XCTAssertEqual(angesagt, ["Mitspieler aktualisiert."])
+        XCTAssertEqual(angesagt, [], "Die Leiste liest sich selbst vor.")
     }
 
     func testDoppeltippSpeichertEinmal() async {
@@ -380,7 +390,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
     }
 
     /// Dasselbe, wenn man das Blatt schliesst und die Buchung neu oeffnet, auch aus „Deine Termine“.
-    func testNachDemWiederoeffnenSiehtErstNach() async {
+    func testNachDemWiederoeffnenSiehtErstNach() async throws {
         for ausTerminen in [false, true] {
             a.setze("tagesplan", Self.doppel())
             a.setze("meine_buchungen", json: Beispiel.veraendert("meine_buchungen") { zeilen in
@@ -395,9 +405,11 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             if ausTerminen {
                 zustand.oeffne(.spiele(offeneZuerst: false))
                 await sieht("Deine Termine")
-                await erreicht("Termin") { self.buehne.knoten().contains { $0.label.contains("10:00") && $0.merkmale.contains(.button) } }
+                let termin = { self.buehne.knoten().first { $0.label.hasPrefix("Morgen, 10:00 – 11:00") }?.objekt.accessibilityFrame }
+                await erreicht("Termin") { termin() != nil }
                 await buehne.atme(0.5)
-                XCTAssertTrue(buehne.tippe("10:00", genau: false))
+                let ort = try XCTUnwrap(termin())
+                try Finger(auf: CGPoint(x: ort.midX, y: ort.midY), in: buehne.fenster).hoch()
             } else {
                 await buehne.atme(0.5)
                 XCTAssertTrue(buehne.tippe("Platz 5, 10:00", genau: false))
@@ -496,7 +508,6 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             buehne.raeumeAb()
         }
         XCTAssertEqual(haptik, [.success, .success, .success])
-        XCTAssertEqual(angesagt, Self.suchen.map(\.erfolg))
         XCTAssertEqual(gesendeteGaeste(), [])
     }
 
@@ -533,6 +544,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await aendereSuche(s)
         await sende("Fertig", "buchung_suche_setzen")
         await sieht(Self.keineVerbindung)
+        await gelesen("Fertig")
         await aendereSuche(s)
         a.setze("buchung_suche_setzen", .leer)
         await sende("Fertig", "buchung_suche_setzen")
@@ -555,7 +567,6 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await sieht("Gespeichert.")
         XCTAssertEqual(a.rpcs.filter { $0.hasPrefix("buchung_") }, ["buchung_mitspieler_setzen", "buchung_suche_setzen"])
         XCTAssertEqual(haptik, [.success])
-        XCTAssertEqual(angesagt, ["Gespeichert."])
     }
 
     /// Nur die Suche scheitert oder bleibt offen: Der Grund sagt es, und der naechste ✓ schickt nur noch sie.
