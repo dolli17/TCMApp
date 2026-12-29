@@ -58,9 +58,9 @@ export function EinzugVorbereiten({
   const [angelegt, setAngelegt] = useState<{ id: string; bei: number } | null>(null);
   const ruht = laeuft || !!angelegt;
   const arten = useGehalten(geladen, angelegt && BLEIBT);
-  const [gewaehlt, setGewaehlt] = useState<Set<Forderungsart>>(
-    () => new Set(vorgewaehlt.length > 0 ? vorgewaehlt : arten.map((a) => a.art)),
-  );
+  const alleOder = (nur: Forderungsart[]) => (arten.every((a) => nur.includes(a.art)) ? null : nur);
+  /** null heißt alle Arten, auch eine, die zwischen Laden und Ankündigen neu dazukommt. */
+  const [gewaehlt, setGewaehlt] = useState(() => alleOder(vorgewaehlt.length > 0 ? vorgewaehlt : arten.map((a) => a.art)));
   const [abbuchung, setAbbuchung] = useState(vorschlag < frueheste ? frueheste : vorschlag);
   const [bezeichnung, setBezeichnung] = useState("");
   const [antwort, setAntwort] = useState<{
@@ -70,10 +70,8 @@ export function EinzugVorbereiten({
   const [versuch, setVersuch] = useState(0);
   const [frage, setFrage] = useState(false);
 
-  const auswahl = useMemo(() => arten.filter((a) => gewaehlt.has(a.art)).map((a) => a.art), [arten, gewaehlt]);
-  // Alle Arten gewählt: ohne Einschränkung, dann zieht der Einzug auch eine
-  // Art ein, die zwischen Laden und Ankündigen neu dazukam.
-  const artenFuerRpc = auswahl.length === arten.length ? null : auswahl;
+  const auswahl = useMemo(() => arten.filter((a) => gewaehlt?.includes(a.art) ?? true).map((a) => a.art), [arten, gewaehlt]);
+  const artenFuerRpc = gewaehlt && auswahl;
   const datumOk = abbuchung !== "" && abbuchung >= frueheste;
 
   // Im ersten Render nach jeder Änderung müssen auch die alten Beträge verschwinden.
@@ -103,12 +101,7 @@ export function EinzugVorbereiten({
 
   function umschalten(k: Forderungsart) {
     zuruecksetzen();
-    setGewaehlt((alt) => {
-      const neu = new Set(alt);
-      if (neu.has(k)) neu.delete(k);
-      else neu.add(k);
-      return neu;
-    });
+    setGewaehlt(alleOder(auswahl.includes(k) ? auswahl.filter((a) => a !== k) : [...auswahl, k]));
   }
 
   const dabei = (vorschau ?? []).filter((z) => !z.grund);
@@ -168,7 +161,7 @@ export function EinzugVorbereiten({
           <fieldset className="einzug-gruppen" disabled={ruht}>
             <legend className="sr-only">Arten</legend>
             {arten.map((a) => {
-              const an = gewaehlt.has(a.art);
+              const an = auswahl.includes(a.art);
               return (
                 <label key={a.art} className={`einzug-gruppe${an ? " an" : ""}`}>
                   <input type="checkbox" checked={an} onChange={() => umschalten(a.art)} />

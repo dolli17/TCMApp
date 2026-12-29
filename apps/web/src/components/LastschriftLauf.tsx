@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   EINZUGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG, beschriftung, chargeKindsText, einzugAktionen, einzugStand,
   formatCents, formatCentsZahl, isoDateLabel, parseAmountToCents,
@@ -14,6 +14,7 @@ import { rueckgabeAufloesen, type HandWeg } from "@/app/admin/finanzen/aktionen"
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { ArtMarken } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Geldweg } from "@/components/Geldweg";
 import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
@@ -79,9 +80,12 @@ type Offen =
  * Anzahl, Summe und Abbuchungstag (U10). Erst zeigt der Knopf den Haken, dann wechselt die Seite auf den neuen Stand.
  */
 export function LastschriftLauf({
-  heute, eingezogenNachTagen, ...geladen
+  id, fehler, heute, eingezogenNachTagen, ...geladen
 }: {
-  einzug: Einzug;
+  id: string;
+  /** Warum sich der Einzug nicht laden ließ */
+  fehler?: string;
+  einzug: Einzug | null;
   heute: string;
   /** Einstellung einzug.eingezogen_nach_tagen */
   eingezogenNachTagen: number;
@@ -90,12 +94,19 @@ export function LastschriftLauf({
   const [offen, setOffen] = useState<Offen | null>(null);
   const [alle, setAlle] = useState(false);
   /** Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Ergebnis, ein Toast ginge nach 4 s. */
-  const [zuLesen, setZuLesen] = useState("");
-  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss(`Einzug ${geladen.einzug.id}`);
-  useStand(geladen.einzug);
-  const { einzug, nichtDabei, hinweis } = useGehalten({ ...geladen, hinweis: zuLesen }, meldung);
+  const [zuLesen, setZuLesen] = useState<Meldung | null>(null);
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss(`Einzug ${id}`);
+  const letzter = useRef(geladen.einzug), stehtDa = geladen.einzug ?? letzter.current;
+  useEffect(() => { letzter.current = stehtDa; });
+  useStand(stehtDa ?? letzter);
+  const { nichtDabei, hinweis, ...halt } = useGehalten({ ...geladen, einzug: stehtDa, hinweis: zuLesen }, meldung);
 
-  const lastschriften = einzug.lastschriften;
+  // Scheitert nach einem Schritt das Nachladen, bleibt ein offenes Blatt mit seinen Eingaben. Ist es zu, sagt es die Seite.
+  if (!halt.einzug || (fehler && !offen)) {
+    return <div className="verwaltung"><Fehlerzustand titel="Der Einzug ließ sich nicht laden." text={fehler} /></div>;
+  }
+
+  const einzug = halt.einzug, lastschriften = einzug.lastschriften;
   const gueltig = lastschriften.filter((l) => l.stand !== "verworfen");
   const stand = einzugStand({
     stand: einzug.stand,
@@ -113,6 +124,7 @@ export function LastschriftLauf({
     einzug.summe_cent,
   )}, Abbuchung am ${isoDateLabel(einzug.einzugstag)}`;
   const zeige = alle ? lastschriften : lastschriften.slice(0, AUSSCHNITT);
+  const gezeigt: Gezeigt = { id, stand: einzug.stand, datei_pfad: einzug.datei_pfad, anzahl: einzug.anzahl, summe_cent: einzug.summe_cent };
 
   const zu = () => setOffen(null);
   function oeffnen(was: Offen) {
@@ -126,20 +138,22 @@ export function LastschriftLauf({
     abschicken(async () => {
       const { mehr, ...e } = await mitNeuemStand(aktion(), `${pruefen}, bevor du es noch einmal versuchst.`);
       const text = `${wer}: ${e.meldung}`;
-      setZuLesen(mehr ? text : "");
+      setZuLesen(mehr ? { ok: e.ok, text } : null);
       return { ...e, meldung: text };
     }, zu, sonst);
   }
 
   /** Eine Aktion des Einzugs ausführen; grund nur für Abbrechen und Abgelehnt. */
   function ausfuehren(a: EinzugAktion, grund = "", sonst?: Parameters<typeof abschicken>[2]) {
-    const { id, datei_pfad, anzahl, summe_cent } = einzug, s = SCHRITT[a.rpc];
+    const s = SCHRITT[a.rpc];
     senden(
-      `Einzug am ${isoDateLabel(einzug.einzugstag)}`, () => s.tun({ id, datei_pfad, anzahl, summe_cent }, grund),
+      `Einzug am ${isoDateLabel(einzug.einzugstag)}`, () => s.tun(gezeigt, grund),
       `Sieh nach, ob der Einzug schon auf „${beschriftung(EINZUGSSTAND, s.stand).bezeichnung}“ steht`, sonst,
     );
   }
-  const fuer = (l: EinzugLastschrift) => `${l.name}, ${formatCents(l.betrag_cent)}`;
+  /** Aus dem neuesten Stand: Nach einem Nein kann der Betrag ein anderer sein. */
+  const jetzt = (l: EinzugLastschrift) => lastschriften.find((z) => z.id === l.id) ?? l;
+  const fuer = (l: EinzugLastschrift) => `${l.name}, ${formatCents(jetzt(l).betrag_cent)}`;
 
   const tagLang = (iso: string) =>
     new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
@@ -205,7 +219,7 @@ export function LastschriftLauf({
       <Geldweg schritte={stand.schritte} />
 
       {/* Angesagt ist es schon mit dem Haken oder als Toast. */}
-      {hinweis && <div className="hinweis erfolg einblenden">{hinweis}</div>}
+      {hinweis && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`}>{hinweis.text}</div>}
 
       <div className="ez-raster">
         <div className="ez-links">
@@ -380,7 +394,7 @@ export function LastschriftLauf({
       {offen?.art === "verwerfen" && (
         <FensterKnopf
           titel="Lastschrift verwerfen"
-          unterzeile={`${offen.l.name} · ${formatCents(offen.l.betrag_cent)}`}
+          unterzeile={`${offen.l.name} · ${formatCents(jetzt(offen.l).betrag_cent)}`}
           offen
           onSchliessen={zu}
         >
@@ -394,8 +408,8 @@ export function LastschriftLauf({
             className="knopf gefahr block gross"
             disabled={laeuft}
             onClick={() => senden(
-              fuer(offen.l), () => lastschriftVerwerfen(einzug.id, offen.l.id),
-              "Sieh in der Liste nach, ob sie schon auf „Verworfen“ steht",
+              fuer(offen.l), () => lastschriftVerwerfen(gezeigt, offen.l.id),
+              `Sieh in der Liste nach, ob sie schon auf „${LASTSCHRIFTSTAND.verworfen.bezeichnung}“ steht`,
             )}
           >
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird verworfen…">Lastschrift verwerfen</KnopfInhalt>

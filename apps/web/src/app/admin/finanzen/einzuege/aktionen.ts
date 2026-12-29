@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  buildPain008, dateiSummen, einzugDateiLesen, formatCents, isoDateLabel, lastschriftPfad, pain008Filename, translateDbError,
-  type Einzug, type Enums, type Json,
+  EINZUGSSTAND, beschriftung, buildPain008, dateiSummen, einzugDateiLesen, formatCents, isoDateLabel, lastschriftPfad,
+  pain008Filename, translateDbError, type Einzug, type Enums, type Json,
 } from "@tcm/core";
 import { absage } from "@/lib/absage";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -91,11 +91,11 @@ export async function einzugVorbereiten(daten: {
   gezeigt: { anzahl: number; summe_cent: number };
 }): Promise<AktionsErgebnis & { id?: string }> {
   const gezeigt = umfang(daten.gezeigt), vorschau = await einzugVorschau(daten.einzugstag, daten.arten);
-  if (!vorschau.ok) return { ok: false, meldung: `Es ist noch kein Einzug entstanden: ${vorschau.meldung}` };
+  if (!vorschau.ok) return { ok: false, meldung: `Dieser Versuch hat nichts angekündigt: ${vorschau.meldung}` };
   const dabei = vorschau.zeilen.filter((z) => !z.grund);
   const jetzt = umfang({ anzahl: dabei.length, summe_cent: dabei.reduce((s, z) => s + z.summe_cent, 0) });
   if (jetzt !== gezeigt) {
-    return { ok: false, meldung: `Es ist noch kein Einzug entstanden: Inzwischen sind es ${jetzt} statt ${gezeigt}. Sieh dir die Vorschau noch einmal an.` };
+    return { ok: false, meldung: `Dieser Versuch hat nichts angekündigt: Inzwischen sind es ${jetzt} statt ${gezeigt}. Sieh dir die Vorschau noch einmal an.` };
   }
 
   const supabase = await createServerSupabase();
@@ -123,7 +123,7 @@ export async function einzugVorbereiten(daten: {
 // ---------------------------------------------------------------------------
 
 /** Was die Seite zeigt, von der aus jemand einen Schritt abschickt. */
-export type Gezeigt = Pick<Einzug, "id" | "datei_pfad" | "anzahl" | "summe_cent">;
+export type Gezeigt = Pick<Einzug, "id" | "stand" | "datei_pfad" | "anzahl" | "summe_cent">;
 
 /**
  * Ein Schritt geht nur, solange der Einzug noch so ist, wie er in der Rückfrage stand. Die RPCs bekommen allein seine Id:
@@ -132,13 +132,14 @@ export type Gezeigt = Pick<Einzug, "id" | "datei_pfad" | "anzahl" | "summe_cent"
  */
 async function schritt(g: Gezeigt, tun: (db: Awaited<ReturnType<typeof createServerSupabase>>) => Promise<AktionsErgebnis>): Promise<AktionsErgebnis> {
   const db = await createServerSupabase();
-  const { data: jetzt } = await db.from("einzuege").select("datei_pfad, anzahl, summe_cent").eq("id", g.id).maybeSingle();
-  if (!jetzt) return { ok: false, meldung: "Der Einzug ließ sich nicht prüfen. Es ist nichts geschehen, versuche es noch einmal." };
+  const { data: jetzt } = await db.from("einzuege").select("stand, datei_pfad, anzahl, summe_cent").eq("id", g.id).maybeSingle();
+  if (!jetzt) return { ok: false, meldung: "Der Einzug ließ sich nicht prüfen. Dieser Versuch hat nichts geändert, probiere es noch einmal." };
   const anders =
     jetzt.datei_pfad !== g.datei_pfad
       ? !jetzt.datei_pfad ? "Die Bankdatei ist inzwischen verworfen" : `Inzwischen gibt es eine ${g.datei_pfad ? "andere " : ""}Bankdatei`
-      : umfang(jetzt) !== umfang(g) ? `Inzwischen sind es ${umfang(jetzt)}` : null;
-  if (anders) return { ok: false, meldung: `${anders}. Es ist nichts geschehen, prüfe den Einzug zuerst.` };
+      : jetzt.stand !== g.stand ? `Der Einzug steht inzwischen auf „${beschriftung(EINZUGSSTAND, jetzt.stand).bezeichnung}“`
+        : umfang(jetzt) !== umfang(g) ? `Inzwischen sind es ${umfang(jetzt)}` : null;
+  if (anders) return { ok: false, meldung: `${anders}. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.` };
   const e = await tun(db);
   if (e.ok) frisch(g.id);
   return e;
@@ -176,7 +177,7 @@ export async function dateiErzeugen(g: Gezeigt): Promise<AktionsErgebnis> {
     } catch (e) {
       // buildPain008 wirft mit einer Liste aller Beanstandungen. Sie ist genau
       // das, was der Vorstand lesen muss, um sie abzustellen.
-      return { ok: false, meldung: e instanceof Error ? e.message : "Die Bankdatei ließ sich nicht erzeugen." };
+      return { ok: false, mehr: true, meldung: e instanceof Error ? e.message : "Die Bankdatei ließ sich nicht erzeugen." };
     }
 
     // Je Versuch ein eigener Pfad (B7): der Bucket kennt kein Überschreiben,
@@ -228,13 +229,10 @@ export async function einzugAbgelehnt(g: Gezeigt, grund: string): Promise<Aktion
 // ---------------------------------------------------------------------------
 
 /** Eine Lastschrift aus dem angekündigten Einzug nehmen; die Person bekommt eine Nachricht. */
-export async function lastschriftVerwerfen(einzugId: string, lastschriftId: string): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const e = erledigt(
-    await supabase.rpc("lastschrift_verwerfen", { p_id: lastschriftId }),
-    "Die Lastschrift ist verworfen. Ihre Forderungen sind wieder offen.", true);
-  if (e.ok) frisch(einzugId);
-  return e;
+export async function lastschriftVerwerfen(g: Gezeigt, lastschriftId: string): Promise<AktionsErgebnis> {
+  return schritt(g, async (db) => erledigt(
+    await db.rpc("lastschrift_verwerfen", { p_id: lastschriftId }),
+    "Die Lastschrift ist verworfen. Ihre Forderungen sind wieder offen.", true));
 }
 
 /**
