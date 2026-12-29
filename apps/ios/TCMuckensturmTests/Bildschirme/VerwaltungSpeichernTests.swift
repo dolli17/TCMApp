@@ -111,7 +111,7 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
             await haken()
             await sieht(weg.erfolg)
             XCTAssertEqual(Array(haptik.dropFirst(gespuert)), [.success], weg.name)
-            XCTAssertEqual(angesagt.dropFirst(gesagt).filter { $0 != "Wird geladen" && !$0.contains("nichts im Weg") }, [weg.erfolg], weg.name)
+            XCTAssertEqual(angesagt.dropFirst(gesagt).filter { $0 != "Wird geladen" }, [weg.erfolg], weg.name)
             XCTAssertEqual(a.aufrufe(weg.rpc).count, 1, weg.name)
             await erreicht("neu geladen") { self.a.aufrufe("plaetze_uebersicht").count > geladen }
             buehne.raeumeAb()
