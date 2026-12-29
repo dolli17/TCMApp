@@ -406,21 +406,18 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await aktion.verliere();
       await aktion.antworte();
       await aktion.unterwegs(); // die Akte
-      await expect(d.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
       await page.getByRole("link", { name: "Beitragslauf", exact: true }).click();
+      await aktion.verliere();
+      await aktion.laufen();
       await expect(page.getByRole("heading", { name: `Beitragslauf ${diesesJahr()}` })).toBeVisible();
       await expect(toast(page)).toContainText("Es kam keine Antwort.");
       await toast(page).click();
       await expect(toast(page)).toHaveCount(0);
-      const weg = page.waitForEvent("requestfailed");
-      await aktion.verliere();
-      await weg;
-      await page.evaluate(() => new Promise((f) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(f)))));
-      await expect(toast(page)).toHaveCount(0);
-      await aktion.laufen();
       await page.getByRole("link", { name: "Forderungen", exact: true }).click();
       await name.click();
       await expect(stand).toHaveText("Bezahlt");
+      await expect(d.getByLabel("Grund")).toBeEnabled();
+      await keineMeldung(page);
       expect(buchungen()).toBe("1");
     });
 
@@ -679,9 +676,12 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
       await expect(toast(page)).toContainText(`Clara Cross, ${euro(1250)}: `);
       await expect(toast(page)).toContainText("500");
+      await toast(page).click();
+      await expect(toast(page)).toHaveCount(0);
       await page.getByRole("link", { name: "Forderungen", exact: true }).click();
       await name.click();
       await expect(k).toBeEnabled();
+      await keineMeldung(page);
     });
 
     test("geklärt gilt es für alle Forderungen der Lastschrift, das sagt danach die Meldung", async ({ page }) => {

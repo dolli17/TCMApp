@@ -240,9 +240,10 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     eine ältere stehen, wenn dazwischen jemand anders bucht. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt:
     Ein berichtigter Grund ginge sonst verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler
     als Toast.
-  - **Auf eine zweite Aktion wartet in `abschicken` niemand**, auch nicht auf den neuen Stand oder die Akte: `void neuLaden()`.
-    Klickt jemand weiter, und die Antwort kommt, während die nächste Seite noch lädt, startet Next die zweite nie. Mit
-    `await` hinge die ganze Oberfläche daran, bis man neu lädt. `laeuft` endet auch so erst mit dem neuen Stand.
+  - **Eine zweite Aktion in `abschicken` nie bedingungslos abwarten.** Klickt jemand weiter, und die Antwort kommt, während
+    die nächste Seite noch lädt, startet Next die zweite nie, und die ganze Oberfläche hinge daran, bis man neu lädt.
+    Auf den neuen Stand wartet niemand (`void neuLaden()`): `laeuft` endet auch so erst mit ihm. Auf die Akte wartet der
+    Haken nur, solange niemand weiterging (`weitergegangen`), sonst stünde nach ihm noch einmal der alte Stand da.
   - Nach der Antwort sind die Felder wieder frei, auch wenn die Seite noch lädt. Ob etwas ungespeichert ist, vergleicht
     das Blatt deshalb erst beim nächsten Speichern mit der Seite (`BeitragsartenPflege`). Eine Begründung gehört zu
     der einen Buchung, beim Zurücknehmen zur Zahlung: Nach dem Erfolg ist sie leer, nach einem Fehler steht sie noch da.
