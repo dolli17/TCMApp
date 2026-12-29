@@ -306,11 +306,12 @@ export async function serverMitAbriss() {
 /**
  * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
  * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
- * `ende` schickt sie ebenso und hält danach keine mehr, etwa die Akte, die sich das Detail zum neuen Stand holt.
+ * Folgt auf die Aktion gleich die nächste (die Akte im Detail einer Forderung), schickt `weiter` beide.
  */
 export async function seiteHalten(page: Page) {
   await page.evaluate(() => {
-    const echt = window.fetch;
+    const echt = window.fetch, offen: (() => void)[] = [];
+    (window as unknown as { seite: () => void }).seite = () => { for (const los of offen.splice(0)) los(); };
     window.fetch = async (...was) => {
       const antwort = await echt(...was);
       if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
@@ -320,17 +321,12 @@ export async function seiteHalten(page: Page) {
       return new Response(new ReadableStream({
         start(strom) {
           strom.enqueue(alles.slice(0, schnitt));
-          (window as unknown as { seite: (letzte: boolean) => void }).seite = (letzte) => {
-            if (letzte) window.fetch = echt;
-            strom.enqueue(alles.slice(schnitt));
-            strom.close();
-          };
+          offen.push(() => { strom.enqueue(alles.slice(schnitt)); strom.close(); });
         },
       }), antwort);
     };
   });
-  const schicke = (letzte: boolean) => page.evaluate((l) => (window as unknown as { seite: (letzte: boolean) => void }).seite(l), letzte);
-  return { weiter: () => schicke(false), ende: () => schicke(true) };
+  return { weiter: () => page.evaluate(() => (window as unknown as { seite: () => void }).seite()) };
 }
 
 /**
