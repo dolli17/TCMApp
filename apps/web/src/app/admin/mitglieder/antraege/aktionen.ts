@@ -14,9 +14,12 @@ export interface AntragsErgebnis extends Ergebnis {
   zurEingabe?: boolean;
 }
 
-function nein(error: Parameters<typeof absage>[0]): AntragsErgebnis {
-  const e = absage(error);
-  return { ...e, zurEingabe: !/^Diese[rn] Antrag /.test(e.meldung) }; // „… wurde bereits bearbeitet.“, „… gibt es nicht.“
+/** Woran es lag, sagt der Code nicht: „bereits bearbeitet“ und „zu alt“ haben denselben. Ist der Antrag noch offen, sind es die Angaben. */
+async function nein(error: Parameters<typeof absage>[0], id: string): Promise<AntragsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.from("antragspersonen").select("id, mitgliedsantraege!inner(spam_am)")
+    .eq("id", id).eq("stand", "neu").is("mitgliedsantraege.spam_am", null).maybeSingle();
+  return { ...absage(error), zurEingabe: !!data };
 }
 
 function neuLaden() {
@@ -52,7 +55,7 @@ export async function antragspersonAnnehmen(formData: FormData): Promise<Antrags
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("antragsperson_annehmen", { p_id: id, p_angaben: angaben });
   const zeile = data?.[0];
-  if (error || !zeile?.nummer) return nein(error);
+  if (error || !zeile?.nummer) return nein(error, id);
 
   const teile = [`Aufgenommen mit Nummer ${zeile.nummer}.`];
   const einladen = einladenNachAnnahme(data);
@@ -82,7 +85,7 @@ export async function antragspersonAblehnen(id: string, hinweis: string): Promis
     p_id: id,
     p_hinweis: hinweis.trim() || undefined,
   });
-  if (status !== 204) return nein(error); // mehr sagt die Datenbank zum Erfolg nicht
+  if (status !== 204) return nein(error, id); // mehr sagt die Datenbank zum Erfolg nicht
 
   neuLaden();
   return { ok: true, meldung: "Abgelehnt. Eine Absage schreibt der Vorstand persönlich.", mehr: true };

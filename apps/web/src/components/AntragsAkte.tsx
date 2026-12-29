@@ -18,6 +18,7 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { mitAntwort, Rueckmeldung, toast } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { weitergegangen } from "@/instrumentation-client";
 import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
 
 /** Eine Zeile aus antraege_uebersicht(p_filter): ein Antrag, eine Person. */
@@ -195,14 +196,13 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}) {
     if (istAlt()) return;
     onSenden();
+    const vorher = weitergegangen;
     let e: AntragsErgebnis;
     abschicken(async () => {
       e = await mitAntwort(aktion(), pruefen);
       const text = `${nameZu(e)}: ${e.meldung}`;
       if (e.personId || e.zurEingabe) ungesehen.current = { e, text };
-      // Auch nach einem Erfolg: Ging derweil jemand weiter, verwirft Next die Seite aus der Antwort. Nie darauf warten: Lädt
-      // die nächste Seite noch, beginnt diese Aktion gar nicht erst, und alles stünde still.
-      else void neuLaden();
+      else if (!e.ok || weitergegangen > vorher) void neuLaden(); // wie mitNeuemStand
       return { ...e, meldung: text };
     }, () => {
       if (ungesehen.current && !e.sofort) ungesehen.current.gesagt = true; // mit dem Haken

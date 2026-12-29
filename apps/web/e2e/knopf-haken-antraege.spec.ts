@@ -40,6 +40,19 @@ async function mithoeren(page: Page) {
   });
   return (text: string) => page.evaluate((t) => (window as unknown as { gesagt: string[] }).gesagt.filter((g) => g.includes(t)).length, text);
 }
+/** Hält die Seite hinter einem Link zurück: Sie lädt noch, wenn die Antwort kommt. */
+async function linkHalten(page: Page, dorthin: (url: URL) => boolean) {
+  let da = () => {}, weiter = () => {};
+  const angefragt = new Promise<void>((r) => { da = r; }), frei = new Promise<void>((r) => { weiter = r; });
+  await page.route(dorthin, async (route) => {
+    const kopf = route.request().headers();
+    if (kopf["next-action"] || kopf["next-router-prefetch"]) return route.fallback();
+    da();
+    await frei;
+    await route.fallback();
+  });
+  return { angefragt, weiter };
+}
 
 test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
   const SEED = "00000000-0000-4000-c000-000000000001";
@@ -90,19 +103,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
       offen: page.getByRole("navigation", { name: "Filter" }).getByRole("link", { name: /^Offen/ }),
     };
   }
-  /** Hält die Seite zu diesem Antrag zurück: Der Link dorthin lädt noch, wenn die Antwort kommt. */
-  async function linkHalten(page: Page, { id }: { id: string }) {
-    let da = () => {}, weiter = () => {};
-    const angefragt = new Promise<void>((r) => { da = r; }), frei = new Promise<void>((r) => { weiter = r; });
-    await page.route((url) => url.searchParams.get("antrag") === id, async (route) => {
-      const kopf = route.request().headers();
-      if (kopf["next-action"] || kopf["next-router-prefetch"]) return route.fallback();
-      da();
-      await frei;
-      await route.fallback();
-    });
-    return { angefragt, weiter };
-  }
+  const zu = (a: { id: string }) => (url: URL) => url.searchParams.get("antrag") === a.id;
   const NACHSEHEN = (name: string) => `${name}: Es kam keine Antwort. Sieh unter „Erledigt“ nach, bevor du es noch einmal versuchst. `
     + "Steht der Antrag dort als aufgenommen, prüfe in der Akte, ob die Einladung raus ist.";
 
@@ -260,8 +261,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await page.keyboard.type("x");
     await expect(grund).toHaveValue("zu spät");
     await aktion.antworte();
-    await haken.steht(); // er wartet nicht auf den neuen Stand
-    await aktion.antworte();
+    await haken.steht();
     await expect.poll(() => offen.innerText()).not.toBe(vorher); // die Seite dahinter ist schon neu
     await expect(titel).toHaveText(`${a.name} ablehnen`);
     await expect(zeile(a)).toHaveAttribute("aria-current", "true");
@@ -274,7 +274,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(zeile(a)).toHaveCount(0);
     await knopf(karte, "Ablehnen …").click();
     await expect(grund).toHaveValue("");
-    expect([stand(a.id), stand(b.id), aktion.anzahl()]).toEqual(["abgelehnt zu spät", "neu", 2]);
+    expect([stand(a.id), stand(b.id), aktion.anzahl()]).toEqual(["abgelehnt zu spät", "neu", 1]);
   });
 
   test("ablehnen: Nach einem Nein bleibt der Grund stehen, nach einem Abriss zeigt die Seite den Stand", async ({ page }) => {
@@ -319,7 +319,6 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await aktion.antworte();
     await haken.steht();
     await expect(knopf(frage, "Abbrechen")).toBeEnabled();
-    await aktion.antworte();
     await expect.poll(() => offen.innerText()).not.toBe(vorher);
     await expect(frage).toContainText(a.name);
     await expect(titel).toHaveText(`${a.name} aufnehmen`);
@@ -338,12 +337,10 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(karte.locator("[data-stand]")).toHaveCount(0); // kein anderer Knopf übernimmt den Balken
     await aktion.antworte();
     await expect(toast(page)).toHaveText(`${b.name}: Als Spam gekennzeichnet.`);
-    await expect(k).toBeDisabled(); // bis der neue Stand da ist
-    await aktion.antworte();
     await expect(titel).toHaveText(`${c.name} aufnehmen`);
     await expect(zeile(b)).toHaveCount(0);
     await expect(k).toBeEnabled();
-    expect([stand(a.id), stand(b.id), stand(c.id), aktion.anzahl()]).toEqual(["neu spam", "neu spam", "neu", 4]);
+    expect([stand(a.id), stand(b.id), stand(c.id), aktion.anzahl()]).toEqual(["neu spam", "neu spam", "neu", 2]);
 
     // Ohne Antwort geht die Rückfrage zu, und der Grund steht auf der Seite.
     abriss.verliere("antrag_als_spam");
@@ -356,16 +353,20 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
   });
 
   test("inzwischen anderswo entschieden: Die Meldung nennt den Antrag, und die Seite zeigt den neuen Stand", async ({ page }) => {
-    const a = antrag("Kim", 9), b = antrag("Lea", 8), { titel, k, zeile } = await oeffnen(page, a);
+    const a = antrag("Kim", 9), b = antrag("Lea", 8), c = antrag("Mio", 7), { titel, k, zeile } = await oeffnen(page, a);
     sqlLokal(`update public.antragspersonen set stand = 'abgelehnt', entschieden_am = now() where antrag_id = '${a.id}'`, "Anderswo ablehnen");
     await k.click();
     await expect(toast(page)).toHaveText(`${a.name}: Dieser Antrag wurde bereits bearbeitet.`);
     await expect(titel).toHaveText(`${b.name} aufnehmen`);
     await expect(zeile(a)).toHaveCount(0);
+    sqlLokal(`update public.mitgliedsantraege set spam_am = now() where id = '${b.id}'`, "Anderswo als Spam markieren");
+    await k.click();
+    await expect(toast(page)).toHaveText(`${b.name}: Dieser Antrag wurde bereits bearbeitet.`);
+    await expect(titel).toHaveText(`${c.name} aufnehmen`);
 
     // Der Toast geht mit dem nächsten Ergebnis.
     await k.click();
-    await expect(titel).toHaveText(b.name);
+    await expect(titel).toHaveText(c.name);
     await expect(toast(page)).toHaveCount(0);
   });
 
@@ -408,7 +409,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
 
   test("kommt ein Nein, während der nächste Antrag noch lädt, geht es dort weiter, und der Grund steht einmal da", async ({ page }) => {
     const a = antrag("Kim", 9), b = antrag("Lea", 8), c = antrag("Mio", 7), gesagt = await mithoeren(page);
-    const { titel, k, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page), zuB = await linkHalten(page, b);
+    const { titel, k, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page), zuB = await linkHalten(page, zu(b));
     sqlLokal(`update public.antragspersonen set stand = 'abgelehnt', entschieden_am = now() where antrag_id = '${a.id}'`, "Anderswo ablehnen");
     const nein = `${a.name}: Dieser Antrag wurde bereits bearbeitet.`;
     await k.click();
@@ -428,10 +429,34 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(titel).toHaveText(`${c.name} aufnehmen`);
   });
 
+  test("kommt ein Nein zu den Angaben, während schon eine andere Seite lädt, steht es dort einmal und geht mit dem nächsten Ergebnis", async ({ page }) => {
+    const a = antrag("Kim", 9), haken = await hakenHalten(page), gesagt = await mithoeren(page), { titel, k, nummer } = await oeffnen(page, a);
+    const aktion = await aktionenHalten(page), mitglieder = await linkHalten(page, (url) => url.pathname === "/admin/mitglieder");
+    const nein = `${a.name}: Diese Mitgliedsnummer ist schon vergeben.`;
+    await nummer.fill(sqlWert(`select nummer from public.mitgliedschaften where person_id = '${PERSON_ID.clara}'`, "Nummer lesen"));
+    await k.click();
+    await aktion.unterwegs();
+    await page.getByRole("link", { name: "Alle Mitglieder" }).click();
+    await mitglieder.angefragt;
+    await aktion.antworte();
+    await expect(page.locator(".hinweis.fehler")).toHaveText(nein); // noch am Formular
+    await aktion.laufen();
+    mitglieder.weiter();
+    await expect(page.getByRole("heading", { name: "Mitglieder", exact: true })).toBeVisible();
+    await expect(toast(page)).toHaveText(nein);
+    expect(await gesagt(nein)).toBe(1); // als Toast, am Formular zählt mithoeren nicht
+    await page.getByRole("link", { name: /^Anträge/ }).click();
+    await expect(titel).toHaveText(`${a.name} aufnehmen`);
+    await expect(toast(page)).toHaveText(nein);
+    await k.click();
+    await haken.steht();
+    await keineMeldung(page);
+  });
+
   test("lädt der nächste Antrag noch, wenn der Haken steht, wird das Ergebnis trotzdem nur einmal angesagt", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 1400 }); // Liste und Knopf zugleich im Bild, sonst gäbe es keinen Haken
     const a = antrag("Kim", 9), b = antrag("Lea", 8), haken = await hakenHalten(page), gesagt = await mithoeren(page);
-    const { titel, k, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page), zuB = await linkHalten(page, b);
+    const { titel, k, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page), zuB = await linkHalten(page, zu(b));
     await k.click();
     await aktion.unterwegs();
     await zeile(b).click();
@@ -614,7 +639,7 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     await aktion.antworte();
     await haken.steht();
     await expect(nein).toBeEnabled();
-    await aktion.antworte(); // die Seite dahinter ist schon neu
+    await expect(ausloeser).toBeEnabled(); // die Seite dahinter ist schon neu
     await expect(steht).toBeAttached();
     await expect(frage).toBeVisible();
     await expect(ja).toHaveAttribute("data-stand", "erfolg");
@@ -623,7 +648,7 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     await expect(steht).toHaveCount(0);
     await expect(stellen).toBeVisible();
     await keineMeldung(page);
-    expect([anzahl(), aktion.anzahl()]).toEqual(["0", 2]);
+    expect([anzahl(), aktion.anzahl()]).toEqual(["0", 1]);
 
     // Derselbe Weg noch einmal: Der neue Antrag steht frisch da.
     await aktion.laufen();
@@ -651,6 +676,29 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     await aktion.antworte();
     await haken.steht();
     await keineMeldung(page);
+  });
+
+  test("kommt ein Nein, während schon die nächste Seite lädt, steht es dort einmal, und nichts hängt", async ({ page }) => {
+    const gesagt = await mithoeren(page), nein = "Dieser Antrag wurde bereits bearbeitet.";
+    await anmelden(page, NUTZER.eltern);
+    const { ja, ausloeser, stellen } = await oeffnen(page), aktion = await aktionenHalten(page);
+    const verein = await linkHalten(page, (url) => url.pathname.startsWith("/verein"));
+    sqlLokal(`update public.antragspersonen p set stand = 'abgelehnt' from public.mitgliedsantraege a where a.id = p.antrag_id and a.antragsteller_id = '${PERSON_ID.eltern}'`, "Anderswo ablehnen");
+    await ausloeser.click();
+    await ja.click();
+    await aktion.unterwegs();
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Verein", exact: true }).click();
+    await verein.angefragt;
+    await aktion.antworte();
+    await expect(toast(page)).toHaveText(nein);
+    await aktion.laufen();
+    verein.weiter();
+    await expect(page).toHaveURL(/\/verein/);
+    await page.getByRole("link", { name: "Mitglied werden", exact: true }).first().click();
+    await expect(stellen).toBeEnabled();
+    await expect(toast(page)).toHaveText(nein);
+    expect(await gesagt(nein)).toBe(1);
   });
 
   test("ohne Antwort oder schon entschieden: Die Seite zeigt, was gilt", async ({ page }) => {
@@ -718,7 +766,6 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await expect(knopf(frage, "Abbrechen")).toBeDisabled();
     await aktion.antworte();
     await haken.steht();
-    await aktion.antworte();
     await expect.poll(() => zahl.innerText()).not.toBe(vorher); // die Seite dahinter ist schon neu
     await expect(page.locator("tr", { hasText: eins })).toHaveCount(1);
     await expect(ja).toHaveAttribute("data-stand", "erfolg");
@@ -726,7 +773,7 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zeile(eins)).toHaveCount(0);
     await keineMeldung(page);
-    expect([entfernt(eins), entfernt(zwei), aktion.anzahl()]).toEqual(["1", "0", 2]);
+    expect([entfernt(eins), entfernt(zwei), aktion.anzahl()]).toEqual(["1", "0", 1]);
 
     // Wer beim Senden schließt, liest auf der Seite, welcher Eintrag es war.
     await ausloeser(zwei).click();
@@ -788,6 +835,30 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await aktion.antworte();
     await haken.steht();
     await keineMeldung(page);
+  });
+
+  test("kommt ein Nein, während schon die nächste Seite lädt, steht es dort einmal, und nichts hängt", async ({ page }) => {
+    const [eins, zwei] = [`${TITEL} eins`, `${TITEL} zwei`], gesagt = await mithoeren(page), nein = `„${eins}“: Diesen Eintrag gibt es nicht.`;
+    const { ja, zeile, ausloeser } = await oeffnen(page, eins, zwei), aktion = await aktionenHalten(page);
+    const alle = await linkHalten(page, (url) => url.pathname.endsWith("/ideen-fehler") && !url.searchParams.has("art"));
+    sqlLokal(`update public.rueckmeldungen set entfernt_am = now() where titel = '${eins}'`, "Anderswo entfernen");
+    await ausloeser(eins).click();
+    await ja.click();
+    await aktion.unterwegs();
+    await page.keyboard.press("Escape");
+    await page.getByRole("navigation", { name: "Ansichten" }).getByRole("link", { name: /^Alle/ }).click();
+    await alle.angefragt;
+    await aktion.antworte();
+    await expect(toast(page)).toHaveText(nein);
+    await aktion.laufen();
+    alle.weiter();
+    await expect(page).not.toHaveURL(/art=fehler/);
+    await expect(zeile(eins)).toHaveCount(0);
+    await expect(ausloeser(zwei)).toBeEnabled();
+    await expect(toast(page)).toHaveText(nein);
+    expect(await gesagt(nein)).toBe(1);
+    await ausloeser(zwei).click();
+    await expect(ja).toBeEnabled();
   });
 
   test("ohne Antwort oder schon entfernt: Die Liste zeigt, was gilt, und die Meldung nennt den Eintrag", async ({ page }) => {

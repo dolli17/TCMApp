@@ -33,7 +33,7 @@ export function useAbschluss(bereich?: string) {
   /** Der Grund am Formular, solange die Seite noch lädt. War jemand schon auf dem Weg weiter, ginge er mit ihr ungelesen weg. */
   const grund = useRef<Meldung | null>(null), ungelesen = useRef<Meldung | null>(null);
   useEffect(() => { ungelesen.current = laeuft && meldung === grund.current ? meldung : null; });
-  useEffect(() => () => { if (ungelesen.current) toast(ungelesen.current); }, []);
+  useEffect(() => () => { if (ungelesen.current) gezeigt.current = toast(ungelesen.current); }, []);
 
   /** Nach einem Fehler bleibt alles, wie es war, und die Meldung steht am Formular. Eine Rückfrage geht zu: `sonst` mit undToast. */
   function abschicken(aktion: () => Promise<Ergebnis>, danach: () => void, sonst: (fehler: Meldung) => number | void = setMeldung) {
