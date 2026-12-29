@@ -125,6 +125,9 @@ export async function einzugVorbereiten(daten: {
 /** Was die Seite zeigt, von der aus jemand einen Schritt abschickt. */
 export type Gezeigt = Pick<Einzug, "id" | "stand" | "datei_pfad" | "anzahl" | "summe_cent">;
 
+const geaendert = (was: string): AktionsErgebnis =>
+  ({ ok: false, meldung: `${was}. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.` });
+
 /**
  * Ein Schritt geht nur, solange der Einzug noch so ist, wie er in der Rückfrage stand. Die RPCs bekommen allein seine Id:
  * „Datei verwerfen“ aus einem alten Fenster träfe sonst die Datei, die jemand inzwischen neu erzeugt und eingereicht hat.
@@ -139,7 +142,7 @@ async function schritt(g: Gezeigt, tun: (db: Awaited<ReturnType<typeof createSer
       ? !jetzt.datei_pfad ? "Die Bankdatei ist inzwischen verworfen" : `Inzwischen gibt es eine ${g.datei_pfad ? "andere " : ""}Bankdatei`
       : jetzt.stand !== g.stand ? `Der Einzug steht inzwischen auf „${beschriftung(EINZUGSSTAND, jetzt.stand).bezeichnung}“`
         : umfang(jetzt) !== umfang(g) ? `Inzwischen sind es ${umfang(jetzt)}` : null;
-  if (anders) return { ok: false, meldung: `${anders}. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.` };
+  if (anders) return geaendert(anders);
   const e = await tun(db);
   if (e.ok) frisch(g.id);
   return e;
@@ -170,6 +173,8 @@ export async function dateiErzeugen(g: Gezeigt): Promise<AktionsErgebnis> {
 
     const gelesen = einzugDateiLesen(data, new Date());
     if (!gelesen.ok) return { ok: false, meldung: gelesen.meldung };
+    const { summe_cent, anzahl: n } = dateiSummen(gelesen.batch), drin = umfang({ anzahl: n, summe_cent });
+    if (drin !== umfang(g)) return geaendert(`Inzwischen sind es ${drin}`);
 
     let xml: string;
     try {
@@ -190,7 +195,6 @@ export async function dateiErzeugen(g: Gezeigt): Promise<AktionsErgebnis> {
       return { ok: false, meldung: `Die Datei ließ sich nicht ablegen. ${translateDbError(ablageFehler)}` };
     }
 
-    const { summe_cent, anzahl: n } = dateiSummen(gelesen.batch);
     return erledigt(
       await db.rpc("einzug_datei_vermerken", { p_einzug: g.id, p_pfad: pfad, p_summe_cent: summe_cent, p_anzahl: n }),
       `Die Datei ist erzeugt (${anzahl(n, "Lastschrift", "Lastschriften")}). Jetzt herunterladen und im Onlinebanking einreichen.`, true,
@@ -202,7 +206,7 @@ export async function dateiErzeugen(g: Gezeigt): Promise<AktionsErgebnis> {
 export async function dateiVerwerfen(g: Gezeigt): Promise<AktionsErgebnis> {
   return schritt(g, async (db) => erledigt(
     await db.rpc("einzug_datei_verwerfen", { p_einzug: g.id }),
-    "Die Datei ist verworfen. Der Einzug steht wieder auf „Angekündigt“."));
+    "Die Datei ist verworfen."));
 }
 
 export async function einzugEingereicht(g: Gezeigt): Promise<AktionsErgebnis> {

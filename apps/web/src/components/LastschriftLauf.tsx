@@ -45,13 +45,10 @@ const FOLGE_TEXT: Record<Folge, string> = {
   melden: "Der Vorstand klärt es mit der Person; bis dahin geht nichts in einen Einzug.",
 };
 
-/** Was der Schritt schickt und auf welchem Stand der Einzug danach steht. */
-const SCHRITT: Record<EinzugAktion["rpc"], { tun: (g: Gezeigt, grund: string) => Promise<Ergebnis>; stand: Enums<"einzugsstand"> }> = {
-  einzug_datei_daten: { tun: (g) => dateiErzeugen(g), stand: "datei_erzeugt" },
-  einzug_eingereicht: { tun: (g) => einzugEingereicht(g), stand: "eingereicht" },
-  einzug_datei_verwerfen: { tun: (g) => dateiVerwerfen(g), stand: "entwurf" },
-  einzug_abbrechen: { tun: einzugAbbrechen, stand: "abgebrochen" },
-  einzug_abgelehnt: { tun: einzugAbgelehnt, stand: "abgebrochen" },
+/** Was der Schritt schickt. */
+const SCHRITT: Record<EinzugAktion["rpc"], (g: Gezeigt, grund: string) => Promise<Ergebnis>> = {
+  einzug_datei_daten: dateiErzeugen, einzug_eingereicht: einzugEingereicht, einzug_datei_verwerfen: dateiVerwerfen,
+  einzug_abbrechen: einzugAbbrechen, einzug_abgelehnt: einzugAbgelehnt,
 };
 
 /** Blätter und Rückfragen der Seite. */
@@ -93,7 +90,7 @@ export function LastschriftLauf({
 }) {
   const [offen, setOffen] = useState<Offen | null>(null);
   const [alle, setAlle] = useState(false);
-  /** Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Ergebnis, ein Toast ginge nach 4 s. */
+  /** Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Schritt, anders als ein Toast. */
   const [zuLesen, setZuLesen] = useState<Meldung | null>(null);
   const { meldung, setMeldung, laeuft, abschicken } = useAbschluss(`Einzug ${id}`);
   const letzter = useRef(geladen.einzug), stehtDa = geladen.einzug ?? letzter.current;
@@ -135,20 +132,20 @@ export function LastschriftLauf({
 
   /** Jede Meldung sagt, um wen es geht: Sie kann auf einer anderen Seite ankommen. Nach einem Nein behält das Blatt seine Eingaben. */
   function senden(wer: string, aktion: () => Promise<Ergebnis>, pruefen: string, sonst: Parameters<typeof abschicken>[2] = setMeldung) {
+    setZuLesen(null);
     abschicken(async () => {
       const { mehr, ...e } = await mitNeuemStand(aktion(), `${pruefen}, bevor du es noch einmal versuchst.`);
       const text = `${wer}: ${e.meldung}`;
-      setZuLesen(mehr ? { ok: e.ok, text } : null);
+      if (mehr) setZuLesen({ ok: e.ok, text });
       return { ...e, meldung: text };
     }, zu, sonst);
   }
 
   /** Eine Aktion des Einzugs ausführen; grund nur für Abbrechen und Abgelehnt. */
   function ausfuehren(a: EinzugAktion, grund = "", sonst?: Parameters<typeof abschicken>[2]) {
-    const s = SCHRITT[a.rpc];
     senden(
-      `Einzug am ${isoDateLabel(einzug.einzugstag)}`, () => s.tun(gezeigt, grund),
-      `Sieh nach, ob der Einzug schon auf „${beschriftung(EINZUGSSTAND, s.stand).bezeichnung}“ steht`, sonst,
+      `Einzug am ${isoDateLabel(einzug.einzugstag)}`, () => SCHRITT[a.rpc](gezeigt, grund),
+      `Sieh nach, ob der Einzug noch auf „${beschriftung(EINZUGSSTAND, einzug.stand).bezeichnung}“ steht`, sonst,
     );
   }
   /** Aus dem neuesten Stand: Nach einem Nein kann der Betrag ein anderer sein. */
@@ -219,7 +216,7 @@ export function LastschriftLauf({
       <Geldweg schritte={stand.schritte} />
 
       {/* Angesagt ist es schon mit dem Haken oder als Toast. */}
-      {hinweis && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`}>{hinweis.text}</div>}
+      {hinweis && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`} style={{ whiteSpace: "pre-line" }}>{hinweis.text}</div>}
 
       <div className="ez-raster">
         <div className="ez-links">

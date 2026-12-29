@@ -233,16 +233,18 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht. Tabelle, Leiste und der Hinweis
     über dem Beitragslauf wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht
     anders als sonst (`bewegung.md`, Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
-  - **Lastschrift-Einzug:** Nach „Ankündigen“ geht es mit dem Haken zum neuen Einzug. Schließt jemand vorher die Rückfrage,
-    auch: Das Formular dahinter ist erledigt, wie ein Blatt unter seiner Rückfrage. Es bleibt stehen, wie es war, bis die
-    neue Seite da ist: Die angekündigten Forderungen fielen sonst heraus. Der Toast nennt die Zahlen aus der Datenbank; weichen sie von der Rückfrage ab, kommt er sofort und ohne Haken.
-    Im Einzug bleibt nach dem Haken eine Zeile stehen, wenn sie mehr sagt als der neue Stand („Jetzt herunterladen und im
-    Onlinebanking einreichen.“, wer benachrichtigt ist, was mit den Forderungen wird), bis zum nächsten Ergebnis: Ein Toast
-    ginge nach 4 s. Bei „eingereicht“ und „Datei verwerfen“ genügt der Haken. Die Meldungen nennen den Einzug mit seinem Tag
-    oder Person und Betrag. **Hinaus geht nur, was in der Rückfrage stand:** Die Aktion bekommt Stand, Bankdatei, Zahl und
-    Summe mit und lehnt ab, wenn es inzwischen anders ist. Sonst verwürfe ein altes Fenster die neue Datei. Lässt sich der
-    Einzug nach einem Schritt nicht neu laden, bleibt ein offenes Blatt mit seinen Eingaben. Erst wenn es zu ist, steht der
-    Fehler auf der Seite.
+  - **Lastschrift-Einzug:** Nach „Ankündigen“ geht es mit dem Haken zum neuen Einzug, auch wenn jemand die Rückfrage vorher
+    schließt: Das Formular dahinter ist erledigt, wie ein Blatt unter seiner Rückfrage. Bis die neue Seite da ist, bleibt
+    es stehen, wie es war, sonst fielen die angekündigten Forderungen heraus. Der Toast nennt die Zahlen aus der
+    Datenbank; weichen sie von der Rückfrage ab, kommt er sofort und ohne Haken. Im Einzug bleibt nach dem Haken eine
+    Zeile stehen, wenn sie mehr sagt als der neue Stand („Jetzt herunterladen und im Onlinebanking einreichen.“, wer
+    benachrichtigt ist, was mit den Forderungen wird), bis zum nächsten Schritt: Ein Toast ginge nach 4 s. Auch die Mängel
+    einer abgelehnten Bankdatei stehen dort. Bei „eingereicht“ und „Datei verwerfen“ genügt der Haken. Die Meldungen
+    nennen den Einzug mit seinem Tag oder Person und Betrag.
+  - **Hinaus geht nur, was in der Rückfrage des Einzugs stand:** Die Aktion bekommt Stand, Bankdatei, Zahl und Summe mit
+    und lehnt ab, wenn es inzwischen anders ist. Sonst verwürfe ein altes Fenster die neue Datei. Scheitert danach nur das
+    Nachladen, bleiben Formular und offenes Blatt mit ihren Eingaben. Erst wenn das Blatt zu ist, steht der Fehler auf
+    der Seite.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
   prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag). Der Satz kommt dann auch, wenn die
@@ -258,7 +260,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     `istAlt` benutzt). Bei Anträgen und beim Ankündigen eines Einzugs nicht: Dort ginge ein Entwurf verloren. Ob
     der Antrag noch offen ist, prüft die Datenbank, und die Vorschau des Einzugs die Aktion. Lehnt die Datenbank einen
     Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau hinge an derselben Sperre. Lädt die Seite
-    noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung lädt nach jeder Antwort auch die Akte neu, und nur die jüngste zählt. Sie geht nach der Tabelle hinaus, sonst bliebe
+    noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung
+    lädt nach jeder Antwort auch die Akte neu, und nur die jüngste zählt. Sie geht nach der Tabelle hinaus, sonst bliebe
     eine ältere stehen, wenn dazwischen jemand anders bucht. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt:
     Ein berichtigter Grund ginge sonst verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler
     als Toast.

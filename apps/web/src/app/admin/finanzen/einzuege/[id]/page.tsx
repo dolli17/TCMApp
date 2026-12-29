@@ -53,8 +53,8 @@ export default async function EinzugSeite({ params }: { params: Promise<{ id: st
   return (
     <LastschriftLauf
       id={id}
-      fehler={einzugRes.error ? translateDbError(einzugRes.error) : undefined}
-      einzug={einzugRes.error ? null : einzugLesen(einzugRes.data)}
+      fehler={einzugRes.data ? undefined : translateDbError(einzugRes.error)}
+      einzug={einzugRes.data ? einzugLesen(einzugRes.data) : null}
       heute={BERLIN.format(new Date())}
       eingezogenNachTagen={Number.isFinite(nachTagen) ? nachTagen : EINGEZOGEN_NACH_TAGEN}
       nichtDabei={nichtDabei}

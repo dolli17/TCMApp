@@ -273,14 +273,26 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
     expect([einzuege(), nachrichten("lastschrift_angekuendigt")]).toEqual(["1", "1"]);
   });
 
-  test("lässt sich die Vorschau nicht prüfen, geht nichts hinaus, und der Satz sagt es", async ({ page }) => {
+  test("lässt sich die Vorschau nicht prüfen und danach auch die Seite nicht laden, geht nichts hinaus, und das Formular bleibt", async ({ page }) => {
     await forderung(1250);
-    const { ja, fragen } = await oeffnen(page);
+    const { ja, tag, auswahl, fragen } = await oeffnen(page);
     await fragen();
-    abriss.verliere("rpc/einzug_vorschau");
+    abriss.verliere("einzug"); // einzug_vorschau, naechster_einzugstag und die Einstellungen
     await ja.click();
     await expect(toast(page)).toContainText("Dieser Versuch hat nichts angekündigt:");
+    // Die Einstellungen liest der Client der Datenbank von selbst bis zu viermal, das dauert 7 s.
+    await expect(page.getByText("Die Forderungen ließen sich nicht laden.")).toBeVisible({ timeout: 20_000 });
+    await expect(auswahl).toBeChecked();
+    await expect(page.getByText("Gerade ist nichts einzuziehen")).toHaveCount(0);
     expect(einzuege()).toBe("0");
+    abriss.verliere("");
+    await expect(page.getByLabel("Bezeichnung")).toBeEnabled();
+    await knopf(page, "Erneut versuchen").click();
+    await expect(page.getByLabel("Bezeichnung")).toHaveValue(ZWECK);
+    await expect(page.getByLabel("Abbuchungstag")).toHaveValue(tag);
+    await fragen();
+    await ja.click();
+    await expect(page).toHaveURL(beimEinzug);
   });
 
   test("entsteht trotzdem ein anderer Einzug als angekündigt, sagt es die Meldung sofort und ohne Haken", async ({ page }) => {
@@ -344,7 +356,7 @@ test.describe("Knopf: Haken im Einzug", () => {
     await page.goto(`/admin/finanzen/einzuege/${id}`);
     return { d: dialog(page, "Rückfrage"), marke: page.locator(".lauf-arten .statusmarke"), schritte: page.locator(".ez-bereit") };
   }
-  const NACHSEHEN = (wer: string, stand: string) => `${wer}: Es kam keine Antwort. Sieh nach, ob der Einzug schon auf „${stand}“ steht, bevor du es noch einmal versuchst.`;
+  const NACHSEHEN = (wer: string, stand: string) => `${wer}: Es kam keine Antwort. Sieh nach, ob der Einzug noch auf „${stand}“ steht, bevor du es noch einmal versuchst.`;
 
   test("Bankdatei erzeugen: erst der Haken, dann bleibt die Zeile, und der Weg zum Herunterladen ist da", async ({ page }) => {
     const { id, wer } = await einzug(), haken = await hakenHalten(page), { d, marke, schritte } = await oeffnen(page, id);
@@ -423,7 +435,7 @@ test.describe("Knopf: Haken im Einzug", () => {
         await expect(marke).toHaveText("Bankdatei erzeugt");
         await expect(toast(page)).toHaveCount(0); // der Fehler des ersten Versuchs ist weg
       } else {
-        await expect(toast(page)).toHaveText(NACHSEHEN(wer, "Bankdatei erzeugt"));
+        await expect(toast(page)).toHaveText(NACHSEHEN(wer, "Angekündigt"));
         await expect(knopf(page, "Bankdatei erzeugen")).toHaveCount(0);
         expect(inDerDatenbank(id)).toBe(da);
       }
@@ -477,6 +489,15 @@ test.describe("Knopf: Haken im Einzug", () => {
       await knopf(d, "Ja, Bankdatei erzeugen").click();
       await expect(toast(page)).toHaveText(`${wer}: Inzwischen sind es ${umfang(1, 1250)}. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.`);
       expect(inDerDatenbank(id)).toBe("entwurf - 1 1250");
+
+      // Auch wenn sie erst nach dem Prüfen kleiner wird: Dann passt die Datei nicht mehr zur Rückfrage.
+      const betrag = (cent: number) => sqlLokal(`set session_replication_role = replica; update public.lastschriften set betrag_cent = ${cent} where einzug_id = '${id}' and stand = 'geplant'`, "Betrag ändern");
+      betrag(1000);
+      await knopf(page, "Bankdatei erzeugen").click();
+      await knopf(d, "Ja, Bankdatei erzeugen").click();
+      await expect(toast(page)).toHaveText(`${wer}: Inzwischen sind es ${umfang(1, 1000)}. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.`);
+      expect(sqlWert(`select count(*) from storage.objects where bucket_id = 'sepa' and name like '${id}/%'`, "Dateien zählen")).toBe("0");
+      betrag(1250);
       await datei(id, "eins");
       await page.reload();
       await knopf(page, "Als eingereicht vermerken").click();
@@ -506,21 +527,31 @@ test.describe("Knopf: Haken im Einzug", () => {
       abriss.verliere(wo);
       await knopf(page, name).click();
       await knopf(d, ja).click();
-      await expect(toast(page)).toHaveText(NACHSEHEN(wer, stand));
+      await expect(toast(page)).toHaveText(NACHSEHEN(wer, "Bankdatei erzeugt"));
       await expect(marke).toHaveText(stand);
       await expect(knopf(page, name)).toHaveCount(0);
     });
   }
 
-  test("weist die Prüfung die Bankdatei zurück, bleibt der Grund stehen, auch wenn der Toast weg ist", async ({ page }) => {
-    const { id, wer } = await einzug(), { d, marke } = await oeffnen(page, id);
-    sqlLokal(`set session_replication_role = replica; update public.lastschriften set mandatsreferenz = 'ZZ#1' where einzug_id = '${id}'`, "Referenz verderben");
+  test("weist die Prüfung die Bankdatei zurück, bleiben die Mängel stehen, auch wenn der Toast weg ist, bis zum nächsten Versuch", async ({ page }) => {
+    const { id, wer } = await einzug(), haken = await hakenHalten(page), { d, marke } = await oeffnen(page, id);
+    const referenz = (wert: string) => sqlLokal(`set session_replication_role = replica; update public.lastschriften set mandatsreferenz = '${wert}' where einzug_id = '${id}'`, "Referenz ändern");
+    const maengel = page.locator(".lastschriftlauf > .hinweis.fehler");
+    referenz("ZZ#1");
     await knopf(page, "Bankdatei erzeugen").click();
     await knopf(d, "Ja, Bankdatei erzeugen").click();
     await toast(page).click();
     await expect(toast(page)).toHaveCount(0);
-    await expect(page.locator(".lastschriftlauf > .hinweis.fehler")).toContainText(`${wer}: Die Bankdatei kann nicht erzeugt werden:`);
+    await expect(maengel).toContainText(`${wer}: Die Bankdatei kann nicht erzeugt werden:`);
+    await expect(maengel).toContainText(/Vera Vorstand: .*ZZ#1/);
     await expect(marke).toHaveText("Angekündigt");
+    referenz("ZZ1");
+    await knopf(page, "Bankdatei erzeugen").click();
+    await knopf(d, "Ja, Bankdatei erzeugen").click();
+    await haken.steht();
+    await expect(maengel).toHaveCount(0);
+    await haken.weiter();
+    await expect(marke).toHaveText("Bankdatei erzeugt");
   });
 
   test("kam auch der neue Stand nicht, holt der nächste Klick die ganze Seite", async ({ page }) => {
@@ -550,7 +581,7 @@ test.describe("Knopf: Haken im Einzug", () => {
     await k.click();
     await aktion.verliere();
     await aktion.laufen();
-    await expect(fehler).toHaveText(NACHSEHEN(wer, "Abgebrochen"));
+    await expect(fehler).toHaveText(NACHSEHEN(wer, "Angekündigt"));
     await expect(k).toBeInViewport({ ratio: 1 });
     await expect(blatt.getByLabel("Grund (freiwillig)")).toHaveValue("falscher Tag");
     await expect(k).toBeEnabled();
@@ -574,7 +605,7 @@ test.describe("Knopf: Haken im Einzug", () => {
     await knopf(page, "Einzug abbrechen").click();
     const blatt = dialog(page, "Einzug abbrechen"), k = knopf(blatt, "Einzug abbrechen"), fehler = blatt.locator(".hinweis.fehler");
     await k.click();
-    await expect(fehler).toHaveText(NACHSEHEN(wer, "Abgebrochen"));
+    await expect(fehler).toHaveText(NACHSEHEN(wer, "Angekündigt"));
     await expect(marke).toHaveText("Abgebrochen");
     abriss.verliere("");
     await expect(k).toBeEnabled();
@@ -590,7 +621,7 @@ test.describe("Knopf: Haken im Einzug", () => {
     const blatt = dialog(page, "Einzug abbrechen"), k = knopf(blatt, "Einzug abbrechen"), fehler = blatt.locator(".hinweis.fehler");
     await blatt.getByLabel("Grund (freiwillig)").fill("falscher Tag");
     await k.click();
-    await expect(fehler).toHaveText(NACHSEHEN(wer, "Abgebrochen"));
+    await expect(fehler).toHaveText(NACHSEHEN(wer, "Angekündigt"));
     await expect(k).toBeEnabled(); // der neue Stand kam, aber ohne den Einzug
     await expect(blatt.getByLabel("Grund (freiwillig)")).toHaveValue("falscher Tag");
     await k.click();

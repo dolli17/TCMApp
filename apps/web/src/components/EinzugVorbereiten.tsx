@@ -41,8 +41,10 @@ const BLEIBT: Meldung = { ok: true, text: "", danach: () => {} };
  * daneben etwas, lehnt die Aktion ab, und mit der neuen Vorschau fragt es noch einmal.
  */
 export function EinzugVorbereiten({
-  arten: geladen, vorgewaehlt, vorschlag, frueheste, vorlaufTage,
+  fehlt, vorgewaehlt, vorschlag, ...geladen
 }: {
+  /** Die Seite ließ sich nicht laden. Was vorher dastand, bleibt: Ohne Arten hieße es „nichts einzuziehen“. */
+  fehlt: boolean;
   arten: ArtZeile[];
   /** Vorgewählte Arten (?art=…); leer heißt alle */
   vorgewaehlt: Forderungsart[];
@@ -57,10 +59,9 @@ export function EinzugVorbereiten({
   /** Der neue Einzug. Angekündigt fallen seine Forderungen aus dem Formular: Bis zu seiner Seite bleibt es, wie es war. */
   const [angelegt, setAngelegt] = useState<{ id: string; bei: number } | null>(null);
   const ruht = laeuft || !!angelegt;
-  const arten = useGehalten(geladen, angelegt && BLEIBT);
-  const alleOder = (nur: Forderungsart[]) => (arten.every((a) => nur.includes(a.art)) ? null : nur);
+  const { arten, frueheste, vorlaufTage } = useGehalten(geladen, angelegt || fehlt ? BLEIBT : null);
   /** null heißt alle Arten, auch eine, die zwischen Laden und Ankündigen neu dazukommt. */
-  const [gewaehlt, setGewaehlt] = useState(() => alleOder(vorgewaehlt.length > 0 ? vorgewaehlt : arten.map((a) => a.art)));
+  const [gewaehlt, setGewaehlt] = useState(vorgewaehlt.length > 0 ? vorgewaehlt : null);
   const [abbuchung, setAbbuchung] = useState(vorschlag < frueheste ? frueheste : vorschlag);
   const [bezeichnung, setBezeichnung] = useState("");
   const [antwort, setAntwort] = useState<{
@@ -101,7 +102,8 @@ export function EinzugVorbereiten({
 
   function umschalten(k: Forderungsart) {
     zuruecksetzen();
-    setGewaehlt(alleOder(auswahl.includes(k) ? auswahl.filter((a) => a !== k) : [...auswahl, k]));
+    const neu = auswahl.includes(k) ? auswahl.filter((a) => a !== k) : [...auswahl, k];
+    setGewaehlt(neu.length === arten.length ? null : neu);
   }
 
   const dabei = (vorschau ?? []).filter((z) => !z.grund);
