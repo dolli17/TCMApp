@@ -93,6 +93,12 @@ struct PlaetzeBildschirm: View {
     @Environment(PlaetzeZustand.self) private var zustand
 
     var body: some View {
+        // Die feste Huelle haelt den Tab. Ohne sie ersetzt jeder Wechsel der Sicht den ganzen Tab, und kommt dabei der Tab
+        // "Verwaltung" dazu, bleibt er leer.
+        ZStack { sicht.transition(.identity) }
+    }
+
+    @ViewBuilder private var sicht: some View {
         // Ohne Mitgliedschaft statt Belegung und Spielen der Weg zum Antrag (wie Android und Web).
         if sitzung.ich?.mitglied == false {
             NavigationStack {

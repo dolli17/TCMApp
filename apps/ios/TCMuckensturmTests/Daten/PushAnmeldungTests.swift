@@ -865,8 +865,12 @@ final class PushNavigationTests: BildschirmTestfall {
         try await super.tearDown()
     }
 
-    private func oeffne(_ daten: [String: String], kaltstart: Bool = false, erwartet: [String], datei: StaticString = #filePath, zeile: UInt = #line) async {
+    private func oeffne(
+        _ daten: [String: String], kaltstart: Bool = false, ich: String = "ich", erwartet: [String],
+        datei: StaticString = #filePath, zeile: UInt = #line
+    ) async {
         let a = Attrappe()
+        a.setze("ich", json: Beispiel.text(ich)!)
         // Kaltstart: das Tippen kam, bevor die Tabs stehen.
         if kaltstart { PushZentrale.shared.geoeffnet(daten) }
         buehne.zeige(HauptTabs().environment(a.sitzung()))
@@ -892,6 +896,11 @@ final class PushNavigationTests: BildschirmTestfall {
 
     func testSpiele() async {
         await oeffne(["ziel": "/plaetze/spiele?zeige=offen"], erwartet: ["Meine & offene Spiele", "Mitspielen"])
+    }
+
+    /// Mit Platzrechten kommt kurz nach dem Start der Tab "Verwaltung" dazu. Die Spiele blieben dabei leer.
+    func testSpieleBeimKaltstartMitPlatzrechten() async {
+        await oeffne(["ziel": "/plaetze/spiele"], kaltstart: true, ich: "ich-admin", erwartet: ["Verwaltung", "Meine & offene Spiele", "Mitspielen"])
     }
 
     func testBelegung() async {
