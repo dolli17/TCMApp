@@ -272,8 +272,10 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const aktion = await aktionenHalten(page), fehler = d.locator(".hinweis.fehler");
       await zurueck.click();
       await aktion.verliere();
+      for (let i = 0; i < 2; i++) await aktion.antworte(); // die Tabelle und die Akte, beide noch mit derselben Zahlung
       await aktion.laufen();
       await expect(fehler).toContainText("Es kam keine Antwort.");
+      await expect(zurueck).toBeEnabled();
       await expect(grund).toHaveValue("doch nicht bar");
       await db.rpc("zahlung_zuruecknehmen", { p_forderung: id, p_grund: "Umbuchung" }).throwOnError();
       await db.rpc("zahlung_erfassen", { p_forderung: id, p_weg: "ueberweisung" }).throwOnError();
@@ -283,6 +285,29 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(grund).toHaveValue("");
       await expect(zurueck).toBeDisabled();
       expect(buchungen()).toBe("5");
+    });
+
+    test("bucht nach einer verlorenen Antwort jemand anders, bleibt das Detail nicht hinter der Tabelle zurück", async ({ page }) => {
+      const id = await forderung(ZWECK), db = await alsKonto(NUTZER.admin);
+      await db.rpc("zahlung_erfassen", { p_forderung: id, p_weg: "bar" }).throwOnError();
+      const { d, verlauf, stand, marke } = await oeffnen(page), zurueck = knopf(d, "Zahlung zurücknehmen");
+      await d.getByLabel("Grund").fill("falsche Person");
+      const aktion = await aktionenHalten(page);
+      await zurueck.click();
+      await aktion.verliere();
+      // Zwischen den beiden Anfragen für den neuen Stand steht die Forderung einmal wieder offen.
+      await db.rpc("zahlung_zuruecknehmen", { p_forderung: id, p_grund: "Umbuchung" }).throwOnError();
+      await aktion.antworte();
+      await db.rpc("zahlung_erfassen", { p_forderung: id, p_weg: "ueberweisung" }).throwOnError();
+      await aktion.unterwegs();
+      await expect(zurueck).toBeDisabled(); // frei erst, wenn beide da sind
+      await aktion.laufen();
+      await expect(knopf(page, "CSV")).toBeEnabled();
+      await expect(verlauf).toContainText("Umbuchung");
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(marke).toHaveText("Bezahlt");
+      await expect(zurueck).toBeVisible();
+      expect(buchungen()).toBe("3");
     });
 
     test("nimmt derweil jemand anders zurück, bleibt nach dem Haken die jüngere Akte stehen", async ({ page }) => {
@@ -391,7 +416,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await grund.fill("Kulanz");
       const aktion = await aktionenHalten(page);
       await k.click();
-      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Akte und die Tabelle
+      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Tabelle und die Akte
       await expect(toast(page)).toHaveText(nachsehen);
       await expect(verlauf).toHaveCount(0);
       await expect(k).toBeDisabled();
@@ -445,7 +470,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const zwei = knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`);
       abriss.verliere("rpc/zahlung_erfassen");
       await k.click();
-      for (const was of ["antworte", "antworte", "verliere"] as const) await aktion[was](); // die Buchung, die Akte und die Tabelle
+      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Tabelle und die Akte
       await expect(stand).toHaveText("Bezahlt");
       await expect(marke).toHaveText("Offen");
       await knopf(d, "Schließen").click(); // das geht immer
@@ -463,7 +488,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await grund.fill("K".repeat(501));
       await k.click();
-      for (const was of ["antworte", "antworte", "verliere"] as const) await aktion[was](); // die Buchung, die Akte und die Tabelle
+      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Tabelle und die Akte
       await expect(fehler).toContainText("500");
       await grund.fill("Kulanz");
       await k.click();

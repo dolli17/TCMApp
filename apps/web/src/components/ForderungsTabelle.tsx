@@ -372,14 +372,15 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   const braucheGrund = weg === "erlassen" || weg === "storniert";
 
   /**
-   * Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. Sie kommt vor der Tabelle,
-   * und auch auf sie wartet niemand (mitNeuemStand).
+   * Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. Auch auf sie wartet niemand
+   * (mitNeuemStand). Sie geht nach der Tabelle hinaus: Wäre sie älter, bliebe sie stehen, obwohl die Tabelle schon weiter ist.
    */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
     let neu: Promise<AkteAntwort>;
     setGesendetBei(jetzt);
     abschicken(async () => {
-      const e = await mitNeuemStand(aktion().finally(() => { neu = akteLaden(); }), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
+      const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
+      neu = akteLaden();
       return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
     }, () => {
       setGrund("");
