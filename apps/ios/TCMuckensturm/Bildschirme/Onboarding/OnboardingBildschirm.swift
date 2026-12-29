@@ -146,7 +146,7 @@ struct OnboardingBildschirm: View {
 
     /// Den Zustand neu lesen und im selben Schritt bleiben; ein Fehler aendert nichts.
     private func neuLaden() async {
-        guard let neu = try? await daten.laden() else { return }
+        guard let neu = try? await daten.laden(), !neu.schritte.isEmpty else { return }
         laden = .da(neu)
     }
 
@@ -182,7 +182,7 @@ struct OnboardingBildschirm: View {
         } catch {
             return .gescheitert(.fehler(Meldung.aus(error)), nil)
         }
-        guard let neu else { return .geschafft(nil, freigeschaltet: false) { sitzung.onboardingVerlassen() } }
+        guard let neu, !neu.schritte.isEmpty else { return .geschafft(nil, freigeschaltet: false) { sitzung.onboardingVerlassen() } }
 
         let liste = neu.schritte
         let hier = liste.firstIndex { $0.key == aktuell } ?? 0
@@ -485,7 +485,7 @@ private struct OnboardingSeite<Inhalt: View>: View {
                         }
                     }
                     .buttonStyle(.eintauchend(auf: nil, haptik: false, gesperrtBlass: false))
-                    .disabled(weiter.gesperrt || ueberspringen.gesperrt)
+                    .disabled(weiter.knopfZu || ueberspringen.gesperrt)
                     .font(.system(size: 17, weight: .semibold))
                     .tint(Farbe.blueInk)
                     .frame(minHeight: 44)

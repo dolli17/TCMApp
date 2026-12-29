@@ -436,6 +436,8 @@ struct SchrittMandat: View {
             // Ist es inzwischen widerrufen, steht wieder das Formular da, und der Knopf erteilt ein neues: erst lesen lassen.
             let steht = stand?.erledigt(.mandat) != false
             erteilt = eigenes && steht
+            // Das Ja und die Versuche davor gehoerten zum widerrufenen.
+            if !steht { (zugestimmt, unbeantwortet) = (nil, []) }
             if let stand { k.zeige(stand) }
             return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort && steht, ohneAntwort: !steht, sofort: neu)
         case let .geschafft(stand, freigeschaltet, gehe):

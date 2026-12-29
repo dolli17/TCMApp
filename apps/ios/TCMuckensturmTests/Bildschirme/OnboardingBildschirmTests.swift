@@ -147,8 +147,10 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             func lage(_ text: String) -> CGRect { buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame ?? .null }
             XCTAssertGreaterThan(lage(feld).maxY, lage("Weiter").minY, "\(feld) ist schon zu sehen")
             XCTAssertTrue(buehne.tippe("Weiter"))
-            let gerollt = await buehne.warte { !lage(fehler).isNull && lage(fehler).maxY <= lage("Weiter").minY }
-            XCTAssertTrue(gerollt, "\(fehler) \(lage(fehler)) unter \(lage("Weiter"))")
+            let gerollt = await buehne.warte {
+                !lage(fehler).isNull && lage(fehler).minY >= lage("Abmelden").maxY && lage(fehler).maxY <= lage("Weiter").minY
+            }
+            XCTAssertTrue(gerollt, "\(fehler) \(lage(fehler)) zwischen \(lage("Abmelden")) und \(lage("Weiter"))")
             buehne.raeumeAb()
         }
     }
