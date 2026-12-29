@@ -52,7 +52,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Was "Passwort festlegen" gerade zeigt. */
 sealed interface PasswortZustand {
@@ -270,15 +269,19 @@ class Sitzung(
         }
     }
 
+    /** Zaehlt erledigte Abmeldungen mit: Ohne eine endete die Sitzung von selbst, und das Geraet ist noch angemeldet. */
+    private var abmeldungen = 0
+
     /** Die eine Stelle zum Abmelden. */
     suspend fun abmelden() {
+        val bisher = abmeldungen
         val gemeint = kontoAufDemGeraet()
         nacheinander {
-            // Meldete inzwischen ein Link nachweislich ein anderes Konto an, gilt das nicht ihm.
             val jetzt = kontoAufDemGeraet()
-            val anderes = gemeint != null && jetzt != null && jetzt != gemeint
-            // Wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
-            if (!anderes) abmeldenJetzt(SignOutScope.GLOBAL)
+            // Meldete inzwischen ein Link ein anderes Konto an, gilt das nicht ihm. Ist nach einer Abmeldung niemand mehr
+            // da, war es ein zweiter Tipp. Sonst wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
+            val offen = if (jetzt == null) bisher == abmeldungen else jetzt == gemeint
+            if (gemeint == null || offen) abmeldenJetzt(SignOutScope.GLOBAL)
         }
     }
 
@@ -290,7 +293,11 @@ class Sitzung(
     private suspend fun abmeldenJetzt(umfang: SignOutScope) {
         // Vorher das Geraet abmelden (push_geraet_abmelden), solange die Sitzung noch gilt -
         // sonst bekommt es weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
-        withTimeoutOrNull(FRIST) { push?.abmelden(Pushdaten(client)) }
+        if (push == null) sitzungBeenden(umfang) else push.abmelden(Pushdaten(client)) { sitzungBeenden(umfang) }
+        abmeldungen++
+    }
+
+    private suspend fun sitzungBeenden(umfang: SignOutScope) {
         try {
             mitFrist(ABMELDE_FRIST) { client.auth.signOut(umfang) }
         } catch (e: CancellationException) {

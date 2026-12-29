@@ -287,15 +287,11 @@ enum MitgliederLogik {
 
     // Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. Der Knopf behaelt seinen Namen.
 
-    private static func ohneAntwort(_ vielleicht: String) -> String {
-        "Keine Antwort erhalten. \(vielleicht) Schließe das Blatt, lade neu und sieh zuerst nach."
-    }
-
-    static let schluesselOhneAntwort = ohneAntwort("Der Schlüssel ist vielleicht schon ausgegeben.")
-    static let gemeinschaftOhneAntwort = ohneAntwort("Die Beitragsgemeinschaft besteht vielleicht schon.")
-    static let staffelOhneAntwort = ohneAntwort("Der Anteil ist vielleicht schon gespeichert.")
+    static let schluesselOhneAntwort = Fehlschlag.ohneAntwort("Der Schlüssel ist vielleicht schon ausgegeben.")
+    static let gemeinschaftOhneAntwort = Fehlschlag.ohneAntwort("Die Beitragsgemeinschaft besteht vielleicht schon.")
+    static let staffelOhneAntwort = Fehlschlag.ohneAntwort("Der Anteil ist vielleicht schon gespeichert.")
     static func zuruecknehmenOhneAntwort(_ stand: String) -> String {
-        ohneAntwort(stand == "erlassen" ? "Der Erlass ist vielleicht schon zurückgenommen." : "Die Zahlung ist vielleicht schon zurückgenommen.")
+        Fehlschlag.ohneAntwort(stand == "erlassen" ? "Der Erlass ist vielleicht schon zurückgenommen." : "Die Zahlung ist vielleicht schon zurückgenommen.")
     }
     // Hier hilft Schliessen nicht: Der Entwurf waere weg. Nachgesehen wird ohnehin (RechtstexteSeite).
     static let neueFassungOhneAntwort =

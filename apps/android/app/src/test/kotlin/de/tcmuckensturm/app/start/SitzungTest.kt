@@ -24,12 +24,14 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserSession
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -444,6 +447,33 @@ class SitzungTest {
         assertEquals(1, abgemeldet)
     }
 
+    /** Der Server braucht fuer das Abmelden, und jemand legt den Schalter noch einmal um: Das Geraet bliebe sonst nach dem Abmelden angemeldet. */
+    @Test
+    fun waehrendDesAbmeldensKeineNeueAnmeldungDesGeraets() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
+        server.rpc("push_geraet_abmelden", Antwort.LEER)
+        server.auth("logout") {
+            haengt()
+            Antwort.LEER
+        }
+        val push = zentrale(Marke())
+        val s = sitzung(push = push)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        assertTrue(push.anmelden(Pushdaten(client!!)).ok)
+
+        scope.launch { s.abmelden() }
+        warteBis("Abmelden unterwegs") { server.auths("logout").isNotEmpty() }
+        val noch = scope.launch { push.anmelden(Pushdaten(client!!)) }
+        abwarten()
+        tor.countDown()
+        // Auch danach nicht: Es traefe das naechste Konto.
+        noch.join()
+        assertEquals(1, server.rpcs("push_geraet_anmelden").size)
+    }
+
     /** Kein Netz oder Server gestoert: abgemeldet ist man trotzdem. */
     @Test
     fun abmeldenOhneNetz() = runBlocking<Unit> {
@@ -454,6 +484,63 @@ class SitzungTest {
         s.abmelden()
         s.wartetAuf(StartZiel.Anmelden)
         assertNull(client!!.auth.currentSessionOrNull())
+    }
+
+    /** Zwei Tipps, etwa im Onboarding: Der zweite hat nichts mehr zu tun und haelt die naechste Anmeldung nicht auf. */
+    @Test
+    fun zweimalAbmeldenOhneNetz() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
+        val zweiter = CompletableDeferred<Unit>()
+        var versuche = 0
+        val push = zentrale(object : Markenquelle {
+            override suspend fun marke() = "fcm-1"
+            override suspend fun verwerfen() {
+                versuche++
+                zweiter.await()
+                throw IOException("SERVICE_NOT_AVAILABLE")
+            }
+        })
+        val s = sitzung(push = push)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        assertTrue(push.anmelden(Pushdaten(client!!)).ok)
+        server.ohneNetz = true
+        val erster = scope.launch { s.abmelden() }
+        warteBis("Marke wird verworfen") { versuche == 1 }
+        val nochmal = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.abmelden() }
+        zweiter.complete(Unit)
+        joinAll(erster, nochmal)
+        assertEquals(1, versuche)
+        assertNull(client!!.auth.currentSessionOrNull())
+    }
+
+    /** Endet die Sitzung von selbst, waehrend das Abmelden noch wartet, hat niemand die Marke verworfen: Das Geraet bekaeme sonst weiter Nachrichten. */
+    @Test
+    fun sitzungEndetVorDemAbmelden() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
+        server.auth("user") {
+            haengt()
+            Antwort(200, Antwort.nutzer())
+        }
+        val marke = Marke()
+        val push = zentrale(marke)
+        val s = sitzung(push = push)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        assertTrue(push.anmelden(Pushdaten(client!!)).ok)
+        scope.launch { s.passwortSpeichern("neues-passwort", imKonto = true) }
+        warteBis("Speichern unterwegs") { server.auths("user").isNotEmpty() }
+
+        val abmelden = scope.launch(start = CoroutineStart.UNDISPATCHED) { s.abmelden() }
+        // Das tut supabase-kt, wenn der Server das Erneuern endgueltig ablehnt.
+        client!!.auth.clearSession()
+        tor.countDown()
+        abmelden.join()
+        assertEquals(1, marke.verworfen)
     }
 
     /** Beim Zurueckkehren nennt supabase-kt kurz niemanden. Kommt die Sitzung wieder, bevor das Abmelden dran ist, gilt es ihr. */

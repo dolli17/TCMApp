@@ -15,10 +15,17 @@ struct Fehlschlag: Equatable {
     let text: String
     /// Das Feld, an dem der Grund steht. Ohne Feld klappt er am Knopf auf.
     var feld: String?
+    /// Statt eines Felds: fest unten auf der `VorgangSeite`, weil der Knopf nicht im Bild ist.
+    static let unten = "unten"
     /// Noch einmal schadet nicht: Der Knopf heisst "Erneut versuchen".
     var wiederholbar = false
     /// Hat nichts mit der Eingabe zu tun und gilt deshalb auch, wenn sie inzwischen anders ist.
     var ohneAntwort = false
+
+    /// Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. `imBlatt`: Dafuer muss es erst zu.
+    static func ohneAntwort(_ vielleicht: String, imBlatt: Bool = true) -> String {
+        "Keine Antwort erhalten. \(vielleicht) \(imBlatt ? "Schließe das Blatt, lade" : "Lade") neu und sieh zuerst nach."
+    }
 }
 
 /// Wie ein bestaetigter Erfolg auf der Seite dahinter ankommt.
@@ -138,6 +145,8 @@ final class Vorgang {
     /// Meldet `MitGrund`.
     @ObservationIgnored var knopfImBild = true
     @ObservationIgnored var hakenImBild = true
+    /// Welcher Knopf gerade misst.
+    @ObservationIgnored var knopfVon: AnyHashable?
     @ObservationIgnored private var danach: Task<Void, Never>?
     @ObservationIgnored private let uhr: Uhr
 
@@ -249,7 +258,7 @@ final class Vorgang {
             return true
         }
         fehlerfeld = neu.feld
-        ungelesen = neu.ohneAntwort && !neu.wiederholbar && neu.feld == nil
+        ungelesen = neu.ohneAntwort && !neu.wiederholbar && (neu.feld == nil || neu.feld == Fehlschlag.unten)
         klapptAuf = fehler == nil || fehler?.feld != nil
         if zieht, !verdeckt, dahinter {
             fehler = neu
@@ -423,6 +432,8 @@ struct VorgangKnopf: View {
     var gesperrt = false
     /// Rote Aktionen gelingen ohne Nachfedern.
     var federt = true
+    /// In einer Zeile: nur so breit wie sein Name.
+    var klein = false
     let vorgang: Vorgang
     let aktion: () -> Void
 
@@ -431,14 +442,14 @@ struct VorgangKnopf: View {
             VorgangBild(
                 titel: titel, wiederholen: vorgang.wiederholen,
                 vorne: gesperrt ? Farbe.muted : vorne, hinten: gesperrt ? Farbe.chip : hinten,
-                getoent: getoent, federt: federt, vorgang: vorgang
+                getoent: getoent, federt: federt, klein: klein, vorgang: vorgang
             )
             .id(vorgang.bild)
             .transition(.identity)
         }
         // Der Schatten hat die Form der ganzen Kapsel und gehoert deshalb nicht um den Kreis.
         .buttonStyle(.eintauchend(
-            auf: vorgang.phase == .gescheitert || vorgang.bestaetigt ? nil : hinten, gesperrtBlass: false, gehalten: vorgang.laeuft
+            auf: vorgang.phase == .gescheitert || vorgang.bestaetigt ? nil : hinten, klein: klein, gesperrtBlass: false, gehalten: vorgang.laeuft
         ))
         .disabled(gesperrt || vorgang.knopfZu)
     }
@@ -451,6 +462,7 @@ private struct VorgangBild: View {
     let hinten: Color
     let getoent: Bool
     let federt: Bool
+    let klein: Bool
     let vorgang: Vorgang
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @ScaledMetric(relativeTo: .headline) private var haken: CGFloat = 24
@@ -495,10 +507,10 @@ private struct VorgangBild: View {
                 .opacity(gruen ? 1 : 0)
                 .animation(ruhig ? Self.blende : nil, value: gruen)
         }
-        .font(.headline.weight(.bold))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 54)
+        .font(klein ? .system(size: 16, weight: .bold) : .headline.weight(.bold))
+        .padding(.horizontal, klein ? 18 : 16)
+        .padding(.vertical, klein ? 0 : 8)
+        .frame(maxWidth: klein ? nil : .infinity, minHeight: klein ? 42 : 54)
         .background {
             ZStack {
                 flaeche

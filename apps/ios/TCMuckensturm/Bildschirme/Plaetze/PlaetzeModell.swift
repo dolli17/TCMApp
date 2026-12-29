@@ -5,7 +5,8 @@
  * Blatt angestossen wird. Klappt eine Aktion, schliesst das Blatt, die
  * Meldung kommt als Toast und die betroffene Belegung ist kurz
  * hervorgehoben (U16). Scheitert sie, bleibt das Blatt offen und der Grund
- * der Datenbank steht ueber dem Knopf.
+ * der Datenbank steht ueber dem Knopf. Buchen, Absagen und Mitspielen zeigen
+ * ihren Ausgang am Knopf selbst (KnopfVorgang).
  */
 
 import Foundation
@@ -76,11 +77,14 @@ struct ToastMeldung: Equatable, Identifiable {
     let id = UUID()
     let ok: Bool
     let text: String
+    /// Der Knopf hat dazu schon vibriert.
+    var gespuert = false
 }
 
 @MainActor @Observable
 final class PlaetzeModell {
     let daten: Platzdaten
+    private let sitzung: Sitzung
 
     var datum = Zeit.berlinDay(Date())
     var auswahl: Auswahl?
@@ -107,16 +111,17 @@ final class PlaetzeModell {
     /// Plan nicht ladbar: steht oben mit "Erneut versuchen" statt als Toast (U3).
     var ladeFehler: String?
     var markiert: Markierung?
-    /// Nach Mitspielen oder Stornieren zeigt der Knopf kurz den Erfolg, dann schliesst das Blatt (Animationen).
-    var erledigt: Erledigt?
     /// Nach dem Buchen: die Bestaetigung im Blatt statt einer Meldung.
     var gebucht: Gebucht?
 
     @ObservationIgnored private var letztesNachladen: Date?
     @ObservationIgnored private var nachladenWartet = false
+    /// Buchen und Mitspielen ohne Antwort, je Inhalt, und woran man sie im Plan erkennt.
+    @ObservationIgnored private var unbeantwortet: [[AnyHashable]: ([TagesBelegung]) -> Bool] = [:]
 
-    init(_ rpc: Rpc) {
-        daten = Platzdaten(rpc)
+    init(_ sitzung: Sitzung) {
+        self.sitzung = sitzung
+        daten = Platzdaten(sitzung.rpc)
     }
 
     // MARK: - Einstellungen
@@ -297,7 +302,6 @@ final class PlaetzeModell {
         let stunde = PlaetzeLogik.stunde(von: minute, oeffnung: oeffnung, anzeige: anzeige)
         fensterFehler = nil
         gebucht = nil
-        erledigt = nil
         fenster = .buchen(
             courtId: platz.id, platzName: platz.name ?? "", tag: datum, stunde: stunde,
             start: minute
@@ -307,7 +311,6 @@ final class PlaetzeModell {
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.platzId) else { return }
         fensterFehler = nil
-        erledigt = nil
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
     }
 
@@ -315,7 +318,6 @@ final class PlaetzeModell {
         fenster = nil
         fensterFehler = nil
         gebucht = nil
-        erledigt = nil
     }
 
     /// "Mitspieler eintragen" auf der Bestaetigung: die Karte der neuen Buchung.
@@ -341,22 +343,12 @@ final class PlaetzeModell {
         return await arbeit()
     }
 
-    private func ergebnis(_ r: PlatzErgebnis, ziel: Markierung? = nil, erledigt e: Erledigt? = nil) async {
+    private func ergebnis(_ r: PlatzErgebnis, ziel: Markierung? = nil) async {
         if r.ok {
-            // Erst zeigt der Knopf den Erfolg, dann schliesst das Blatt. Ist in der
-            // Zwischenzeit ein anderes Blatt offen, bleibt es offen.
-            let offen = fenster
-            if let e {
-                erledigt = e
-                try? await Task.sleep(for: .seconds(0.9))
-                if fenster == offen { erledigt = nil }
-            }
             meldung = ToastMeldung(ok: true, text: r.meldung)
             markiert = ziel
-            if fenster == offen {
-                fenster = nil
-                fensterFehler = nil
-            }
+            fenster = nil
+            fensterFehler = nil
             auswahl = nil
             await laden(still: true)
         } else {
@@ -364,36 +356,109 @@ final class PlaetzeModell {
         }
     }
 
-    /// Der Zeitpunkt wird in Europe/Berlin gebildet, nicht in der Zeitzone des Telefons.
-    func buchen(
-        courtId: String, tag: String, start: Int, typ: String, mitglieder: [String], gaeste: [String], sucht: Bool,
-        filter: Suchfilter = .offen, bestaetigung: Gebucht? = nil
-    ) async {
-        let beginn = Zeit.berlinTime(day: tag, minutes: start)
+    /// Sendet aus dem Blatt. Klappt es, kommt erst der Haken am Knopf, dann schliesst das Blatt.
+    private func sende(_ v: Vorgang, ziel: Markierung? = nil, _ vielleicht: String, _ tun: @escaping () async -> PlatzErgebnis) {
+        guard !laeuft, let lauf = v.starte() else { return }
+        fensterFehler = nil
         let offen = fenster
-        let r = await mitLauf {
-            await daten.bucheplatz(
-                courtId: courtId, beginn: beginn, typ: typ, mitspieler: mitglieder, gaeste: gaeste, sucheMitspieler: sucht,
-                filter: filter
-            )
+        sitzung.imKonto { [self] in
+            let r = await mitLauf(tun)
+            if Task.isCancelled { return }
+            guard r.ok else { return await scheitere(v, lauf, r, vielleicht) }
+            v.gelungen(lauf) { [self] haken in
+                markiert = ziel
+                // Weggewischt, und schon ist ein anderes offen: Das bleibt.
+                if haken.schliesst, fenster == offen { schliesseFenster() }
+                if let text = haken.leiste(r.meldung) { meldung = ToastMeldung(ok: true, text: text, gespuert: true) }
+            }
+            await laden(still: true)
         }
-        let ziel = Markierung.stelle(courtId: courtId, beginn: beginn)
-        guard r.ok, let bestaetigung else { return await ergebnis(r, ziel: ziel) }
-        markiert = ziel
-        nurFrei = false
-        auswahl = nil
-        if fenster == offen, offen != nil {
-            gebucht = bestaetigung
-            erledigt = nil
-            fensterFehler = nil
-        } else {
-            // Blatt in der Zwischenzeit weggewischt: gebucht ist trotzdem, also melden.
-            meldung = ToastMeldung(ok: true, text: r.meldung)
+    }
+
+    /// Der Grund steht am Knopf, und wenn das Blatt schon zu ist, in der Leiste. Dahinter laedt der Plan neu.
+    private func scheitere(_ v: Vorgang, _ lauf: Int, _ r: PlatzErgebnis, _ vielleicht: String) async {
+        func text(imBlatt: Bool) -> String { r.ohneAntwort ? Fehlschlag.ohneAntwort(vielleicht, imBlatt: imBlatt) : r.meldung }
+        // Wer weggerollt hat, saehe ihn am Knopf nicht.
+        let feld = v.knopfImBild ? nil : Fehlschlag.unten
+        if !v.gescheitert(lauf, Fehlschlag(text: text(imBlatt: true), feld: feld, ohneAntwort: r.ohneAntwort), dahinter: true) {
+            ErgebnisHaptik.senden(.error)
+            meldung = ToastMeldung(ok: false, text: text(imBlatt: false), gespuert: true)
         }
         await laden(still: true)
-        guard fenster == offen, gebucht != nil else { return }
-        gebucht?.ziel = ziel
-        if gebucht?.mitspielerVorgemerkt == true { gebuchtOeffnen() }
+    }
+
+    /**
+     * Ohne Antwort zaehlt, was im neuen Plan steht. Nach einem Nein nur, wenn davor derselbe Versuch ohne Antwort blieb:
+     * Vielleicht heisst es nur Nein, weil der schon ankam. `steht` bekommt jeden Eintrag und ob er seit dem ersten
+     * Versuch neu ist.
+     */
+    private func versuche(
+        _ was: [AnyHashable], tag: String, erfolg: String, _ senden: () async -> PlatzErgebnis,
+        steht: @escaping (TagesBelegung, _ neu: Bool) -> Bool
+    ) async -> PlatzErgebnis {
+        let davor = geladenFuer == tag ? Set(belegung.map(\.belegungId)) : nil
+        let nochOffen = unbeantwortet[was]
+        let erkannt = nochOffen ?? { plan in plan.contains { steht($0, davor?.contains($0.belegungId) == false) } }
+        var r = await senden()
+        if !r.ok, r.ohneAntwort || nochOffen != nil {
+            let start = daten.start
+            let plan = try? await mitFrist(.seconds(5)) { try await start.tagesplan(tag) }
+            // Ein Nein nach einem Versuch ohne Antwort, und der Plan laedt nicht: Auch das bleibt offen.
+            r = plan.map(erkannt) == true ? PlatzErgebnis(ok: true, meldung: erfolg)
+                : PlatzErgebnis(ok: false, meldung: r.meldung, ohneAntwort: r.ohneAntwort || plan == nil)
+        }
+        if r.ok { unbeantwortet[was] = nil } else if r.ohneAntwort { unbeantwortet[was] = erkannt }
+        return r
+    }
+
+    /// Der Zeitpunkt wird in Europe/Berlin gebildet, nicht in der Zeitzone des Telefons. Statt des Hakens kommt sofort
+    /// die Bestaetigung.
+    func buchen(
+        _ v: Vorgang, courtId: String, tag: String, start: Int, dauer: Int, typ: String, mitglieder: [String], gaeste: [String],
+        suche: Suchfilter?, bestaetigung: Gebucht
+    ) {
+        guard !laeuft, let lauf = v.starte() else { return }
+        let (beginn, ende) = (Zeit.berlinTime(day: tag, minutes: start), Zeit.berlinTime(day: tag, minutes: start + dauer))
+        let (ziel, offen) = (Markierung.stelle(courtId: courtId, beginn: beginn), fenster)
+        let was: [AnyHashable] = [courtId, beginn, ende, typ, Set(mitglieder), gaeste.sorted(), suche]
+        sitzung.imKonto { [self] in
+            let r = await mitLauf {
+                await versuche(was, tag: tag, erfolg: Platzdaten.gebucht) {
+                    await daten.bucheplatz(
+                        courtId: courtId, beginn: beginn, typ: typ, mitspieler: mitglieder, gaeste: gaeste,
+                        sucheMitspieler: suche != nil, filter: suche ?? .offen
+                    )
+                } steht: { b, neu in
+                    neu && ziel.trifft(b) && Zeit.datum(b.ende) == ende && b.istEigene == true && b.artSchluessel == typ
+                        && Set((b.spielerIds ?? []).compactMap { $0 }) == Set(mitglieder)
+                        && (b.gaeste ?? []).compactMap { $0 }.sorted() == gaeste.sorted()
+                        && (b.suchtMitspieler == true ? b.suchfilter : nil) == suche
+                }
+            }
+            if Task.isCancelled { return }
+            // Dort steht jetzt die eigene Buchung, vielleicht: "Nicht mehr frei" waere falsch. Eine andere Auswahl bleibt, ohne
+            // Antwort auch eine, die sich damit ueberschneidet.
+            if datum == tag, let a = auswahl, a.courtId == courtId,
+               r.ok ? a.minute < start + dauer && start < a.minute + self.dauer : r.ohneAntwort && a.minute == start {
+                auswahl = nil
+            }
+            guard r.ok else { return await scheitere(v, lauf, r, "Der Platz ist vielleicht schon gebucht.") }
+            markiert = ziel
+            nurFrei = false
+            fensterFehler = nil
+            if v.nochOffen, v.sofortGelungen(lauf, meldung: "\(bestaetigung.titel), \(bestaetigung.zeile)") {
+                gebucht = bestaetigung
+            } else {
+                // Das Blatt ist zu oder geht gerade: gebucht ist trotzdem, also melden.
+                if fenster == offen { schliesseFenster() }
+                ErgebnisHaptik.senden(.success)
+                meldung = ToastMeldung(ok: true, text: r.meldung, gespuert: true)
+            }
+            await laden(still: true)
+            guard fenster == offen, gebucht != nil else { return }
+            gebucht?.ziel = ziel
+            if gebucht?.mitspielerVorgemerkt == true { gebuchtOeffnen() }
+        }
     }
 
     func speichern(_ id: String, mitglieder: [String], gaeste: [String]) async {
@@ -403,27 +468,23 @@ final class PlaetzeModell {
         )
     }
 
-    func stornieren(_ id: String, grund: String) async {
-        await ergebnis(
-            await mitLauf { await daten.storniereBuchung(id, grund: grund) },
-            erledigt: Erledigt(text: "Storniert", stil: .grau)
-        )
+    // Beim Absagen beweist der Plan nichts: Fehlt die Buchung dort, liegt sie vielleicht nur an einem anderen Tag.
+
+    func stornieren(_ v: Vorgang, _ id: String, grund: String) {
+        sende(v, "Die Buchung ist vielleicht schon storniert.") { [daten] in await daten.storniereBuchung(id, grund: grund) }
     }
 
     /// Als Mitspieler austragen - das storniert die ganze Buchung.
-    func austragen(_ id: String) async {
-        await ergebnis(
-            await mitLauf { await daten.verlasseBuchung(id) },
-            erledigt: Erledigt(text: "Ausgetragen", stil: .grau)
-        )
+    func austragen(_ v: Vorgang, _ id: String) {
+        sende(v, "Die Buchung ist vielleicht schon storniert.") { [daten] in await daten.verlasseBuchung(id) }
     }
 
-    func terminAbsagen(_ id: String, grund: String) async {
-        await ergebnis(await mitLauf { await daten.sageSerienterminAb(id, grund: grund) })
+    func terminAbsagen(_ v: Vorgang, _ id: String, grund: String) {
+        sende(v, "Der Termin ist vielleicht schon abgesagt.") { [daten] in await daten.sageSerienterminAb(id, grund: grund) }
     }
 
-    func sperreAufheben(_ id: String) async {
-        await ergebnis(await mitLauf { await daten.hebeSperreAuf(id) })
+    func sperreAufheben(_ v: Vorgang, _ id: String) {
+        sende(v, "Die Sperrung ist vielleicht schon aufgehoben.") { [daten] in await daten.hebeSperreAuf(id) }
     }
 
     /**
@@ -448,12 +509,13 @@ final class PlaetzeModell {
         await ergebnis(r, ziel: .buchung(id))
     }
 
-    func beitreten(_ id: String) async {
-        await ergebnis(
-            await mitLauf { await daten.spieleMit(id) },
-            ziel: .buchung(id),
-            erledigt: Erledigt(text: "Du bist dabei", stil: .gelb)
-        )
+    func beitreten(_ v: Vorgang, _ id: String) {
+        let tag = fenster?.tag ?? datum
+        sende(v, ziel: .buchung(id), "Du bist vielleicht schon eingetragen.") { [self] in
+            await versuche([id], tag: tag, erfolg: Platzdaten.eingetragen) { await daten.spieleMit(id) } steht: { b, _ in
+                b.belegungId == id && b.binDabei == true
+            }
+        }
     }
 
     func umsetzen(_ id: String, courtId: String, tag: String, minute: Int, grund: String) async {
