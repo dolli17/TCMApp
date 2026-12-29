@@ -29,9 +29,9 @@ final class TabsKontowechselTests: BildschirmTestfall {
     }
 
     /// Noah ist angemeldet und steht in den Tabs, wo `ziel` hinfuehrt.
-    private func noah(_ ziel: PushZiel, sieht text: String, umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line) async {
+    private func noah(_ ziel: PushZiel, sieht text: String, ich: String = "ich", umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line) async {
         a.setze("ich") { anfrage in
-            .json(Beispiel.objekt("ich") {
+            .json(Beispiel.objekt(anfrage.kopf["Authorization"] == Self.clara ? "ich" : ich) {
                 if anfrage.kopf["Authorization"] == Self.clara { $0["person"] = ["id": UUID().uuidString, "vorname": "Clara", "nachname": "Stein"] }
             })
         }
@@ -188,6 +188,32 @@ final class TabsKontowechselTests: BildschirmTestfall {
     func testMitspielenInDerListe() async {
         await noah(.plaetze(.spiele(offeneZuerst: true)), sieht: "Mitspielen: ")
         await bleibtBeiNoah("buchung_mitspielen", await tippe("Mitspielen: ", haelt: "buchung_mitspielen", ""))
+    }
+
+    /// Nach den Mitspielern ginge die Suche sonst mit Claras Zugang hinaus.
+    func testMitspielerUndSucheSpeichern() async {
+        a.setze("tagesplan", PlaetzeTestfall.doppel())
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Platz 5, 10:00")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Platz 5, 10:00", genau: false))
+        await erreicht("Karte") { self.buehne.enthaelt("Bearbeiten") }
+        await buehne.atme(0.6)
+        for knopf in ["Bearbeiten", "Gast · 10,00", "Mitspieler gesucht"] {
+            XCTAssertTrue(buehne.tippe(knopf, genau: false), "\(knopf) fehlt in \(buehne.texte())")
+            await buehne.atme(0.6)
+        }
+        await bleibtBeiNoah("buchung_mitspieler_setzen", await tippe("Fertig", haelt: "buchung_mitspieler_setzen", ""))
+    }
+
+    func testUmsetzen() async {
+        a.setze("tagesplan", PlaetzeTestfall.plan())
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Platz 1, 10:00", ich: "ich-admin")
+        await buehne.atme(0.3)
+        for knopf in ["Platz 1, 10:00", "Umsetzen"] {
+            XCTAssertTrue(buehne.tippe(knopf, genau: false), "\(knopf) fehlt in \(buehne.texte())")
+            await buehne.atme(0.9)
+        }
+        await bleibtBeiNoah("buchung_umsetzen", await tippe("Hierhin umsetzen", haelt: "buchung_umsetzen", ""))
     }
 
     // MARK: - Was sonst stehen bleibt
