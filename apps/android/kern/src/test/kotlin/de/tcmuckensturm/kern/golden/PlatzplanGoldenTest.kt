@@ -1,7 +1,6 @@
 package de.tcmuckensturm.kern.golden
 
 import de.tcmuckensturm.kern.BookingTypeInfo
-import de.tcmuckensturm.kern.BuchungsSlot
 import de.tcmuckensturm.kern.CourtStatus
 import de.tcmuckensturm.kern.FreeGap
 import de.tcmuckensturm.kern.OffeneSpiele
@@ -29,12 +28,11 @@ import org.junit.jupiter.api.TestFactory
  */
 class PlatzplanGoldenTest {
     /**
-     * Eine Belegung, wie die Golden Files sie schreiben (CourtSlot, UmsetzBuchung).
+     * Eine Belegung, wie die Golden Files sie schreiben (CourtSlot).
      * Das JSON bleibt erhalten: Kommt die Belegung im Ergebnis zurueck, wird sie
      * genau so verglichen.
      */
-    data class Slot(val roh: JsonObject) : PlanSlot, BuchungsSlot {
-        override val belegungId get() = roh.text("belegung_id") ?: ""
+    data class Slot(val roh: JsonObject) : PlanSlot {
         override val platzId get() = roh.text("platz_id") ?: ""
         override val beginn get() = roh.text("beginn") ?: ""
         override val ende get() = roh.text("ende") ?: ""
@@ -213,22 +211,6 @@ class PlatzplanGoldenTest {
     @TestFactory
     fun otherPlayersLabel() = Golden.pruefen("otherPlayersLabel") { i ->
         JsonPrimitive(Platzplan.otherPlayersLabel(i.art()))
-    }
-
-    @TestFactory
-    fun umsetzZiele() = Golden.pruefen("umsetzZiele") { i ->
-        val ziele = Platzplan.umsetzZiele(
-            i.slot("booking"), i.text("day")!!, i.texte("courtIds"), i.zahl("openingMinutes"),
-            i.zahl("closingMinutes"), i.zahl("slotMinutes"), i.slots("occupied"), i.zeitpunkt("now"),
-        )
-        liste(
-            ziele.map {
-                buildJsonObject {
-                    put("courtId", it.courtId)
-                    put("minute", it.minute)
-                }
-            },
-        )
     }
 
     // ---- Offene Spiele ------------------------------------------------------------

@@ -314,7 +314,7 @@ fun PlaetzeInhalt(
                 if (h.buchung != null) {
                     Buchungsbestaetigung(h.buchung) { daten.dismiss() }
                 } else {
-                    HinweisZeile(h) { daten.dismiss() }
+                    Rueckmeldung(h.text, h.ok) { daten.dismiss() }
                 }
             }
             val a = m.auswahl
@@ -469,7 +469,7 @@ private fun Tagesleiste(m: PlaetzeModell, zustand: PlaetzeZustand) {
     }
 }
 
-// ---- Leiste und Rueckmeldung ----------------------------------------------------------------
+// ---- Leiste ---------------------------------------------------------------------------------
 
 /** Unten ueber dem Inhalt: Platz und Zeit der Auswahl, daneben gross "Buchen" - die eine Hauptaktion des Screens. */
 @Composable
@@ -516,7 +516,3 @@ private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, tag:
         }
     }
 }
-
-/** Rueckmeldung nach einer Aktion: Kapsel mit Haken oder Warnung (bestaetigung in iOS). */
-@Composable
-fun HinweisZeile(h: Hinweis, schliessen: () -> Unit) = Rueckmeldung(h.text, h.ok, schliessen = schliessen)

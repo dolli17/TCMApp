@@ -10,6 +10,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -24,12 +26,12 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.BlattFenster
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
 import de.tcmuckensturm.app.bildschirme.home.Beispiele
@@ -38,8 +40,10 @@ import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
+import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Suchfilter
+import de.tcmuckensturm.kern.Zeit
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -69,9 +73,8 @@ class PlaetzeAblaufTest {
         val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis>>()
         var gesucht: Boolean? = null
 
-        /** Womit das Sperren hinausging, und wohin das Umsetzen. */
+        /** Womit das Sperren hinausging. */
         val verdraengt = mutableListOf<Boolean>()
-        val ziele = mutableListOf<String>()
 
         private suspend fun warte() = CompletableDeferred<PlatzErgebnis>().also { antworten += it }.await()
 
@@ -85,10 +88,6 @@ class PlaetzeAblaufTest {
         override suspend fun storniereBuchung(belegungId: String, grund: String?) = warte()
         override suspend fun spieleMit(belegungId: String) = warte()
         override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) = warte()
-        override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?): PlatzErgebnis {
-            ziele += "$platzId um $minute"
-            return warte()
-        }
         override suspend fun sperre(platzId: String, von: Instant, bis: Instant, typCode: String, grund: String, verdraengen: Boolean): PlatzErgebnis {
             verdraengt += verdraengen
             return warte()
@@ -527,8 +526,8 @@ class PlaetzeAblaufTest {
     }
 
     private fun grosseSchrift() {
-        val q = Gehalten(PlatzAttrappe(platzrechte = true))
-        zeige(q) { oeffne(PlatzAttrappe.FREMD) }
+        val q = Gehalten()
+        zeige(q) { oeffne(PlatzAttrappe.FREMD.copy(istEigene = true)) }
         assertEquals("oeffnet am Anfang", 0f, rollt.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value())
         val zuSehen = hoehe(knopf("Buchung stornieren")) > 0f
         tippe("Buchung stornieren")
@@ -543,7 +542,7 @@ class PlaetzeAblaufTest {
         val dichte = compose.activity.resources.displayMetrics.density
         assertTrue("der Grund am Knopf ist zu sehen", hoehe(compose.onNode(hasText("Keine Antwort", substring = true))) > 0f)
         assertTrue("zum Lesen bleibt Platz", hoehe(rollt) >= 90 * dichte)
-        // Von ganz unten nach oben: Knopf und Pflichtfeld kommen beide ganz ins Bild.
+        // Von ganz unten nach oben: Knopf und Grund kommen beide ganz ins Bild.
         val ganz = mutableSetOf<String>()
         rolle(9_999f)
         repeat(40) {
@@ -553,6 +552,71 @@ class PlaetzeAblaufTest {
             rolle(-40f)
         }
         assertEquals(setOf("Knopf", "Grund"), ganz)
+    }
+
+    // ---- Fremde Buchungen -----------------------------------------------------------
+
+    /** Alles, was im Blatt zu lesen, vorzulesen oder anzutippen ist. */
+    private fun imBlatt(b: TagesBelegung, platzrechte: Boolean, jetzt: Instant): List<String> {
+        val q = PlatzAttrappe(platzrechte).apply { belegung = listOf(b) }
+        val m = PlaetzeModell(q, uhr = { jetzt }, live = false).also { runBlocking { it.laden() } }
+        m.oeffne(b)
+        zeige { BuchungsblattInhalt(m, m.fenster!!, Blatt()) }
+        warte(1_000)
+        return compose.onAllNodes(SemanticsMatcher("alles") { true }).fetchSemanticsNodes().map { k ->
+            val text = k.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString() +
+                k.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+            if (SemanticsActions.OnClick in k.config) "[$text]" else text
+        }.filter { it.isNotEmpty() }
+    }
+
+    private val vorBeginn = PlatzAttrappe.JETZT
+
+    /** 18:30 Uhr: Das fremde und das gesuchte Spiel laufen. */
+    private val nachBeginn = Zeit.berlinTime(PlatzAttrappe.TAG, 18 * 60 + 30)
+
+    /**
+     * Umsetzen, Stornieren und Bearbeiten fremder Buchungen gibt es nur im Web. Aus denselben Daten macht das Blatt mit
+     * Platzrechten dasselbe wie ohne. Welche Namen und Suchen ankommen, entscheidet der Server.
+     */
+    @Test
+    fun mitPlatzrechtenIstEineBuchungWieFuerAlle() {
+        val laeuft = listOf(PlatzAttrappe.FREMD, PlatzAttrappe.SUCHT, PlatzAttrappe.EIGENE).map { it.copy(beginn = PlatzAttrappe.zeit(18 * 60), ende = PlatzAttrappe.zeit(19 * 60)) }
+        val faelle = listOf(PlatzAttrappe.FREMD, PlatzAttrappe.SUCHT, PlatzAttrappe.OHNE_NAMEN, PlatzAttrappe.SUCHT.copy(binDabei = true), PlatzAttrappe.EIGENE)
+            .map { it to vorBeginn } + laeuft.map { it to nachBeginn }
+        for ((b, jetzt) in faelle) {
+            assertEquals("${b.belegungId} um $jetzt", imBlatt(b, platzrechte = false, jetzt), imBlatt(b, platzrechte = true, jetzt))
+        }
+    }
+
+    @Test
+    fun fremdeBuchungMitPlatzrechten() {
+        for ((b, jetzt) in listOf(PlatzAttrappe.FREMD to vorBeginn, PlatzAttrappe.FREMD to nachBeginn)) {
+            assertEquals("um $jetzt", listOf("[Schließen]"), imBlatt(b, platzrechte = true, jetzt).filter { it.startsWith("[") })
+        }
+        assertEquals(listOf("[Schließen]", "[Mitspielen]"), imBlatt(PlatzAttrappe.SUCHT, platzrechte = true, vorBeginn).filter { it.startsWith("[") })
+    }
+
+    /** Zwei Gaeste heissen beide "Gast". Trotzdem sind es zwei, und "Du" ist nur, wer gebucht hat. */
+    @Test
+    fun werGleichHeisstStehtEinzelnImBlatt() {
+        val gaeste = listOf("Gast", "Gast")
+        val voll = PlatzAttrappe.FREMD.copy(spieler = listOf("Anna Schmidt") + gaeste, spielerIds = listOf("m4"), gaeste = gaeste)
+        val sucht = PlatzAttrappe.SUCHT.copy(spieler = gaeste, spielerIds = emptyList(), gaeste = gaeste, frei = 1)
+        val eigene = voll.copy(
+            beginn = PlatzAttrappe.zeit(18 * 60), ende = PlatzAttrappe.zeit(19 * 60),
+            bucherId = "ich", bucherName = "Lucas Beispiel", istEigene = true, spieler = listOf("Lucas Beispiel") + gaeste,
+        )
+        fun spieler(b: TagesBelegung, jetzt: Instant) =
+            imBlatt(b, platzrechte = true, jetzt).dropWhile { "dabei" !in it }.filter { "dabei" in it || Regex("\\S+, \\S+").matches(it) }
+        assertEquals(
+            listOf(
+                listOf("4 von 4 dabei", "MM, Max", "AS, Anna", "G, Gast", "G, Gast"),
+                listOf("3 von 4 dabei", "JB, Jonas", "G, Gast", "G, Gast"),
+                listOf("4 von 4 dabei", "Du, Lucas", "LB, Lucas", "G, Gast", "G, Gast"),
+            ),
+            listOf(spieler(voll, vorBeginn), spieler(sucht, vorBeginn), spieler(eigene, nachBeginn)),
+        )
     }
 
     // ---- Mitspieler und Suche ---------------------------------------------------------
@@ -758,91 +822,6 @@ class PlaetzeAblaufTest {
         zaehle("Die Suche ist beendet.").assertCountEquals(1)
     }
 
-    /** Bis zum Wechsel bleibt das Ziel stehen, auch wenn im neuen Plan dort nichts mehr frei ist. */
-    @Test
-    fun umgesetztBleibtDasZielBisZumWechselStehen() {
-        val q = Gehalten(PlatzAttrappe(platzrechte = true))
-        zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
-        tippe("Umsetzen")
-        val ziel = "Neu: Platz 2 · "
-        zaehle(ziel).assertCountEquals(1)
-        tippe("Hierhin umsetzen")
-        q.innen.belegung = listOf(PlatzAttrappe.SPERRE.copy(platzId = "p2", beginn = PlatzAttrappe.zeit(8 * 60)))
-        q.antworten.antworte(PlatzErgebnis(true, "Die Buchung ist umgesetzt."))
-        warte(300)
-        zaehle(ziel).assertCountEquals(1)
-    }
-
-    /** Das Ziel steht fest, sobald es gewaehlt oder gesendet ist. Ist dort nicht mehr frei, waehlt man neu. */
-    @Test
-    fun dasZielWechseltNieVonSelbst() {
-        val q = Gehalten(PlatzAttrappe(platzrechte = true))
-        val m = zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
-        tippe("Umsetzen")
-        tippe("Hierhin umsetzen")
-        val erstes = q.ziele.single()
-        q.innen.belegung += PlatzAttrappe.SPERRE.copy(belegungId = "neu", platzId = "p2", beginn = PlatzAttrappe.zeit(8 * 60))
-        q.antworten.antworte(ohneAntwort)
-        warte(1_500)
-        zaehle("Neu: ").assertCountEquals(0)
-        zaehle(NICHT_FREI).assertCountEquals(1)
-        knopf("Hierhin umsetzen").assertIsNotEnabled()
-        tippe("Hierhin umsetzen")
-        assertEquals(1, q.ziele.size)
-
-        // Auch ein gewaehltes Ziel, nach dem noch nichts hinausging.
-        tippe(compose.onAllNodes(hasText("Platz 3") and hasClickAction()).onLast())
-        zaehle("Neu: Platz 3 · Donnerstag, 29.10. · 16:00").assertCountEquals(1)
-        q.innen.belegung += PlatzAttrappe.SPERRE.copy(belegungId = "neu3", platzId = "p3", beginn = PlatzAttrappe.zeit(16 * 60), ende = PlatzAttrappe.zeit(17 * 60))
-        compose.runOnUiThread { m.vonHand() }
-        compose.waitForIdle()
-        warte(500)
-        zaehle("Neu: ").assertCountEquals(0)
-        knopf("Hierhin umsetzen").assertIsNotEnabled()
-        q.innen.belegung = q.innen.belegung.dropLast(1)
-        compose.runOnUiThread { m.vonHand() }
-        compose.waitForIdle()
-        warte(500)
-        zaehle("Neu: ").assertCountEquals(0)
-        knopf("Hierhin umsetzen").assertIsNotEnabled()
-        tippe(compose.onAllNodes(hasText("Platz 4") and hasClickAction()).onLast())
-        tippe("Hierhin umsetzen")
-        assertEquals(listOf(erstes, "p4 um 960"), q.ziele)
-
-        // Nach einem Nein zaehlt der neue Plan, auch wenn ihn gerade niemand meldet.
-        q.innen.belegung += PlatzAttrappe.SPERRE.copy(belegungId = "neu4", platzId = "p4", beginn = PlatzAttrappe.zeit(16 * 60), ende = PlatzAttrappe.zeit(17 * 60))
-        q.antworten.antworte(PlatzErgebnis(false, "Der Platz ist zu dieser Zeit belegt."))
-        warte(1_500)
-        zaehle("Neu: ").assertCountEquals(0)
-    }
-
-    /** Der Plan des anderen Tags steht nur im Blatt. Nach einem Fehler zaehlt der neue. */
-    @Test
-    fun auchAmAnderenTagIstEinVergebenesZielNichtGewaehlt() {
-        val q = Gehalten(PlatzAttrappe(platzrechte = true))
-        zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
-        tippe("Umsetzen")
-        tippe(freitag)
-        tippe("Hierhin umsetzen")
-        q.innen.andererTag = listOf(
-            PlatzAttrappe.SPERRE.copy(platzId = "p2", beginn = "2026-10-30T07:00:00Z", ende = "2026-10-30T20:00:00Z"),
-        )
-        val plan = CompletableDeferred<Unit>().also { q.innen.planWartet = it }
-        q.antworten.antworte(PlatzErgebnis(false, "Der Platz ist zu dieser Zeit belegt."))
-        warte(1_500)
-        knopf("Hierhin umsetzen").assertIsNotEnabled()
-        compose.runOnUiThread { plan.complete(Unit) }
-        compose.waitForIdle()
-        warte(1_500)
-        zaehle("Neu: ").assertCountEquals(0)
-        zaehle(NICHT_FREI).assertCountEquals(1)
-        knopf("Hierhin umsetzen").assertIsNotEnabled()
-        zaehle("Der Platz ist zu dieser Zeit belegt.").assertCountEquals(1)
-    }
-
-    /** Der erste steht in der Tagesleiste dahinter. */
-    private val freitag get() = compose.onAllNodes(hasContentDescription("Freitag, 30. Oktober") and hasClickAction())[1]
-
     /** "Doch nicht" verwirft. Sonst ginge die alte Endzeit beim naechsten Mal ungefragt mit hinaus. */
     @Test
     fun dochNichtVerwirftDieEingaben() {
@@ -854,19 +833,6 @@ class PlaetzeAblaufTest {
         tippe("Doch nicht")
         tippe("Sperrung bearbeiten")
         compose.onNodeWithContentDescription("Bis 21:00 Uhr").assertExists()
-    }
-
-    /** Dort ist vielleicht inzwischen belegt, was eben noch frei war. */
-    @Test
-    fun jederTippAufDenZieltagLaedtNeu() {
-        val q = Gehalten(PlatzAttrappe(platzrechte = true))
-        zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
-        tippe("Umsetzen")
-        val vorher = q.innen.tagesplanAufrufe
-        tippe(freitag)
-        assertEquals(vorher + 1, q.innen.tagesplanAufrufe)
-        tippe(freitag)
-        assertEquals(vorher + 2, q.innen.tagesplanAufrufe)
     }
 
     /** Vielleicht steht das Spiel schon bei den offenen: Dann reicht es nicht, den Schalter nur umzulegen. */

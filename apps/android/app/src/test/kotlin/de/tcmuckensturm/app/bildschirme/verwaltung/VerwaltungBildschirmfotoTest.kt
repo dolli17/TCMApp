@@ -10,10 +10,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -44,7 +53,7 @@ import org.robolectric.annotation.GraphicsMode
  * Roborazzi, Beispieldaten aus VerwaltungAttrappe), hell und dunkel.
  * Die Blaetter erscheinen ohne ModalBottomSheet (eigenes Fenster), als
  * Flaeche mit runden Ecken oben. Dazu: Tippen auf eine Sperrung fuehrt in
- * den Tab Plaetze, der Web-Hinweis oeffnet den Link je nach Rechten.
+ * den Tab Plaetze, und wer was sieht.
  * `./gradlew :app:recordRoborazziLokalDebug` schreibt die PNGs nach apps/android/docs.
  */
 @RunWith(AndroidJUnit4::class)
@@ -52,8 +61,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class VerwaltungBildschirmfotoTest {
     @get:Rule val compose = createComposeRule()
-
-    private val web: (String) -> String? = { "https://dev.tennisclub-muckensturm.de$it" }
 
     private fun modell(quelle: VerwaltungAttrappe = VerwaltungAttrappe(), ansicht: VerwaltungAnsicht = VerwaltungAnsicht.PLAETZE) =
         VerwaltungModell(quelle, uhr = { VerwaltungAttrappe.JETZT }).also {
@@ -72,8 +79,7 @@ class VerwaltungBildschirmfotoTest {
     private fun foto(name: String) = compose.onRoot().captureRoboImage("../docs/$name.png")
 
     @Composable
-    private fun Seite(m: VerwaltungModell, oeffnen: (String) -> Unit = {}) =
-        VerwaltungInhalt(m, webLink = web, oeffnen = oeffnen, glocke = { GlockeKnopf(1) {} })
+    private fun Seite(m: VerwaltungModell) = VerwaltungInhalt(m, glocke = { GlockeKnopf(1) {} })
 
     /** Das Blatt, wie es ueber der Seite liegt. */
     @Composable
@@ -175,20 +181,18 @@ class VerwaltungBildschirmfotoTest {
         assertEquals(VerwaltungBlatt.SerieAnlegen, m.blatt)
     }
 
+    /** In der App gibt es fuer alle mit Platzrechten dasselbe: Plaetze und Serien. Was sonst im Web steht, sagt ein Satz ohne Verweis. */
     @Test
-    fun webHinweisFuehrtJeNachRechten() {
-        val geoeffnet = mutableListOf<String>()
-        setze(dunkel = false) { Seite(modell(), oeffnen = { geoeffnet += it }) }
-        compose.onNode(hasText("Plätze & Serien am PC")).performClick()
-        assertEquals(listOf("https://dev.tennisclub-muckensturm.de/admin/plaetze"), geoeffnet)
-    }
-
-    @Test
-    fun webHinweisFuerAdmins() {
-        val geoeffnet = mutableListOf<String>()
-        setze(dunkel = false) { Seite(modell(VerwaltungAttrappe(admin = true)), oeffnen = { geoeffnet += it }) }
-        compose.onNode(hasText("Weitere Verwaltung am PC")).performClick()
-        assertEquals(listOf("https://dev.tennisclub-muckensturm.de/admin"), geoeffnet)
+    fun volleRechteUndPlatzwartSehenPlaetzeUndSerien() {
+        var admin by mutableStateOf(false)
+        setze(dunkel = false) { key(admin) { Seite(remember { modell(VerwaltungAttrappe(admin = admin)) }) } }
+        for (rechte in listOf(false, true)) {
+            admin = rechte
+            compose.waitForIdle()
+            val reiter = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
+            assertEquals(listOf("Plätze", "Serien"), reiter.map { it.config[SemanticsProperties.Text].joinToString() })
+            compose.onNode(hasText(VerwaltungLogik.webHinweis(volleRechte = rechte))).assertExists().assertHasNoClickAction()
+        }
     }
 
     // ---- Blaetter -----------------------------------------------------------------------

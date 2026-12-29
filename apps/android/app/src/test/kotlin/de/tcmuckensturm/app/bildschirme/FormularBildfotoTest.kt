@@ -75,7 +75,6 @@ class FormularBildfotoTest {
             Gruppe {
                 HakenZeile("Alle", true, {}, erste = true)
                 HakenZeile("Nur Absagen", false, {})
-                HakenZeile("Belegt", false, {}, aus = true)
             }
             Gruppe {
                 SchalterZeile("Mitspieler gesucht", true, {}, erste = true, beschreibung = "Dein Spiel erscheint unter „Offene Spiele“.")

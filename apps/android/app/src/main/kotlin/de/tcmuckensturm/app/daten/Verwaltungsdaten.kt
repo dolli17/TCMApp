@@ -102,7 +102,7 @@ private data class Anzahlen(
  * Supabase; die Bildschirmfotos und Tests nehmen eine Attrappe ohne Netz.
  */
 interface VerwaltungsQuelle {
-    /** ich() fuer den Namen oben und den Weg ins Web (admin). */
+    /** ich() fuer den Namen oben und den Hinweis aufs Web (admin). */
     suspend fun ich(): Ich?
 
     suspend fun laden(jetzt: Instant): VerwaltungsStand

@@ -297,10 +297,10 @@ object PlaetzeLogik {
 /**
  * Was das Blatt an einer bestehenden Belegung anbietet (VerwaltenInhalt).
  *
- * Drei Rollen an demselben Blatt: der Bucher verwaltet, wer Platzrechte hat,
- * verwaltet fremd, und wer nur eingeladen ist, kann ausschliesslich
- * mitspielen. Ab Spielbeginn bleibt nur, wer Platzrechte hat - so eng wie
- * die RPCs (bookingActions).
+ * Eine Buchung verwaltet nur, wer sie gebucht hat, und nur bis Spielbeginn;
+ * alle anderen koennen mitspielen oder sich austragen (bookingActions). Die
+ * Platzrechte zaehlen hier nur fuer Sperrungen und Serientermine: Fremde
+ * Buchungen verwaltet man im Web.
  */
 class Verwalten(
     b: TagesBelegung,
@@ -315,17 +315,13 @@ class Verwalten(
 
     val laeuftSchon: Boolean = (Zeit.datum(b.beginn) ?: Instant.MIN) <= jetzt
 
-    /** Stornieren und Mitspieler aendern */
+    /** Die eigene Buchung stornieren und ihre Mitspieler aendern, eine Sperrung aufheben oder einen Serientermin absagen */
     val darfVerwalten: Boolean
     val kannMitspielen: Boolean
 
-    /** Sich als Mitspieler austragen; wer die Buchung verwaltet, storniert stattdessen (wie im Web). */
+    /** Sich als Mitspieler austragen */
     val kannAustragen: Boolean
-    val kannUmsetzen: Boolean
     val kannSperreAendern: Boolean
-
-    /** Nur beim Storno einer fremden Buchung ist ein Grund Pflicht. */
-    val grundNoetig: Boolean
 
     /**
      * tagesplan verbirgt Bucher und Spieler (TCM-120, Einstellung "Namen in
@@ -340,22 +336,18 @@ class Verwalten(
     val untertitel: String
 
     init {
-        val ende = Zeit.datum(b.ende) ?: Instant.MIN
         val darf = Platzplan.bookingActions(
             startsAt = b.beginn,
             own = b.istEigene == true,
             joined = b.binDabei == true,
             partnerWanted = b.suchtMitspieler == true,
             free = b.frei,
-            managesCourts = darfPlaetze,
             now = jetzt,
         )
-        darfVerwalten = darf.cancel
+        darfVerwalten = if (nurStorno) darfPlaetze else darf.cancel
         kannMitspielen = darf.join
-        kannAustragen = darf.leave && !darf.cancel
-        kannUmsetzen = darfPlaetze && b.sorte == "buchung" && !serientermin && ende > jetzt
+        kannAustragen = darf.leave
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
-        grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"
         untertitel = when {
             serientermin -> "${Platzplan.nichtLeer(b.titel) ?: b.artName ?: ""} · Serientermin"
             nurStorno -> "Gesperrt · ${Platzplan.blockingLabel(b.titel, b.artName).kategorie}"

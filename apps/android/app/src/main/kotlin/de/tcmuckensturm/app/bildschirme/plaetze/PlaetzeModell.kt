@@ -22,7 +22,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.bildschirme.Knopfstand
-import de.tcmuckensturm.app.bildschirme.verwaltung.MitgliederLogik
+import de.tcmuckensturm.app.bildschirme.zuerstNachsehen
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
 import de.tcmuckensturm.app.daten.Buchungsregeln
@@ -435,7 +435,7 @@ class PlaetzeModell(
     }
 
     /** Der Plan, wie er jetzt ist. Null: Er laesst sich nicht laden, also ist nichts bewiesen. */
-    suspend fun nachsehen(tag: String): List<TagesBelegung>? = try {
+    private suspend fun nachsehen(tag: String): List<TagesBelegung>? = try {
         withTimeoutOrNull(NACHSEHEN) { quelle.tagesplan(tag) }
     } catch (e: CancellationException) {
         throw e
@@ -478,7 +478,7 @@ class PlaetzeModell(
         // Sonst hiesse es nach dem Schliessen "nicht mehr frei", obwohl dort vielleicht die eigene Buchung steht.
         auswahl = null
         nachladen()
-        return Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.ohneAntwort(vielleicht), ohneAntwort = true))
+        return Knopfstand.Gescheitert(zuerstNachsehen(vielleicht))
     }
 
     private suspend fun imPlan(id: String): TagesBelegung? = nachsehen(fenster?.tag ?: datum)?.firstOrNull { it.belegungId == id }
@@ -605,16 +605,6 @@ class PlaetzeModell(
     suspend fun sperreAufheben(id: String): Knopfstand =
         ausgang(quelle.hebeSperreAuf(id), "Die Sperrung ist vielleicht schon aufgehoben.")
 
-    suspend fun umsetzen(id: String, courtId: String, tag: String, minute: Int, grund: String): Knopfstand {
-        val dort = Markierung.Stelle(courtId, Zeit.berlinTime(tag, minute))
-        val was = listOf("umsetzen", id, dort, Platzplan.nichtLeer(grund))
-        val r = versuche(was, tag, { quelle.setzeUm(id, courtId, tag, minute, grund) }) { b, _ ->
-            b.belegungId == id && dort.trifft(b)
-        }
-        if (!r.ok && !r.ohneAntwort) nachladen()
-        return ausgang(r, "Die Buchung ist vielleicht schon umgesetzt.", Markierung.Buchung(id))
-    }
-
     /**
      * Sperren. Liegen Buchungen im Weg, kommt deren Zahl ueber `kollision`
      * zurueck, und der Knopf fragt nach ("1 Buchung verdraengen"). Das Ja gilt fuer den naechsten Versuch.
@@ -654,7 +644,4 @@ class PlaetzeModell(
         val r = quelle.aendereSperre(id, platzIds, Zeit.berlinTime(tag, von), Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
         return ausgang(r, "Die Änderung ist vielleicht schon gespeichert.", Markierung.Buchung(id), kollision)
     }
-
-    /** Belegung eines anderen Tages, fuer das Umsetzen dorthin. */
-    suspend fun tagesplan(tag: String): List<TagesBelegung> = quelle.tagesplan(tag)
 }

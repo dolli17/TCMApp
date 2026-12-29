@@ -101,8 +101,6 @@ class PlatzAttrappe(
 
     var belegung = listOf(EIGENE, TRAINING, FREMD, SUCHT, SPERRE, BELEGT)
 
-    /** Was an jedem anderen Tag im Plan steht. */
-    var andererTag = emptyList<TagesBelegung>()
     var kontingent = Kontingent(belegt = 1, erlaubt = 3)
 
     /** Der Filter des letzten create_booking bzw. set_partner_wanted. */
@@ -123,11 +121,10 @@ class PlatzAttrappe(
     /** Dasselbe mit dem Ja zum Verdraengen. */
     var verdraengAntwort: PlatzErgebnis? = null
 
-    /** Dasselbe fuer das Buchen, das Mitspielen, die Mitspieler und das Umsetzen. */
+    /** Dasselbe fuer das Buchen, das Mitspielen und die Mitspieler. */
     var buchAntwort: PlatzErgebnis? = null
     var beitretenAntwort: PlatzErgebnis? = null
     var speicherAntwort: PlatzErgebnis? = null
-    var umsetzAntwort: PlatzErgebnis? = null
 
     /** Das Stornieren scheitert: die Spielzeit hat begonnen. */
     var stornoAntwort = PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
@@ -149,7 +146,7 @@ class PlatzAttrappe(
     override suspend fun tagesplan(tag: String): List<TagesBelegung> {
         pruefe()
         tagesplanAufrufe++
-        val plan = if (tag == TAG) belegung else andererTag
+        val plan = if (tag == TAG) belegung else emptyList()
         planWartet?.await()
         return plan
     }
@@ -207,9 +204,6 @@ class PlatzAttrappe(
         letzterFilter = filter
         return ok("set_partner_wanted", belegungId, PlaetzeLogik.ausschreibText(gesucht, nurFilter))
     }
-
-    override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) =
-        umsetzAntwort ?: ok("move_booking", belegungId, "Die Buchung ist umgesetzt.")
 
     override suspend fun sperre(
         platzId: String,

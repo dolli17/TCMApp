@@ -14,7 +14,6 @@ import de.tcmuckensturm.kern.ArbeitsdienstStand
 import de.tcmuckensturm.kern.Benachrichtigungen
 import de.tcmuckensturm.kern.Benachrichtigungsdaten
 import de.tcmuckensturm.kern.Ich
-import de.tcmuckensturm.kern.BuchungsSlot
 import de.tcmuckensturm.kern.Getraenkekauf
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.PlanSlot
@@ -72,7 +71,7 @@ data class OffenesSpiel(
 /** Eine Belegung aus tagesplan (Home und Plaetze). */
 @Serializable
 data class TagesBelegung(
-    @SerialName("belegung_id") override val belegungId: String,
+    @SerialName("belegung_id") val belegungId: String,
     @SerialName("platz_id") override val platzId: String,
     override val beginn: String,
     override val ende: String,
@@ -93,7 +92,7 @@ data class TagesBelegung(
     @Serializable(ZahlOderText::class) @SerialName("suche_lk_von") val sucheLkVon: Double? = null,
     @Serializable(ZahlOderText::class) @SerialName("suche_lk_bis") val sucheLkBis: Double? = null,
     @SerialName("suche_fuer") val sucheFuer: String? = null,
-) : PlanSlot, BuchungsSlot {
+) : PlanSlot {
     /** Der aktuelle Filter der Mitspielersuche; ohne die Spalten keine Einschraenkung. */
     val suchfilter: Suchfilter get() = Suchfilter.aus(sucheLkVon, sucheLkBis, sucheFuer)
 }

@@ -3,7 +3,7 @@
  *
  * Wie Buchungsblatt.swift der iOS-App, als Bottom Sheet: dasselbe Blatt fuer
  * Buchen, Bearbeiten, Mitspielen, Stornieren und - abgesetzt unten - fuer
- * Sperren und Umsetzen mit Platzrechten. Nur Darstellung: ob gebucht werden
+ * Sperren mit Platzrechten. Nur Darstellung: ob gebucht werden
  * darf, entscheidet create_booking; die Startzeiten, die hier waehlbar sind,
  * kommen aus canStartAt, die Knoepfe aus bookingActions. Texte wortgleich mit
  * der Expo-App.
@@ -58,8 +58,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,12 +65,10 @@ import de.tcmuckensturm.app.R
 import de.tcmuckensturm.app.bildschirme.Vereinsbild
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -134,7 +130,6 @@ import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.bildschirme.eingabenStehen
 import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.Initialen
-import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.daten.info
@@ -147,7 +142,6 @@ import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -334,7 +328,7 @@ private fun Trenner() {
 // ---- Kopf ---------------------------------------------------------------------------------
 
 /**
- * Gross der Titel - die Uhrzeit, bei Umsetzen und Sperrung ein Wort -, daneben
+ * Gross der Titel - die Uhrzeit, bei einer Sperrung ein Wort -, daneben
  * die Marke ("Dein Spiel" gelb, "sucht 1" hellblau), darunter Platz und Tag,
  * rechts der runde Schliessen-Knopf.
  */
@@ -391,9 +385,6 @@ fun Warnkasten(text: String) {
 
 // ---- Wer spielt mit? ------------------------------------------------------------------------
 
-/** Die erste Zeile der Spieler: der Bucher (oder du). */
-private data class Kopfchip(val kuerzel: String, val name: String, val gelb: Boolean)
-
 /**
  * Mitspieler durch Tippen finden - rund 300 Mitglieder sind als Auswahlliste
  * am Telefon unbenutzbar. Das Suchfeld steht immer da; Gaeste kommen ueber
@@ -401,12 +392,12 @@ private data class Kopfchip(val kuerzel: String, val name: String, val gelb: Boo
  * Handlung sein.
  *
  * @param umfang wie viele mitspielen, aus der Buchungsart: "1 weitere Person"
- * @param bucher beim bestehenden Spiel der Bucher, darunter je Person eine Zeile; null beim
- *   Buchen: wie im Entwurf alle Plaetze als Kreise nebeneinander, freie gestrichelt mit +
+ * @param kreise beim Buchen wie im Entwurf alle Plaetze als Kreise nebeneinander, freie gestrichelt
+ *   mit +; sonst je Person eine Zeile, oben du
  */
 @Composable
 private fun Mitspieler(
-    bucher: Kopfchip?,
+    kreise: Boolean,
     verzeichnis: List<Mitglied>,
     mitglieder: List<String>,
     gaeste: List<String>,
@@ -419,7 +410,6 @@ private fun Mitspieler(
     aendern: ((Besetzung) -> Besetzung) -> Unit,
 ) {
     val f = TcmTheme.farben
-    val kreise = bucher == null
     val vorher = remember { mitglieder.toSet() }
     val gaesteVorher = remember { gaeste.size }
     var suche by remember { mutableStateOf("") }
@@ -478,9 +468,9 @@ private fun Mitspieler(
             AbschnittKopf("Spieler", zusatz = umfang.ifEmpty { null }, zusatzRechts = true, modifier = Modifier.padding(bottom = 8.dp))
         }
         // Beim Buchen zeigen die Kreise oben schon alle.
-        if (bucher != null) {
+        if (!kreise) {
             Column {
-                Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
+                Spielerzeile("", "Du", du = true)
                 for (mg in personen) {
                     key(mg.id) {
                         Spielerzeile(
@@ -720,7 +710,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
 
         // Sich selbst mitzunehmen weist die Datenbank ab - der Bucher zaehlt ohnehin mit.
         Mitspieler(
-            bucher = null,
+            kreise = true,
             verzeichnis = m.verzeichnis.filter { it.id != m.meineId },
             mitglieder = mitglieder,
             gaeste = gaeste,
@@ -1023,31 +1013,16 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
     var mitglieder by blatt.merken("mitglieder") { vorher }
     var gaeste by blatt.merken("gaeste") { vorherGaeste }
     var stornoOffen by blatt.merken("stornoOffen") { false }
-    var umsetzOffen by blatt.merken("umsetzOffen") { false }
     var bearbeitenOffen by blatt.merken("bearbeitenOffen") { false }
     var grund by blatt.merken("grund") { "" }
-    val jetzt = k.jetzt
 
-    val v = Verwalten(b, m.darfPlaetze, jetzt)
+    val v = Verwalten(b, m.darfPlaetze, k.jetzt)
     val art = m.arten.firstOrNull { it.schluessel == b.artSchluessel }
     val maxWeitere = maxOf((art?.maxSpieler ?: 4) - 1, 0)
     val geaendert = mitglieder.sorted() != vorher.sorted() || gaeste.sorted() != vorherGaeste.sorted()
-    val bucher = Kopfchip(
-        Initialen.ausName(b.bucherName),
-        if (b.istEigene == true) "Du" else (b.bucherName ?: "Bucher"),
-        gelb = b.istEigene == true,
-    )
-
     val zeit = "${Zeit.minutesToTime(Zeit.minutesOf(b.beginn))} – ${Zeit.minutesToTime(Zeit.minutesOf(b.ende))}"
 
-    // Umsetzen und Sperrung bearbeiten sind eigene Ansichten des Blatts.
-    if (umsetzOffen && v.kannUmsetzen) {
-        UmsetzAnsicht(m, b, tag, jetzt, "$kicker · $zeit", k) {
-            blatt.vergessen("umsetzen")
-            umsetzOffen = false
-        }
-        return
-    }
+    // Sperrung bearbeiten ist eine eigene Ansicht des Blatts.
     if (bearbeitenOffen && v.kannSperreAendern) {
         SperreBearbeiten(m, b, tag, "$kicker · $zeit", k) {
             blatt.vergessen("sperre")
@@ -1108,7 +1083,6 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                                     v.stornoText(bestaetigen = true),
                                     breite,
                                     rot = true,
-                                    gesperrt = v.grundNoetig && grund.isBlank(),
                                     bild = bild,
                                 ) {
                                     k.senden("storno") {
@@ -1137,16 +1111,15 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             Infozeile(v.untertitel)
             Verwalten.suchtText(b)?.let { MarkeKlein(it) }
             if (v.nurStorno && !v.serientermin) Platzplan.blockingLabel(b.titel, b.artName).grund?.let { Leise(it) }
-            if (m.darfPlaetze && b.istEigene != true && !v.nurStorno) Leise("Du bearbeitest eine fremde Buchung mit Platzrechten.")
             if (v.nurStorno && !v.serientermin && b.artSchluessel == "platzpflege") {
                 Vereinsbild(R.drawable.tcm_pflege, Modifier.clip(RoundedCornerShape(16.dp)), format = 3.5f)
             }
-            if (v.laeuftSchon && !v.nurStorno) Leise("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.")
+            if (v.laeuftSchon && !v.nurStorno) Leise("Die Spielzeit läuft bereits, ändern geht nicht mehr.")
         }
 
         if (!v.nurStorno && v.darfVerwalten) {
             Mitspieler(
-                bucher = bucher,
+                kreise = false,
                 verzeichnis = m.verzeichnis.filter { it.id != b.bucherId },
                 mitglieder = mitglieder,
                 gaeste = gaeste,
@@ -1164,7 +1137,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         // Ohne Namen (TCM-120) keine Spielerliste: leere Felder heissen nicht, dass niemand spielt.
         if (!v.nurStorno && !v.darfVerwalten && !v.namenVerborgen) {
             // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
-            val leute = (listOf(b.bucherName ?: "") + b.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
+            val leute = (listOf(b.bucherName ?: "") + b.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }
             Column {
                 AbschnittKopf(
                     "Spieler",
@@ -1176,8 +1149,9 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     Modifier.randlos(BlattRand).horizontalScroll(rememberScrollState()).padding(horizontal = BlattRand, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    for (n in leute) {
-                        val du = b.istEigene == true && n == b.bucherName
+                    leute.forEachIndexed { i, n ->
+                        // Vorn steht, wer gebucht hat. Weiter hinten kann jemand genauso heissen.
+                        val du = b.istEigene == true && i == 0
                         SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, if (du) "" else Initialen.ausName(n), n.substringBefore(" "))
                     }
                     repeat(maxOf(b.frei ?: 0, 0)) { SpielerKreis(KreisArt.FREI, name = "frei") }
@@ -1216,9 +1190,6 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             if (speichernOffen) Leise("Speichere zuerst die Mitspieler. Danach kannst du die Suche ändern.") else Ausschreiben(m, b, k)
         }
 
-        // Umsetzen ist die Ausnahme, wenn ein Platz ausfaellt: eine Zeile, die in die eigene Ansicht fuehrt.
-        if (v.kannUmsetzen && !stornoOffen && !speichernOffen) Verweiszeile("Umsetzen", vorgang.tipp { umsetzOffen = true })
-
         if (v.darfVerwalten && stornoOffen && v.grundFeld) {
             Gruppe(flaeche = TcmTheme.farben.chip) {
                 FeldZeile(
@@ -1226,11 +1197,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     grund,
                     vorgang.eingabe { grund = it },
                     erste = true,
-                    platzhalter = when {
-                        v.serientermin -> "z. B. Ferien"
-                        v.grundNoetig -> "Erforderlich"
-                        else -> "Freiwillig"
-                    },
+                    platzhalter = if (v.serientermin) "z. B. Ferien" else "Freiwillig",
                 )
             }
             if (!v.serientermin) GruppenFuss("Der Grund steht in der Nachricht an die Betroffenen.")
@@ -1245,28 +1212,6 @@ private fun Infozeile(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(Symbol.tennisball, contentDescription = null, tint = f.ink2, modifier = Modifier.size(18.dp))
         Text(text, style = Entwurf.schrift(15.sp, FontWeight.Medium), color = f.ink2)
-    }
-}
-
-/** Eine Zeile, die weiterfuehrt: Symbol im hellblauen Kreis, Titel, Pfeil. */
-@Composable
-private fun Verweiszeile(titel: String, aktion: () -> Unit) {
-    val f = TcmTheme.farben
-    val form = RoundedCornerShape(16.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clip(form)
-            .background(f.blueSoft)
-            .clickable(role = Role.Button, onClick = aktion)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Icon(Symbol.tauschen, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(22.dp))
-        Text(titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.blueInk, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -1409,177 +1354,4 @@ private fun Zeitschritt(name: String, minute: Int, schritt: Int, min: Int, max: 
         mehr = { wert(minute + schritt) },
         modifier = modifier,
     )
-}
-
-// ---- Umsetzen -----------------------------------------------------------------------------
-
-/**
- * Wohin mit der Buchung? Eine eigene Ansicht des Blatts (Entwurf "blatt-umsetzen"): Tag, Platz und Beginn. Was waehlbar ist, rechnet
- * umsetzZiele aus der Belegung des Zieltags; fuer einen anderen Tag wird
- * day_schedule nachgeladen. Eine laufende Buchung wechselt nur den Platz.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ColumnScope.UmsetzAnsicht(
-    m: PlaetzeModell,
-    b: TagesBelegung,
-    planTag: String,
-    jetzt: Instant,
-    kicker: String,
-    k: Knoepfe,
-    zurueck: () -> Unit,
-) {
-    val f = TcmTheme.farben
-    val v = k.vorgang
-    var tag by k.blatt.merken("umsetzen.tag") { planTag }
-    var andererTag by k.blatt.merken<Pair<String, List<TagesBelegung>>?>("umsetzen.andererTag") { null }
-    var ladeFehler by k.blatt.merken<String?>("umsetzen.ladeFehler") { null }
-    var platzWahl by k.blatt.merken<String?>("umsetzen.platz") { null }
-    var minuteWahl by k.blatt.merken<Int?>("umsetzen.minute") { null }
-    var gewaehltFuer by k.blatt.merken<String?>("umsetzen.gewaehltFuer") { null }
-    var grund by k.blatt.merken("umsetzen.grund") { "" }
-
-    // Nur der letzte Tag zaehlt, wenn schnell durch die Tage getippt wird. Jeder Tipp laedt neu, auch auf denselben.
-    LaunchedEffect(tag, andererTag == null, ladeFehler == null) {
-        if (tag == planTag || ladeFehler != null || andererTag?.first == tag) return@LaunchedEffect
-        try {
-            andererTag = tag to m.tagesplan(tag)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            ladeFehler = Meldung.aus(e).text
-        }
-    }
-
-    val laeuftSchon = (Zeit.datum(b.beginn) ?: Instant.MIN) <= jetzt
-    // Bis zum Wechsel steht das gewaehlte Ziel da, auch wenn dahinter schon neu geladen ist.
-    val belegung = k.blatt.fest(
-        when {
-            tag == planTag -> m.belegung
-            andererTag?.first == tag -> andererTag?.second
-            else -> null
-        },
-    )
-    val ziele = belegung?.let {
-        Platzplan.umsetzZiele(b, tag, m.plaetze.map { p -> p.id }, m.oeffnung, m.schluss, m.raster, it, jetzt)
-    }.orEmpty()
-    val eigeneMinute = Zeit.minutesOf(b.beginn)
-    fun zeitenAuf(platzId: String?) = ziele.filter { it.courtId == platzId }.map { it.minute }
-    fun beginnAuf(platzId: String?) = zeitenAuf(platzId).let { frei -> listOf(minuteWahl, eigeneMinute).firstOrNull { it in frei } ?: frei.firstOrNull() }
-    fun waehle(platzId: String, um: Int?) {
-        platzWahl = platzId
-        minuteWahl = um
-        gewaehltFuer = tag
-    }
-    // Vorgewaehlt wird ein anderer Platz zur selben Zeit. Was man gewaehlt oder gesendet hat, wechselt aber nie von
-    // selbst: Ist es nicht mehr frei, waehlt man neu.
-    val vergeben = gewaehltFuer == tag && ziele.none { it.courtId == platzWahl && it.minute == minuteWahl }
-    LaunchedEffect(vergeben, belegung == null) { if (vergeben && belegung != null) platzWahl = null }
-    val mitZiel = m.plaetze.filter { p -> ziele.any { it.courtId == p.id } }
-    val platz = if (vergeben) null else mitZiel.firstOrNull { it.id == platzWahl } ?: mitZiel.firstOrNull { it.id != b.platzId } ?: mitZiel.firstOrNull()
-    val minute = beginnAuf(platz?.id)
-    val dauer = Zeit.minutesOf(b.ende) - eigeneMinute
-    val grundNoetig = b.istEigene != true
-    val bereit = platz != null && minute != null && !(grundNoetig && grund.isBlank())
-    // Der Tag der Buchung steht immer zur Wahl.
-    val tage = (listOf(planTag) + m.tage).toSet().filter { it >= Zeit.berlinDay(jetzt) }.sorted()
-
-    Geruest(
-        k,
-        fuss = {
-            KnopfGruppe(k.von("umsetzen"), inLeiste = true, meldungen = k.meldungen) { bild ->
-                NebeneinanderOderUntereinander { breite ->
-                    Hauptknopf("Hierhin umsetzen", breite, gesperrt = !bereit, bild = bild) {
-                        if (platz != null && minute != null) {
-                            waehle(platz.id, minute)
-                            k.senden("umsetzen") {
-                                m.umsetzen(b.belegungId, platz.id, tag, minute, grund).also {
-                                    // Vielleicht scheiterte es, weil dort jetzt belegt ist. Den Buchungstag laedt der Tab.
-                                    if (it is Knopfstand.Gescheitert && tag != planTag) m.nachsehen(tag)?.let { neu -> andererTag = tag to neu }
-                                }
-                            }
-                        }
-                    }
-                    Nebenknopf("Doch nicht", breite, aktion = v.tipp(zurueck))
-                }
-            }
-        },
-        kopf = { PlatzBlattKopf(kicker, "Umsetzen", k.blatt) },
-    ) {
-        if (laeuftSchon) {
-            Leise("Die Buchung läuft schon – sie kann nur noch den Platz wechseln.")
-        } else {
-            Column {
-                Feldname("Tag")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(tage) { t ->
-                        TagKachel(t, aktiv = t == tag, aktion = v.tipp {
-                            tag = t
-                            andererTag = null
-                            ladeFehler = null
-                        })
-                    }
-                }
-            }
-        }
-
-        when {
-            ladeFehler != null -> Text(ladeFehler!!, style = TcmSchrift.text(Schrift.gewichtMittel, 14.sp), color = f.redInk)
-            belegung == null -> Leise("Belegung wird geladen …")
-            ziele.isEmpty() -> Leise("An diesem Tag ist kein Platz frei, auf den die Buchung passt.")
-            else -> {
-                Column {
-                    GruppenKopf("Platz")
-                    Gruppe(flaeche = TcmTheme.farben.chip) {
-                        m.plaetze.forEachIndexed { i, p ->
-                            HakenZeile(
-                                p.name ?: p.kurzname ?: "",
-                                p.id == platz?.id,
-                                v.tipp { waehle(p.id, beginnAuf(p.id)) },
-                                erste = i == 0,
-                                aus = p !in mitZiel,
-                            )
-                        }
-                    }
-                }
-                if (platz != null) Gruppe(flaeche = TcmTheme.farben.chip) {
-                    val zeiten = zeitenAuf(platz.id).map { it to Zeit.minutesToTime(it) }
-                    AuswahlZeile("Beginn", zeiten, minute, v.eingabe { waehle(platz.id, it) }, erste = true)
-                }
-            }
-        }
-
-        Gruppe(flaeche = TcmTheme.farben.chip) {
-            FeldZeile(
-                "Grund",
-                grund,
-                v.eingabe { grund = it },
-                erste = true,
-                platzhalter = if (grundNoetig) "z. B. Platz 3 steht unter Wasser" else "Freiwillig",
-                bedienName = "Grund fürs Umsetzen",
-            )
-        }
-
-        if (vergeben && ziele.isNotEmpty()) Leise(NICHT_FREI)
-        // Was nach dem Umsetzen gilt, als Karte ueber dem Fuss.
-        if (platz != null && minute != null) {
-            val form = RoundedCornerShape(Radius.karte)
-            Row(
-                Modifier.fillMaxWidth().background(f.surf2, form).border(1.dp, f.line, form).padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(Modifier.size(44.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
-                }
-                Text(
-                    "Neu: ${platz.name ?: ""} · ${PlaetzeLogik.tagText(tag)} · ${Zeit.minutesToTime(minute)}–" +
-                        "${Zeit.minutesToTime(minute + dauer)} Uhr. Bucher und Mitspieler werden benachrichtigt.",
-                    style = TcmSchrift.text(Schrift.gewichtMittel, 14.5.sp),
-                    color = f.ink,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
 }

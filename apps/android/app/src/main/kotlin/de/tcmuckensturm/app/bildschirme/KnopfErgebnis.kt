@@ -169,6 +169,10 @@ class Knopffehler(
     var ohneAntwort by mutableStateOf(ohneAntwort)
 }
 
+/** Ohne Antwort, und ein zweiter Versuch koennte doppelt wirken: erst nachsehen. */
+fun zuerstNachsehen(vielleicht: String) =
+    Knopffehler("Keine Antwort erhalten. $vielleicht Schließe das Blatt, lade neu und sieh zuerst nach.", ohneAntwort = true)
+
 @Immutable
 sealed interface Knopfstand {
     data object Ruhe : Knopfstand

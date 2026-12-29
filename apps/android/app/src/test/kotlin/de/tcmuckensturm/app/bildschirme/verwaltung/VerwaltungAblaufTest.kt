@@ -1,13 +1,10 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.toPixelMap
@@ -21,30 +18,23 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.daten.Meldung
-import de.tcmuckensturm.app.daten.MitgliederQuelle
 import de.tcmuckensturm.app.daten.PlatzErgebnis
-import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.VerwaltungsQuelle
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -606,29 +596,6 @@ class VerwaltungAblaufTest {
         compose.onNode(hasContentDescription("Titel")).assertTextContains("Training Herren 60")
     }
 
-    @Test
-    fun gleichWiederGeoeffnetWartetDieStaffelAufDenNeuenStand() {
-        val q = MitgliederAttrappe()
-        val m = BeitragsartenModell(q)
-        runBlocking { m.laden() }
-        zeige(m::melden) { StaffelBlatt(m, m.stand!!.first(), it) }
-        schreibe("Anteil in Prozent, Zeile 1", "40")
-        val halten = CompletableDeferred<Unit>().also { q.ladenHalten = it }
-        q.arten = q.arten.map { a -> if (a.id != m.stand!!.first().id) a else a.copy(staffel = MitgliederAttrappe.staffel(40)) }
-        tippe("Speichern")
-        warte(700)
-        assertEquals(1, zu)
-
-        offen = true
-        compose.waitForIdle()
-        warte(64)
-        compose.onNode(hasContentDescription("Anteil in Prozent, Zeile 1")).assertDoesNotExist()
-        halten.complete(Unit)
-        compose.waitForIdle()
-        warte(64)
-        compose.onNode(hasContentDescription("Anteil in Prozent, Zeile 1")).assertTextContains("40")
-    }
-
     /** Wie beim Sperren: Die Zahl gilt der geprueften Eingabe. */
     @Test
     fun eineSpaeteEingabeNimmtAuchBeiDerSerieDieRueckfrageWeg() {
@@ -670,264 +637,7 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText("Übernehmen").assertExists()
     }
 
-    @Test
-    fun beimSendenOeffnetSichKeinMonat() {
-        val q = MitgliederAttrappe(schreibfehler = "Dazu fehlt dir die Berechtigung.")
-        val m = BeitragsartenModell(q)
-        runBlocking { m.laden() }
-        zeige(m::melden) { StaffelBlatt(m, m.stand!!.first(), it) }
-        schreibe("Anteil in Prozent, Zeile 1", "40")
-        val halten = CompletableDeferred<Unit>()
-        q.schreibenHalten = halten
-        tippe("Speichern")
-        val monat = compose.onNode(hasContentDescription("bis Monat"))
-        tippe(monat)
-        compose.onNodeWithText("März").assertDoesNotExist()
-        halten.complete(Unit)
-        compose.waitForIdle()
-        warte(1_500)
-        tippe(monat)
-        compose.onNodeWithText("März").assertExists()
-    }
-
-    // ---- Zahlung zuruecknehmen --------------------------------------------------------------
-
-    private fun zeigeForderung(quelle: MitgliederQuelle): ForderungModell {
-        val m = ForderungModell(quelle, "f-1")
-        runBlocking { m.laden() }
-        compose.setContent {
-            var gemeint by remember { mutableStateOf<Ruecknahme?>(null) }
-            TcmTheme(dunkel = false) {
-                Column {
-                    ForderungAnsicht(m, VerwaltungWege()) { gemeint = it }
-                    gemeint?.let { ZuruecknehmenBlatt(m, it, rememberBlatt(m::melden) { zu++ }) }
-                }
-            }
-        }
-        compose.mainClock.autoAdvance = false
-        return m
-    }
-
-    /** Zwischen dem Tipp und dem ersten Bild des Blatts kommt eine andere Buchung an: Gemeint war die, die dastand. */
-    @Test
-    fun zurueckGehtDieZahlungDieBeimTippDastand() {
-        val q = MitgliederAttrappe()
-        val m = zeigeForderung(q)
-        knopf("Zahlung zurücknehmen").performSemanticsAction(SemanticsActions.OnClick)
-        q.zahlungsNachtrag = "-neu"
-        compose.runOnUiThread { runBlocking { m.laden() } }
-        assertEquals("z-f-1-neu", m.stand?.ruecknehmbareZahlungId)
-        compose.waitForIdle()
-        warte(64)
-        schreibe("Grund", "Doppelt")
-        tippe(compose.onAllNodes(hasText("Zahlung zurücknehmen") and hasClickAction()).onLast())
-        assertEquals(listOf("zuruecknehmen f-1 z-f-1 Doppelt"), q.aufrufe)
-    }
-
-    /** Ohne Kennung naehme die Datenbank irgendeine Zahlung zurueck. */
-    @Test
-    fun ohneKennungLaesstSichNichtsZuruecknehmen() {
-        val q = MitgliederAttrappe()
-        zeigeForderung(object : MitgliederQuelle by q {
-            override suspend fun forderung(id: String) = q.forderung(id).copy(ruecknehmbareZahlungId = null)
-        })
-        knopf("Zahlung zurücknehmen").assertDoesNotExist()
-    }
-
-    // ---- Neue Fassung -----------------------------------------------------------------------
-
-    private fun fassung(q: MitgliederAttrappe): RechtstexteModell {
-        val m = RechtstexteModell(q)
-        runBlocking { m.laden() }
-        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, b) }
-        schreibe("Titel", "Satzung 2027")
-        veroeffentliche()
-        return m
-    }
-
-    private fun veroeffentliche() {
-        tippe("Veröffentlichen")
-        bestaetige()
-    }
-
-    /** In der Rueckfrage, die denselben Namen hat wie der Knopf. */
-    private fun bestaetige() {
-        tippe(compose.onAllNodes(hasText("Veröffentlichen") and hasClickAction()).onLast())
-        warte(1_500)
-    }
-
-    private fun ankommen(q: MitgliederAttrappe) {
-        val vorher = q.fassungen.first { it.code == "satzung" }
-        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
-    }
-
-    /** Eine zweite Fassung mit demselben Text darf nicht entstehen: Der naechste Versuch sieht zuerst nach. */
-    @Test
-    fun neueFassungOhneAntwortSiehtZuerstNach() {
-        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
-        q.ohneAntwort = true
-        val m = fassung(q)
-        assertEquals(1, q.aufrufe.size)
-        compose.onNodeWithText(MitgliederLogik.FASSUNG_OFFEN).assertExists()
-        assertEquals(0, zu)
-
-        // Sie war doch angekommen.
-        ankommen(q)
-        veroeffentliche()
-        assertEquals("nichts noch einmal gesendet", 1, q.aufrufe.size)
-        assertEquals(1, zu)
-        compose.waitForIdle()
-        assertTrue(m.stand!!.first { it.code == "satzung" }.aktiv?.titel == "Satzung 2027")
-    }
-
-    /** Android beendet die App, waehrend die Antwort aussteht. Die Eingaben kommen wieder, also auch das Wissen um den Versuch. */
-    @Test
-    fun neueFassungSiehtAuchNachDemProzessendeZuerstNach() {
-        val q = MitgliederAttrappe()
-        val m = RechtstexteModell(object : MitgliederQuelle by q {
-            override suspend fun rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String): Schreibergebnis<Unit> {
-                q.rechtstextAnlegen(code, titel, text, giltFuer)
-                awaitCancellation()
-            }
-        })
-        runBlocking { m.laden() }
-        val gruppe = m.stand!!.first { it.code == "satzung" }
-        val neustart = StateRestorationTester(compose)
-        var halter by mutableStateOf(Halter())
-        neustart.setContent {
-            CompositionLocalProvider(LocalViewModelStoreOwner provides halter) {
-                TcmTheme(dunkel = false) { FassungBlatt(m, gruppe, FassungArt.NEU, rememberBlatt(m::melden) { zu++ }) }
-            }
-        }
-        compose.waitForIdle()
-        compose.mainClock.autoAdvance = false
-        schreibe("Titel", "Satzung 2027")
-        veroeffentliche()
-        assertEquals(1, q.aufrufe.size)
-
-        ankommen(q)
-        compose.mainClock.autoAdvance = true
-        halter = Halter()
-        neustart.emulateSavedInstanceStateRestore()
-        compose.waitForIdle()
-        compose.mainClock.autoAdvance = false
-        compose.onNode(hasContentDescription("Titel")).assertTextContains("Satzung 2027")
-        veroeffentliche()
-        assertEquals(1, q.aufrufe.size)
-        assertEquals(1, zu)
-    }
-
-    private class Halter : ViewModelStoreOwner {
-        override val viewModelStore = ViewModelStore()
-    }
-
-    /** Sie steht nicht da: Dann geht sie nach der Rueckfrage noch einmal hinaus. */
-    @Test
-    fun neueFassungNichtAngekommenGehtNochEinmalHinaus() {
-        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
-        q.ohneAntwort = true
-        fassung(q)
-        tippe("Veröffentlichen")
-        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertExists()
-        assertEquals(1, q.aufrufe.size)
-        bestaetige()
-        assertEquals(2, q.aufrufe.size)
-        assertEquals(0, zu)
-    }
-
-    /** Der erste Versuch kommt erst an, waehrend die Rueckfrage zum zweiten offen ist: Nachgesehen wird danach. */
-    @Test
-    fun neueFassungKommtWaehrendDerRueckfrageAn() {
-        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
-        q.ohneAntwort = true
-        fassung(q)
-        tippe("Veröffentlichen")
-        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertExists()
-        ankommen(q)
-        bestaetige()
-        assertEquals("keine zweite Fassung", 1, q.aufrufe.size)
-        assertEquals(1, zu)
-    }
-
-    /** Weder Antwort noch neuer Stand, das Blatt geht zu und wieder auf: Auch dann sieht der naechste Versuch zuerst nach. */
-    @Test
-    fun neueFassungSiehtAuchImNeuenBlattZuerstNach() {
-        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
-        q.ohneAntwort = true
-        val m = RechtstexteModell(q)
-        runBlocking { m.laden() }
-        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, b) }
-        schreibe("Titel", "Satzung 2027")
-        val halten = CompletableDeferred<Unit>().also { q.schreibenHalten = it }
-        veroeffentliche()
-        q.ladefehler = KEIN_NETZ
-        halten.complete(Unit)
-        compose.waitForIdle()
-        warte(1_500)
-        compose.onNodeWithText(MitgliederLogik.FASSUNG_OFFEN).assertExists()
-        assertEquals(1, q.aufrufe.size)
-        tippe(compose.onNode(hasContentDescription("Schließen")))
-        tippe("Verwerfen")
-        warte(500)
-        assertEquals(1, zu)
-
-        offen = true
-        compose.waitForIdle()
-        warte(64)
-        schreibe("Titel", "Satzung 2027")
-        veroeffentliche()
-        // Der Stand ist unbekannt: Es wird nichts gesendet.
-        compose.onNodeWithText(KEIN_NETZ).assertExists()
-        assertEquals(1, q.aufrufe.size)
-
-        q.ladefehler = null
-        ankommen(q)
-        veroeffentliche()
-        assertEquals("keine zweite Fassung", 1, q.aufrufe.size)
-        assertEquals(2, zu)
-    }
-
-    /** Zwischen Rueckfrage und Senden gilt eine andere Fassung: Erst die naechste Rueckfrage nennt sie, dann geht es. */
-    @Test
-    fun neueFassungNenntWasSieErsetzt() {
-        val q = MitgliederAttrappe()
-        val m = RechtstexteModell(q)
-        runBlocking { m.laden() }
-        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, b) }
-        val vorher = q.fassungen.filter { it.code == "satzung" }.maxOf { it.fassung }
-        schreibe("Titel", "Satzung 2027")
-        tippe("Veröffentlichen")
-        compose.onNodeWithText("Sie ersetzt sofort Fassung $vorher.").assertExists()
-        ankommen(q)
-        q.fassungen = q.fassungen.map { if (it.id == "r-neu") it.copy(titel = "Von jemand anderem") else it }
-        // Auch wenn dahinter neu geladen wird, gilt die Frage weiter dem, was sie nennt.
-        runBlocking { m.laden() }
-        warte(64)
-        compose.onNodeWithText("Sie ersetzt sofort Fassung $vorher.").assertExists()
-        bestaetige()
-        compose.onNodeWithText(MitgliederLogik.fassungNeuer(vorher + 1)).assertExists()
-        assertEquals(0, q.aufrufe.size)
-        tippe("Veröffentlichen")
-        compose.onNodeWithText("Sie ersetzt sofort Fassung ${vorher + 1}.").assertExists()
-        bestaetige()
-        assertEquals(1, q.aufrufe.size)
-        assertEquals(1, zu)
-    }
-
-    /** Der Tipp auf den Knopf kommt vor dem naechsten Bild: Abgeschickt wird trotzdem, was im Feld steht. */
-    @Test
-    fun derLetzteBuchstabeKommtMitBeimBearbeiten() {
-        val q = MitgliederAttrappe()
-        val m = RechtstexteModell(q)
-        runBlocking { m.laden() }
-        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, b) }
-        schreibe("Titel", "Datenschut")
-        compose.onNode(hasContentDescription("Titel")).performTextReplacement("Datenschutz neu")
-        tippe("Speichern")
-        assertEquals("aendern r-datenschutz-1 1 Datenschutz neu", q.aufrufe.single())
-    }
-
-    /** Dasselbe bei der Serie: Eine Eingabe nach der Vorschau macht sie sofort ungueltig, nicht erst mit dem naechsten Bild. */
+    /** Eine Eingabe nach der Vorschau macht sie sofort ungueltig, nicht erst mit dem naechsten Bild. */
     @Test
     fun eineSpaeteEingabeLegtOhneVorschauNichtsAn() {
         val q = Gehalten(VerwaltungAttrappe())
