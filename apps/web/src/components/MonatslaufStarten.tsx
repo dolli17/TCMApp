@@ -37,7 +37,7 @@ export function MonatslaufStarten({ stand }: {
               type="button" className="knopf haupt" disabled={laeuft}
               onClick={() => abschicken(() => mitNeuemStand(
                 monatslaufStarten(),
-                "Der Monatslauf kann trotzdem durch sein. Ein zweiter holt nur nach, was noch fehlt.",
+                "Der Monatslauf kann trotzdem durch sein. Ein zweiter bucht nichts doppelt.",
                 false,
               ), zu, undToast(zu))}
             >

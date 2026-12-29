@@ -951,7 +951,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await expect(erzeugen).toBeVisible();
     await expect(hinweis).toBeVisible();
     expect(await lage(erzeugen)).toEqual(vorher);
-    await expect(toast(page)).toHaveCount(0);
+    expect(await toast(page).count()).toBe(0); // nicht warten: Ein Erfolg ginge nach 4 s von selbst
     await haken.weiter();
     await expect(karte).toContainText("ist alles berechnet");
     await expect(hinweis).toHaveCount(0);
@@ -977,7 +977,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await nochmal.click();
     nachziehen(); // jemand anderes ist schneller
     await erzeugen.click();
-    await expect(toast(page)).toHaveText("Es gab nichts Neues zu berechnen.");
+    await expect(toast(page)).toHaveText("Es wurde keine neue Forderung erzeugt.");
     await fertig();
 
     fehlt(mitglieder[0]!);
@@ -1093,21 +1093,21 @@ test.describe("Knopf: Haken bei den Läufen", () => {
       await aktion.antworte();
       await haken.steht();
       await expect(frage).toBeVisible();
-      await expect(toast(page)).toHaveCount(0);
+      expect(await toast(page).count()).toBe(0);
       await haken.weiter();
       await expect(frage).toHaveCount(0);
       await expect(toast(page)).toHaveText(MONATSLAUF);
       expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
+    });
 
-      // Wer die Rückfrage beim Senden schließt, liest das Ergebnis auf der Seite.
+    test("wer die Rückfrage beim Senden schließt, liest das Ergebnis auf der Seite", async ({ page }) => {
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
       await ausloeser.click();
       await k.click();
       await aktion.unterwegs();
       await page.keyboard.press("Escape");
       await expect(frage).toHaveCount(0);
       await expect(ausloeser).toBeDisabled();
-      await toast(page).click();
-      await expect(toast(page)).toHaveCount(0);
       await aktion.antworte();
       await expect(toast(page)).toHaveText(MONATSLAUF);
       await expect(ausloeser).toBeEnabled();
@@ -1129,7 +1129,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
         await ausloeser.click();
         await k.click();
         await expect(frage).toHaveCount(0);
-        await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Ein zweiter holt nur nach, was noch fehlt.");
+        await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Ein zweiter bucht nichts doppelt.");
         expect(erzeugt()).toBe(`1 über ${preis}`);
         await toast(page).click();
         await expect(toast(page)).toHaveCount(0);

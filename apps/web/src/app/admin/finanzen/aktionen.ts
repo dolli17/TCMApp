@@ -160,7 +160,7 @@ export async function beitraegeNachziehen(angekuendigt: { anzahl: number; summe_
   // Null erzeugte Forderungen ist kein Fehler, sondern der Normalfall beim
   // zweiten Klick. Die Meldung sagt das, statt schweigend Erfolg zu melden.
   const neu = erzeugt === 0
-    ? "Es gab nichts Neues zu berechnen."
+    ? "Es wurde keine neue Forderung erzeugt."
     : `${anzahl(erzeugt, "Forderung", "Forderungen")} über ${formatCents(summe_cent)} erzeugt.`;
   return {
     ok: true,
@@ -179,7 +179,7 @@ export async function beitraegeNachziehen(angekuendigt: { anzahl: number; summe_
 export async function monatslaufStarten(): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error, status } = await supabase.rpc("monatslauf_jetzt");
-  // Sie gibt nichts zurück: Dass sie durch ist, sagt nur der Status 204.
+  // Sie gibt nichts zurück: Der Status 204 ist der einzige Beleg, dass sie durch ist.
   if (error || status !== 204) return absage(error);
   frisch();
   revalidatePath("/verein/getraenke");
