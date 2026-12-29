@@ -301,6 +301,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         await tippeNochmal()
         await erreicht("Grund") { self.buehne.enthaelt(OnboardingLogik.mandatInzwischen) }
         XCTAssertEqual(mandate, 2)
+        XCTAssertEqual(a.letzte("mandat_erteilen")?["p_inhaber"] as? String, "Eva Beispiel Muster", "Was beim Tipp im Feld stand")
     }
 
     /// Kam der offene Versuch doch noch an, ist es genau dieses Mandat.

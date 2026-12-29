@@ -374,14 +374,16 @@ struct SchrittMandat: View {
         .fuss(aktionen)
     }
 
+    private var inhaber: String { kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var aktionen: OnboardingAktionen {
         guard case let .formular(text) = schritt else {
             return OnboardingAktionen(k: k, gesperrt: schritt == .gesperrt, vorgang: vorgang) { _, lauf in
                 await rest(lauf, eigenes: erteilt, neu: false)
             }
         }
-        let inhaber = kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)
         return OnboardingAktionen(k: k, weiterText: "Mandat erteilen", gesperrt: inhaber.isEmpty, vorgang: vorgang) { _, lauf in
+            // Die Felder erst hier lesen: Direkt nach dem Tippen ist die Leiste noch nicht neu gezeichnet.
             if let f = Kontodaten.mandatFehler(iban: iban, bestaetigt: zugestimmt == text) { return Fehlschlag(text: f.meldung, feld: f.feld) }
             return await erteile(Angaben(iban: Iban.normalisiert(iban), inhaber: inhaber, text: text), lauf)
         }
