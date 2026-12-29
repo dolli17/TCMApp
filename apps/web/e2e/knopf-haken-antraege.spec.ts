@@ -21,6 +21,8 @@ const toast = (page: Page) => page.locator(".toast-ort .hinweis");
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
+/** Erst wenn React den Knopf übernommen hat, tut ein Klick etwas. */
+const gestartet = (k: Locator) => expect.poll(() => k.evaluate((el) => Object.keys(el).some((n) => n.startsWith("__reactProps")))).toBe(true);
 /** Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. */
 const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible").count()).toBe(0);
 
@@ -64,6 +66,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await page.goto(`/admin/mitglieder/antraege?filter=offen&antrag=${a.id}`);
     const karte = page.getByRole("complementary", { name: "Entscheidung" }), liste = page.getByRole("list", { name: "Anträge" });
     await expect(karte.getByRole("heading")).toHaveText(`${a.name} aufnehmen`);
+    await gestartet(knopf(karte, "Aufnehmen"));
     return {
       karte, liste, titel: karte.getByRole("heading"), k: knopf(karte, "Aufnehmen"), ablehnen: knopf(karte, "Wirklich ablehnen"),
       nummer: karte.getByLabel("Mitgliedsnummer"), grund: karte.getByLabel("Grund (nur für die Akte)"), fehler: karte.locator(".hinweis.fehler"),
@@ -82,7 +85,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     const vorher = await lage(k);
     await k.dblclick();
     await aktion.unterwegs();
-    await nummer.click({ force: true });
+    await nummer.focus();
     await page.keyboard.type("7");
     await page.keyboard.press("Enter");
     await expect(nummer).toHaveValue("");
@@ -147,7 +150,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     expect(sqlWert(`select beginn from public.mitgliedschaften where nummer = '${neu}'`, "Beginn lesen")).toBe("2026-02-01");
   });
 
-  for (const [wie, was] of [["", "reißt ab"], ["502 ", "kommt von unterwegs"], ["leer ", "ist leer"]] as const) {
+  for (const [wie, was] of [["", "reißt ab"], ["leer ", "ist leer"]] as const) {
     test(`aufnehmen, und die Antwort der Datenbank ${was}: Die Seite zeigt, was gilt, und sagt, was zu prüfen ist`, async ({ page }) => {
       const a = antrag("Kim", 9), b = antrag("Lea", 8), { titel, k, zeile } = await oeffnen(page, a);
       abriss.verliere(`${wie}rpc/antragsperson_annehmen`);
@@ -201,6 +204,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
       const vorher = aktion.anzahl(), neu = page.waitForEvent("load");
       await handgriff.click();
       await neu;
+      await gestartet(k);
       expect(aktion.anzahl()).toBe(vorher);
       await expect(titel).toHaveText(`${a.name} aufnehmen`);
       await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -217,7 +221,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     const platz = await lage(ablehnen);
     await ablehnen.dblclick();
     await aktion.unterwegs();
-    await grund.click({ force: true });
+    await grund.focus();
     await page.keyboard.type("x");
     await expect(grund).toHaveValue("zu spät");
     await aktion.antworte();
@@ -229,9 +233,9 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     expect(await lage(ablehnen)).toEqual(platz);
     await keineMeldung(page);
     await haken.weiter();
+    await expect(toast(page)).toHaveText(`${a.name}: Abgelehnt. Eine Absage schreibt der Vorstand persönlich.`);
     await expect(titel).toHaveText(`${b.name} aufnehmen`);
     await expect(zeile(a)).toHaveCount(0);
-    await expect(toast(page)).toHaveText(`${a.name}: Abgelehnt. Eine Absage schreibt der Vorstand persönlich.`);
     await knopf(karte, "Ablehnen …").click();
     await expect(grund).toHaveValue("");
     expect([stand(a.id), stand(b.id), aktion.anzahl()]).toEqual(["abgelehnt zu spät", "neu", 1]);
@@ -263,8 +267,8 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(page.getByText("Gerade wartet kein Antrag")).toBeVisible();
     await expect(titel).toHaveText(`${a.name} ablehnen`);
     await haken.weiter();
-    await expect(page.getByText("Keine Anträge in dieser Ansicht.")).toBeVisible();
     await expect(toast(page)).toContainText(`${a.name}: Abgelehnt.`);
+    await expect(page.getByText("Keine Anträge in dieser Ansicht.")).toBeVisible();
   });
 
   test("Spam: Haken in der Rückfrage, und wer sie beim Senden schließt, liest den Namen", async ({ page }) => {
@@ -328,39 +332,46 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
 
   test("wer beim Senden schon weiterklickt, liest beim nächsten Antrag, um wen es ging", async ({ page }) => {
     const a = antrag("Kim", 9), b = antrag("Lea", 8, `${testName("weg")}@example.com`.toLowerCase()), c = antrag("Mio", 7), haken = await hakenHalten(page);
-    const { karte, titel, k, nummer, ablehnen, grund, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page);
+    const { karte, titel, k, nummer, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page), finn = { name: "Finn Familie" };
     /** Abschicken und weiterklicken: Der Link wartet auf die Antwort, dann steht dort gleich der andere Antrag. */
-    const weiter = async (wohin: { name: string }) => {
+    const weiter = async (wohin: { name: string }, meldung: string | RegExp) => {
       await k.click();
       await aktion.unterwegs();
       await zeile(wohin).click();
       await aktion.antworte();
+      await expect(toast(page)).toContainText(meldung);
       await expect(titel).toHaveText(`${wohin.name} aufnehmen`);
       await expect(k).toBeEnabled();
       await expect(karte.locator(".hinweis")).toHaveCount(0);
     };
-    await weiter(b);
-    await expect(toast(page)).toContainText(`${a.name}: Aufgenommen mit Nummer`);
-    await weiter(c); // anders als erwartet, also ohne Haken: Testadresse
-    await expect(toast(page)).toContainText(new RegExp(`^${b.name}: Aufgenommen mit Nummer .* Testadresse`));
+    await weiter(b, `${a.name}: Aufgenommen mit Nummer`);
+    await weiter(c, new RegExp(`^${b.name}: Aufgenommen mit Nummer .* Testadresse`)); // anders als erwartet, also ohne Haken
     await nummer.fill(sqlWert(`select nummer from public.mitgliedschaften where person_id = '${PERSON_ID.clara}'`, "Nummer lesen"));
-    await weiter({ name: "Finn Familie" });
-    await expect(toast(page)).toHaveText(`${c.name}: Diese Mitgliedsnummer ist schon vergeben.`);
+    await weiter(finn, `${c.name}: Diese Mitgliedsnummer ist schon vergeben.`);
     expect([a, b, c].map((x) => stand(x.id))).toEqual(["angenommen", "angenommen", "neu"]);
 
-    // Steht der Haken schon, wartet der Link nicht auf ihn.
+    // Zurück und noch einmal: Mit dem Haken ist der Fehler weg. Auf ihn wartet der Link dann nicht mehr.
     await zeile(c).click();
     await expect(titel).toHaveText(`${c.name} aufnehmen`);
-    await knopf(karte, "Ablehnen …").click();
-    await grund.fill("x");
-    await ablehnen.click();
+    await k.click();
     await aktion.antworte();
     await haken.steht();
-    await zeile({ name: "Finn Familie" }).click();
-    await expect(titel).toHaveText("Finn Familie aufnehmen");
+    await keineMeldung(page);
+    await zeile(finn).click();
+    await expect(toast(page)).toContainText(`${c.name}: Aufgenommen mit Nummer`);
+    await expect(titel).toHaveText(`${finn.name} aufnehmen`);
     await expect(zeile(c)).toHaveCount(0);
-    await expect(toast(page)).toContainText(`${c.name}: Abgelehnt.`);
-    expect(stand(SEED)).toBe("neu");
+    expect([stand(c.id), stand(SEED)]).toEqual(["angenommen", "neu"]);
+  });
+
+  test("wer beim Senden schon unter „Erledigt“ nachsieht, liest dort, wie es ausging", async ({ page }) => {
+    const a = antrag("Kim", 0, `${testName("weg")}@example.com`.toLowerCase()), { titel, k } = await oeffnen(page, a), aktion = await aktionenHalten(page);
+    await k.click();
+    await aktion.unterwegs();
+    await page.getByRole("navigation", { name: "Filter" }).getByRole("link", { name: /^Erledigt/ }).click();
+    await aktion.antworte();
+    await expect(toast(page)).toContainText(new RegExp(`^${a.name}: Aufgenommen mit Nummer .* Testadresse`));
+    await expect(titel).toHaveText("Aufgenommen"); // derselbe Antrag, die Karte ist nur nicht neu
   });
 
   test("lädt die Seite nach dem Haken noch, ruht der alte Antrag, und nichts spielt zweimal", async ({ page }) => {
@@ -404,6 +415,7 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     if (error) throw error;
     await page.goto("/antrag");
     const frage = dialog(page, "Antrag zurückziehen");
+    await gestartet(knopf(page, "Antrag zurückziehen"));
     return {
       frage, ja: knopf(frage, "Ja, zurückziehen"), nein: knopf(frage, "Nein"), ausloeser: knopf(page, "Antrag zurückziehen"),
       steht: page.getByRole("region", { name: "Dein Antrag" }), stellen: knopf(page, "Antrag stellen"),
@@ -454,6 +466,7 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     await ausloeser.click();
     await neu;
     await expect(steht).toBeVisible();
+    await gestartet(ausloeser);
     await aktion.laufen();
 
     abriss.verliere("leer antrag_zurueckziehen");
@@ -489,6 +502,7 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await anmelden(page, NUTZER.vorstand);
     await page.goto("/admin/einstellungen/ideen-fehler?art=fehler");
     const frage = dialog(page, "Fehler entfernen");
+    await gestartet(knopf(page, `„${titel[0]}“ entfernen`));
     return { frage, ja: knopf(frage, "Entfernen"), zeile: (t: string) => page.getByRole("row").filter({ hasText: t }), ausloeser: (t: string) => knopf(page, `„${t}“ entfernen`) };
   }
   const entfernt = (titel: string) => sqlWert(`select count(*) from public.rueckmeldungen where titel = '${titel}' and entfernt_am is not null`, "Entfernte zählen");

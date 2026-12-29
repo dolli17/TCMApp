@@ -60,7 +60,7 @@ export async function antragspersonAnnehmen(formData: FormData): Promise<Antrags
   if (einladen) {
     const e = await anmeldedienst({ aktion: "einladen", personIds: [einladen] });
     // Ohne Ergebnis je Person hat der Dienst nicht selbst geantwortet: Die Mail kann trotzdem unterwegs sein.
-    teile.push(e.ok ? e.meldung : e.ergebnisse ? `Die Einladung ist nicht raus: ${e.meldung}`
+    teile.push(e.ok ? e.meldung : e.ergebnisse ? `Die Einladung hat nicht geklappt: ${e.meldung}`
       : "Ob die Einladung raus ist, steht nicht fest: Sieh in der Akte unter „Zugang“ nach.");
     // Anders als angekündigt: gescheitert, eine Testadresse, oder zur Adresse gab es schon einen Zugang.
     sofort = !e.meldung.startsWith("Einladung an ");

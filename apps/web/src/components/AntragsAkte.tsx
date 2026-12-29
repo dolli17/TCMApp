@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import {
   ANTRAGSPERSONENSTAND, antragsstand, ANTRAGSSTAND, beschriftung, berlinDay, formatCents,
   type AntragAkte, type AntragAktePerson,
@@ -16,7 +16,7 @@ import { Rueckfrage } from "@/components/Rueckfrage";
 import { KapselFeld } from "@/components/KapselFeld";
 import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { mitAntwort, Rueckmeldung, toast, type Meldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung, toast, toastWeg, type Meldung } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
 
@@ -70,6 +70,8 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
   const abschluss = useAbschluss();
   /** Der Antrag, der gerade unterwegs ist. Jeder andere bleibt frei. */
   const [gesendet, setGesendet] = useState<{ id: string; wahl: string } | null>(null);
+  /** Der Toast, den ein Antrag beim Weggehen hinterlassen hat. Wie der von useAbschluss geht er mit dem nächsten Ergebnis. */
+  const hinterlassen = useRef(0);
   useStand(neu.antraege);
   // Entschieden fällt der Antrag aus der Liste, und der nächste steht da. Bis der Haken stand, bleibt beides, wie es war,
   // es sei denn, jemand hat inzwischen selbst einen anderen Antrag oder eine andere Ansicht gewählt.
@@ -135,12 +137,13 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
         abschluss={abschluss}
         laedt={abschluss.laeuft && gesendet?.id === akte.antrag.id}
         onSenden={() => setGesendet({ id: akte.antrag.id, wahl })}
+        hinterlassen={hinterlassen}
       />
     </div>
   );
 }
 
-function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschluss, laedt, onSenden }: {
+function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschluss, laedt, onSenden, hinterlassen }: {
   akte: AntragAkte;
   nummer: number;
   gesamt: number;
@@ -149,20 +152,26 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   abschluss: ReturnType<typeof useAbschluss>;
   laedt: boolean;
   onSenden: () => void;
+  hinterlassen: RefObject<number>;
 }) {
   const router = useRouter();
   const { meldung, setMeldung, abschicken } = abschluss;
   const [spamOffen, setSpamOffen] = useState(false);
   const [aufgenommen, setAufgenommen] = useState<AntragsErgebnis | null>(null);
   useLayoutEffect(() => setMeldung(null), []); // gehört zum vorigen Antrag
-  // Ein Link wartet auf die Antwort. Was dann nur in dieser Karte stünde, sähe niemand mehr: Dafür gibt es den Toast.
-  const ungesehen = useRef<Meldung | null>(null);
-  useEffect(() => { if (!laedt) ungesehen.current = null; }, [laedt]);
-  useEffect(() => () => { if (ungesehen.current) toast(ungesehen.current); }, []);
   const { antrag, person } = akte;
   const stand = antragsstand(antrag);
   const titel = person ? `${person.vorname} ${person.nachname}` : antrag.email;
   const offen = stand === "offen" && person?.stand === "neu" ? person : null;
+  // Ein Link wartet auf die Antwort. Was dann nur in dieser Karte stünde, sähe niemand mehr: Dafür gibt es den Toast.
+  const ungesehen = useRef<Meldung | null>(null);
+  const alsToast = () => { if (ungesehen.current) hinterlassen.current = toast(ungesehen.current); };
+  useEffect(() => {
+    if (laedt) return;
+    if (!offen) alsToast(); // derselbe Antrag, aber schon unter „Erledigt“
+    ungesehen.current = null;
+  }, [laedt]);
+  useEffect(() => alsToast, []);
   // Erledigt heißt bei einer Person: aufgenommen oder abgelehnt.
   const standText =
     stand === "spam" ? beschriftung(ANTRAGSSTAND, stand).bezeichnung
@@ -181,6 +190,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
     abschicken(async () => {
       e = await mitAntwort(aktion(), pruefen);
       const text = `${titel}: ${e.meldung}`;
+      toastWeg(hinterlassen.current);
       if (e.personId || e.zurEingabe) ungesehen.current = { ok: e.ok, text };
       else if (!e.ok) await neuLaden();
       return { ...e, meldung: text };
