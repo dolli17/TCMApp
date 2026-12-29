@@ -862,12 +862,13 @@ class OnboardingAblaufTest {
     @Test
     fun eineStillgelegteMailWahlBleibt() = fertigOhneTipp("keine", "alle", "wichtige")
 
-    /** Eine Vorgabe, die es nicht gibt, laesst sich nicht speichern. */
+    /** Eine Vorgabe, die nicht dasteht, speichert niemand ungelesen. Sie gilt auch so. */
     @Test
-    fun dieVorgabeGibtEsNicht() = fertigOhneTipp(null, "alle", "keine")
+    fun dieVorgabeStehtNichtDa() = fertigOhneTipp(null, "alle", "keine")
 
     private fun fertigOhneTipp(mail: String?, vararg angebot: String) {
         zeigeFrei(EINSTELLUNGEN, mitMail(OnboardingBeispiel.erwachsen, mail, *angebot))
+        if (mail == null) jetzt(null, "alle", "wichtige", "keine")
         tippe("Fertig")
         assertEquals(emptyList<String>(), q.gesendet)
         compose.onAllNodes(isSelected()).assertCountEquals(0)

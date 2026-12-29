@@ -654,7 +654,7 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
     val optionen = k.zustand.mailOptionen
     // Nur was hier jemand antippt; sonst gilt, was gespeichert ist, auch wenn es sich inzwischen im Web geaendert hat.
     var gewaehlt by retain { mutableStateOf<String?>(null) }
-    /** Die Wahl ist bestaetigt, es fehlt nur der Rest: Sie geht nicht noch einmal hinaus. */
+    /** Bestaetigt, es fehlt nur der Rest: Bis zum naechsten Tipp auf eine Zeile geht nichts mehr hinaus. */
     var gespeichert by retain { mutableStateOf(false) }
     val mails = gewaehlt ?: OnboardingLogik.mailWert(k.zustand.mail)
 
@@ -696,19 +696,18 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
         Karte { Box(Modifier.padding(16.dp)) { k.pushSchalter("Das Gerät fragt einmal nach deiner Erlaubnis.") } }
     }
     OnboardingKnoepfe(k, weiterText = if (k.letzter) "Fertig" else "Weiter", haken = k.letzter) knoepfe@{
-        if (gespeichert) gewaehlt = null
+        if (gespeichert) return@knoepfe null
         val stand = k.nachsehen()
         val wert = gewaehlt ?: OnboardingLogik.mailWert(stand.mail)
         // Wie bei den Einwilligungen: Denselben Wert nimmt die Datenbank nicht noch einmal.
         if (OnboardingLogik.mailSpeichern(wert, stand.mail)) {
-            if (stand.mailOptionen.none { it.wert == wert }) {
-                // Ohne eigene Wahl und ohne gespeicherte gilt die Vorgabe auch so.
+            if (listOf(optionen, stand.mailOptionen).any { angebot -> angebot.none { it.wert == wert } }) {
+                // Ohne eigene Wahl gilt die Vorgabe auch ungespeichert.
                 if (gewaehlt == null) return@knoepfe null
                 gewaehlt = null
                 return@knoepfe inzwischen(OnboardingLogik.AUSWAHL_INZWISCHEN)
             }
             k.aktionen.setzeMerkmal(OnboardingZustand.MAIL_MERKMAL, wert).fehler()?.let { return@knoepfe it }
-            k.zeigen(stand.copy(onboarding = stand.onboarding.copy(mailbenachrichtigung = wert)))
         }
         gespeichert = true
         null

@@ -201,8 +201,7 @@ class OnboardingLogikTest {
     @Test
     fun mailbenachrichtigung() {
         assertEquals("wichtige", OnboardingLogik.mailWert(null))
-        // Auch wenn sie nicht mehr angeboten wird.
-        assertEquals("keine", OnboardingLogik.mailWert("keine"))
+        assertEquals("alle", OnboardingLogik.mailWert("alle"))
         // Noch nichts gesetzt: speichern, auch wenn die Vorgabe bleibt.
         assertTrue(OnboardingLogik.mailSpeichern("wichtige", null))
         assertFalse(OnboardingLogik.mailSpeichern("alle", "alle"))
