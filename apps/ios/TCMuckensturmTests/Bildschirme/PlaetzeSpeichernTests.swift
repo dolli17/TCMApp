@@ -176,6 +176,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await gelesen("Hierhin umsetzen")
         await rolleZu("Platz 5")
         XCTAssertTrue(buehne.tippe("Platz 5"))
+        await sieht("Platz 5 · ")
         await sende("Hierhin umsetzen", "buchung_umsetzen")
         await blattZu()
         await sieht("Die Buchung ist umgesetzt.")
@@ -188,6 +189,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await buehne.atme(0.6)
         await rolleZu("Platz 2")
         XCTAssertTrue(buehne.tippe("Platz 2"))
+        await sieht("Platz 2 · ")
         a.setze("buchung_umsetzen") { [a] _ in
             a.setze("tagesplan", Self.verlegt())
             return .fehler("22023", "Die Buchung liegt schon dort.")
@@ -560,12 +562,12 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         XCTAssertEqual(gesendeteGaeste(), [2], "Nur der erste ging hinaus.")
     }
 
-    /// ✕, „Aenderungen verwerfen“, und wenn die Karte dann noch steht, noch einmal ✕.
+    /// ✕, „Aenderungen verwerfen“, und wenn die Karte dann noch steht, noch einmal ✕. Auf iOS 18 geht sie hier mit der
+    /// Rueckfrage zu.
     private func verwerfen(line: UInt = #line) async {
         XCTAssertTrue(buehne.tippe("Abbrechen"), line: line)
         await erreicht("Rückfrage", line: line) { self.buehne.tippeImDialog("Änderungen verwerfen") }
-        await buehne.atme(0.8)
-        if blattOffen { XCTAssertTrue(buehne.tippe("Schließen"), line: line) }
+        await erreicht("verworfen", line: line) { !self.blattOffen || self.buehne.tippe("Schließen") }
         await blattZu(line: line)
     }
 
