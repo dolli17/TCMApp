@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -62,6 +64,7 @@ import de.tcmuckensturm.kern.OnboardingSchrittKey.PASSWORT
 import de.tcmuckensturm.kern.OnboardingSchrittKey.STAMMDATEN
 import de.tcmuckensturm.kern.OnboardingSchrittKey.TENNIS
 import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -791,6 +794,46 @@ class OnboardingAblaufTest {
         assertEquals("offen ist nur, was ohne Antwort blieb", listOf("foto=ja", "chat=ja", "chat=ja"), q.gesendet)
         antworte()
         assertEquals(TENNIS, schritt)
+    }
+
+    /**
+     * "Fotos" lehnt die Datenbank ab, dann steht das Ja doch da (im Web erteilt), und "Messenger" heisst neu: Die Seite haelt an.
+     * Wird "Fotos" danach widerrufen, bleibt es beim Nein. Der einzige Aufruf ist der abgelehnte.
+     */
+    @Test
+    fun imWebErteiltUndWiderrufen() {
+        val neu = chat.copy(name = "Messenger und Werbung")
+        zeigeEinwilligungen(foto.copy(gesetzt = false), chat)
+        schalte("Fotos")
+        schalte("Messenger")
+        tippe("Weiter")
+        antworte(Ergebnis.fehler("Das ging nicht."))
+        warte(1_000)
+        jetzt(foto, neu)
+        tippe("Weiter")
+        warte(1_000)
+        steht(INZWISCHEN)
+        schalter("Fotos").assertIsOn()
+        jetzt(foto.copy(gesetzt = false), neu)
+        tippe("Weiter")
+        assertEquals(listOf("foto=ja"), q.gesendet)
+        assertEquals(TENNIS, schritt)
+    }
+
+    /** Faellt die Zeile darueber weg, rueckt ein Schalter nur nach: Er legt sich nicht um, als haette ihn jemand bewegt. */
+    @Test
+    fun derSchalterDarunterBewegtSichNicht() {
+        fun bild() = schalter("Messenger").captureToImage().toPixelMap().buffer
+        val an = chat.copy(gesetzt = true)
+        zeigeEinwilligungen(foto, an)
+        schalte("Fotos")
+        warte(1_000)
+        jetzt(an)
+        tippe("Weiter")
+        compose.onAllNodes(isToggleable()).assertCountEquals(1)
+        val nachgerueckt = bild()
+        warte(1_000)
+        assertArrayEquals(bild(), nachgerueckt)
     }
 
     /** Es ist alles gespeichert, nur der naechste Schritt laedt nicht. */

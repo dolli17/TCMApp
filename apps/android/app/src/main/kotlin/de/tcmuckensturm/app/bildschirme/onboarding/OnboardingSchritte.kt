@@ -64,6 +64,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -582,18 +583,24 @@ fun SchrittEinwilligungen(k: OnboardingKontext) {
             Text("Der Verein fragt gerade keine Einwilligungen ab.", style = Entwurf.body, color = TcmTheme.farben.ink2)
         }
         for (m in merkmale) {
-            OnboardingSchalter(
-                label = m.name,
-                beschreibung = m.beschreibung,
-                an = wahl[m.code] ?: m.gesetzt,
-                umschalten = k.vorgang.eingabe { wahl[m.code] = it },
-            )
+            key(m.code) {
+                OnboardingSchalter(
+                    label = m.name,
+                    beschreibung = m.beschreibung,
+                    an = wahl[m.code] ?: m.gesetzt,
+                    umschalten = k.vorgang.eingabe { wahl[m.code] = it },
+                )
+            }
         }
     }
     OnboardingKnoepfe(k) knoepfe@{
         // Was schon so dasteht, ist keine eigene Wahl: hin und zurueck gelegt oder mit dem Versuch davor gespeichert.
         for (m in merkmale) if (wahl[m.code] == m.gesetzt && m.code !in unklar) wahl -= m.code
         var stand = k.nachsehen()
+        // Ein boolesches Merkmal ist "ja", sobald die Zeile existiert. Denselben Wert lehnt die Datenbank ein zweites Mal ab
+        // (TCM-185): Ein neuer Versuch schickt deshalb nur, was wirklich noch fehlt.
+        val (gespeichert, offen) = stand.merkmale.filter { it.code in wahl }.partition { wahl[it.code] == it.gesetzt }
+        unklar -= gespeichert.map { it.code }
         // Eine Wahl gilt nur fuer den Text, der dabei zu lesen war.
         val anders = wahl.keys.filter { OnboardingLogik.gefragt(it, stand) != OnboardingLogik.gefragt(it, k.zustand) }
         if (anders.isNotEmpty()) {
@@ -601,10 +608,6 @@ fun SchrittEinwilligungen(k: OnboardingKontext) {
             unklar -= anders
             return@knoepfe inzwischen(OnboardingLogik.AUSWAHL_INZWISCHEN)
         }
-        // Ein boolesches Merkmal ist "ja", sobald die Zeile existiert. Denselben Wert lehnt die Datenbank ein zweites Mal ab
-        // (TCM-185): Ein neuer Versuch schickt deshalb nur, was wirklich noch fehlt.
-        val (gespeichert, offen) = stand.merkmale.filter { it.code in wahl }.partition { wahl[it.code] == it.gesetzt }
-        unklar -= gespeichert.map { it.code }
         for (m in offen) {
             val neu = !m.gesetzt
             val r = if (neu) k.aktionen.setzeMerkmal(m.code, "ja") else k.aktionen.entferneMerkmal(m.code)
