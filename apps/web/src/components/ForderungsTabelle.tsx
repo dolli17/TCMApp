@@ -16,6 +16,7 @@ import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
 import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { weitergegangen } from "@/instrumentation-client";
 import { istAlt, mitNeuemStand, neuLaden, useStand } from "@/lib/finanzen";
 import { STAENDE } from "@/lib/forderungen";
 
@@ -357,6 +358,8 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
 
   useEffect(() => {
     let aktuell = true;
+    // Die bisherige passt nicht mehr zur Zeile: Sonst stünde hier nach dem Haken wieder „Offen“, bis die neue da ist.
+    setZuletzt((z) => (z.akte && z.akte.stand !== geladen.stand ? { akte: null, akteFehler: null } : z));
     akteLaden().then((e) => {
       if (!aktuell) return;
       akteZeigen(e);
@@ -371,20 +374,26 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   const klaerung = offeneKlaerung(akte);
   const braucheGrund = weg === "erlassen" || weg === "storniert";
 
-  /** Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. */
+  /**
+   * Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. Ging derweil jemand weiter,
+   * wartet niemand auf sie: Next startet sie dann womöglich nie (mitNeuemStand), und sie kommt erst mit der neuen Zeile.
+   */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
-    let neu: AkteAntwort;
+    const vorher = weitergegangen;
+    let neu: AkteAntwort | undefined;
     setGesendetBei(jetzt);
     abschicken(async () => {
       const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
-      neu = await akteLaden();
+      const laden = akteLaden();
+      if (weitergegangen === vorher) neu = await laden;
+      else void laden.then(wechseln);
       return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
     }, () => {
       setGrund("");
-      wechseln(neu);
+      if (neu) wechseln(neu);
     }, (fehler) => {
-      wechseln(neu);
-      if (neu.ok) return setMeldung(fehler);
+      if (neu) wechseln(neu);
+      if (!neu || neu.ok) return setMeldung(fehler);
       setMeldung(null);
       return toast(fehler); // fällt auch die Tabelle aus, ist das Detail gleich weg
     });
@@ -412,7 +421,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
       </p>
 
       {akteFehler ? (
-        <Fehlerzustand kompakt text={akteFehler} nachladen={async () => { await neuLaden(); wechseln(await akteLaden()); }} />
+        <Fehlerzustand kompakt text={akteFehler} nachladen={async () => { void neuLaden(); void akteLaden().then(wechseln); }} />
       ) : (
         <ol className="fz-verlauf" aria-label="Verlauf" aria-busy={akte === null}>
           {(akte?.verlauf ?? []).map((v, i) => {

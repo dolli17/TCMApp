@@ -145,41 +145,46 @@ export async function beitragsartUmschalten(id: string, aktiv: boolean): Promise
 /**
  * Den Beitragslauf von Hand anstoßen (beitraege_nachziehen_jetzt). Er läuft
  * sonst von selbst mit dem Monatslauf; von Hand rechnet er zum heutigen Tag
- * nach, was fehlt, und ist beliebig oft wiederholbar.
+ * nach, was fehlt, und ist beliebig oft wiederholbar. Entsteht etwas anderes
+ * als angekündigt, kommt die Meldung sofort, ohne Haken.
  */
-export async function beitraegeNachziehen(): Promise<AktionsErgebnis> {
+export async function beitraegeNachziehen(angekuendigt: { anzahl: number; summe_cent: number }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("beitraege_nachziehen_jetzt");
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  // Immer genau eine Zeile, auch wenn nichts fehlte.
+  if (error || !data?.[0]) return absage(error);
 
   frisch();
 
-  const z = data?.[0];
-  const erzeugt = z?.erzeugt ?? 0;
+  const { erzeugt, summe_cent, uebersprungen } = data[0];
   // Null erzeugte Forderungen ist kein Fehler, sondern der Normalfall beim
   // zweiten Klick. Die Meldung sagt das, statt schweigend Erfolg zu melden.
-  if (erzeugt === 0) return { ok: true, meldung: "Es gab nichts Neues zu berechnen." };
+  const neu = erzeugt === 0
+    ? "Es wurde keine neue Forderung erzeugt."
+    : `${anzahl(erzeugt, "Forderung", "Forderungen")} über ${formatCents(summe_cent)} erzeugt.`;
   return {
     ok: true,
-    meldung: `${anzahl(erzeugt, "Forderung", "Forderungen")} erzeugt${
-      (z?.uebersprungen ?? 0) > 0 ? `, ${z!.uebersprungen} bestanden schon` : ""
-    }.`,
+    meldung: uebersprungen === 0 ? neu : `${neu} ${anzahl(uebersprungen, "Mitgliedschaft", "Mitgliedschaften")} ohne Preis ausgelassen.`,
+    mehr: true,
+    sofort: uebersprungen > 0 || erzeugt !== angekuendigt.anzahl || summe_cent !== angekuendigt.summe_cent,
   };
 }
 
 /**
  * Den Monatslauf von Hand starten (monatslauf_jetzt): schließt den
  * Getränkemonat, zieht Beiträge nach, legt den automatischen Einzug an und
- * erinnert, wer kein Mandat hat. Ein zweiter Lauf im selben Monat ändert
- * nichts.
+ * erinnert, wer kein Mandat hat. Ein zweiter Lauf im selben Monat bucht nichts
+ * doppelt. Einen abgebrochenen Einzug legt er aber neu an.
  */
 export async function monatslaufStarten(): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("monatslauf_jetzt");
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  const { error, status } = await supabase.rpc("monatslauf_jetzt");
+  // Sie gibt nichts zurück: Der Status 204 ist der einzige Beleg, dass sie durch ist.
+  if (error || status !== 204) return absage(error);
   frisch();
   revalidatePath("/verein/getraenke");
-  return { ok: true, meldung: "Der Monatslauf ist durch." };
+  // Scheitert ein Schritt, laufen die übrigen weiter, und nur eine Benachrichtigung an die Verwaltung sagt es.
+  return { ok: true, meldung: "Der Monatslauf ist durch. Ist ein Schritt gescheitert, steht es in deinen Benachrichtigungen.", mehr: true };
 }
 
 // ---------------------------------------------------------------------------

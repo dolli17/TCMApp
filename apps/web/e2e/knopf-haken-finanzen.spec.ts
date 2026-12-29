@@ -1,12 +1,12 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request, type Route } from "@playwright/test";
 import {
-  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss,
+  ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, seiteHalten, serverMitAbriss, testName,
 } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
 
 /**
- * Der Haken vor dem Schließen bei Forderungen und Beitragsarten (docs/design/bewegung.md, Abschnitt 3).
+ * Der Haken vor dem Schließen bei Forderungen, Beitragsarten und den Läufen (docs/design/bewegung.md, Abschnitt 3).
  * Der Baustein selbst steht in knopf-haken.spec.ts. Hier geht es um Geld: Der Haken bestätigt das Abgeschickte, nichts
  * wird doppelt gebucht, und nach einer verlorenen Antwort zeigt die Seite, was wirklich in der Datenbank steht.
  */
@@ -34,6 +34,28 @@ async function holtDieSeite(page: Page, k: Locator, aktion: Awaited<ReturnType<t
 async function dieselbeSeite(page: Page) {
   const griff = await page.evaluateHandle(() => document.body);
   return () => griff.evaluate((b) => b.isConnected).catch(() => false);
+}
+/**
+ * Klickt auf einen Link, während `aktion` noch unterwegs ist. Die nächste Seite steht dann schon fest, kommt aber erst mit
+ * `kommtAn`: So lange hat Next die Aktion verworfen und noch nichts Neues angefangen.
+ */
+async function geheWeiter(page: Page, link: string) {
+  const offen: (() => Promise<void>)[] = [];
+  let frei = false;
+  await page.route((url) => url.searchParams.has("_rsc"), async (route: Route) => {
+    if (frei) return route.fallback();
+    const response = await route.fetch();
+    offen.push(() => route.fulfill({ response }));
+  });
+  await page.getByRole("link", { name: link, exact: true }).click();
+  await expect.poll(() => offen.length).toBeGreaterThan(0);
+  return {
+    async kommtAn() {
+      await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)))); // die Antwort ist verarbeitet
+      frei = true;
+      for (const los of offen.splice(0)) await los();
+    },
+  };
 }
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
 /** Geschütztes Leerzeichen wie in formatCents. */
@@ -250,8 +272,10 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const aktion = await aktionenHalten(page), fehler = d.locator(".hinweis.fehler");
       await zurueck.click();
       await aktion.verliere();
+      for (let i = 0; i < 2; i++) await aktion.antworte(); // die Tabelle und die Akte, beide noch mit derselben Zahlung
       await aktion.laufen();
       await expect(fehler).toContainText("Es kam keine Antwort.");
+      await expect(zurueck).toBeEnabled();
       await expect(grund).toHaveValue("doch nicht bar");
       await db.rpc("zahlung_zuruecknehmen", { p_forderung: id, p_grund: "Umbuchung" }).throwOnError();
       await db.rpc("zahlung_erfassen", { p_forderung: id, p_weg: "ueberweisung" }).throwOnError();
@@ -261,6 +285,29 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(grund).toHaveValue("");
       await expect(zurueck).toBeDisabled();
       expect(buchungen()).toBe("5");
+    });
+
+    test("bucht nach einer verlorenen Antwort jemand anders, bleibt das Detail nicht hinter der Tabelle zurück", async ({ page }) => {
+      const id = await forderung(ZWECK), db = await alsKonto(NUTZER.admin);
+      await db.rpc("zahlung_erfassen", { p_forderung: id, p_weg: "bar" }).throwOnError();
+      const { d, verlauf, stand, marke } = await oeffnen(page), zurueck = knopf(d, "Zahlung zurücknehmen");
+      await d.getByLabel("Grund").fill("falsche Person");
+      const aktion = await aktionenHalten(page);
+      await zurueck.click();
+      await aktion.verliere();
+      // Zwischen den beiden Anfragen für den neuen Stand steht die Forderung einmal wieder offen.
+      await db.rpc("zahlung_zuruecknehmen", { p_forderung: id, p_grund: "Umbuchung" }).throwOnError();
+      await aktion.antworte();
+      await db.rpc("zahlung_erfassen", { p_forderung: id, p_weg: "ueberweisung" }).throwOnError();
+      await aktion.unterwegs();
+      await expect(zurueck).toBeDisabled(); // frei erst, wenn beide da sind
+      await aktion.laufen();
+      await expect(knopf(page, "CSV")).toBeEnabled();
+      await expect(verlauf).toContainText("Umbuchung");
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(marke).toHaveText("Bezahlt");
+      await expect(zurueck).toBeVisible();
+      expect(buchungen()).toBe("3");
     });
 
     test("nimmt derweil jemand anders zurück, bleibt nach dem Haken die jüngere Akte stehen", async ({ page }) => {
@@ -285,6 +332,117 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(k).toBeEnabled();
     });
 
+    test("lädt die Akte lange, steht nie wieder der alte Stand da, und nichts geht zweimal hinaus", async ({ page }) => {
+      await forderung(ZWECK);
+      await forderung(`${ZWECK} zwei`);
+      const haken = await hakenHalten(page), { d, verlauf, k, stand, marke } = await oeffnen(page), aktion = await aktionenHalten(page);
+      let gesendet = 0;
+      page.on("request", (r) => { if (r.headers()["next-action"] && r.postData()?.includes("von Hand als bezahlt vermerkt")) gesendet++; });
+      await k.click();
+      await aktion.antworte();
+      await aktion.unterwegs(); // die Akte, und auf sie wartet auch die Tabelle
+      await expect(k).toHaveAttribute("data-stand", "laedt");
+      await expect(k).toBeDisabled();
+      await k.click({ force: true });
+      const gebucht = await neueSeite(page);
+      await aktion.antworte();
+      await haken.steht();
+      await gebucht.istDa();
+      await aktion.unterwegs(); // die Akte zur neuen Zeile. Die zur Buchung ist schon da
+      const leer = await verlauf.evaluateHandle((ol) => {
+        const je = { leer: false };
+        new MutationObserver(() => { je.leer ||= !ol.childElementCount; }).observe(ol, { childList: true });
+        return je;
+      });
+      await haken.weiter();
+      await expect(marke).toHaveText("Bezahlt");
+      expect(await stand.innerText()).toBe("Bezahlt");
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      await expect(d).toBeFocused();
+      expect(await leer.evaluate((je) => je.leer)).toBe(false);
+      await aktion.antworte();
+
+      // Ging derweil jemand weiter, und die Seite behält das Detail, holt Next die Tabelle selbst und die Akte zur Buchung nie.
+      await knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`).click();
+      await aktion.antworte();
+      await expect(k).toBeEnabled();
+      await k.click();
+      await aktion.unterwegs();
+      const seite = await geheWeiter(page, "Finanzen"), zwei = zeile(page, `${ZWECK} zwei`).locator(".statusmarke");
+      await aktion.antworte();
+      await haken.steht();
+      await seite.kommtAn();
+      await expect(knopf(page, "CSV")).toBeEnabled();
+      await aktion.unterwegs(); // die Akte zur neuen Zeile
+      await expect(stand).toHaveText("Offen");
+      await haken.weiter();
+      await expect(zwei).toHaveText("Bezahlt");
+      expect(await stand.innerText()).toBe("Bezahlt");
+      await expect(k).toHaveCount(0);
+      await aktion.antworte();
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      await expect(knopf(d, "Zahlung zurücknehmen")).toBeVisible();
+      expect([gesendet, buchungen()]).toEqual([2, "2"]);
+    });
+
+    test("ist die nächste Seite schon da und kommt nur die Tabelle nicht neu, gilt trotzdem die neue Akte", async ({ page }) => {
+      await forderung(ZWECK);
+      const haken = await hakenHalten(page), { verlauf, k, stand } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await k.click();
+      await aktion.unterwegs();
+      const seite = await geheWeiter(page, "Finanzen");
+      // Nach der Seite lädt Next von selbst noch einmal, hier noch vor der Buchung.
+      let seiten = 0;
+      const neu = page.waitForResponse((r) => r.url().includes("_rsc=") && !r.request().headers()["next-router-prefetch"] && ++seiten === 2);
+      await seite.kommtAn();
+      await neu;
+      await aktion.antworte();
+      await aktion.verliere(); // die Tabelle
+      await aktion.laufen();
+      await haken.steht();
+      await haken.weiter();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(k).toHaveCount(0);
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      expect(buchungen()).toBe("1");
+    });
+
+    test("ein Fehler steht nicht mehr da, wenn es danach klappt, und weggeklickt kommt er nicht wieder", async ({ page }) => {
+      await forderung(ZWECK);
+      const { d, verlauf, k, stand, name } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await k.click();
+      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Tabelle und die Akte
+      await expect(toast(page)).toContainText("Es kam keine Antwort.");
+      await knopf(d, "Erneut versuchen").click();
+      for (let i = 0; i < 2; i++) await aktion.antworte();
+      await expect(k).toBeEnabled();
+      await k.click();
+      for (let i = 0; i < 2; i++) await aktion.antworte();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
+      await expect(page.getByText("Es kam keine Antwort.")).toHaveCount(0);
+      await aktion.antworte(); // die Akte zur neuen Zeile
+
+      await d.getByLabel("Grund").fill("falsche Person");
+      await knopf(d, "Zahlung zurücknehmen").click();
+      await aktion.verliere();
+      await aktion.antworte();
+      await aktion.unterwegs(); // die Akte
+      await page.getByRole("link", { name: "Beitragslauf", exact: true }).click();
+      await aktion.verliere();
+      await aktion.laufen();
+      await expect(page.getByRole("heading", { name: `Beitragslauf ${diesesJahr()}` })).toBeVisible();
+      await expect(toast(page)).toContainText("Es kam keine Antwort.");
+      await toast(page).click();
+      await expect(toast(page)).toHaveCount(0);
+      await page.getByRole("link", { name: "Forderungen", exact: true }).click();
+      await name.click();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(d.getByLabel("Grund")).toBeEnabled();
+      await keineMeldung(page);
+      expect(buchungen()).toBe("1");
+    });
+
     test("lädt die Seite noch, bewegt sich der Knopf für den Rückweg nicht mit", async ({ page }) => {
       await forderung(ZWECK);
       const haken = await hakenHalten(page), { d, k, stand } = await oeffnen(page), seite = await seiteHalten(page);
@@ -295,7 +453,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const zurueck = knopf(d, "Zahlung zurücknehmen");
       await expect(zurueck).toBeVisible();
       expect(await d.locator("[data-stand]").count()).toBe(0); // sonst sagte er „Wird zurückgenommen…“ an
-      await seite.weiter();
+      await seite.weiter(2); // zur Buchung und zur Akte
       await d.getByLabel("Grund").fill("falsche Person");
       await expect(zurueck).toBeEnabled();
     });
@@ -369,7 +527,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await grund.fill("Kulanz");
       const aktion = await aktionenHalten(page);
       await k.click();
-      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Seite und die Akte
+      for (let i = 0; i < 3; i++) await aktion.verliere(); // die Buchung, die Tabelle und die Akte
       await expect(toast(page)).toHaveText(nachsehen);
       await expect(verlauf).toHaveCount(0);
       await expect(k).toBeDisabled();
@@ -423,7 +581,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const zwei = knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`);
       abriss.verliere("rpc/zahlung_erfassen");
       await k.click();
-      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Seite und die Akte
+      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Tabelle und die Akte
       await expect(stand).toHaveText("Bezahlt");
       await expect(marke).toHaveText("Offen");
       await knopf(d, "Schließen").click(); // das geht immer
@@ -441,7 +599,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await grund.fill("K".repeat(501));
       await k.click();
-      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Seite und die Akte
+      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Tabelle und die Akte
       await expect(fehler).toContainText("500");
       await grund.fill("Kulanz");
       await k.click();
@@ -468,7 +626,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(stand).toHaveText("Bezahlt"); // die Akte
       await expect(marke).toHaveText("Offen");
       for (const ruht of [csv, bezahlt, knopf(leiste, "Erlassen …"), knopf(leiste, "Exportieren")]) await expect(ruht).toBeDisabled();
-      await seite.weiter();
+      await seite.weiter(3);
       await expect(csv).toBeEnabled();
       expect(await marke.innerText()).toBe("Bezahlt"); // nicht gewartet: frei erst mit den neuen Zeilen
       await expect(leiste).toContainText("1 ist nicht mehr offen");
@@ -478,7 +636,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       abriss.verliere("");
       const grund = d.getByLabel("Grund"), anlegen = dialog(page, "Forderung von Hand");
       await knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`).click();
-      await seite.weiter();
+      await seite.weiter(2); // die Akte zur neuen Tabelle und diese
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await grund.fill("K".repeat(501));
       await k.click();
@@ -486,7 +644,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await knopf(page, "Forderung anlegen").click();
       await expect(anlegen).toBeVisible();
       await page.keyboard.press("Escape");
-      await seite.weiter();
+      await seite.weiter(3);
       const datei = page.waitForEvent("download");
       await csv.click();
       await datei;
@@ -523,6 +681,29 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await name.click();
       await expect(d.locator(".fz-wofuer")).not.toContainText("andere");
       await expect(page.locator(".hinweis.fehler")).toHaveCount(0);
+    });
+
+    test("kommt das Nein, während schon die nächste Seite lädt, steht es dort einmal, und nichts hängt", async ({ page }) => {
+      await forderung(ZWECK);
+      const { d, k, name } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await d.getByRole("radio", { name: /^Erlassen/ }).check();
+      await d.getByLabel("Grund").fill("K".repeat(501));
+      await k.click();
+      await aktion.unterwegs();
+      const seite = await geheWeiter(page, "Beitragslauf");
+      await aktion.antworte();
+      await aktion.laufen();
+      await seite.kommtAn();
+      await expect(page.getByRole("heading", { name: `Beitragslauf ${diesesJahr()}` })).toBeVisible();
+      await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
+      await expect(toast(page)).toContainText(`Clara Cross, ${euro(1250)}: `);
+      await expect(toast(page)).toContainText("500");
+      await toast(page).click();
+      await expect(toast(page)).toHaveCount(0);
+      await page.getByRole("link", { name: "Forderungen", exact: true }).click();
+      await name.click();
+      await expect(k).toBeEnabled();
+      await keineMeldung(page);
     });
 
     test("geklärt gilt es für alle Forderungen der Lastschrift, das sagt danach die Meldung", async ({ page }) => {
@@ -865,5 +1046,356 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await holtDieSeite(page, zeile(page), aktion);
     await zeile(page).click();
     await expect(text).toHaveValue("ZZTest gespeichert");
+  });
+});
+
+test.describe("Knopf: Haken bei den Läufen", () => {
+  const CODE = "zz_haken_lauf", NACHNAME = "ZZTestHakenLauf", MONAT = "2021-03-01";
+  /** Zwei eigene Mitglieder: Die Seite zählt nur, was bei ihnen fehlt, alle anderen sind berechnet. */
+  let mitglieder: string[] = [];
+  const leute = `(select id from public.personen where nachname like '${NACHNAME}%')`;
+  const unsere = `(select m.id from public.mitgliedschaften m join public.personen p on p.id = m.person_id where p.nachname like '${NACHNAME}%')`;
+  const nachziehen = () => sqlLokal("select private.beitraege_nachziehen();", "Beiträge nachziehen");
+  /** Dem Mitglied fehlt der Beitrag dieses Jahres wieder. */
+  const fehlt = (person: string, art = "erwachsener") => sqlLokal(
+    `begin;
+     set local session_replication_role = replica;
+     delete from public.forderungen where art = 'beitrag' and person_id = '${person}';
+     delete from public.beitragszuordnungen where mitgliedschaft_id in (select id from public.mitgliedschaften where person_id = '${person}');
+     insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab)
+       select m.id, a.id, m.beginn from public.mitgliedschaften m, public.beitragsarten a where m.person_id = '${person}' and a.code = '${art}';
+     commit;`, "Der Beitrag fehlt wieder");
+  const erzeugt = () => sqlWert(
+    `select count(*) || ' über ' || coalesce(sum(betrag_cent), 0) from public.forderungen where art = 'beitrag' and mitgliedschaft_id in ${unsere}`, "Beiträge zählen");
+  const aufraeumen = () => sqlLokal(
+    `begin;
+     set local session_replication_role = replica;
+     delete from public.forderungen where person_id in ${leute};
+     delete from public.entnahmen where person_id in ${leute};
+     delete from public.abrechnungsmonate where monat = '${MONAT}';
+     delete from public.beitragszuordnungen where mitgliedschaft_id in ${unsere};
+     delete from public.beitragsarten where code = '${CODE}';
+     commit;`, "Beiträge und Getränke der Testmitglieder wegräumen");
+  const preisVon = (art: string) => Number(sqlWert(
+    `select private.beitragspreis(id, extract(year from private.heute())::integer) from public.beitragsarten where code = '${art}'`, "Preis lesen"));
+  let preis = 0, EINE = "";
+  const SATZ = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu und sieh unter "
+    + `„Beitragslauf ${diesesJahr()}“ nach, was noch fehlt.`;
+  const NEIN = "Das dürfen nur Vorstand und App Admin.";
+  /** Die Datenbank lehnt den Lauf ab, den `aktion` gerade festhält. */
+  async function lehntAb(aktion: Awaited<ReturnType<typeof aktionenHalten>>) {
+    const vorstand = (sql: string) => sqlLokal(`begin; set local session_replication_role = replica; ${sql} commit;`, "Rolle Vorstand");
+    await aktion.unterwegs();
+    vorstand(`delete from public.rollen where person_id = '${PERSON_ID.vorstand}' and rolle = 'vorstand';`);
+    try {
+      await aktion.antworte();
+    } finally {
+      vorstand(`insert into public.rollen (person_id, rolle) values ('${PERSON_ID.vorstand}', 'vorstand');`);
+    }
+  }
+
+  test.beforeAll(async () => {
+    const supabase = await alsKonto(NUTZER.admin);
+    mitglieder = [];
+    preis = preisVon("erwachsener");
+    EINE = `1 Forderung über ${euro(preis)}`;
+    for (const vorname of ["Erste", "Zweite"]) {
+      const nachname = testName("HakenLauf");
+      const { data, error } = await supabase.rpc("person_anlegen", {
+        p_daten: { vorname, nachname, geschlecht: "divers", geburtsdatum: "1990-05-17", email: `${vorname}.${nachname}@example.com`.toLowerCase() },
+        p_mitgliedschaft: { beginn: "2020-01-01" },
+      });
+      if (error) throw error;
+      mitglieder.push(data);
+    }
+  });
+  test.beforeEach(() => {
+    aufraeumen();
+    nachziehen();
+    fehlt(mitglieder[0]!);
+  });
+  test.afterEach(aufraeumen);
+  test.afterAll(() => sqlLokal(`update public.mitgliedschaften set ende = current_date - 1 where id in ${unsere}`, "Austritt eintragen"));
+
+  async function karteOeffnen(page: Page) {
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto("/admin/finanzen?abschnitt=beitraege");
+    const karte = page.locator("section.karte").filter({ hasText: "Stand der Beiträge" });
+    return { karte, nochmal: knopf(karte, "Jetzt nachziehen"), erzeugen: knopf(karte, `${EINE} erzeugen`) };
+  }
+
+  test("Beiträge nachziehen: Haken bei genau der angekündigten Zahl und Summe, bis dahin bleibt alles stehen", async ({ page }) => {
+    const haken = await hakenHalten(page), { karte, nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    const hinweis = page.getByText("1 Person hat kein gültiges SEPA-Mandat.");
+    await nochmal.click();
+    const vorher = await lage(erzeugen);
+    await expect(hinweis).toBeVisible();
+    await erzeugen.dblclick();
+    await aktion.unterwegs();
+    await expect(knopf(karte, "Doch nicht")).toBeDisabled();
+    await aktion.antworte();
+    await haken.steht();
+    expect(await toast(page).count()).toBe(0); // nicht warten: Ein Erfolg ginge nach 4 s von selbst
+    await expect(page.locator(".kennzahl").first()).toContainText("0"); // die Seite ist schon neu
+    await expect(knopf(karte, "Doch nicht")).toBeDisabled();
+    await expect(erzeugen).toBeVisible();
+    await expect(hinweis).toBeVisible();
+    expect(await lage(erzeugen)).toEqual(vorher);
+    await haken.weiter();
+    await expect(karte).toContainText("ist alles berechnet");
+    await expect(hinweis).toHaveCount(0);
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
+    expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
+  });
+
+  test("wer beim Senden das Jahr wechselt, sieht alles vom neuen, und der Toast nennt das Ergebnis", async ({ page }) => {
+    await hakenHalten(page); // ein Haken hielte die alte Karte fest
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page), jahr = diesesJahr() + 1;
+    await nochmal.click();
+    await erzeugen.click();
+    await aktion.unterwegs();
+    await page.getByRole("link", { name: `${jahr} ›` }).click();
+    await aktion.laufen();
+    await expect(page.getByRole("heading", { name: `Beitragslauf ${jahr}` })).toBeVisible();
+    await expect(karte).toContainText(`Die Beiträge für ${jahr} entstehen von selbst`);
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
+  });
+
+  test("lädt die Seite nach dem Haken noch, lässt sich so lange nichts noch einmal nachziehen", async ({ page }) => {
+    const haken = await hakenHalten(page), { karte, nochmal, erzeugen } = await karteOeffnen(page), seite = await seiteHalten(page);
+    await nochmal.click();
+    await erzeugen.click();
+    await haken.steht();
+    await haken.weiter();
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
+    await expect(nochmal).toBeDisabled();
+    await seite.weiter(1);
+    await expect(karte).toContainText("ist alles berechnet");
+  });
+
+  test("kommt es anders als angekündigt, nennt die Meldung sofort, was entstanden ist, ohne Haken", async ({ page }) => {
+    await hakenHalten(page); // ein Haken bliebe hier stehen
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page), fertig = () => expect(karte.getByRole("button")).toHaveCount(0);
+    await nochmal.click();
+    nachziehen(); // jemand anderes ist schneller
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText("Es wurde keine neue Forderung erzeugt.");
+    await fertig();
+
+    fehlt(mitglieder[0]!);
+    await page.reload();
+    await nochmal.click();
+    fehlt(mitglieder[1]!);
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText(`2 Forderungen über ${euro(2 * preis)} erzeugt.`);
+    await fertig();
+    expect(erzeugt()).toBe(`2 über ${2 * preis}`);
+
+    // Gleich viele, aber eine andere Summe.
+    fehlt(mitglieder[0]!);
+    await page.reload();
+    await nochmal.click();
+    fehlt(mitglieder[0]!, "erwachsener_passiv");
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText(`1 Forderung über ${euro(preisVon("erwachsener_passiv"))} erzeugt.`);
+    await fertig();
+
+    // Zahl und Summe stimmen, aber eine Mitgliedschaft bekommt keinen Beitrag.
+    sqlLokal(`insert into public.beitragsarten (code, name) values ('${CODE}', 'ZZTest ohne Preis')`, "Beitragsart ohne Preis");
+    fehlt(mitglieder[0]!);
+    fehlt(mitglieder[1]!, CODE);
+    await page.reload();
+    await nochmal.click();
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt. 1 Mitgliedschaft ohne Preis ausgelassen.`);
+    await fertig();
+  });
+
+  test("nach einem Nein geht es gleich weiter, ohne auf den neuen Stand zu warten", async ({ page }) => {
+    // Hängt der Lauf an einem anderen fest und bricht ab, hinge die Vorschau dahinter genauso, und die Seite ginge verloren.
+    const haken = await hakenHalten(page), { nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    await nochmal.click();
+    await erzeugen.click();
+    await lehntAb(aktion);
+    await expect(toast(page)).toHaveText(NEIN);
+    await expect(nochmal).toBeEnabled();
+    expect([erzeugt(), aktion.anzahl()]).toEqual(["0 über 0", 1]);
+    await nochmal.click();
+    await erzeugen.click();
+    await aktion.antworte();
+    await haken.steht();
+    await expect(toast(page)).toHaveCount(0);
+    await haken.weiter();
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
+  });
+
+  test("ohne Antwort zeigt die Karte, was noch fehlt, und erst mit neuen Daten geht es weiter", async ({ page }) => {
+    await hakenHalten(page);
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    await nochmal.click();
+    await erzeugen.click();
+    await aktion.verliere();
+    await aktion.verliere(); // auch der neue Stand kommt nicht
+    await expect(toast(page)).toHaveText(SATZ);
+    await expect(erzeugen).toHaveCount(0);
+    expect(erzeugt()).toBe("0 über 0");
+    // Mit neuen Daten geht es weiter, auch ohne die ganze Seite neu zu holen.
+    const dieselbe = await dieselbeSeite(page), jahr = diesesJahr();
+    await page.getByRole("link", { name: `${jahr + 1} ›` }).click();
+    await expect(karte).toContainText(`Die Beiträge für ${jahr + 1} entstehen von selbst`);
+    await page.getByRole("link", { name: `‹ ${jahr}`, exact: true }).click();
+    await nochmal.click();
+    await expect(erzeugen).toBeVisible();
+    expect(await dieselbe()).toBe(true);
+    await erzeugen.click();
+    await aktion.verliere();
+    await aktion.verliere();
+    await expect(toast(page)).toHaveText(SATZ);
+    await holtDieSeite(page, nochmal, aktion);
+  });
+
+  test("ist der Lauf durch und nur die Antwort fehlt, steht kein Haken, und die Karte zeigt den neuen Stand", async ({ page }) => {
+    await hakenHalten(page);
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page);
+    // Abgerissen, von unterwegs (502) oder ohne die Zeile mit Zahl und Summe.
+    for (const art of ["", "502 ", "leer "]) {
+      abriss.verliere(`${art}rpc/beitraege_nachziehen_jetzt`);
+      fehlt(mitglieder[0]!);
+      await page.reload();
+      await nochmal.click();
+      await erzeugen.click();
+      await expect(toast(page)).toHaveText(SATZ);
+      await expect(karte).toContainText("ist alles berechnet");
+      expect(erzeugt()).toBe(`1 über ${preis}`);
+    }
+  });
+
+  test.describe("Monatslauf", () => {
+    let automatik = "true";
+    const MONATSLAUF = "Der Monatslauf ist durch. Ist ein Schritt gescheitert, steht es in deinen Benachrichtigungen.";
+    // Sonst legte er einen Einzug an, der die Tests danach stört.
+    test.beforeEach(() => {
+      automatik = sqlWert("select wert from public.einstellungen where schluessel = 'einzug.automatisch'", "Automatik lesen") || "true";
+      sqlLokal("update public.einstellungen set wert = 'false' where schluessel = 'einzug.automatisch'", "Automatik aus");
+    });
+    test.afterEach(() => sqlLokal(`update public.einstellungen set wert = '${automatik}' where schluessel = 'einzug.automatisch'`, "Automatik zurück"));
+
+    async function oeffnen(page: Page) {
+      await anmelden(page, NUTZER.vorstand);
+      await page.goto("/admin/getraenke");
+      const frage = dialog(page, "Monatslauf jetzt starten");
+      return { ausloeser: knopf(page, "Monatslauf jetzt starten"), frage, k: knopf(frage, "Ja, starten") };
+    }
+
+    test("Haken in der Rückfrage, und bis dahin startet kein zweiter", async ({ page }) => {
+      const haken = await hakenHalten(page), { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.dblclick();
+      await aktion.unterwegs();
+      await expect(knopf(frage, "Abbrechen")).toBeDisabled();
+      await aktion.antworte();
+      await haken.steht();
+      expect(await toast(page).count()).toBe(0);
+      await expect(frage).toBeVisible();
+      await haken.weiter();
+      await expect(frage).toHaveCount(0);
+      await expect(toast(page)).toHaveText(MONATSLAUF);
+      await expect(ausloeser).toBeEnabled();
+      expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
+    });
+
+    test("wer die Rückfrage beim Senden schließt, liest das Ergebnis auf der Seite", async ({ page }) => {
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.click();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
+      await expect(frage).toHaveCount(0);
+      await expect(ausloeser).toBeDisabled();
+      await aktion.antworte();
+      await expect(toast(page)).toHaveText(MONATSLAUF);
+      await expect(ausloeser).toBeEnabled();
+    });
+
+    test("wer beim Senden zu den Forderungen weitergeht, sieht dort die neuen", async ({ page }) => {
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.click();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
+      await expect(frage).toHaveCount(0);
+      // Ihre Seite ist fertig geladen, bevor der Lauf beginnt. Next holt sie in Teilen und bricht jeden ab, sobald er gelesen ist.
+      const offen = new Set<Request>();
+      let begonnen = false;
+      page.on("request", (r) => { if (r.method() === "GET" && r.url().includes("abschnitt=forderungen")) begonnen = !!offen.add(r); });
+      for (const ende of ["requestfinished", "requestfailed"] as const) page.on(ende as "requestfinished", (r) => offen.delete(r));
+      await page.getByRole("link", { name: "Forderungen", exact: true }).click();
+      await expect.poll(() => begonnen && !offen.size).toBe(true);
+      await aktion.laufen();
+      await expect(toast(page)).toHaveText(MONATSLAUF);
+      await expect(page.getByRole("row").filter({ hasText: NACHNAME })).toContainText(euro(preis));
+    });
+
+    test("fehlt die Antwort, während schon die Forderungen laden, zeigen sie den neuen Stand, und nichts hängt", async ({ page }) => {
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page), dieselbe = await dieselbeSeite(page);
+      abriss.verliere("rpc/monatslauf_jetzt");
+      await ausloeser.click();
+      await k.click();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
+      await expect(frage).toHaveCount(0);
+      const seite = await geheWeiter(page, "Forderungen"); // so, wie sie vor dem Lauf waren
+      await aktion.antworte();
+      await aktion.laufen();
+      await seite.kommtAn();
+      const neue = page.getByRole("row").filter({ hasText: NACHNAME });
+      await expect(neue).toContainText(euro(preis));
+      await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
+      await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Ein zweiter bucht nichts doppelt.");
+      await neue.getByRole("button", { name: /öffnen$/ }).click();
+      await expect(page.getByRole("list", { name: "Verlauf" })).toContainText("Angelegt");
+      expect(await dieselbe()).toBe(true);
+    });
+
+    test("kommen Antwort und neuer Stand nicht, holt der Klick auf einen Monat die ganze Seite", async ({ page }) => {
+      sqlLokal(
+        `begin;
+         set local session_replication_role = replica;
+         insert into public.entnahmen (person_id, getraenk_id, menge, einzelpreis_cent, quelle, monat, angelegt_am)
+           select '${mitglieder[0]}', id, 1, 150, 'theke', '${MONAT}', '${MONAT} 18:00+01' from public.getraenke limit 1;
+         commit;
+         select private.getraenke_abrechnen(private.heute());`, "Getränkemonat abrechnen");
+      const { ausloeser, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.click();
+      await aktion.verliere();
+      await aktion.verliere();
+      await expect(toast(page)).toContainText("Es kam keine Antwort.");
+      await holtDieSeite(page, page.getByRole("button", { name: /März 2021/ }), aktion);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+
+    test("ohne Antwort sagt die Meldung, was ein zweiter Lauf tut, nach einem Nein geht es gleich weiter", async ({ page }) => {
+      await hakenHalten(page);
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.click();
+      await lehntAb(aktion);
+      await expect(toast(page)).toHaveText(NEIN);
+      await expect(ausloeser).toBeEnabled();
+      expect(aktion.anzahl()).toBe(1);
+      await aktion.laufen();
+      for (const art of ["", "502 ", "leer "]) {
+        abriss.verliere(`${art}rpc/monatslauf_jetzt`);
+        fehlt(mitglieder[0]!);
+        await ausloeser.click();
+        await k.click();
+        await expect(frage).toHaveCount(0);
+        await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Ein zweiter bucht nichts doppelt.");
+        expect(erzeugt()).toBe(`1 über ${preis}`);
+        await toast(page).click();
+        await expect(toast(page)).toHaveCount(0);
+      }
+    });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { ausloeser } from "@/components/KnopfBewegung";
 import { mitAntwort, toast, toastWeg, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
 import { stilllegen } from "@/lib/knopf-vorgang";
@@ -30,6 +30,10 @@ export function useAbschluss(bereich?: string) {
   const hier = useRef(0);
   /** Der eigene Toast. Beim nächsten Ergebnis geht er: Ein Fehler stünde sonst neben dem Haken des nächsten Versuchs. */
   const gezeigt = bereich ? (jeBereich[bereich] ??= { current: 0 }) : hier;
+  /** Der Grund am Formular, solange die Seite noch lädt. War jemand schon auf dem Weg weiter, ginge er mit ihr ungelesen weg. */
+  const grund = useRef<Meldung | null>(null), ungelesen = useRef<Meldung | null>(null);
+  useEffect(() => { ungelesen.current = laeuft && meldung === grund.current ? meldung : null; });
+  useEffect(() => () => { if (ungelesen.current) toast(ungelesen.current); }, []);
 
   /** Nach einem Fehler bleibt alles, wie es war, und die Meldung steht am Formular. Eine Rückfrage geht zu: `sonst` mit undToast. */
   function abschicken(aktion: () => Promise<Ergebnis>, danach: () => void, sonst: (fehler: Meldung) => number | void = setMeldung) {
@@ -38,6 +42,7 @@ export function useAbschluss(bereich?: string) {
     const darunterOffen = () => !!darunter?.isConnected && darunter.open;
     const ruht = [knopf, darunter].map((el) => el && stilllegen(el));
     const freigeben = () => ruht.forEach((auf) => auf?.());
+    grund.current = null;
     starte(async () => {
       const e = await mitAntwort(aktion());
       const neu: Meldung = { ok: e.ok, text: e.meldung };
@@ -48,7 +53,7 @@ export function useAbschluss(bereich?: string) {
         return setMeldung({ ...neu, amKnopf: !e.mehr, danach: (jetzt) => { freigeben(); setMeldung(null); if (jetzt || darunterOffen()) danach(); } });
       }
       freigeben();
-      if (!zu && !e.ok) return void (gezeigt.current = sonst(neu) ?? 0);
+      if (!zu && !e.ok) return void (gezeigt.current = sonst(grund.current = neu) ?? 0);
       if (!zu) danach();
       if (weg) gezeigt.current = toast(neu);
       else setMeldung(neu); // Toast der Rueckmeldung, die dafür stehen bleiben muss: Beim nächsten Ergebnis geht er wieder

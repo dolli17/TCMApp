@@ -222,12 +222,13 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Wurde eine bestehende Person gewählt, steht deren Name da und nicht der aus dem Antrag.
   - **Finanzen:** Der Toast nennt Person und Betrag oder die Beitragsart: Er steht oft neben einer anderen Ansicht.
     Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“, beim Klären einer Rückgabe (gilt
-    für die ganze Lastschrift) und beim Preis mit Betrag und Jahr (die Liste zeigt nur den nächsten). Im Detail
-    genügt der Haken, danach stehen dort neuer Stand und Verlauf. Sofort und ohne Haken kommt er, wenn das Blatt der
-    Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht. Tabelle und Leiste wechseln erst
-    mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht anders als sonst (`bewegung.md`,
-    Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
-  - Noch mit Toast: Beitragslauf und Monatslauf, Lastschrift-Einzug.
+    für die ganze Lastschrift), beim Preis mit Betrag und Jahr (die Liste zeigt nur den nächsten) und bei beiden Läufen.
+    Im Detail genügt der Haken, danach stehen dort neuer Stand und Verlauf. Sofort und ohne Haken kommt er, wenn beim
+    Nachziehen andere Forderungen entstehen als angekündigt oder Mitgliedschaften ohne Preis ausfallen, und wenn das Blatt
+    der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht. Tabelle, Leiste und der Hinweis
+    über dem Beitragslauf wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht
+    anders als sonst (`bewegung.md`, Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
+  - Noch mit Toast: Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
   prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag). Der Satz kommt dann auch, wenn die
@@ -235,20 +236,28 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
-  - In den Finanzen, bei Anträgen und Rückmeldungen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
-    `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt
-    der nächste Klick, der auf Tabelle oder Liste aufbaut (öffnen, „Mehrere auf einmal“, exportieren), die ganze Seite
-    (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die `neuLaden` benutzt). Lädt die Seite noch, ruhen
-    Export und „Mehrere auf einmal“. Das Detail einer Forderung lädt nach jeder Antwort auch die Akte neu, und nur die
-    jüngste zählt. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt: Ein berichtigter Grund ginge sonst
-    verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler als Toast.
+  - In den Finanzen, bei Anträgen und Rückmeldungen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über
+    eine Aktion. Nicht mit `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue
+    Stand nicht, holt der nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
+    exportieren, „Jetzt nachziehen“), die ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die
+    `neuLaden` benutzt). Lehnt die Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau
+    hinge an derselben Sperre. Lädt die Seite noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung
+    lädt nach jeder Antwort auch die Akte neu, und nur die jüngste zählt. Sie geht nach der Tabelle hinaus, sonst bliebe
+    eine ältere stehen, wenn dazwischen jemand anders bucht. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt:
+    Ein berichtigter Grund ginge sonst verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler
+    als Toast.
+  - **Eine zweite Aktion in `abschicken` nie bedingungslos abwarten.** Klickt jemand weiter, und die Antwort kommt, während
+    die nächste Seite noch lädt, startet Next die zweite nie, und die ganze Oberfläche hinge daran, bis man neu lädt.
+    Auf den neuen Stand wartet niemand (`void neuLaden()`): `laeuft` endet auch so erst mit ihm. Auf die Akte wartet der
+    Haken nur, solange niemand weiterging (`weitergegangen`), sonst stünde nach ihm noch einmal der alte Stand da.
   - Nach der Antwort sind die Felder wieder frei, auch wenn die Seite noch lädt. Ob etwas ungespeichert ist, vergleicht
     das Blatt deshalb erst beim nächsten Speichern mit der Seite (`BeitragsartenPflege`). Eine Begründung gehört zu
     der einen Buchung, beim Zurücknehmen zur Zahlung: Nach dem Erfolg ist sie leer, nach einem Fehler steht sie noch da.
-  - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“, Zugang und Rollen nennen
-    deshalb die Person. Next verwirft dann die Seite aus der Antwort. Anträge und Rückmeldungen laden deshalb auch nach
-    einem Erfolg mit `neuLaden` nach. Haken und Meldung warten nie darauf: Lädt die nächste Seite noch, beginnt eine
-    zweite Aktion gar nicht erst, und die Ansicht stünde still.
+  - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite, auch einen Grund, der sonst am Formular stünde
+    (`useAbschluss`). „Konto löschen“, Zugang und Rollen nennen deshalb die Person, der Beitragslauf das Jahr: Die Karte
+    gehört nach einem Wechsel sofort zum neuen (`key`). Next verwirft dann den neuen Stand aus der Antwort. `mitNeuemStand`
+    lädt ihn deshalb auch nach einem Erfolg, aber nur, wenn jemand weiterging (`instrumentation-client.ts`): Sonst wären
+    Tabelle und nächster Schritt später frei.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst
   rutschte der Knopf nach oben. Kann das Blatt lang werden, steht der Grund im haftenden Fuß (Rechtstexte), sonst läge er
   außerhalb des Bilds.
