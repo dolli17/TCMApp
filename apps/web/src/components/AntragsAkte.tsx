@@ -1,20 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ANTRAGSPERSONENSTAND, antragsstand, ANTRAGSSTAND, beschriftung, berlinDay, formatCents,
   type AntragAkte, type AntragAktePerson,
 } from "@tcm/core";
-import { antragAlsSpam, antragspersonAblehnen, antragspersonAnnehmen } from "@/app/admin/mitglieder/antraege/aktionen";
+import {
+  antragAlsSpam, antragspersonAblehnen, antragspersonAnnehmen, type AntragsErgebnis,
+} from "@/app/admin/mitglieder/antraege/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
 import { HinweisFeld } from "@/components/HinweisFeld";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { KapselFeld } from "@/components/KapselFeld";
 import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung, toast } from "@/components/Rueckmeldung";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { weitergegangen } from "@/instrumentation-client";
+import { neuLaden } from "@/lib/finanzen";
 
 /** Eine Zeile aus antraege_uebersicht(p_filter): ein Antrag, eine Person. */
 export interface AntragZeile {
@@ -52,7 +57,7 @@ function kuerzel(name: string): string {
  * erziehungsberechtigte Person mit ihrer Zustimmung dabei. Pfeil runter
  * (oder J) springt zum nächsten Antrag.
  */
-export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }: {
+export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
   filter: string;
   antraege: AntragZeile[];
   akte: AntragAkte | null;
@@ -62,6 +67,13 @@ export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }
   alleArten: Beitragsart[];
 }) {
   const router = useRouter();
+  const wahl = useSearchParams().toString();
+  const abschluss = useAbschluss("Anträge");
+  /** Der Antrag, der gerade unterwegs ist. Jeder andere bleibt frei. */
+  const [gesendet, setGesendet] = useState<{ id: string; wahl: string } | null>(null);
+  // Entschieden fällt der Antrag aus der Liste, und der nächste steht da. Bis der Haken stand, bleibt beides, wie es war,
+  // es sei denn, jemand hat inzwischen selbst einen anderen Antrag oder eine andere Ansicht gewählt.
+  const { antraege, akte } = useGehalten(neu, gesendet?.wahl === wahl ? abschluss.meldung : null);
   const index = akte ? antraege.findIndex((a) => a.antrag_id === akte.antrag.id) : -1;
   const link = (id: string) => `/admin/mitglieder/antraege?filter=${filter}&antrag=${id}`;
 
@@ -86,7 +98,7 @@ export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }
 
   return (
     <div className="antrag-raster">
-      <ul className="liste-gruppe antrag-liste" aria-label="Anträge">
+      <ul key={filter} className="liste-gruppe antrag-liste" aria-label="Anträge">
         {antraege.map((a) => (
           <li key={a.antrag_id}>
             <Link
@@ -120,27 +132,54 @@ export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }
         gesamt={antraege.length}
         beitragsarten={beitragsarten}
         alleArten={alleArten}
-        onErledigt={() => router.refresh()}
+        abschluss={abschluss}
+        laedt={abschluss.laeuft && gesendet?.id === akte.antrag.id}
+        onSenden={() => setGesendet({ id: akte.antrag.id, wahl })}
       />
     </div>
   );
 }
 
-function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErledigt }: {
+function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschluss, laedt, onSenden }: {
   akte: AntragAkte;
   nummer: number;
   gesamt: number;
   beitragsarten: Beitragsart[];
   alleArten: Beitragsart[];
-  onErledigt: () => void;
+  abschluss: ReturnType<typeof useAbschluss>;
+  laedt: boolean;
+  onSenden: () => void;
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const router = useRouter();
+  const { meldung, setMeldung, abschicken, gezeigt } = abschluss;
   const [spamOffen, setSpamOffen] = useState(false);
+  const [aufgenommen, setAufgenommen] = useState<AntragsErgebnis | null>(null);
+  useLayoutEffect(() => setMeldung(null), []); // gehört zum vorigen Antrag
   const { antrag, person } = akte;
   const stand = antragsstand(antrag);
   const titel = person ? `${person.vorname} ${person.nachname}` : antrag.email;
   const offen = stand === "offen" && person?.stand === "neu" ? person : null;
+  /** Eine gewählte bestehende Person heißt womöglich anders als im Antrag. Der steht in der Liste unter seinem eigenen. */
+  const nameZu = (id: unknown) => {
+    const d = person?.dubletten.find((x) => x.person_id === id);
+    return d ? `${d.vorname} ${d.nachname}` : titel;
+  };
+  // Ein Link wartet auf die Antwort. Was dann nur in dieser Karte stünde, sähe niemand mehr: Dafür gibt es den Toast.
+  const ungesehen = useRef<{ e: AntragsErgebnis; text: string; gesagt?: boolean } | null>(null);
+  function gegangen() {
+    const u = ungesehen.current;
+    if (!u) return;
+    if (!u.gesagt) gezeigt.current = toast({ ok: u.e.ok, text: u.text });
+    void neuLaden(); // die Liste daneben ist womöglich noch von vorher
+  }
+  useEffect(() => {
+    if (laedt) return;
+    if (!offen) gegangen(); // derselbe Antrag, aber schon unter „Erledigt“
+    // Ohne Haken: Es sollte einer kommen, aber KnopfBewegung hörte beim Klick noch nicht zu.
+    else if (ungesehen.current?.e.personId && !meldung) setAufgenommen(ungesehen.current.e);
+    ungesehen.current = null;
+  }, [laedt]);
+  useEffect(() => gegangen, []);
   // Erledigt heißt bei einer Person: aufgenommen oder abgelehnt.
   const standText =
     stand === "spam" ? beschriftung(ANTRAGSSTAND, stand).bezeichnung
@@ -148,14 +187,37 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
         : stand === "erledigt" ? beschriftung(ANTRAGSSTAND, stand).bezeichnung
           : null;
 
-  function spam() {
-    starte(async () => {
-      const e = await antragAlsSpam(antrag.id);
-      setSpamOffen(false);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) onErledigt();
-    });
+  /**
+   * Ein Nein zu den Angaben steht am Formular. Sonst ist der Antrag womöglich schon entschieden: Dann kommt der Grund als
+   * Toast, denn die Karte ist mit dem neuen Stand vielleicht weg. Bis der da ist, ruht sie. Kommt er nicht, geht es auf
+   * dem alten weiter: Die Datenbank prüft selbst, ob noch offen ist. Immer mit Namen, daneben steht oft ein anderer.
+   */
+  function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}, gewaehlt?: unknown) {
+    onSenden();
+    const vorher = weitergegangen;
+    let e: AntragsErgebnis;
+    abschicken(async () => {
+      e = await mitAntwort(aktion(), pruefen);
+      const text = `${nameZu(e.zurEingabe ? gewaehlt : e.personId)}: ${e.meldung}`;
+      if (e.personId || e.zurEingabe) ungesehen.current = { e, text };
+      else if (!e.ok || weitergegangen > vorher) void neuLaden(); // wie mitNeuemStand
+      return { ...e, meldung: text };
+    }, () => {
+      const u = ungesehen.current;
+      if (u && (!e.sofort || weitergegangen > vorher)) {
+        if (e.sofort) gezeigt.current = toast({ ok: true, text: u.text }); // die Karte ist womöglich gleich wieder weg
+        u.gesagt = true; // sonst mit dem Haken
+        e = { ...e, sofort: false };
+      }
+      danach(e);
+    }, (fehler) => (e.zurEingabe ? setMeldung(fehler) : undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler)));
   }
+
+  const spam = () => entscheiden(
+    () => antragAlsSpam(antrag.id),
+    "Sieh unter „Spam“ nach, bevor du es noch einmal versuchst.",
+    () => setSpamOffen(false),
+  );
 
   return (
     <>
@@ -179,17 +241,31 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
       </section>
 
       <aside className="antrag-akte antrag-entscheidung" aria-label="Entscheidung">
-        {meldung && <Rueckmeldung bleibt meldung={meldung} />}
         {!offen ? (
           <>
             <h2>{standText ?? beschriftung(ANTRAGSSTAND, stand).bezeichnung}</h2>
             <p className="beschreibung">Für diesen Antrag ist nichts mehr zu entscheiden.</p>
           </>
-        ) : (
-          <>
-            <Entscheidung person={offen} beitragsarten={beitragsarten} laeuftAussen={laeuft} />
+        ) : aufgenommen ? (
+          <div>
+            <h2>{nameZu(aufgenommen.personId)}</h2>
+            {/* Mit dem Haken ist es schon angesagt. */}
+            <div className="hinweis erfolg einblenden" role={aufgenommen.sofort ? "status" : undefined}>{aufgenommen.meldung}</div>
             <div className="antrag-knoepfe">
-              <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => setSpamOffen(true)}>
+              <button type="button" className="knopf haupt" onClick={() => router.push(`/admin/mitglieder/${aufgenommen.personId}`)}>
+                Zur Akte
+              </button>
+              <button type="button" className="knopf leise" onClick={() => router.refresh()}>Weiter</button>
+            </div>
+          </div>
+        ) : (
+          <section>
+            <Entscheidung
+              person={offen} beitragsarten={beitragsarten} abschluss={abschluss} laedt={laedt}
+              entscheiden={entscheiden} onAufgenommen={setAufgenommen}
+            />
+            <div className="antrag-knoepfe">
+              <button data-laden type="button" className="knopf leise" onClick={() => setSpamOffen(true)} {...gesperrt(laedt)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
                 Antrag ist Spam
               </button>
@@ -198,16 +274,16 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
               <Rueckfrage name="Antrag als Spam markieren" gefahr onAbbrechen={() => setSpamOffen(false)}>
                 <p>Den Antrag von {titel} als Spam markieren? Er verschwindet aus den offenen Anträgen und wird später automatisch gelöscht.</p>
                 <div className="knopfreihe">
-                  <button type="button" className="knopf gefahr" disabled={laeuft} onClick={spam}>
-                    <KnopfInhalt laedt={laeuft} ladetext="Wird markiert…">Als Spam markieren</KnopfInhalt>
+                  <button type="button" className="knopf gefahr" disabled={laedt} onClick={spam}>
+                    <KnopfInhalt laedt={laedt} erfolg={meldung} ladetext="Wird markiert…">Als Spam markieren</KnopfInhalt>
                   </button>
-                  <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setSpamOffen(false)}>Abbrechen</button>
+                  <button type="button" className="knopf leise" onClick={() => setSpamOffen(false)} {...gesperrt(laedt, meldung)}>Abbrechen</button>
                 </div>
               </Rueckfrage>
             )}
-            {gesamt > 1 && <p className="tasten" aria-hidden="true"><kbd>↓</kbd> Nächster Antrag</p>}
-          </>
+          </section>
         )}
+        {offen && gesamt > 1 && <p className="tasten" aria-hidden="true"><kbd>↓</kbd> Nächster Antrag</p>}
       </aside>
     </>
   );
@@ -272,63 +348,47 @@ function PersonAngaben({ person: p, kontakt, beitragsarten }: {
 }
 
 /** Aufnehmen oder ablehnen, für die Person des Antrags. */
-function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
+function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldung }, laedt, entscheiden, onAufgenommen }: {
   person: AntragAktePerson;
   beitragsarten: Beitragsart[];
-  laeuftAussen: boolean;
+  abschluss: ReturnType<typeof useAbschluss>;
+  laedt: boolean;
+  entscheiden: (aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach?: (e: AntragsErgebnis) => void, gewaehlt?: unknown) => void;
+  onAufgenommen: (e: AntragsErgebnis) => void;
 }) {
-  const router = useRouter();
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
   const [ablehnenOffen, setAblehnenOffen] = useState(false);
   const [grund, setGrund] = useState("");
-  const [aufgenommen, setAufgenommen] = useState<string | null>(null);
   // Ein Wunsch, der sich nicht zuordnen lässt (Paar-Art), heißt hier „später festlegen“.
   const [art, setArt] = useState(
     beitragsarten.some((b) => b.id === p.gewuenschte_beitragsart_id) ? (p.gewuenschte_beitragsart_id ?? "") : "",
   );
   const beitrag = beitragsarten.find((b) => b.id === art);
-  const gesperrt = laeuft || laeuftAussen;
   const name = `${p.vorname} ${p.nachname}`;
 
-  function annehmen(fd: FormData) {
-    starte(async () => {
-      const e = await antragspersonAnnehmen(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      // Keine Weiterleitung: in der Meldung steht die vergebene Nummer.
-      if (e.ok) setAufgenommen(e.personId ?? "");
-    });
-  }
-  function ablehnen() {
-    starte(async () => {
-      const e = await antragspersonAblehnen(p.id, grund);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) router.refresh();
-    });
-  }
-
-  if (aufgenommen !== null) {
-    return (
-      <div className="antrag-entscheidung-person">
-        <h2>{name}</h2>
-        {meldung && <Rueckmeldung bleibt meldung={meldung} />}
-        <div className="antrag-knoepfe">
-          {aufgenommen && (
-            <button type="button" className="knopf haupt" onClick={() => router.push(`/admin/mitglieder/${aufgenommen}`)}>
-              Zur Akte
-            </button>
-          )}
-          <button type="button" className="knopf leise" onClick={() => router.refresh()}>Weiter</button>
-        </div>
-      </div>
+  function annehmen(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget);
+    entscheiden(
+      () => antragspersonAnnehmen(fd),
+      "Sieh unter „Erledigt“ nach, bevor du es noch einmal versuchst. Steht der Antrag dort als aufgenommen, prüfe in der Akte, ob die Einladung raus ist.",
+      onAufgenommen,
+      fd.get("person"),
     );
+  }
+  const ablehnen = () => entscheiden(
+    () => antragspersonAblehnen(p.id, grund),
+    "Sieh unter „Erledigt“ nach, ob der Antrag schon abgelehnt ist, bevor du es noch einmal versuchst.",
+  );
+  function wechseln(zumAblehnen: boolean) {
+    setMeldung(null);
+    setAblehnenOffen(zumAblehnen);
   }
 
   return (
     <div className="antrag-entscheidung-person">
-      {meldung && <Rueckmeldung bleibt meldung={meldung} />}
       {!ablehnenOffen ? (
-        <form action={annehmen}>
+        // method="dialog" schickt ohne Dialog nichts ab: Ein Klick vor dem Start der App verließe sonst den Antrag.
+        <form method="dialog" onSubmit={annehmen}>
           <input type="hidden" name="antragsperson" value={p.id} />
           <h2>{name} aufnehmen</h2>
           <p className="beschreibung">
@@ -367,12 +427,15 @@ function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
           {beitrag?.preis_cent != null && (
             <p className="beschreibung">Beitrag dieses Jahr: <b>{formatCents(beitrag.preis_cent)}</b>, im nächsten Beitragslauf.</p>
           )}
-          <button className="knopf haupt breit" disabled={gesperrt}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird aufgenommen…">Aufnehmen</KnopfInhalt>
+          {meldung && <Rueckmeldung bleibt meldung={meldung} />}
+          <button className="knopf haupt breit" disabled={laedt}>
+            <KnopfInhalt laedt={laedt} erfolg={meldung} ladetext="Wird aufgenommen…">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              Aufnehmen
+            </KnopfInhalt>
           </button>
           <div className="antrag-knoepfe">
-            <button data-laden type="button" className="knopf leise gefahr-text" disabled={gesperrt} onClick={() => setAblehnenOffen(true)}>
+            <button data-laden type="button" className="knopf leise gefahr-text" disabled={laedt} onClick={() => wechseln(true)}>
               Ablehnen …
             </button>
           </div>
@@ -385,10 +448,11 @@ function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
             <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
           </label>
           <p className="beschreibung klein">Es geht keine automatische Absage raus – die schreibt der Vorstand persönlich.</p>
+          {meldung && <Rueckmeldung bleibt meldung={meldung} />}
           <div className="antrag-knoepfe">
-            <button data-laden type="button" className="knopf leise" disabled={gesperrt} onClick={() => setAblehnenOffen(false)}>Zurück</button>
-            <button type="button" className="knopf gefahr" disabled={gesperrt} onClick={ablehnen}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird abgelehnt…">Wirklich ablehnen</KnopfInhalt>
+            <button data-laden type="button" className="knopf leise" disabled={laedt} onClick={() => wechseln(false)}>Zurück</button>
+            <button type="button" className="knopf gefahr" disabled={laedt} onClick={ablehnen}>
+              <KnopfInhalt laedt={laedt} erfolg={meldung} ladetext="Wird abgelehnt…">Wirklich ablehnen</KnopfInhalt>
             </button>
           </div>
         </div>

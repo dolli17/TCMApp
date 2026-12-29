@@ -1,50 +1,47 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
 import { antragZurueckziehen } from "@/app/antrag/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { Rueckmeldung, meldungZeigen } from "@/components/Rueckmeldung";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { istAlt, mitNeuemStand, useStand } from "@/lib/finanzen";
 
 /**
- * „Antrag zurückziehen“ unter dem eigenen offenen Antrag (Teil 21, W7), mit
- * Rückfrage. Danach steht auf der Seite wieder das Formular.
+ * Der eigene offene Antrag (`children`) mit „Antrag zurückziehen“ darunter (Teil 21, W7), mit Rückfrage. Ohne offenen
+ * Antrag steht da `sonst`, meist wieder das Formular. Das entscheidet dieses Bauteil und nicht die Seite: Die nähme den
+ * Antrag schon weg, bevor der Haken steht.
  */
-export function AntragZurueckziehen({ antragId }: { antragId: string }) {
-  const router = useRouter();
+export function AntragZurueckziehen({ sonst, ...neu }: { antraege: { antrag_id: string }[]; children: ReactNode; sonst: ReactNode }) {
+  const { meldung, laeuft, abschicken } = useAbschluss("eigener Antrag");
+  const { antraege: [antrag], children } = useGehalten(neu, meldung);
   const [frage, setFrage] = useState(false);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const zu = () => setFrage(false);
+  useStand(neu.antraege);
+
+  if (!antrag) return sonst;
+  const zurueckziehen = () => abschicken(() => mitNeuemStand(
+    antragZurueckziehen(antrag.antrag_id),
+    "Sieh unter „Mitglied werden“ nach, ob „Dein Antrag“ noch dasteht, bevor du es noch einmal versuchst.",
+  ), zu, undToast(zu));
 
   return (
-    <>
-      {meldung && <Rueckmeldung meldung={meldung} />}
-      <button type="button" className="gefahr-link" onClick={() => { setMeldung(null); setFrage(true); }}>
+    <section className="gruppen-abschnitt" aria-labelledby="h-antrag">
+      {children}
+      <button type="button" className="gefahr-link" onClick={() => istAlt() || setFrage(true)} {...gesperrt(laeuft)}>
         Antrag zurückziehen
       </button>
       {frage && (
-        <Rueckfrage name="Antrag zurückziehen" gefahr onAbbrechen={() => setFrage(false)}>
+        <Rueckfrage name="Antrag zurückziehen" gefahr onAbbrechen={zu}>
           <p>Der Antrag wird gelöscht, der Vorstand sieht ihn nicht mehr. Wirklich zurückziehen?</p>
           <div className="knopfreihe">
-            <button
-              data-laden type="button" className="knopf gefahr" disabled={laeuft}
-              onClick={() => starte(async () => {
-                const r = await antragZurueckziehen(antragId);
-                setFrage(false);
-                if (r.ok) {
-                  meldungZeigen({ ok: true, text: r.meldung });
-                  router.refresh();
-                } else {
-                  setMeldung({ ok: false, text: r.meldung });
-                }
-              })}
-            >
-              Ja, zurückziehen
+            <button type="button" className="knopf gefahr" disabled={laeuft} onClick={zurueckziehen}>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird zurückgezogen…">Ja, zurückziehen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise" onClick={() => setFrage(false)}>Nein</button>
+            <button type="button" className="knopf leise" onClick={zu} {...gesperrt(laeuft, meldung)}>Nein</button>
           </div>
         </Rueckfrage>
       )}
-    </>
+    </section>
   );
 }

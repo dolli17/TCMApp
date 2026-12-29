@@ -13,6 +13,7 @@ import {
   type AntragFormularErziehungsberechtigt,
   type AntragFormularPerson,
 } from "@tcm/core";
+import { absage } from "@/lib/absage";
 import { funktionsAdresse } from "@/lib/supabase/member-login";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -184,8 +185,8 @@ export async function antragAusKontoStellen(formular: {
  */
 export async function antragZurueckziehen(antragId: string): Promise<AntragsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("antrag_zurueckziehen", { p_antrag_id: antragId });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  const { error, status } = await supabase.rpc("antrag_zurueckziehen", { p_antrag_id: antragId });
+  if (status !== 204) return absage(error);
   revalidatePath("/antrag");
   return { ok: true, meldung: "Dein Antrag ist zurückgezogen." };
 }

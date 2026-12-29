@@ -3,7 +3,6 @@ import { translateDbError, type Rueckmeldungsart } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { EinstellungenKopf } from "@/components/EinstellungenNav";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
-import { Leerzustand } from "@/components/Leerzustand";
 import { RueckmeldungenTabelle, type RueckmeldungZeile } from "@/components/RueckmeldungenTabelle";
 
 export const dynamic = "force-dynamic";
@@ -54,13 +53,10 @@ export default async function IdeenFehlerSeite({ searchParams }: { searchParams:
             ))}
           </nav>
 
-          {zeilen.length === 0 ? (
-            <Leerzustand
-              text={art === "idee" ? "Noch keine Ideen." : art === "fehler" ? "Keine Fehler gemeldet." : "Noch nichts vorgeschlagen oder gemeldet."}
-            />
-          ) : (
-            <RueckmeldungenTabelle zeilen={zeilen} />
-          )}
+          <RueckmeldungenTabelle
+            zeilen={zeilen}
+            leer={art === "idee" ? "Noch keine Ideen." : art === "fehler" ? "Keine Fehler gemeldet." : "Noch nichts vorgeschlagen oder gemeldet."}
+          />
         </>
       )}
     </div>

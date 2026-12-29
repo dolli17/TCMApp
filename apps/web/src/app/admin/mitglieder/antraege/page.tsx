@@ -79,7 +79,8 @@ export default async function AntraegeSeite({ searchParams }: { searchParams: Pr
         ))}
       </nav>
 
-      <AntragsAkte key={wert} filter={wert} antraege={antraege} akte={akte} beitragsarten={beitragsarten} alleArten={alleArten} />
+      {/* Ohne key: Sonst wüsste die Ansicht nach einem Blick unter „Erledigt“ nichts mehr von ihrer letzten Meldung. */}
+      <AntragsAkte filter={wert} antraege={antraege} akte={akte} beitragsarten={beitragsarten} alleArten={alleArten} />
     </div>
   );
 }

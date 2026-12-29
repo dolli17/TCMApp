@@ -212,8 +212,7 @@ test.describe("W7 Antrag zurückziehen", () => {
 
     await page.getByRole("button", { name: "Antrag zurückziehen" }).click();
     await page.getByRole("dialog", { name: "Antrag zurückziehen" }).getByRole("button", { name: "Ja, zurückziehen" }).click();
-    await expect(erfolgIn(page)).toContainText("Dein Antrag ist zurückgezogen.", { timeout: 20_000 });
-    await expect(page.getByRole("button", { name: "Antrag stellen" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Antrag stellen" })).toBeVisible({ timeout: 20_000 });
     expect(sqlWert(
       `select count(*) from public.mitgliedsantraege where antragsteller_id = '${PERSON_ID.eltern}'`, "Anträge zählen",
     )).toBe("0");

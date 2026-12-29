@@ -152,6 +152,8 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   const entsperren = sperren(k, true);
   /** Bis zum Wechsel bleibt der Knopf auch für Screenreader gesperrt, obwohl React ihn schon freigibt. */
   let ruht = false;
+  /** Bis React freigibt. Lädt die Seite nach dem Haken noch, bleibt der Knopf auch danach gesperrt. */
+  let laedt = true;
   /** „voll“ (gefüllter Knopf), „getoent“ oder leer: Text- und Symbolknöpfe behalten den Kreisel. */
   const art = getComputedStyle(k).getPropertyValue("--knopf-balken").trim();
   k.dataset.abbild = "";
@@ -253,7 +255,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   }
 
   return {
-    entsperren() { entsperren(); if (ruht) k.setAttribute("aria-disabled", "true"); },
+    entsperren() { laedt = false; entsperren(); if (ruht) k.setAttribute("aria-disabled", "true"); },
     ende,
 
     /**
@@ -286,7 +288,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
       const voll = !still && performance.now() - seit > BALKEN_AB ? 180 : 0;
       if (text === null) {
         ruht = true; // stillgelegt hat das Blatt schon useAbschluss
-        oeffnen = () => { ruht = false; k.removeAttribute("aria-disabled"); };
+        oeffnen = () => { ruht = false; if (!laedt) k.removeAttribute("aria-disabled"); };
       } else oeffnen = sperren(k);
       k.dataset.stand = "erfolg";
       breite = b();

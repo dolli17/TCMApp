@@ -204,7 +204,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     So lange wechselt das Blatt auch die Adresse nicht (`MandatBlatt`): Next verwirft sonst mit der Antwort die neuen Werte.
   - Geht mit einem Fehler die Rückfrage zu, kommt der Grund als Toast (`undToast`): Die Karte dahinter kann weit außerhalb
     des Bilds liegen. Nur die Kündigung zeigt ihn in ihrer Karte. Mit dem nächsten Ergebnis derselben Karte oder Liste
-    geht dieser Toast, fremde bleiben.
+    geht dieser Toast, fremde bleiben. Kennt `useAbschluss` den Bereich (`useAbschluss("Anträge")`), gilt das auch nach
+    einem Umweg über eine andere Seite.
   - Der neue Stand ist mit der Antwort schon geladen. Was sich dadurch im Blatt oder in der Karte ändern würde (Knopfname,
     Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
     entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite: Sie nähme es zu früh weg.
@@ -214,6 +215,12 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
     Auch „Einladung erneut senden“, weil der Knopf stehen bleibt und die Meldung mehr sagt, und Schalter ohne Rückfrage
     (Rolle „Platzwart“).
+  - **Anträge:** Nach „Aufnehmen“ kommt mit dem Haken die Karte mit der Nummer, und die bleibt, bis jemand weitergeht.
+    Sofort und ohne Haken kommt sie, wenn es mit der Einladung anders lief als angekündigt. Ein Nein zu den Angaben steht
+    über dem Knopf, die Eingaben bleiben. Ist der Antrag schon entschieden oder fehlt die Antwort, kommen der neue Stand
+    und der Grund als Toast. Jede Meldung nennt die Person: Liste und Karte zeigen dann oft schon den nächsten Antrag.
+    Wurde eine bestehende Person gewählt, steht bei der Aufnahme und bei einem Nein zu den Angaben deren Name da. Ist der
+    Antrag schon entschieden oder fehlt die Antwort, bleibt es der aus dem Antrag: Unter dem steht er in der Liste.
   - **Finanzen:** Der Toast nennt Person und Betrag oder die Beitragsart: Er steht oft neben einer anderen Ansicht.
     Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“, beim Klären einer Rückgabe (gilt
     für die ganze Lastschrift), beim Preis mit Betrag und Jahr (die Liste zeigt nur den nächsten) und bei beiden Läufen.
@@ -222,19 +229,21 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     der Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht. Tabelle, Leiste und der Hinweis
     über dem Beitragslauf wechseln erst mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht
     anders als sonst (`bewegung.md`, Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
-  - Noch mit Toast: Lastschrift-Einzug, Anträge, Rückmeldungen.
+  - Noch mit Toast: Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
-  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart). Der Satz kommt dann auch, wenn die
-  Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen auch bei einer Absage von unterwegs (502).
+  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag). Der Satz kommt dann auch, wenn die
+  Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen und bei Anträgen auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
-  - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
-    `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt der
-    nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
+  - In den Finanzen, bei Anträgen und Rückmeldungen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über
+    eine Aktion. Nicht mit `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Jede Seite
+    kennt die Aktion (`Bewegung`): Eine fremde reicht Next nur weiter und lädt dann nichts neu. Kam der neue Stand nicht,
+    holt der nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
     exportieren, „Jetzt nachziehen“), die ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die
-    `neuLaden` benutzt). Lehnt die Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau
+    `istAlt` benutzt). Bei Anträgen nicht: Dort ginge ein Entwurf verloren, und ob der Antrag noch offen ist, prüft die
+    Datenbank selbst. Lehnt die Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau
     hinge an derselben Sperre. Lädt die Seite noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung
     lädt nach jeder Antwort auch die Akte neu, und nur die jüngste zählt. Sie geht nach der Tabelle hinaus, sonst bliebe
     eine ältere stehen, wenn dazwischen jemand anders bucht. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt:

@@ -5,6 +5,9 @@ import { ausloeser } from "@/components/KnopfBewegung";
 import { mitAntwort, toast, toastWeg, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
 import { stilllegen } from "@/lib/knopf-vorgang";
 
+/** Die Nummer des letzten Toasts je Bereich. Sie überlebt den Wechsel auf eine andere Seite, wie der Toast selbst. */
+const jeBereich: Record<string, { current: number }> = {};
+
 /**
  * Speichern, und danach geht das Blatt zu oder das Formular weicht (docs/design/web.md, „Laden und Ergebnis“).
  *
@@ -18,16 +21,19 @@ import { stilllegen } from "@/lib/knopf-vorgang";
  *
  * Eine Rückfrage über einem Blatt gehört zu ihm: Beide ruhen, und wer beim Senden nur die Rückfrage schließt, bekommt
  * die Antwort im Blatt. Nach einem Erfolg geht es zu, sonst schickte man dasselbe noch einmal ab.
+ *
+ * Mit `bereich` geht der eigene Toast auch dann mit dem nächsten Ergebnis, wenn man dazwischen auf einer anderen Seite war.
  */
-export function useAbschluss() {
+export function useAbschluss(bereich?: string) {
   const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [laeuft, starte] = useTransition();
+  const hier = useRef(0);
   /** Der eigene Toast. Beim nächsten Ergebnis geht er: Ein Fehler stünde sonst neben dem Haken des nächsten Versuchs. */
-  const gezeigt = useRef(0);
+  const gezeigt = bereich ? (jeBereich[bereich] ??= { current: 0 }) : hier;
   /** Der Grund am Formular, solange die Seite noch lädt. War jemand schon auf dem Weg weiter, ginge er mit ihr ungelesen weg. */
   const grund = useRef<Meldung | null>(null), ungelesen = useRef<Meldung | null>(null);
   useEffect(() => { ungelesen.current = laeuft && meldung === grund.current ? meldung : null; });
-  useEffect(() => () => { if (ungelesen.current) toast(ungelesen.current); }, []);
+  useEffect(() => () => { if (ungelesen.current) gezeigt.current = toast(ungelesen.current); }, []);
 
   /** Nach einem Fehler bleibt alles, wie es war, und die Meldung steht am Formular. Eine Rückfrage geht zu: `sonst` mit undToast. */
   function abschicken(aktion: () => Promise<Ergebnis>, danach: () => void, sonst: (fehler: Meldung) => number | void = setMeldung) {
@@ -61,7 +67,7 @@ export function useAbschluss() {
     abschicken(() => aktion(fd), danach);
   };
 
-  return { meldung, setMeldung, laeuft, starte, abschicken, absenden };
+  return { meldung, setMeldung, laeuft, starte, abschicken, absenden, gezeigt };
 }
 
 /** Der Grund als Toast: Mit der Rückfrage ist man wieder auf der Seite, und deren Meldezeile kann weit außerhalb des Bilds liegen. */

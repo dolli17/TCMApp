@@ -1793,11 +1793,12 @@ body .notiz-feld input { width: 100%; min-width: 0; min-height: 24px; padding: 0
 .antrag-angaben dt { color: var(--ink-2); }
 .antrag-angaben dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .antrag-entscheidung { padding: 22px; display: grid; gap: 14px; }
-.antrag-entscheidung form, .antrag-entscheidung > div { display: grid; gap: 14px; }
+.antrag-entscheidung form, .antrag-entscheidung > :is(div, section), .antrag-entscheidung > section > div { display: grid; gap: 14px; }
 .antrag-entscheidung h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
 .antrag-entscheidung .beschreibung { margin: 0; font-size: 14px; color: var(--ink-2); }
 .antrag-entscheidung .beschreibung.klein { font-size: 13px; color: var(--muted); }
 .antrag-entscheidung .antrag-feld:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.antrag-entscheidung .breit .knopf-label { display: inline-flex; align-items: center; gap: 8px; } /* das Symbol gehört zur Beschriftung, sonst bliebe es beim Haken stehen */
 .antrag-knoepfe { display: grid !important; grid-template-columns: 1fr auto; gap: 10px !important; }
 .antrag-knoepfe .gefahr-text { color: var(--red-ink); }
 .antrag-knoepfe > :only-child { grid-column: 1 / -1; }
@@ -1818,7 +1819,7 @@ body .notiz-feld input { width: 100%; min-width: 0; min-height: 24px; padding: 0
 }
 .antrag-entscheidung label.antrag-feld { display: grid; width: 100%; box-sizing: border-box; height: auto; min-height: 0; margin: 0; padding: 8px 14px; background: var(--surf); border: 1px solid var(--rahmen); border-radius: 14px; gap: 2px; transition: var(--feld-uebergang); --feld-gross: 1.3333; --feld-hub: calc((8px + max(28px, 1.74em)) / 2); }
 .antrag-entscheidung label.antrag-feld > :is(input, select) { width: 100%; height: auto; min-height: 28px; padding: 0; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; box-shadow: none; font: inherit; font-size: 16px; color: var(--ink); appearance: auto; }
-.antrag-entscheidung, .antrag-entscheidung form > *, .antrag-entscheidung > div > * { min-width: 0; }
+.antrag-entscheidung, .antrag-entscheidung form > *, .antrag-entscheidung > :is(div, section) > *, .antrag-entscheidung > section > div > * { min-width: 0; }
 .antrag-entscheidung .beschreibung { overflow-wrap: anywhere; }
 .antrag-entscheidung label.antrag-feld > span:first-child { justify-self: start; font-size: 12px; color: var(--feld-name, var(--ink-2)); }
 .antrag-entscheidung label.antrag-feld:has(> [placeholder=" "]:placeholder-shown:not(:focus)) { --feld-name: var(--muted); }

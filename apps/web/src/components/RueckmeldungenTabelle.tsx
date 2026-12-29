@@ -1,13 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useLayoutEffect, useState } from "react";
 import { RUECKMELDUNGSART_TEXT, type Rueckmeldungsart } from "@tcm/core";
 import { rueckmeldungEntfernen } from "@/app/admin/einstellungen/ideen-fehler/aktionen";
 import { Herz, herzenText } from "@/components/HerzKapsel";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { meldungZeigen } from "@/components/Rueckmeldung";
+import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "@/components/Rueckfrage";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { istAlt, mitNeuemStand, useStand } from "@/lib/finanzen";
 
 /** Eine Zeile aus rueckmeldungen_uebersicht(); was fehlen kann, ist nullable. */
 export interface RueckmeldungZeile {
@@ -30,20 +31,24 @@ const PLATTFORM: Record<string, string> = { web: "Web", ios: "iOS", android: "An
  * web.md („Tabelle“). Einzige Aktion ist „Entfernen“, mit Rückfrage. Kein
  * Detail rechts, kein Stand, keine Antwort (mit Lucas entschieden).
  */
-export function RueckmeldungenTabelle({ zeilen }: { zeilen: RueckmeldungZeile[] }) {
-  const router = useRouter();
+export function RueckmeldungenTabelle({ leer, ...neu }: {
+  zeilen: RueckmeldungZeile[];
+  /** Steht statt der Tabelle da. Nicht die Seite entscheidet das: Sie nähme den letzten Eintrag schon vor dem Haken weg. */
+  leer: string;
+}) {
+  const { meldung, laeuft, abschicken } = useAbschluss("Rückmeldungen");
+  const zeilen = useGehalten(neu.zeilen, meldung);
   const [frage, setFrage] = useState<RueckmeldungZeile | null>(null);
-  const [laeuft, starte] = useTransition();
+  const zu = () => setFrage(null);
+  useStand(neu.zeilen);
+  useLayoutEffect(zu, [leer]); // andere Ansicht, etwa mit „Zurück“ im Browser
 
-  function entfernen(z: RueckmeldungZeile) {
-    starte(async () => {
-      const e = await rueckmeldungEntfernen(z.id);
-      setFrage(null);
-      meldungZeigen({ ok: e.ok, text: e.ok ? `„${z.titel}“ ist entfernt.` : e.meldung });
-      if (e.ok) router.refresh();
-    });
-  }
+  const entfernen = (z: RueckmeldungZeile) => abschicken(async () => {
+    const e = await mitNeuemStand(rueckmeldungEntfernen(z.id), "Sieh unter „Ideen & Fehler“ nach, ob der Eintrag noch dasteht, bevor du es noch einmal versuchst.");
+    return { ...e, meldung: e.ok ? `„${z.titel}“ ist entfernt.` : `„${z.titel}“: ${e.meldung}` };
+  }, zu, undToast(zu));
 
+  if (!zeilen.length) return <Leerzustand text={leer} />;
   return (
     <>
       <div className="rueckmeldungen-tabelle">
@@ -83,7 +88,7 @@ export function RueckmeldungenTabelle({ zeilen }: { zeilen: RueckmeldungZeile[] 
                     )}
                   </td>
                   <td>
-                    <button type="button" className="knopf leise klein" onClick={() => setFrage(z)} aria-label={`„${z.titel}“ entfernen`}>
+                    <button type="button" className="knopf leise klein" aria-label={`„${z.titel}“ entfernen`} onClick={() => istAlt() || setFrage(z)} {...gesperrt(laeuft)}>
                       Entfernen
                     </button>
                   </td>
@@ -95,15 +100,15 @@ export function RueckmeldungenTabelle({ zeilen }: { zeilen: RueckmeldungZeile[] 
       </div>
 
       {frage && (
-        <Rueckfrage name={`${RUECKMELDUNGSART_TEXT[frage.art]} entfernen`} gefahr onAbbrechen={() => setFrage(null)}>
+        <Rueckfrage name={`${RUECKMELDUNGSART_TEXT[frage.art]} entfernen`} gefahr onAbbrechen={zu}>
           <span>
             „{frage.titel}“ verschwindet aus {frage.art === "idee" ? "der Liste der Mitglieder und " : ""}dieser Liste. Das Entfernen steht im Protokoll.
           </span>
           <span className="knopfreihe">
             <button type="button" className="knopf gefahr klein" disabled={laeuft} onClick={() => entfernen(frage)}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird entfernt…">Entfernen</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird entfernt…">Entfernen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" onClick={() => setFrage(null)}>
+            <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft, meldung)}>
               Abbrechen
             </button>
           </span>
