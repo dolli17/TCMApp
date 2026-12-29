@@ -350,7 +350,6 @@ test.describe("Ideen & Fehler", () => {
     await fehler.getByRole("button", { name: `„${FREMDER_FEHLER}“ entfernen` }).click();
     const frage = page.getByRole("dialog", { name: "Fehler entfernen" });
     await frage.getByRole("button", { name: "Entfernen" }).click();
-    await expect(page.getByText(`„${FREMDER_FEHLER}“ ist entfernt.`)).toBeVisible();
     await expect(fehler).toHaveCount(0);
   });
 

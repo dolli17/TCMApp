@@ -1,15 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { einladenNachAnnahme, translateDbError } from "@tcm/core";
+import { einladenNachAnnahme } from "@tcm/core";
+import type { Ergebnis } from "@/components/Rueckmeldung";
+import { absage } from "@/lib/absage";
 import { anmeldedienst } from "@/lib/supabase/member-login";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-export interface AntragsErgebnis {
-  ok: boolean;
-  meldung: string;
+export interface AntragsErgebnis extends Ergebnis {
   /** Bei Annahme die Id der aufgenommenen Person, damit die Oberfläche dorthin führt. */
   personId?: string;
+  /** Ein Nein zu den Angaben: Es lässt sich am Formular beheben. Sonst ist der Antrag womöglich schon entschieden. */
+  zurEingabe?: boolean;
+}
+
+function nein(error: Parameters<typeof absage>[0]): AntragsErgebnis {
+  const e = absage(error);
+  return { ...e, zurEingabe: !/^Diese[rn] Antrag /.test(e.meldung) }; // „… wurde bereits bearbeitet.“, „… gibt es nicht.“
 }
 
 function neuLaden() {
@@ -44,15 +51,20 @@ export async function antragspersonAnnehmen(formData: FormData): Promise<Antrags
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("antragsperson_annehmen", { p_id: id, p_angaben: angaben });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
   const zeile = data?.[0];
-  const teile = [zeile?.nummer ? `Aufgenommen mit Nummer ${zeile.nummer}.` : "Aufgenommen."];
+  if (error || !zeile) return nein(error);
+
+  const teile = [`Aufgenommen mit Nummer ${zeile.nummer}.`];
   const einladen = einladenNachAnnahme(data);
+  let sofort = false;
   if (einladen) {
     const e = await anmeldedienst({ aktion: "einladen", personIds: [einladen] });
-    teile.push(e.ok ? e.meldung : `Die Einladung ist nicht raus: ${e.meldung}`);
-  } else if (zeile) {
+    // Ohne Ergebnis je Person hat der Dienst nicht selbst geantwortet: Die Mail kann trotzdem unterwegs sein.
+    teile.push(e.ok ? e.meldung : e.ergebnisse ? `Die Einladung ist nicht raus: ${e.meldung}`
+      : "Ob die Einladung raus ist, steht nicht fest: Sieh in der Akte unter „Zugang“ nach.");
+    // Anders als angekündigt: gescheitert, eine Testadresse, oder zur Adresse gab es schon einen Zugang.
+    sofort = !e.meldung.startsWith("Einladung an ");
+  } else {
     // Etwa ein Kind ohne eigene Adresse oder eine bestehende Person ohne
     // Adresse: Den Zugang richtet die Verwaltung später in der Akte ein.
     teile.push("Keine Einladung: Die Person hat keine eigene E-Mail-Adresse oder schon einen Zugang.");
@@ -61,25 +73,25 @@ export async function antragspersonAnnehmen(formData: FormData): Promise<Antrags
   // Bewusst ohne neuLaden(): sonst verschwindet die Meldung mit der Nummer,
   // bevor sie gelesen ist. Die Liste frischt die Komponente auf, wenn der
   // Vorstand weitergeht.
-  return { ok: true, meldung: teile.join(" "), personId: zeile?.person_id };
+  return { ok: true, meldung: teile.join(" "), personId: zeile.person_id, sofort };
 }
 
 export async function antragspersonAblehnen(id: string, hinweis: string): Promise<AntragsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("antragsperson_ablehnen", {
+  const { error, status } = await supabase.rpc("antragsperson_ablehnen", {
     p_id: id,
     p_hinweis: hinweis.trim() || undefined,
   });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (status !== 204) return nein(error); // mehr sagt die Datenbank zum Erfolg nicht
 
   neuLaden();
-  return { ok: true, meldung: "Abgelehnt. Eine Absage schreibt der Vorstand persönlich." };
+  return { ok: true, meldung: "Abgelehnt. Eine Absage schreibt der Vorstand persönlich.", mehr: true };
 }
 
 export async function antragAlsSpam(id: string): Promise<AntragsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("antrag_als_spam", { p_antrag_id: id });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  const { error, status } = await supabase.rpc("antrag_als_spam", { p_antrag_id: id });
+  if (status !== 204) return absage(error);
 
   neuLaden();
   return { ok: true, meldung: "Als Spam gekennzeichnet." };
