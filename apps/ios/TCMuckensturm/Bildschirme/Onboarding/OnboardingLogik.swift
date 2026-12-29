@@ -12,6 +12,7 @@ import Foundation
 enum OnboardingLogik {
     static let kicker = "Konto einrichten"
     static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
+    static let eingerichtet = "Dein Konto ist eingerichtet."
     static let freigeschaltetText = "Du kannst direkt zum Start oder jetzt noch Angaben ergänzen."
 
     /// Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet".
@@ -113,6 +114,13 @@ enum OnboardingLogik {
         guard freigeschaltet else { return 0 }
         return max(0, letzterVorAbschluss(schritte) + 1)
     }
+
+    // MARK: - Passwort
+
+    /// Das Passwort blieb ohne Antwort, und niemand weiss, ob es schon gilt.
+    static let passwortOffen = "Keine Antwort erhalten. Dein Passwort gilt vielleicht schon. Beim nächsten Versuch sieht die App zuerst nach."
+    /// Es ist eins gesetzt, aber nicht sicher das zuletzt eingegebene.
+    static let passwortInzwischen = "Es ist schon ein Passwort gesetzt, vielleicht das davor eingegebene. Ändern kannst du es später im Konto."
 
     // MARK: - Rechtliches
 
@@ -237,15 +245,21 @@ enum OnboardingLogik {
         return t
     }
 
-    // MARK: - Einstellungen
+    // MARK: - Einwilligungen und Einstellungen
+
+    /// Beim Nachsehen stand anderes zur Wahl als auf dem Bildschirm. Gesendet ist nichts.
+    static let auswahlInzwischen = Ergebnis.fehler("Die Auswahl hat sich inzwischen geändert. Bitte sieh sie dir noch einmal an.")
+
+    /// Was zu einer Einwilligung zu lesen ist; nil, wenn der Verein sie nicht abfragt.
+    static func gefragt(_ code: String, in z: OnboardingZustand) -> [String?]? {
+        z.merkmale.first { $0.code == code }.map { [$0.name, $0.beschreibung] }
+    }
 
     /// Die Vorgabe von private.mail_vorliebe, wenn nichts gesetzt ist.
     static let mailVorgabe = "wichtige"
 
-    static func mailWert(_ gespeichert: String?, optionen: [String]) -> String {
-        if let gespeichert, optionen.contains(gespeichert) { return gespeichert }
-        return mailVorgabe
-    }
+    /// Auch eine Wahl, die nicht mehr angeboten wird: Fuer den Versand gilt sie weiter.
+    static func mailWert(_ gespeichert: String?) -> String { gespeichert ?? mailVorgabe }
 
     /// Gespeichert wird, wenn sich etwas geaendert hat oder noch gar nichts gesetzt ist.
     static func mailSpeichern(gewaehlt: String, gespeichert: String?) -> Bool {

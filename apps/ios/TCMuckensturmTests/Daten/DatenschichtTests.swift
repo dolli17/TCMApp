@@ -587,8 +587,8 @@ final class DatenschichtTests: XCTestCase {
         a.setze("mein_onboarding", json: #"{"person_id": null, "schritte": []}"#)
         let ohne = try await d.laden()
         XCTAssertNil(ohne)
-        // Eine Seite von davor sagt dazu nichts.
-        for fremd in ["<html></html>", "null", "{}", ""] {
+        // Eine Seite von davor sagt dazu nichts, und eine Person ohne Schritte schickt die Datenbank nie.
+        for fremd in ["<html></html>", "null", "{}", "", #"{"person_id": "x", "schritte": null}"#, #"{"person_id": "x", "schritte": []}"#] {
             a.setze("mein_onboarding", json: fremd)
             let text = await meldung { try await d.laden() }
             XCTAssertEqual(text, DbFehler.allgemeinerFehlerText, fremd)
@@ -596,6 +596,27 @@ final class DatenschichtTests: XCTestCase {
         a.setze("mein_onboarding", .netzfehler(.timedOut))
         let text = await meldung { try await d.laden() }
         XCTAssertEqual(text, DbFehler.verbindungsfehlerText)
+    }
+
+    /// Von den drei gleichzeitigen Aufrufen kommt jeder Fehler ganz an: Ohne Antwort heisst der Knopf "Erneut versuchen".
+    func testOnboardingLesenOhneAntwort() async throws {
+        a.setze("mein_onboarding", json: Beispiel.roh("mein_onboarding-offen")!)
+        let d = Onboardingdaten(client: client)
+        for rpc in ["meine_zustimmungen", "mein_profil", "meine_merkmale"] {
+            a.setze(rpc, .netzfehler(.timedOut))
+            do {
+                _ = try await d.laden()
+                XCTFail(rpc)
+            } catch {
+                XCTAssertEqual(error as? Meldung, Meldung(text: DbFehler.verbindungsfehlerText, ohneAntwort: true), rpc)
+            }
+            a.setze(rpc, json: Beispiel.text(rpc)!)
+        }
+        // Scheitern mehrere, zaehlen die Merkmale zuerst.
+        a.setze("mein_profil", .netzfehler(.timedOut))
+        a.setze("meine_merkmale", .fehler("P0001", "Bitte melde dich an."))
+        let text = await meldung { try await d.laden() }
+        XCTAssertEqual(text, "Bitte melde dich an.")
     }
 
     func testOnboardingSpeichern() async {
@@ -651,6 +672,34 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(a.letzte("mandat_erteilen")?["p_iban"] as? String, "DE89370400440532013000")
         XCTAssertEqual(a.letzte("mandat_erteilen")?["p_inhaber"] as? String, "Erika Neumitglied")
         XCTAssertEqual(a.letzte("mandat_erteilen")?["p_zustimmung"] as? Bool, true)
+    }
+
+    /// Diese RPCs geben nichts zurueck: leer oder `null`. Alles andere kam nicht von der Datenbank.
+    func testOnboardingGlaubtNurDerDatenbank() async {
+        let d = Onboardingdaten(client: client)
+        let stammdaten = [
+            "vorname": "Kian", "nachname": "Neumitglied", "geburtsdatum": "2014-10-01", "geschlecht": "maennlich",
+            "strasse": "Hauptstr. 1", "plz": "70372", "ort": "Stuttgart", "telefon": "0711 1",
+        ]
+        let aufrufe: [(rpc: String, los: () async -> Ergebnis)] = [
+            ("onboarding_stammdaten_speichern", { await d.speichereStammdaten(stammdaten) }),
+            ("rechtstexte_zustimmen", { await d.akzeptiereDokumente([Zustimmung(code: "satzung", titel: "Satzung", fassung: 2)]) }),
+            ("person_aendern", { await d.speichereNotfallkontakt(name: "Erika", telefon: "0711 1", beziehung: "") }),
+            ("person_aendern", { await d.speichereTennis(lk: "", nuligaId: "") }),
+            ("merkmal_setzen", { await d.setzeMerkmal(code: "foto", option: "ja") }),
+            ("merkmal_entfernen", { await d.entferneMerkmal(code: "foto") }),
+        ]
+        for (rpc, los) in aufrufe {
+            for (antwort, ok) in [(Attrappe.Antwort.leer, true), (.json("null"), true), (.json("<html></html>"), false), (.netzfehler(.timedOut), false)] {
+                a.setze(rpc, antwort)
+                let r = await los()
+                XCTAssertEqual(r.ok, ok, "\(rpc) \(antwort)")
+                XCTAssertEqual(r.ohneAntwort, !ok, "\(rpc) \(antwort)")
+            }
+            a.setze(rpc, .fehler("P0001", "Nein."))
+            let r = await los()
+            XCTAssertEqual(r, .fehler("Nein."), rpc)
+        }
     }
 
     /// Fehlt beim Abschluss noch etwas, nennt die Meldung der Datenbank es.

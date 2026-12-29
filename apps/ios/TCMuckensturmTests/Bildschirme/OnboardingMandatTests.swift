@@ -6,34 +6,29 @@ import XCTest
  * "Mandat erteilen" samt Freischaltung (OnboardingServerAblaufTest in apps/android). `mandat_erteilen` legt bei jedem
  * Aufruf ein neues Mandat an und widerruft das alte: Deshalb zaehlt hier vor allem, wie oft es hinausgeht.
  */
-final class OnboardingMandatTests: BildschirmTestfall {
+final class OnboardingMandatTests: OnboardingTestfall {
     private nonisolated static let knopf = "Mandat erteilen"
     private nonisolated static let iban = "DE89370400440532013000"
     private nonisolated static let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
     private nonisolated static let kennung = #""c0000000-0000-4000-8000-000000000009""#
-    private nonisolated static let html = "<html><body>Wartung</body></html>"
-
-    private let a = Attrappe()
-    private lazy var s = a.sitzung()
 
     override func setUp() async throws {
         try await super.setUp()
-        hoereMit()
         stand(mandat: false)
         // Die Datenbank: Ab hier nennt mein_onboarding das Mandat.
         a.setze("mandat_erteilen") { [unowned a] _ in Self.stand(a, mandat: true); return .json(Self.kennung) }
-        a.setze("onboarding_abschliessen", json: #""2026-12-28T10:00:00+00:00""#)
     }
 
     // MARK: Hilfen
 
     /// Alles vor dem Mandat ist erledigt.
-    private nonisolated static func onboarding(mandat: Bool, text: String? = nil) -> String {
+    private nonisolated static func onboarding(mandat: Bool, text: String? = nil, freiwillig: Bool = false) -> String {
         Beispiel.objekt("mein_onboarding-offen") { o in
             let davor = ["passwort", "stammdaten", "rechtliches", "notfallkontakt"] + (mandat ? ["mandat"] : [])
             o["schritte"] = (o["schritte"] as! [[String: Any]]).map {
                 var s = $0
                 s["erledigt"] = davor.contains(s["schluessel"] as! String)
+                if freiwillig, s["schluessel"] as? String == "mandat" { s["pflicht"] = false }
                 return s
             }
             if let text {
@@ -51,25 +46,6 @@ final class OnboardingMandatTests: BildschirmTestfall {
     private func stand(mandat: Bool, text: String? = nil) { Self.stand(a, mandat: mandat, text: text) }
 
     private var mandate: Int { a.aufrufe("mandat_erteilen").count }
-
-    private func frei(_ knopf: String) -> Bool {
-        buehne.knoten().last { $0.label == knopf }.map { !$0.merkmale.contains(.notEnabled) } ?? false
-    }
-
-    private func erreicht(_ was: String, line: UInt = #line, _ bedingung: () -> Bool) async {
-        let da = await buehne.warte(bis: bedingung)
-        XCTAssertTrue(da, "\(was): \(buehne.texte())", line: line)
-    }
-
-    /// Gleich nach einem Schrittwechsel liegen auf iOS 18 noch kurz die Felder des alten Schritts da.
-    private func trageEin(_ text: String, _ feld: String, line: UInt = #line) async {
-        var da = false
-        for _ in 1...20 where !da {
-            da = await buehne.tippeText(text, feld: feld)
-            if !da { await buehne.atme() }
-        }
-        XCTAssertTrue(da, feld, line: line)
-    }
 
     /// Bis der Schritt fertig ausgefuellt dasteht.
     private func ausgefuellt(iban: String = iban) async {
@@ -146,7 +122,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe(Self.knopf))
         await ruhe()
         XCTAssertFalse(buehne.enthaelt(OnboardingLogik.freigeschaltetTitel), "\(buehne.texte())")
-        a.setze("onboarding_abschliessen", json: #""2026-12-28T10:00:00+00:00""#)
+        a.setze("onboarding_abschliessen", json: Self.abgeschlossen)
         await tippeNochmal()
         await erreicht("Freigeschaltet") { self.buehne.enthaelt(OnboardingLogik.freigeschaltetTitel) }
         XCTAssertEqual(mandate, 1)
@@ -267,13 +243,6 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertEqual(mandate, 0)
     }
 
-    private func bisZumGrund(_ uhr: Stelluhr) async {
-        await uhr.ablauf(220)
-        await uhr.vor(320)
-        await uhr.vor(400)
-        await buehne.atme(0.5)
-    }
-
     /// Erst ohne Antwort, dann mit denselben Angaben abgelehnt: Das Mandat, das spaeter dasteht, ist nicht dieses.
     func testAbgelehnteAngabenBekommenKeinenHaken() async {
         let uhr = stelleUhr()
@@ -342,7 +311,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertTrue(frei("Weiter"), "Ein Nein laedt nicht zum Wiederholen ein: \(buehne.texte())")
         XCTAssertEqual(haptik, [.error])
 
-        a.setze("onboarding_abschliessen", json: #""2026-12-28T10:00:00+00:00""#)
+        a.setze("onboarding_abschliessen", json: Self.abgeschlossen)
         XCTAssertTrue(buehne.tippe("Weiter"))
         await uhr.ablauf(340)
         XCTAssertFalse(freigeschaltet)
@@ -360,7 +329,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe(Self.knopf))
         await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
         stand(mandat: false)
-        a.setze("onboarding_abschliessen", json: #""2026-12-28T10:00:00+00:00""#)
+        a.setze("onboarding_abschliessen", json: Self.abgeschlossen)
         XCTAssertTrue(buehne.tippe("Erneut versuchen"))
         await erreicht("Freigeschaltet") { self.freigeschaltet }
         XCTAssertEqual(mandate, 1)
@@ -408,18 +377,96 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertEqual(mandate, 1)
     }
 
-    /// Eine Antwort ohne Schritte ist nichts, woran der Assistent weitermachen koennte.
+    /// Eine Antwort ohne Schritte ist nichts, woran der Assistent weitermachen koennte, und kein Grund fuer die Tabs.
     func testOhneSchritteGehtEsNichtWeiter() async {
         a.setze("mandat_erteilen") { [unowned a] _ in
             a.setze("mein_onboarding", json: Beispiel.objekt("mein_onboarding-offen") { $0["schritte"] = NSNull() })
             return .json(Self.kennung)
         }
         a.setze("onboarding_abschliessen", .fehler("P0001", "Gerade gesperrt."))
+        await ausgefuelltInDerApp()
+        XCTAssertTrue(buehne.tippe(Self.knopf))
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
+        XCTAssertEqual(mandate, 1)
+        XCTAssertTrue(a.aufrufe("onboarding_abschliessen").isEmpty)
+        XCTAssertEqual(s.ziel, .onboarding)
+    }
+
+    // MARK: Überspringen nach einem Widerruf
+
+    private func freiwilligerStand(mandat: Bool) { a.setze("mein_onboarding", json: Self.onboarding(mandat: mandat, freiwillig: true)) }
+
+    /// Wer nicht zahlt, darf das Mandat ueberspringen. Scheitert das, sagt der neue Stand, dass es widerrufen ist: Dann steht das
+    /// leere Ja da, und nichts gilt mehr als erteilt.
+    private func pruefeWiderrufBeimUeberspringen(line: UInt = #line) async {
+        freiwilligerStand(mandat: false)
+        a.setze("onboarding_abschliessen", .netzfehler(.timedOut))
+        let (bisher, erteilt) = (haptik.count, mandate)
+        XCTAssertTrue(buehne.tippe("Überspringen"), line: line)
+        await erreicht("Gescheitert", line: line) { self.haptik.count > bisher && self.frei("Überspringen") }
+        XCTAssertFalse(buehne.enthaelt("Für dich liegt ein SEPA-Mandat vor"), "\(buehne.texte())", line: line)
+        await erreicht("Formular", line: line) { self.buehne.enthaelt("IBAN") && self.frei(Self.knopf) }
+        XCTAssertFalse(zugestimmt, "Das Ja galt dem widerrufenen.", line: line)
+        // Bis der Grund gelesen sein kann, zaehlt ein Tipp noch nicht.
+        let gescheitert = haptik.count
+        await erreicht("Tipp zaehlt", line: line) { self.haptik.count > gescheitert || !self.buehne.tippe(Self.knopf) }
+        await erreicht("Ohne Ja", line: line) { self.buehne.enthaelt("Bitte bestätige das Mandat ausdrücklich.") }
+        XCTAssertEqual(mandate, erteilt, line: line)
+    }
+
+    /// Schon das Nachladen nach der Erteilung scheiterte: Der gezeigte Stand kennt das Mandat gar nicht.
+    func testWiderrufBeimUeberspringenOhneNeuenStand() async {
+        freiwilligerStand(mandat: false)
+        a.setze("mandat_erteilen") { [unowned a] _ in a.setze("mein_onboarding", .netzfehler(.notConnectedToInternet)); return .json(Self.kennung) }
         await ausgefuellt()
         XCTAssertTrue(buehne.tippe(Self.knopf))
-        await erreicht("Mandat") { self.mandate == 1 }
-        await buehne.atme(0.8)
-        XCTAssertTrue(a.aufrufe("onboarding_abschliessen").isEmpty)
+        await erreicht("Erteilt") { self.frei("Erneut versuchen") && self.buehne.enthaelt("Für dich liegt ein SEPA-Mandat vor") }
+        await pruefeWiderrufBeimUeberspringen()
+    }
+
+    func testWiderrufBeimUeberspringenNachDerFreischaltung() async {
+        freiwilligerStand(mandat: false)
+        a.setze("mandat_erteilen") { [unowned a] _ in
+            a.setze("mein_onboarding", json: Self.onboarding(mandat: true, freiwillig: true))
+            return .json(Self.kennung)
+        }
+        a.setze("onboarding_abschliessen", .netzfehler(.timedOut))
+        await ausgefuellt()
+        XCTAssertTrue(buehne.tippe(Self.knopf))
+        await erreicht("Erteilt") { self.frei("Erneut versuchen") && self.buehne.enthaelt("Für dich liegt ein SEPA-Mandat vor") }
+        await pruefeWiderrufBeimUeberspringen()
+    }
+
+    /// Das widerrufene war eins aus dem Web. Auch ihm galt das Ja hier nicht.
+    func testWiderrufBeimUeberspringenNachFremdemMandat() async {
+        freiwilligerStand(mandat: false)
+        await ausgefuellt()
+        freiwilligerStand(mandat: true)
+        XCTAssertTrue(buehne.tippe(Self.knopf))
+        await erreicht("Inzwischen") { self.buehne.enthaelt(OnboardingLogik.mandatInzwischen) && self.frei("Weiter") }
+        await pruefeWiderrufBeimUeberspringen()
+    }
+
+    /// Ohne Widerruf bleibt alles stehen: was eingetragen ist, das Ja und ein Versuch, der noch ankommen kann.
+    func testUeberspringenScheitertOhneWiderruf() async {
+        let uhr = stelleUhr()
+        freiwilligerStand(mandat: false)
+        a.setze("mandat_erteilen", .netzfehler(.timedOut))
+        await ausgefuellt()
+        XCTAssertTrue(buehne.tippe(Self.knopf))
+        await bisZumGrund(uhr)
+        a.setze("onboarding_abschliessen", .fehler("P0001", "Gerade gesperrt."))
+        XCTAssertTrue(buehne.tippe("Überspringen"))
+        await bisZumGrund(uhr)
+        XCTAssertTrue(buehne.enthaelt("Gerade gesperrt."), "\(buehne.texte())")
+        XCTAssertTrue(zugestimmt)
+        freiwilligerStand(mandat: true)
+        a.setze("onboarding_abschliessen", json: Self.abgeschlossen)
+        XCTAssertTrue(buehne.tippe(Self.knopf))
+        await uhr.ablauf(340)
+        await uhr.ablauf(240)
+        await erreicht("Freigeschaltet") { self.freigeschaltet }
+        XCTAssertEqual(mandate, 1)
     }
 
     /// Widerrufen, und die Freischaltung verlangt wieder eins: Dann steht das Formular da, mit dem Grund.
@@ -452,14 +499,15 @@ final class OnboardingMandatTests: BildschirmTestfall {
         a.setze("onboarding_abschliessen", .fehler("23514", "Es fehlt noch: Vereinsregeln."))
         await ausgefuellt()
         XCTAssertTrue(buehne.tippe(Self.knopf))
-        await erreicht("Rechtliches") { self.buehne.enthaelt("Satzung") }
-        XCTAssertEqual(buehne.texte().filter { $0.contains("Es fehlt noch: Vereinsregeln.") }.count, 1)
+        await erreicht("Rechtliches") { self.buehne.enthaelt("Satzung") && !self.buehne.enthaelt("IBAN") }
+        XCTAssertEqual(buehne.texte().filter { $0.contains("Es fehlt noch: Vereinsregeln.") }.count, 1, "\(buehne.texte())")
         XCTAssertTrue(frei("Weiter"))
         XCTAssertEqual(haptik, [])
     }
 
-    /// Wer nicht zahlt, braucht kein Mandat und kann es ueberspringen. Scheitert das, bleibt man, wo man inzwischen ist.
-    func testZurueckWaehrendDesUeberspringens() async {
+    /// Wer nicht zahlt, braucht kein Mandat und kann es ueberspringen. Solange das laeuft, bleibt der Schritt stehen, und
+    /// scheitert es, steht dort der neue Stand.
+    func testUeberspringenHaeltDenSchrittFest() async {
         func freiwillig(ohne weg: String? = nil) -> String {
             Beispiel.objekt("mein_onboarding-offen") { o in
                 o["schritte"] = (o["schritte"] as! [[String: Any]]).filter { $0["schluessel"] as? String != weg }.map {
@@ -475,16 +523,16 @@ final class OnboardingMandatTests: BildschirmTestfall {
         antwort.enter()
         a.setze("onboarding_abschliessen", .sobald(antwort, #"{"code":"P0001","message":"Gerade gesperrt."}"#, status: 400))
         buehne.zeige(OnboardingBildschirm().environment(s))
-        await erreicht("Mandat") { self.buehne.enthaelt("IBAN") }
+        await erreicht("Mandat") { self.buehne.enthaelt("Schritt 5 von 5") && self.frei("Zurück") }
         // Ein Schritt weniger: Daran ist zu sehen, dass der neue Stand da ist.
         a.setze("mein_onboarding", json: freiwillig(ohne: "rechtliches"))
         XCTAssertTrue(buehne.tippe("Überspringen"))
         await erreicht("Unterwegs") { !self.a.aufrufe("onboarding_abschliessen").isEmpty }
-        XCTAssertTrue(buehne.tippe("Zurück"))
-        await erreicht("Notfallkontakt") { self.buehne.enthaelt("Schritt 4 von 5") && self.buehne.enthaelt("Verhältnis") }
+        XCTAssertFalse(frei("Zurück"))
         antwort.leave()
-        await erreicht("Neuer Stand") { self.buehne.enthaelt("von 4") }
-        XCTAssertTrue(buehne.enthaelt("Verhältnis"), "\(buehne.texte())")
+        await erreicht("Neuer Stand") { self.buehne.enthaelt("Schritt 4 von 4") && self.buehne.enthaelt("Gerade gesperrt.") }
+        XCTAssertTrue(buehne.enthaelt("IBAN"), "\(buehne.texte())")
+        XCTAssertTrue(frei("Zurück"))
     }
 
     // MARK: Zustimmung
@@ -549,23 +597,23 @@ final class OnboardingMandatTests: BildschirmTestfall {
         await erreicht("Notfallkontakt") { self.frei("Überspringen") }
     }
 
-    /// Scheitert "Überspringen", behaelt es seinen Namen. Was waehrenddessen eingetragen wurde, steht noch da, und "Weiter"
-    /// speichert es.
+    /// Scheitert "Überspringen", behaelt es seinen Namen. Was eingetragen ist, steht noch da, und "Weiter" speichert es.
     func testUeberspringenScheitertUndWeiterSpeichert() async {
         await beimNotfallkontakt()
         let antwort = DispatchGroup()
         antwort.enter()
         a.setze("mein_onboarding", .sobald(antwort, Self.html, status: 502))
+        await trageEin("Eva", "Name")
         XCTAssertTrue(buehne.tippe("Überspringen"))
         await buehne.atme(0.6)
         XCTAssertFalse(frei("Weiter"))
-        for (text, feld) in [("Eva", "Name"), ("0711 1", "Telefon")] { await trageEin(text, feld) }
         antwort.leave()
         await erreicht("Grund") { self.buehne.enthaelt("Bitte versuche es erneut.") && self.frei("Weiter") }
         XCTAssertTrue(frei("Überspringen"))
         XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
         XCTAssertEqual(haptik, [.error])
 
+        await trageEin("0711 1", "Telefon")
         stand(mandat: false)
         XCTAssertTrue(buehne.tippe("Weiter"))
         await erreicht("Mandat") { self.buehne.enthaelt("IBAN") }
@@ -614,9 +662,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
     // MARK: Abmelden
 
     private func ausgefuelltInDerApp() async {
-        a.setze("ich", json: Beispiel.objekt("ich") { $0["onboarding_offen"] = true })
-        s.starten()
-        buehne.zeige(StartAnsicht().environment(s))
+        inDerApp()
         await erreicht("Formular") { self.buehne.enthaelt("IBAN") }
         for (text, feld) in [("Eva Beispiel", "Kontoinhaber"), (Self.iban, "IBAN")] { await trageEin(text, feld) }
         await stimmeZu()
