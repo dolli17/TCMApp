@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { translateDbError, type Database } from "@tcm/core";
-import { absage } from "@/lib/absage";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -39,7 +38,7 @@ export async function getraenkSpeichern(daten: {
 }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("getraenk_speichern", {
+  const { error } = await supabase.rpc("getraenk_speichern", {
     // Beim Anlegen gibt es noch keine Id; die Funktion nimmt null als
     // "neu anlegen", der erzeugte Typ kennt aber nur string.
     p_id: daten.id as string,
@@ -49,7 +48,7 @@ export async function getraenkSpeichern(daten: {
     p_preis_cent: daten.preisCents ?? undefined,
   });
 
-  if (error || !data) return absage(error);
+  if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
   return { ok: true, meldung: daten.id ? "Getränk gespeichert." : "Getränk angelegt." };
