@@ -10,7 +10,7 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
-import { StaffelEditor } from "@/components/StaffelEditor";
+import { StaffelEditor, staffelInhalt } from "@/components/StaffelEditor";
 import { mitAntwort, Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
 import { useAbschluss, useGehalten } from "@/lib/abschluss";
 import { istAlt, neuLaden } from "@/lib/finanzen";
@@ -64,7 +64,7 @@ export function BeitragsartenPflege({
   const [form, setForm] = useState(LEER);
   const [preis, setPreis] = useState("");
   const [preisJahr, setPreisJahr] = useState(jahr + 1);
-  const [staffelGeaendert, setStaffelGeaendert] = useState(false);
+  const [staffelEntwurf, setStaffelEntwurf] = useState<string | null>(null);
   const [blattOffen, setBlattOffen] = useState(false);
   const abgeschickt = useRef(false);
 
@@ -77,7 +77,7 @@ export function BeitragsartenPflege({
     if (istAlt()) return;
     setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
     setPreis("");
-    setStaffelGeaendert(false);
+    setStaffelEntwurf(null);
     setMeldung(null);
     abgeschickt.current = false;
     setBlattOffen(true);
@@ -97,6 +97,8 @@ export function BeitragsartenPflege({
   function speichern(abschnitt: Abschnitt, aktion: () => Promise<Ergebnis>, pruefen?: string) {
     const stammGeaendert = bearbeitet !== null
       && (form.name.trim() !== bearbeitet.name || form.beschreibung.trim() !== (bearbeitet.beschreibung ?? ""));
+    const staffelGeaendert = bearbeitet !== null && staffelEntwurf !== null
+      && staffelEntwurf !== staffelInhalt(staffelLesen(bearbeitet.staffel));
     const bleibt = (abschnitt !== "stamm" && stammGeaendert)
       || (abschnitt !== "preis" && preis.trim() !== "")
       || (abschnitt !== "staffel" && staffelGeaendert);
@@ -111,7 +113,7 @@ export function BeitragsartenPflege({
     }, () => {
       if (!bleibt) return setBlattOffen(false);
       if (abschnitt === "preis") setPreis("");
-      if (abschnitt === "staffel") setStaffelGeaendert(false);
+      if (abschnitt === "staffel") setStaffelEntwurf(null);
     }, (fehler) => {
       if (bleibt || abschnitt !== "aktiv") return setMeldung(fehler);
       // Ohne Entwurf gleich zu: Die Zeile hieße sonst vielleicht noch nach dem alten Stand.
@@ -269,7 +271,7 @@ export function BeitragsartenPflege({
               staffel={staffelLesen(bearbeitet.staffel)}
               laeuft={laeuft}
               meldung={meldung}
-              onGeaendert={(ja) => { setStaffelGeaendert(ja); setMeldung(null); }}
+              onGeaendert={(neu) => { setStaffelEntwurf(neu); setMeldung(null); }}
               onSpeichern={(staffel) => speichern("staffel", () => beitragsstaffelSetzen(bearbeitet.id, staffel))}
             >
               {blattMeldung("staffel")}

@@ -4,9 +4,9 @@ import { mitAntwort, type Ergebnis } from "@/components/Rueckmeldung";
 let alt = false;
 
 /** Holt den neuen Stand. Als Aktion, nicht mit router.refresh(): Ohne Netz landete man damit auf der Fehlerseite des Browsers. */
-export const neuLaden = () => finanzenNeuLaden().then(() => { alt = false; }, () => { alt = true; });
+export const neuLaden = () => finanzenNeuLaden().then((neu) => { alt = !neu; }, () => { alt = true; });
 
-/** Vor dem Öffnen eines Blatts: Kam der neue Stand nicht, holt der Klick die ganze Seite. Mit alten Werten geht es nicht auf. */
+/** Vor dem Öffnen und Buchen: Kam der neue Stand nicht, holt der Klick die ganze Seite. Mit alten Werten geht es nicht weiter. */
 export function istAlt() {
   if (alt) location.reload();
   return alt;

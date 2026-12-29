@@ -22,6 +22,12 @@ const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, ex
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
 /** Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. */
 const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible").count()).toBe(0);
+/** Der nächste Klick auf einer alten Seite bucht und öffnet nichts, sondern holt die ganze Seite. */
+async function holtDieSeite(page: Page, k: Locator) {
+  const neu = page.waitForEvent("load");
+  await k.click();
+  await neu;
+}
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
 /** Geschütztes Leerzeichen wie in formatCents. */
 const euro = (cent: number) => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cent / 100);
@@ -159,6 +165,13 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await haken.weiter();
       await expect(toast(page)).toContainText("ist angelegt.");
     });
+
+    test("eine Antwort ohne die neue Forderung ist kein Erfolg", async ({ page }) => {
+      const { k, fehler } = await ausfuellen(page);
+      abriss.verliere("leer rpc/forderung_anlegen");
+      await k.click();
+      await expect(fehler).toHaveText(NACHSEHEN);
+    });
   });
 
   test.describe("im Detail", () => {
@@ -210,6 +223,59 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
       await expect(d.getByLabel("Grund")).toHaveValue("");
       await keineMeldung(page);
+    });
+
+    test("der Grund einer Rücknahme gehört zu dieser einen Zahlung", async ({ page }) => {
+      const id = await forderung(ZWECK), db = await alsKonto(NUTZER.admin);
+      const { d, k, stand } = await oeffnen(page), grund = d.getByLabel("Grund"), zurueck = knopf(d, "Zahlung zurücknehmen");
+      await k.click();
+      await expect(stand).toHaveText("Bezahlt");
+      await grund.fill("irrtümlich überwiesen");
+      await zurueck.click();
+      await expect(stand).toHaveText("Offen");
+      await d.getByLabel("Wie bezahlt").selectOption("bar");
+      await k.click();
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(grund).toHaveValue("");
+
+      // Scheitert es, bleibt er stehen. Gilt inzwischen eine andere Zahlung, nicht.
+      await grund.fill("doch nicht bar");
+      const aktion = await aktionenHalten(page), fehler = d.locator(".hinweis.fehler");
+      await zurueck.click();
+      await aktion.verliere();
+      await aktion.laufen();
+      await expect(fehler).toContainText("Es kam keine Antwort.");
+      await expect(grund).toHaveValue("doch nicht bar");
+      await db.rpc("zahlung_zuruecknehmen", { p_forderung: id, p_grund: "Umbuchung" }).throwOnError();
+      await db.rpc("zahlung_erfassen", { p_forderung: id, p_weg: "ueberweisung" }).throwOnError();
+      await zurueck.click();
+      await expect(fehler).not.toContainText("Es kam keine Antwort.");
+      await expect(stand).toHaveText("Bezahlt");
+      await expect(grund).toHaveValue("");
+      await expect(zurueck).toBeDisabled();
+      expect(buchungen()).toBe("5");
+    });
+
+    test("nimmt derweil jemand anders zurück, bleibt nach dem Haken die jüngere Akte stehen", async ({ page }) => {
+      const id = await forderung(ZWECK);
+      const haken = await hakenHalten(page), { verlauf, k, stand, marke } = await oeffnen(page);
+      const gebucht = await neueSeite(page), aktion = await aktionenHalten(page);
+      await k.click();
+      await aktion.antworte();
+      await aktion.antworte(); // die Akte zur Buchung: bezahlt
+      await haken.steht();
+      await gebucht.istDa();
+      const zurueck = await neueSeite(page);
+      await (await alsKonto(NUTZER.admin)).rpc("zahlung_zuruecknehmen", { p_forderung: id, p_grund: "Umbuchung" }).throwOnError();
+      await aktion.antworte(); // die zur neuen Seite: wieder offen, und damit lädt auch die Tabelle noch einmal
+      await zurueck.istDa();
+      await aktion.unterwegs(); // die nächste bleibt liegen
+      await haken.weiter();
+      await expect(marke).toHaveText("Offen");
+      await expect(stand).toHaveText("Offen");
+      await expect(verlauf).toContainText("Umbuchung");
+      await aktion.laufen();
+      await expect(k).toBeEnabled();
     });
 
     test("lädt die Seite noch, bewegt sich der Knopf für den Rückweg nicht mit", async ({ page }) => {
@@ -323,7 +389,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
     test("die Handgriffe warten auf die Akte, auch beim nächsten Öffnen, und eine jüngere bleibt stehen", async ({ page }) => {
       await forderung(ZWECK);
       await forderung(`${ZWECK} zwei`);
-      const haken = await hakenHalten(page), { d, verlauf, k, stand } = await oeffnen(page);
+      const haken = await hakenHalten(page), { verlauf, k, stand } = await oeffnen(page);
       const seite = await neueSeite(page), aktion = await aktionenHalten(page);
       await k.click();
       await aktion.antworte();
@@ -336,19 +402,35 @@ test.describe("Knopf: Haken bei Forderungen", () => {
 
       const zwei = knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`);
       await zwei.click();
+      await aktion.unterwegs();
+      await expect(stand).toHaveText("Offen");
+      await expect(k).toBeDisabled();
       await aktion.antworte();
+      await expect(k).toBeEnabled();
+    });
+
+    test("kommt die Tabelle nicht neu, holt der nächste Klick die Seite, statt auf der alten weiterzumachen", async ({ page }) => {
+      await forderung(ZWECK);
+      await forderung(`${ZWECK} zwei`);
+      const { d, k, stand, marke } = await oeffnen(page), aktion = await aktionenHalten(page);
+      const zwei = knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`);
       abriss.verliere("rpc/zahlung_erfassen");
       await k.click();
-      for (const was of ["antworte", "verliere", "verliere"] as const) await aktion[was]();
-      await expect(knopf(d, "Erneut versuchen")).toBeVisible();
-      await knopf(d, "Schließen").click();
-      await zwei.click();
-      await aktion.unterwegs();
-      await expect(stand).toHaveText("Offen"); // so steht es noch in der Tabelle
-      await expect(k).toBeDisabled();
-      await aktion.laufen();
+      for (const was of ["antworte", "verliere", "antworte"] as const) await aktion[was](); // die Buchung, die Seite und die Akte
       await expect(stand).toHaveText("Bezahlt");
-      await expect(k).toHaveCount(0);
+      await expect(marke).toHaveText("Offen");
+      await knopf(d, "Schließen").click(); // das geht immer
+      await expect(d).toHaveCount(0);
+      await holtDieSeite(page, zwei);
+      await expect(marke).toHaveText("Bezahlt");
+
+      await zwei.click();
+      await aktion.antworte();
+      await k.click();
+      for (const was of ["verliere", "verliere", "antworte"] as const) await aktion[was](); // angekommen ist sie diesmal nicht
+      await expect(d.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
+      await holtDieSeite(page, k);
+      expect(buchungen()).toBe("1");
     });
 
     test("wer beim Senden schließt, liest, um welche es geht, und öffnet erst mit dem neuen Stand wieder", async ({ page }) => {
@@ -480,6 +562,28 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(bezahlt).toBeDisabled();
       expect(buchungen()).toBe("2");
     });
+
+    test("kommt auch die Liste nicht neu, holt der nächste Klick die Seite", async ({ page }) => {
+      const { leiste, bezahlt } = await auswaehlen(page), aktion = await aktionenHalten(page);
+      abriss.verliere("leer rpc/zahlungen_erfassen"); // ohne Anzahl ist es kein Erfolg
+      await bezahlt.click();
+      await aktion.antworte();
+      await aktion.verliere();
+      await expect(toast(page)).toContainText("Es kam keine Antwort.");
+      await expect(leiste).toContainText("2 ausgewählt");
+      await holtDieSeite(page, bezahlt);
+      await expect(zeile(page, `${ZWECK} 3`)).toBeVisible();
+      await expect(zeile(page, `${ZWECK} 1`)).toHaveCount(0);
+
+      for (const k of [knopf(leiste, "Erlassen …"), knopf(page, "CSV")]) {
+        await page.getByRole("checkbox", { name: `Clara Cross, ${ZWECK} 3 auswählen` }).check();
+        await bezahlt.click();
+        for (let i = 0; i < 2; i++) await aktion.verliere(); // auch angekommen ist sie nicht
+        await expect(toast(page)).toContainText("Es kam keine Antwort.");
+        await holtDieSeite(page, k);
+      }
+      expect(buchungen()).toBe("2");
+    });
   });
 });
 
@@ -557,7 +661,7 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
   test("Name, Preis und Anteil: Haken am geklickten Knopf, das Blatt bleibt bis dahin, wie es war", async ({ page }) => {
     const haken = await hakenHalten(page), { d, speichern, preis, setzen, staffel } = await angelegt(page);
     const jahr = diesesJahr() + 1;
-    const wechselt = async (k: Locator, liste: RegExp) => {
+    const wechselt = async (k: Locator, liste: RegExp, danach?: string) => {
       const vorher = await lage(k);
       await k.click();
       await haken.steht();
@@ -567,14 +671,21 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
       expect(await lage(k)).toEqual(vorher);
       await haken.weiter();
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await keineMeldung(page);
+      if (danach) {
+        await expect(toast(page)).toHaveText(danach);
+        await toast(page).click();
+        await expect(toast(page)).toHaveCount(0);
+      } else await keineMeldung(page);
       await zeile(page).click();
     };
     await preis.fill("viel");
     await setzen.click();
     await expect(d.locator(".hinweis.fehler")).toContainText("kein gültiger Betrag");
     await preis.fill("123,45");
-    await wechselt(setzen, new RegExp(`123,45\\s€ ab ${jahr}`));
+    await wechselt(setzen, new RegExp(`123,45\\s€ ab ${jahr}`), `${NAME}: Preis ab ${jahr} auf ${euro(12345)} gesetzt.`);
+    await d.getByLabel("Gilt ab Jahr").fill(String(jahr + 2));
+    await preis.fill("130");
+    await wechselt(setzen, new RegExp(`123,45\\s€ ab ${jahr}`), `${NAME}: Preis ab ${jahr + 2} auf ${euro(13000)} gesetzt.`); // steht noch nicht in der Liste
     await knopf(staffel, "Zeile hinzufügen").click();
     await staffel.getByLabel("Anteil in %").fill("50");
     await wechselt(knopf(staffel, "Anteil speichern"), /50\s%/);
@@ -598,11 +709,41 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
     await knopf(dialog(page, "Eingaben verwerfen?"), "Weiter bearbeiten").click();
     await d.getByLabel("Beschreibung").fill("ZZTest anderer Text");
     await setzen.click();
-    await expect(meldung).toHaveText(`${NAME}: Preis ab ${diesesJahr() + 1} gesetzt.`);
+    await expect(meldung).toHaveText(`${NAME}: Preis ab ${diesesJahr() + 1} auf ${euro(9900)} gesetzt.`);
     await expect(preis).toHaveValue("");
     await expect(d.getByLabel("Beschreibung")).toHaveValue("ZZTest anderer Text");
     await page.keyboard.press("Escape");
     await expect(dialog(page, "Eingaben verwerfen?")).toBeVisible();
+  });
+
+  test("was jemand nach dem Speichern ändert, während die Seite noch lädt, geht mit dem nächsten Speichern nicht verloren", async ({ page }) => {
+    const { d, speichern, preis, setzen, staffel, meldung } = await angelegt(page), seite = await seiteHalten(page);
+    const text = d.getByLabel("Beschreibung"), jahr = diesesJahr() + 1;
+    await preis.fill("92,00");
+    await knopf(staffel, "Zeile hinzufügen").click();
+    await staffel.getByLabel("Anteil in %").fill("50");
+    await knopf(staffel, "Anteil speichern").click();
+    await expect(meldung).toHaveText(`${NAME}: Anteil im Eintrittsjahr gespeichert.`);
+    await knopf(staffel, "Zeile 1 entfernen").click();
+    await seite.weiter();
+    await setzen.click();
+    await expect(meldung).toHaveText(`${NAME}: Preis ab ${jahr} auf ${euro(9200)} gesetzt.`);
+    await seite.weiter();
+    await page.keyboard.press("Escape");
+    await knopf(dialog(page, "Eingaben verwerfen?"), "Weiter bearbeiten").click();
+    await knopf(staffel, "Anteil speichern").click();
+    await expect(d).toHaveCount(0);
+    await seite.weiter();
+
+    await zeile(page).click();
+    await preis.fill("93,00");
+    await text.fill("ZZTest Text");
+    await speichern.click();
+    await expect(meldung).toHaveText(`${NAME}: Beitragsart gespeichert.`);
+    await text.fill("");
+    await seite.weiter();
+    await setzen.click();
+    await expect(meldung).toHaveText(`${NAME}: Preis ab ${jahr} auf ${euro(9300)} gesetzt.`);
   });
 
   test("stilllegen: gleich zu, die Meldung nennt die Art, auch ohne Antwort", async ({ page }) => {

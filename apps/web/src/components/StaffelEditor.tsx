@@ -12,6 +12,8 @@ const alsEingaben = (staffel: StaffelZeile[]): Eingabe[] =>
   staffel.map((z, i) => ({ schluessel: i, von: z.monat_von, bis: z.monat_bis, anteil: String(z.anteil_prozent) }));
 
 const inhalt = (zeilen: Eingabe[]) => JSON.stringify(zeilen.map((z) => [z.von, z.bis, z.anteil.trim()]));
+/** Zum Vergleich mit dem, was `onGeaendert` meldet. */
+export const staffelInhalt = (staffel: StaffelZeile[]) => inhalt(alsEingaben(staffel));
 
 /**
  * „Anteil im Eintrittsjahr“ einer Beitragsart (TCM-134). Die Liste geht als
@@ -22,8 +24,8 @@ export function StaffelEditor({ staffel, laeuft, meldung, onGeaendert, onSpeiche
   /** Das ganze Blatt speichert gemeinsam: Solange etwas läuft, ruht es überall (useAbschluss). */
   laeuft: boolean;
   meldung: Meldung | null;
-  /** Ob hier etwas Ungespeichertes steht. */
-  onGeaendert: (ja: boolean) => void;
+  /** Was jetzt hier steht. Ob es ungespeichert ist, zeigt erst der Vergleich beim nächsten Speichern: Bis dahin kann die Seite neu sein. */
+  onGeaendert: (inhalt: string) => void;
   onSpeichern: (staffel: StaffelZeile[]) => void;
   /** Was über den Knöpfen steht. */
   children: ReactNode;
@@ -34,7 +36,7 @@ export function StaffelEditor({ staffel, laeuft, meldung, onGeaendert, onSpeiche
   function uebernehmen(neu: Eingabe[]) {
     setFehler(null);
     setZeilen(neu);
-    onGeaendert(inhalt(neu) !== inhalt(alsEingaben(staffel)));
+    onGeaendert(inhalt(neu));
   }
 
   function aendern(schluessel: number, neu: Partial<Eingabe>) {

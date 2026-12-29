@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  forderungAkteLesen, translateDbError, VERBINDUNGSFEHLER_TEXT,
+  forderungAkteLesen, formatCents, translateDbError, VERBINDUNGSFEHLER_TEXT,
   type Enums, type ForderungAkte, type Json, type StaffelZeile,
 } from "@tcm/core";
 import type { Ergebnis } from "@/components/Rueckmeldung";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 
 export type AktionsErgebnis = Ergebnis;
 
@@ -30,14 +30,19 @@ function frisch() {
   revalidatePath("/konto");
 }
 
-/** Nur neu laden, für lib/finanzen.ts. */
-export async function finanzenNeuLaden() {
+/** Nur neu laden, für lib/finanzen.ts. Ohne Anmeldung geschieht nichts. */
+export async function finanzenNeuLaden(): Promise<boolean> {
+  if (!(await ichHolen())) return false;
   frisch();
+  return true;
 }
 
-/** Ohne Code von Postgres oder PostgREST kam die Absage von unterwegs (502, Zeit abgelaufen): Gebucht sein kann es trotzdem. */
-const absage = (error: { code?: string; message: string }): AktionsErgebnis =>
-  ({ ok: false, meldung: /^(PGRST[1-9]\d\d|(?=.*\d)[0-9A-Z]{5})$/.test(error.code ?? "") ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
+/**
+ * Ohne Code von Postgres oder PostgREST kam die Absage von unterwegs (502, Zeit abgelaufen): Gebucht sein kann es trotzdem.
+ * Ebenso, wenn mit dem Erfolg nicht kommt, was die Datenbank dazu sagt (null).
+ */
+const absage = (error: { code?: string; message: string } | null): AktionsErgebnis =>
+  ({ ok: false, meldung: /^(PGRST[1-9]\d\d|(?=.*\d)[0-9A-Z]{5})$/.test(error?.code ?? "") ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
 
 function anzahl(n: number, eins: string, mehr: string): string {
   return `${n} ${n === 1 ? eins : mehr}`;
@@ -97,7 +102,8 @@ export async function beitragspreisSetzen(daten: {
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
-  return { ok: true, meldung: `Preis ab ${daten.jahr} gesetzt.` };
+  // Die Liste zeigt nur den nächsten Preis, nicht jeden späteren.
+  return { ok: true, meldung: `Preis ab ${daten.jahr} auf ${formatCents(daten.betragCents)} gesetzt.`, mehr: true };
 }
 
 /** Der Anteil im Eintrittsjahr, die ganze Liste auf einmal (beitragsstaffel_setzen). Leer: voller Beitrag. */
@@ -199,7 +205,7 @@ export async function forderungAnlegen(daten: {
   if (daten.faelligAb) angaben.faellig_ab = daten.faelligAb;
   if (daten.zeitraum) angaben.zeitraum = daten.zeitraum;
 
-  const { error } = await supabase.rpc("forderung_anlegen", {
+  const { data, error } = await supabase.rpc("forderung_anlegen", {
     p_person: daten.personId,
     p_art: daten.art,
     p_betrag_cent: daten.betragCents,
@@ -207,7 +213,7 @@ export async function forderungAnlegen(daten: {
     p_angaben: angaben,
   });
 
-  if (error) return absage(error);
+  if (error || !data) return absage(error);
 
   frisch();
   return { ok: true, meldung: "Die Forderung ist angelegt." };
@@ -309,18 +315,16 @@ export async function rueckgabeAufloesen(
 export async function zahlungenErfassen(ids: string[], weg: HandWeg): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("zahlungen_erfassen", { p_forderungen: ids, p_weg: weg });
-  if (error) return absage(error);
+  if (error || !data) return absage(error);
   frisch();
-  const n = data ?? ids.length;
-  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} als bezahlt vermerkt.`, mehr: true };
+  return { ok: true, meldung: `${anzahl(data, "Forderung ist", "Forderungen sind")} als bezahlt vermerkt.`, mehr: true };
 }
 
 /** Alle gewählten mit einem Grund erlassen - alle oder keine (forderungen_erlassen). */
 export async function forderungenErlassen(ids: string[], grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("forderungen_erlassen", { p_forderungen: ids, p_grund: grund });
-  if (error) return absage(error);
+  if (error || !data) return absage(error);
   frisch();
-  const n = data ?? ids.length;
-  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} erlassen.`, mehr: true };
+  return { ok: true, meldung: `${anzahl(data, "Forderung ist", "Forderungen sind")} erlassen.`, mehr: true };
 }

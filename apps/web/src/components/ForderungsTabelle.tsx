@@ -16,7 +16,7 @@ import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
 import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { mitNeuemStand, neuLaden } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, neuLaden } from "@/lib/finanzen";
 import { STAENDE } from "@/lib/forderungen";
 
 /** Rückläufer und offene Posten zuerst (Board Finanzen). */
@@ -98,6 +98,7 @@ export function ForderungsTabelle({
   const alleMarkiert = sichtbar.length > 0 && markierteZeilen.length === sichtbar.length;
 
   function oeffnen(id: string | null) {
+    if (id && istAlt()) return;
     detail.setMeldung(null); // gehört zur vorigen
     setGewaehlt(id);
   }
@@ -111,6 +112,7 @@ export function ForderungsTabelle({
   }
 
   function csv(zeilenAuswahl: ForderungUebersichtZeile[] = sichtbar) {
+    if (istAlt()) return;
     const zeilen = [["Person", "Wofür", "Art", "Fällig ab", "Betrag", "Stand", "Mandat"]].concat(
       zeilenAuswahl.map((f) => [
         f.person, f.bezeichnung, artText(f.art), f.faellig_ab,
@@ -291,7 +293,7 @@ function offeneKlaerung(akte: ForderungAkte | null): string | null {
   return r?.id ?? null;
 }
 
-type AkteAntwort = Awaited<ReturnType<typeof forderungAkteLaden>>;
+type AkteAntwort = Awaited<ReturnType<typeof forderungAkteLaden>> & { nr: number };
 
 function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, abschicken }, onSchliessen }: {
   geladen: ForderungUebersichtZeile;
@@ -309,9 +311,10 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   // Die Akte ist jünger als die Tabelle: Was hier steht und geht, folgt ihr.
   const jetzt = akte?.stand ?? f.stand;
   const s = stand(jetzt);
-  // Der Grund gehört zu dieser einen Buchung, nicht zur nächsten.
-  const grund = eingabe.zu === jetzt ? eingabe.text : "";
-  const setGrund = (text: string) => setEingabe({ zu: jetzt, text });
+  // Der Grund gehört zu dieser einen Buchung, nicht zur nächsten: beim Zurücknehmen zur Zahlung, denn „bezahlt“ kann bald eine andere sein.
+  const zu = akte?.ruecknehmbare_zahlung_id ?? jetzt;
+  const grund = eingabe.zu === zu ? eingabe.text : "";
+  const setGrund = (text: string) => setEingabe({ zu, text });
   // Lädt die Seite nach dem Haken noch, steht hier schon der Knopf für den Rückweg. Den hat niemand gedrückt.
   const [gesendetBei, setGesendetBei] = useState("");
   const laedt = laeuft && gesendetBei === jetzt;
@@ -325,12 +328,18 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   }
   useEffect(() => herholen(true), [f.id]);
 
-  const akteLaden = (): Promise<AkteAntwort> =>
-    forderungAkteLaden(geladen.id).catch(() => ({ ok: false, meldung: VERBINDUNGSFEHLER_TEXT }));
+  const gefragt = useRef(0), gezeigt = useRef(0);
+  async function akteLaden(): Promise<AkteAntwort> {
+    const nr = ++gefragt.current;
+    return { nr, ...await forderungAkteLaden(geladen.id).catch(() => ({ ok: false as const, meldung: VERBINDUNGSFEHLER_TEXT })) };
+  }
 
   function akteZeigen(e: AkteAntwort) {
-    // Ohne Akte bleibt nichts vom alten Stand stehen, nur eine jüngere.
-    setZuletzt((z) => (e.ok ? { akte: e.akte, akteFehler: null } : z.akte !== akte ? z : { akte: null, akteFehler: e.meldung }));
+    // Die zur Buchung kommt erst nach dem Haken dran. Bis dahin kann es eine jüngere geben.
+    if (e.nr < gezeigt.current) return;
+    gezeigt.current = e.nr;
+    // Ohne Akte bleibt nichts vom alten Stand stehen.
+    setZuletzt(e.ok ? { akte: e.akte, akteFehler: null } : { akte: null, akteFehler: e.meldung });
     // „weiter“ und „erneut“ gibt es nur beim passenden Stand.
     if (e.ok) setWeg((w) => (w === "weiter" || w === "erneut" ? ersterWeg(e.akte.stand) : w));
   }
@@ -360,13 +369,17 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
 
   /** Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
+    if (istAlt()) return;
     let neu: AkteAntwort;
     setGesendetBei(jetzt);
     abschicken(async () => {
       const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
       neu = await akteLaden();
       return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
-    }, () => wechseln(neu), (fehler) => {
+    }, () => {
+      setGrund("");
+      wechseln(neu);
+    }, (fehler) => {
       wechseln(neu);
       if (neu.ok) return setMeldung(fehler);
       setMeldung(null);
@@ -529,6 +542,7 @@ function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, onEx
   const ids = moeglich.map((f) => f.id);
 
   function ausfuehren(was: "bezahlt" | "erlassen") {
+    if (istAlt()) return;
     // Ein Fehler kommt als Toast: Mit dem neuen Stand ist die Leiste womöglich weg.
     abschicken(() => mitNeuemStand(
       was === "bezahlt" ? zahlungenErfassen(ids, zahlweg) : forderungenErlassen(ids, grund),
@@ -564,7 +578,7 @@ function StapelLeiste({ zeilen, abschluss: { meldung, laeuft, abschicken }, onEx
           <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
             <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird vermerkt…">Als bezahlt vermerken</KnopfInhalt>
           </button>
-          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => setErlassen(true)}>
+          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => setErlassen(!istAlt())}>
             Erlassen …
           </button>
           <button type="button" className="knopf leise" onClick={onExport}>Exportieren</button>
