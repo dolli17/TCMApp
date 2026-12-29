@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
   ANTRAGSPERSONENSTAND, antragsstand, ANTRAGSSTAND, beschriftung, berlinDay, formatCents,
   type AntragAkte, type AntragAktePerson,
@@ -16,9 +16,9 @@ import { Rueckfrage } from "@/components/Rueckfrage";
 import { KapselFeld } from "@/components/KapselFeld";
 import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { mitAntwort, Rueckmeldung, toast, toastWeg, type Meldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung, toast, toastWeg } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, neuLaden, useNachWechsel, useStand } from "@/lib/finanzen";
+import { istAlt, neuLaden, useStand } from "@/lib/finanzen";
 
 /** Eine Zeile aus antraege_uebersicht(p_filter): ein Antrag, eine Person. */
 export interface AntragZeile {
@@ -35,6 +35,9 @@ const GESCHLECHT: Record<string, string> = { weiblich: "weiblich", maennlich: "m
 const DUBLETTE_STAND: Record<string, string> = {
   mitglied: "Mitglied", kuenftig: "Eintritt folgt", ausgetreten: "ausgetreten", ohne_mitgliedschaft: "ohne Mitgliedschaft",
 };
+
+/** Der letzte Toast von hier. Er geht mit dem nächsten Ergebnis, auch wenn jemand dazwischen woanders war. */
+let hinterlassen = 0;
 
 const datum = (w: string) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(w.length === 10 ? `${w}T12:00:00Z` : w));
 const langDatum = (w: string) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(new Date(w));
@@ -68,15 +71,12 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
   const router = useRouter();
   const wahl = useSearchParams().toString();
   const abschluss = useAbschluss();
-  /** Der Antrag, der gerade unterwegs ist, und ob danach seine Karte mit der Nummer kommt. Jeder andere bleibt frei. */
-  const [gesendet, setGesendet] = useState<{ id: string; wahl: string; karte: boolean } | null>(null);
-  /** Der Toast, den ein Antrag beim Weggehen hinterlassen hat. Wie der von useAbschluss geht er mit dem nächsten Ergebnis. */
-  const hinterlassen = useRef(0);
+  /** Der Antrag, der gerade unterwegs ist. Jeder andere bleibt frei. */
+  const [gesendet, setGesendet] = useState<{ id: string; wahl: string } | null>(null);
   useStand(neu.antraege);
   // Entschieden fällt der Antrag aus der Liste, und der nächste steht da. Bis der Haken stand, bleibt beides, wie es war,
   // es sei denn, jemand hat inzwischen selbst einen anderen Antrag oder eine andere Ansicht gewählt.
   const { antraege, akte } = useGehalten(neu, gesendet?.wahl === wahl ? abschluss.meldung : null);
-  useNachWechsel(abschluss.laeuft, gesendet?.karte && gesendet.id === akte?.antrag.id);
   const index = akte ? antraege.findIndex((a) => a.antrag_id === akte.antrag.id) : -1;
   const link = (id: string) => `/admin/mitglieder/antraege?filter=${filter}&antrag=${id}`;
 
@@ -137,14 +137,13 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
         alleArten={alleArten}
         abschluss={abschluss}
         laedt={abschluss.laeuft && gesendet?.id === akte.antrag.id}
-        onSenden={(karte) => setGesendet({ id: akte.antrag.id, wahl, karte })}
-        hinterlassen={hinterlassen}
+        onSenden={() => setGesendet({ id: akte.antrag.id, wahl })}
       />
     </div>
   );
 }
 
-function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschluss, laedt, onSenden, hinterlassen }: {
+function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschluss, laedt, onSenden }: {
   akte: AntragAkte;
   nummer: number;
   gesamt: number;
@@ -152,8 +151,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   alleArten: Beitragsart[];
   abschluss: ReturnType<typeof useAbschluss>;
   laedt: boolean;
-  onSenden: (karte: boolean) => void;
-  hinterlassen: RefObject<number>;
+  onSenden: () => void;
 }) {
   const router = useRouter();
   const { meldung, setMeldung, abschicken } = abschluss;
@@ -164,12 +162,20 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   const stand = antragsstand(antrag);
   const titel = person ? `${person.vorname} ${person.nachname}` : antrag.email;
   const offen = stand === "offen" && person?.stand === "neu" ? person : null;
+  const mitNamen = (e: AntragsErgebnis) => `${titel}: ${e.meldung}`;
   // Ein Link wartet auf die Antwort. Was dann nur in dieser Karte stünde, sähe niemand mehr: Dafür gibt es den Toast.
-  const ungesehen = useRef<Meldung | null>(null);
-  const alsToast = () => { if (ungesehen.current) hinterlassen.current = toast(ungesehen.current); };
+  const ungesehen = useRef<AntragsErgebnis | null>(null);
+  function alsToast() {
+    const e = ungesehen.current;
+    if (!e) return;
+    hinterlassen = toast({ ok: e.ok, text: mitNamen(e) });
+    void neuLaden(); // die Liste daneben ist womöglich noch von vorher
+  }
   useEffect(() => {
     if (laedt) return;
     if (!offen) alsToast(); // derselbe Antrag, aber schon unter „Erledigt“
+    // Ohne Haken: Es sollte einer kommen, aber KnopfBewegung hörte beim Klick noch nicht zu.
+    else if (ungesehen.current?.personId && !meldung) setAufgenommen(ungesehen.current);
     ungesehen.current = null;
   }, [laedt]);
   useEffect(() => alsToast, []);
@@ -184,18 +190,24 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
    * Ein Nein zu den Angaben steht am Formular. Sonst ist der Antrag womöglich schon entschieden: Dann kommt erst der neue
    * Stand, und der Grund als Toast, denn die Karte ist danach vielleicht weg. Immer mit Namen, daneben steht oft ein anderer.
    */
-  function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}, karte = false) {
+  function entscheiden(aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach: (e: AntragsErgebnis) => void = () => {}) {
     if (istAlt()) return;
-    onSenden(karte);
+    onSenden();
     let e: AntragsErgebnis;
     abschicken(async () => {
       e = await mitAntwort(aktion(), pruefen);
-      const text = `${titel}: ${e.meldung}`;
-      toastWeg(hinterlassen.current);
-      if (e.personId || e.zurEingabe) ungesehen.current = { ok: e.ok, text };
-      else if (!e.ok) await neuLaden();
-      return { ...e, meldung: text };
-    }, () => danach(e), (fehler) => (e.zurEingabe ? setMeldung(fehler) : undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler)));
+      toastWeg(hinterlassen);
+      if (e.personId || e.zurEingabe) ungesehen.current = e;
+      else {
+        // Auch nach einem Erfolg: Ging derweil jemand weiter, verwirft Next die Seite aus der Antwort. Der Haken wartet darauf nicht.
+        const neu = neuLaden();
+        if (!e.ok) await neu;
+      }
+      return { ...e, meldung: mitNamen(e) };
+    }, () => danach(e), (fehler) => {
+      if (e.zurEingabe) setMeldung(fehler);
+      else return (hinterlassen = undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler));
+    });
   }
 
   const spam = () => entscheiden(
@@ -338,7 +350,7 @@ function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldu
   beitragsarten: Beitragsart[];
   abschluss: ReturnType<typeof useAbschluss>;
   laedt: boolean;
-  entscheiden: (aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach?: (e: AntragsErgebnis) => void, karte?: boolean) => void;
+  entscheiden: (aktion: () => Promise<AntragsErgebnis>, pruefen: string, danach?: (e: AntragsErgebnis) => void) => void;
   onAufgenommen: (e: AntragsErgebnis) => void;
 }) {
   const [ablehnenOffen, setAblehnenOffen] = useState(false);
@@ -357,7 +369,6 @@ function Entscheidung({ person: p, beitragsarten, abschluss: { meldung, setMeldu
       () => antragspersonAnnehmen(fd),
       "Sieh unter „Erledigt“ nach, bevor du es noch einmal versuchst. Steht der Antrag dort als aufgenommen, prüfe in der Akte, ob die Einladung raus ist.",
       onAufgenommen,
-      true,
     );
   }
   const ablehnen = () => entscheiden(

@@ -244,7 +244,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     das Blatt deshalb erst beim nächsten Speichern mit der Seite (`BeitragsartenPflege`). Eine Begründung gehört zu
     der einen Buchung, beim Zurücknehmen zur Zahlung: Nach dem Erfolg ist sie leer, nach einem Fehler steht sie noch da.
   - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“, Zugang und Rollen nennen
-    deshalb die Person.
+    deshalb die Person. Next verwirft dann die Seite aus der Antwort. Anträge und Rückmeldungen laden deshalb auch nach
+    einem Erfolg mit `neuLaden` nach, der Haken wartet darauf nicht.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst
   rutschte der Knopf nach oben. Kann das Blatt lang werden, steht der Grund im haftenden Fuß (Rechtstexte), sonst läge er
   außerhalb des Bilds.

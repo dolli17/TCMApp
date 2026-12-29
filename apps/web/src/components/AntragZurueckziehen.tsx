@@ -5,7 +5,7 @@ import { antragZurueckziehen } from "@/app/antrag/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, mitNeuemStand, useNachWechsel, useStand } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, neuLaden, useStand } from "@/lib/finanzen";
 
 /**
  * Der eigene offene Antrag (`children`) mit „Antrag zurückziehen“ darunter (Teil 21, W7), mit Rückfrage. Ohne offenen
@@ -18,13 +18,16 @@ export function AntragZurueckziehen({ sonst, ...neu }: { antraege: { antrag_id: 
   const [frage, setFrage] = useState(false);
   const zu = () => setFrage(false);
   useStand(neu.antraege);
-  useNachWechsel(laeuft);
 
   if (!antrag) return sonst;
-  const zurueckziehen = () => abschicken(() => mitNeuemStand(
-    antragZurueckziehen(antrag.antrag_id),
-    "Sieh unter „Mitglied werden“ nach, ob „Dein Antrag“ noch dasteht, bevor du es noch einmal versuchst.",
-  ), zu, undToast(zu));
+  const zurueckziehen = () => abschicken(async () => {
+    const e = await mitNeuemStand(
+      antragZurueckziehen(antrag.antrag_id),
+      "Sieh unter „Mitglied werden“ nach, ob „Dein Antrag“ noch dasteht, bevor du es noch einmal versuchst.",
+    );
+    if (e.ok) void neuLaden(); // ging derweil jemand weiter, verwirft Next die Seite aus der Antwort
+    return e;
+  }, zu, undToast(zu));
 
   return (
     <section className="gruppen-abschnitt" aria-labelledby="h-antrag">

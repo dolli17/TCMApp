@@ -181,12 +181,13 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(titel).toHaveText(`${a.name} aufnehmen`);
     await expect(nummer).toHaveValue(neu);
     await expect(k).toBeEnabled();
-    // Nachsehen, wie es die Meldung sagt, und dann noch einmal.
-    const filter = page.getByRole("navigation", { name: "Filter" });
-    await filter.getByRole("link", { name: /^Erledigt/ }).click();
+    // Nachsehen, wie es die Meldung sagt, auf einem Umweg zurück und dann noch einmal.
+    await page.getByRole("navigation", { name: "Filter" }).getByRole("link", { name: /^Erledigt/ }).click();
     await expect(page).toHaveURL(/filter=erledigt/);
     await expect(zeile(a)).toHaveCount(0);
-    await filter.getByRole("link", { name: /^Offen/ }).click();
+    await page.getByRole("link", { name: "Alle Mitglieder" }).click();
+    await expect(page.getByRole("heading", { name: "Mitglieder", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /^Anträge/ }).click();
     await expect(titel).toHaveText(`${a.name} aufnehmen`);
     await nummer.fill(neu);
     await k.click();
@@ -230,7 +231,8 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await page.keyboard.type("x");
     await expect(grund).toHaveValue("zu spät");
     await aktion.antworte();
-    await haken.steht();
+    await haken.steht(); // er wartet nicht auf den neuen Stand
+    await aktion.antworte();
     await expect.poll(() => offen.innerText()).not.toBe(vorher); // die Seite dahinter ist schon neu
     await expect(titel).toHaveText(`${a.name} ablehnen`);
     await expect(zeile(a)).toHaveAttribute("aria-current", "true");
@@ -243,7 +245,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(zeile(a)).toHaveCount(0);
     await knopf(karte, "Ablehnen …").click();
     await expect(grund).toHaveValue("");
-    expect([stand(a.id), stand(b.id), aktion.anzahl()]).toEqual(["abgelehnt zu spät", "neu", 1]);
+    expect([stand(a.id), stand(b.id), aktion.anzahl()]).toEqual(["abgelehnt zu spät", "neu", 2]);
   });
 
   test("ablehnen: Nach einem Nein bleibt der Grund stehen, nach einem Abriss zeigt die Seite den Stand", async ({ page }) => {
@@ -287,9 +289,10 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(knopf(frage, "Abbrechen")).toBeDisabled();
     await aktion.antworte();
     await haken.steht();
+    await expect(knopf(frage, "Abbrechen")).toBeEnabled();
+    await aktion.antworte();
     await expect.poll(() => offen.innerText()).not.toBe(vorher);
     await expect(frage).toContainText(a.name);
-    await expect(knopf(frage, "Abbrechen")).toBeEnabled();
     await expect(titel).toHaveText(`${a.name} aufnehmen`);
     await haken.weiter();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -306,10 +309,12 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(karte.locator("[data-stand]")).toHaveCount(0); // kein anderer Knopf übernimmt den Balken
     await aktion.antworte();
     await expect(toast(page)).toHaveText(`${b.name}: Als Spam gekennzeichnet.`);
+    await expect(k).toBeDisabled(); // bis der neue Stand da ist
+    await aktion.antworte();
     await expect(titel).toHaveText(`${c.name} aufnehmen`);
     await expect(zeile(b)).toHaveCount(0);
     await expect(k).toBeEnabled();
-    expect([stand(a.id), stand(b.id), stand(c.id), aktion.anzahl()]).toEqual(["neu spam", "neu spam", "neu", 2]);
+    expect([stand(a.id), stand(b.id), stand(c.id), aktion.anzahl()]).toEqual(["neu spam", "neu spam", "neu", 4]);
 
     // Ohne Antwort geht die Rückfrage zu, und der Grund steht auf der Seite.
     abriss.verliere("antrag_als_spam");
@@ -405,6 +410,33 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect.poll(() => antraege.innerText()).not.toBe(vorher);
   });
 
+  test("wer beim Senden denselben Antrag noch einmal anklickt, behält ihn danach nicht", async ({ page }) => {
+    const a = antrag("Kim", 9), b = antrag("Lea", 8), haken = await hakenHalten(page);
+    const { karte, titel, ablehnen, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page);
+    await knopf(karte, "Ablehnen …").click();
+    await ablehnen.click();
+    await aktion.unterwegs();
+    await zeile(a).click();
+    await aktion.antworte();
+    await haken.steht();
+    await haken.weiter();
+    await aktion.antworte();
+    await expect(titel).toHaveText(`${b.name} aufnehmen`);
+    await expect(zeile(a)).toHaveCount(0);
+  });
+
+  test("hörte beim Klick auf „Aufnehmen“ noch niemand zu, kommt die Karte mit der Nummer trotzdem", async ({ page }) => {
+    await page.addInitScript(() => { // KnopfBewegung bekommt keinen Klick mit, React schon
+      const an = document.addEventListener.bind(document);
+      document.addEventListener = (typ: string, f: EventListener, wie?: AddEventListenerOptions) => { if (typ !== "click" || !wie?.signal) an(typ, f, wie); };
+    });
+    const a = antrag("Kim", 9), { karte, titel, k } = await oeffnen(page, a);
+    await k.click();
+    await expect(titel).toHaveText(a.name);
+    await expect(karte.locator(".hinweis")).toContainText(/^Aufgenommen mit Nummer \S+\./);
+    await expect(knopf(karte, "Weiter")).toBeEnabled();
+  });
+
   test("lädt die Seite nach dem Haken noch, ruht der alte Antrag, und nichts spielt zweimal", async ({ page }) => {
     const a = antrag("Kim", 9), b = antrag("Lea", 8), haken = await hakenHalten(page), { karte, titel, ablehnen, zeile } = await oeffnen(page, a);
     await knopf(karte, "Ablehnen …").click();
@@ -464,7 +496,8 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     await expect(nein).toBeDisabled();
     await aktion.antworte();
     await haken.steht();
-    await expect(nein).toBeEnabled(); // die Seite dahinter ist schon neu
+    await expect(nein).toBeEnabled();
+    await aktion.antworte(); // die Seite dahinter ist schon neu
     await expect(steht).toBeAttached();
     await expect(frage).toBeVisible();
     await expect(ja).toHaveAttribute("data-stand", "erfolg");
@@ -473,7 +506,7 @@ test.describe("Knopf: Haken bei „Antrag zurückziehen“", () => {
     await expect(steht).toHaveCount(0);
     await expect(stellen).toBeVisible();
     await keineMeldung(page);
-    expect([anzahl(), aktion.anzahl()]).toEqual(["0", 1]);
+    expect([anzahl(), aktion.anzahl()]).toEqual(["0", 2]);
 
     // Derselbe Weg noch einmal: Der neue Antrag steht frisch da.
     await aktion.laufen();
@@ -539,8 +572,8 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
   const entfernt = (titel: string) => sqlWert(`select count(*) from public.rueckmeldungen where titel = '${titel}' and entfernt_am is not null`, "Entfernte zählen");
 
   test("Haken in der Rückfrage, die Zeile geht erst danach", async ({ page }) => {
-    const [eins, zwei] = [`${TITEL} eins`, `${TITEL} zwei`], haken = await hakenHalten(page);
-    const { frage, ja, zeile, ausloeser } = await oeffnen(page, eins, zwei), aktion = await aktionenHalten(page);
+    const [eins, zwei, drei] = [`${TITEL} eins`, `${TITEL} zwei`, `${TITEL} drei`], haken = await hakenHalten(page);
+    const { frage, ja, zeile, ausloeser } = await oeffnen(page, eins, zwei, drei), aktion = await aktionenHalten(page);
     const zahl = page.getByRole("navigation", { name: "Ansichten" }).getByRole("link", { name: /^Fehler/ }), vorher = await zahl.innerText();
     await ausloeser(eins).click();
     await ja.dblclick();
@@ -548,6 +581,7 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await expect(knopf(frage, "Abbrechen")).toBeDisabled();
     await aktion.antworte();
     await haken.steht();
+    await aktion.antworte();
     await expect.poll(() => zahl.innerText()).not.toBe(vorher); // die Seite dahinter ist schon neu
     await expect(page.locator("tr", { hasText: eins })).toHaveCount(1);
     await expect(ja).toHaveAttribute("data-stand", "erfolg");
@@ -555,7 +589,7 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zeile(eins)).toHaveCount(0);
     await keineMeldung(page);
-    expect([entfernt(eins), entfernt(zwei), aktion.anzahl()]).toEqual(["1", "0", 1]);
+    expect([entfernt(eins), entfernt(zwei), aktion.anzahl()]).toEqual(["1", "0", 2]);
 
     // Wer beim Senden schließt, liest auf der Seite, welcher Eintrag es war.
     await ausloeser(zwei).click();
@@ -566,9 +600,11 @@ test.describe("Knopf: Haken bei Rückmeldungen", () => {
     await page.getByRole("navigation", { name: "Ansichten" }).getByRole("link", { name: /^Alle/ }).click();
     await aktion.antworte();
     await expect(toast(page)).toHaveText(`„${zwei}“ ist entfernt.`);
+    await expect(ausloeser(drei)).toBeDisabled(); // bis der neue Stand da ist
     await aktion.antworte();
     await expect(page).not.toHaveURL(/art=fehler/);
     await expect(zeile(zwei)).toHaveCount(0);
+    await expect(ausloeser(drei)).toBeEnabled();
   });
 
   test("der letzte Eintrag der Ansicht: Erst nach dem Haken ist sie leer", async ({ page }) => {

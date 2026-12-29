@@ -8,7 +8,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { istAlt, mitNeuemStand, useNachWechsel, useStand } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, neuLaden, useStand } from "@/lib/finanzen";
 
 /** Eine Zeile aus rueckmeldungen_uebersicht(); was fehlen kann, ist nullable. */
 export interface RueckmeldungZeile {
@@ -41,11 +41,11 @@ export function RueckmeldungenTabelle({ leer, ...neu }: {
   const [frage, setFrage] = useState<RueckmeldungZeile | null>(null);
   const zu = () => setFrage(null);
   useStand(neu.zeilen);
-  useNachWechsel(laeuft);
   useLayoutEffect(zu, [leer]); // andere Ansicht, etwa mit „Zurück“ im Browser
 
   const entfernen = (z: RueckmeldungZeile) => abschicken(async () => {
     const e = await mitNeuemStand(rueckmeldungEntfernen(z.id), "Sieh unter „Ideen & Fehler“ nach, ob der Eintrag noch dasteht, bevor du es noch einmal versuchst.");
+    if (e.ok) void neuLaden(); // ging derweil jemand weiter, verwirft Next die Seite aus der Antwort
     return { ...e, meldung: e.ok ? `„${z.titel}“ ist entfernt.` : `„${z.titel}“: ${e.meldung}` };
   }, zu, undToast(zu));
 
