@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { finanzenNeuLaden } from "@/app/admin/finanzen/aktionen";
 import { mitAntwort, type Ergebnis } from "@/components/Rueckmeldung";
+import { weitergegangen } from "@/instrumentation-client";
 
 /** Wie oft der neue Stand ausblieb, und wie oft das schon war, als die Daten kamen, die gerade zu sehen sind. */
 let ausgeblieben = 0, gezeigt = 0;
@@ -28,18 +29,18 @@ export function istAlt() {
 }
 
 /**
- * Wie `mitAntwort`, und dann lädt gleich der neue Stand: nach einem Fehler, weil es trotzdem gebucht sein kann, und nach einem
- * Erfolg, weil Next die Seite aus der Antwort verwirft, wenn derweil jemand weiterging. Nicht mit einem Entwurf im Blatt.
+ * Wie `mitAntwort`. Nach einem Fehler lädt gleich der neue Stand: Gebucht sein kann es trotzdem. Nach einem Erfolg kam er mit
+ * der Antwort, außer derweil ging jemand weiter: Dann verwirft Next ihn. Nicht mit einem Entwurf im Blatt.
  *
- * Hier und in allem, was in `abschicken` darauf folgt, wartet niemand auf eine zweite Aktion. Lädt gerade die nächste Seite,
- * startet Next sie nie (`dispatchAction`), und die ganze Oberfläche hinge daran. Neu lädt es dann von selbst. `laeuft` endet
- * auch ohne Warten erst mit dem neuen Stand.
+ * Darauf und auf jede andere zweite Aktion in `abschicken` wartet niemand. Lädt gerade die nächste Seite, startet Next sie
+ * nie (`dispatchAction`), und die ganze Oberfläche hinge daran. Neu lädt es dann von selbst. `laeuft` endet auch ohne
+ * Warten erst mit dem neuen Stand.
  *
  * `nachNein`: auch wenn die Datenbank ablehnt. Bei einem Lauf nicht: Geändert hat er dann nichts, und die Vorschau
  * wartete womöglich auf denselben Lauf, an dem er gescheitert ist.
  */
 export async function mitNeuemStand(aktion: Promise<Ergebnis>, pruefen: string, nachNein = true): Promise<Ergebnis> {
-  const e = await mitAntwort(aktion, pruefen);
-  if (e.ok || nachNein || e.meldung.endsWith(pruefen)) void neuLaden();
+  const vorher = weitergegangen, e = await mitAntwort(aktion, pruefen);
+  if (e.ok ? weitergegangen > vorher : nachNein || e.meldung.endsWith(pruefen)) void neuLaden();
   return e;
 }

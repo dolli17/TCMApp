@@ -292,7 +292,6 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await k.click();
       await aktion.antworte();
       await aktion.antworte(); // die Akte zur Buchung: bezahlt
-      await aktion.antworte(); // die Tabelle
       await haken.steht();
       await gebucht.istDa();
       const zurueck = await neueSeite(page);
@@ -318,7 +317,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const zurueck = knopf(d, "Zahlung zurücknehmen");
       await expect(zurueck).toBeVisible();
       expect(await d.locator("[data-stand]").count()).toBe(0); // sonst sagte er „Wird zurückgenommen…“ an
-      await seite.weiter(3); // zur Buchung, zur Akte und zur Tabelle
+      await seite.weiter(2); // zur Buchung und zur Akte
       await d.getByLabel("Grund").fill("falsche Person");
       await expect(zurueck).toBeEnabled();
     });
@@ -424,7 +423,6 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await k.click();
       await aktion.antworte();
       await aktion.verliere(); // die Akte zur Buchung
-      await aktion.antworte(); // die Tabelle
       await haken.steht();
       await seite.istDa();
       await aktion.antworte(); // die zur neuen Seite
@@ -622,7 +620,6 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await bezahlt.scrollIntoViewIfNeeded(); // außerhalb des Bilds gäbe es keinen Haken
       await aktion.antworte();
       await haken.steht();
-      await aktion.antworte(); // die Tabelle, der Haken wartet nicht auf sie
       // Bezahlt stehen sie nicht mehr unter „offen“. Fielen die Zeilen jetzt schon weg, rutschte der Knopf mit dem Haken.
       await seite.istDa();
       await expect(zeile(page, `${ZWECK} 1`)).toBeVisible();
@@ -634,7 +631,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(zeile(page, `${ZWECK} 1`)).toHaveCount(0);
       await expect(leiste).toHaveCount(0);
       await aktion.antworte(); // zum neuen Stand holt das Detail seine Akte
-      expect([buchungen(), aktion.anzahl()]).toEqual(["2", 3]);
+      expect([buchungen(), aktion.anzahl()]).toEqual(["2", 2]);
 
       await page.getByRole("checkbox", { name: `Clara Cross, ${ZWECK} 3 auswählen` }).check();
       await knopf(leiste, "Erlassen …").click();
@@ -1000,7 +997,6 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await aktion.antworte();
     await haken.steht();
     expect(await toast(page).count()).toBe(0); // nicht warten: Ein Erfolg ginge nach 4 s von selbst
-    await aktion.antworte(); // der Haken wartet nicht auf den neuen Stand
     await expect(page.locator(".kennzahl").first()).toContainText("0"); // die Seite ist schon neu
     await expect(knopf(karte, "Doch nicht")).toBeDisabled();
     await expect(erzeugen).toBeVisible();
@@ -1010,7 +1006,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await expect(karte).toContainText("ist alles berechnet");
     await expect(hinweis).toHaveCount(0);
     await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
-    expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 2]); // ein Lauf und einmal neu laden
+    expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
   });
 
   test("wer beim Senden das Jahr wechselt, sieht alles vom neuen, und der Toast nennt das Ergebnis", async ({ page }) => {
@@ -1034,7 +1030,7 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await haken.weiter();
     await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
     await expect(nochmal).toBeDisabled();
-    await seite.weiter(2);
+    await seite.weiter(1);
     await expect(karte).toContainText("ist alles berechnet");
   });
 
@@ -1165,9 +1161,8 @@ test.describe("Knopf: Haken bei den Läufen", () => {
       await haken.weiter();
       await expect(frage).toHaveCount(0);
       await expect(toast(page)).toHaveText(MONATSLAUF);
-      await aktion.antworte();
       await expect(ausloeser).toBeEnabled();
-      expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 2]); // ein Lauf und einmal neu laden
+      expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
     });
 
     test("wer die Rückfrage beim Senden schließt, liest das Ergebnis auf der Seite", async ({ page }) => {
@@ -1180,7 +1175,6 @@ test.describe("Knopf: Haken bei den Läufen", () => {
       await expect(ausloeser).toBeDisabled();
       await aktion.antworte();
       await expect(toast(page)).toHaveText(MONATSLAUF);
-      await aktion.antworte();
       await expect(ausloeser).toBeEnabled();
     });
 
