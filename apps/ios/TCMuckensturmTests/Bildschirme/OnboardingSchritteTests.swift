@@ -252,6 +252,26 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertEqual(gesendet("merkmal_setzen"), ["whatsapp"])
     }
 
+    /// Hin und zurueck gelegt ist keine eigene Wahl: Was im Web widerrufen ist, bleibt es. Kam das Hin aber ohne Antwort an,
+    /// geht das Zurueck hinaus.
+    func testEinwilligungHinUndZurueck() async {
+        let db = Merkmale(a)
+        await freiwillig(.einwilligungen)
+        await schalte("Fotos")
+        await schalte("Fotos")
+        await schalte("Messenger")
+        db.stelle("foto", false)
+        db.verstumme(["whatsapp"], trotzdem: true)
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
+        XCTAssertEqual(db.stand, ["whatsapp"])
+        await schalte("Messenger")
+        db.verstumme([])
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Tennis") { self.steht(.tennis) }
+        XCTAssertEqual(db.stand, [])
+    }
+
     /// Im Web hat sich inzwischen anderes geaendert: Das bleibt, und was dort schon so gewaehlt ist, geht nicht noch einmal hinaus.
     func testEinwilligungenAusDemWebBleiben() async {
         let db = Merkmale(a)
@@ -430,6 +450,24 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertEqual(buehne.knoten().filter { $0.merkmale.contains(.selected) }.map(\.label), ["Keine E-Mails"])
     }
 
+    /// Die eigene Wahl ist gespeichert, nur der Rest scheitert. Danach gilt, was im Web neuer ist.
+    func testFertigSchicktDieWahlNurEinmal() async {
+        await freiwillig(.einstellungen)
+        XCTAssertTrue(buehne.tippe("Alle Benachrichtigungen"))
+        await buehne.atme()
+        a.setze("merkmal_setzen") { [unowned a] _ in
+            a.setze("mein_onboarding", .netzfehler(.timedOut))
+            return .leer
+        }
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
+        XCTAssertEqual(buehne.knoten().filter { $0.merkmale.contains(.selected) }.map(\.label), ["Alle Benachrichtigungen"])
+        a.setze("mein_onboarding", json: Self.onboarding(bis: .einwilligungen, mail: "keine"))
+        XCTAssertTrue(buehne.tippe("Erneut versuchen"))
+        await erreicht("Tabs") { self.s.ziel == .tabs }
+        XCTAssertEqual(a.aufrufe("merkmal_setzen").count, 1)
+    }
+
     /// HTML und fehlende Antwort sind kein Haken. Kam die Wahl doch an, geht sie nicht noch einmal hinaus.
     func testFertigOhneAntwort() async {
         await freiwillig(.einstellungen)
@@ -518,6 +556,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
             a.setze(rpc, .sobald(antwort, Self.html, status: 502))
             XCTAssertTrue(buehne.tippe(knopf))
             await erreicht("\(knopf) laeuft") { !self.frei("Weiter") }
+            XCTAssertNotNil(buehne.aktivesFeld, knopf)
             buehne.aktivesFeld?.insertText("9")
             await buehne.atme()
             XCTAssertTrue(buehne.enthaelt("0711 25"), "\(knopf): \(buehne.texte())")
