@@ -232,17 +232,23 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
   - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
     `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt der
-    nächste Klick, der auf dem alten Stand aufbaut (öffnen, „Mehrere auf einmal“, exportieren, „Jetzt nachziehen“), die
-    ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die `neuLaden` benutzt). Lehnt die
+    nächste Klick, der auf dem alten Stand aufbaut (Forderung oder Getränkemonat öffnen, „Mehrere auf einmal“,
+    exportieren, „Jetzt nachziehen“), die ganze Seite (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die `neuLaden` benutzt). Lehnt die
     Datenbank einen Lauf ab, lädt nichts neu: Er hat nichts geändert, und die Vorschau hinge an derselben Sperre. Lädt
     die Seite noch, ruhen Export und „Mehrere auf einmal“. Das Detail einer Forderung lädt nach jeder Antwort auch die
     Akte neu, und nur die jüngste zählt. Mit ihr geht es dort weiter, auch wenn die Tabelle fehlt: Ein berichtigter
     Grund ginge sonst verloren. Ohne sie ruhen die Handgriffe, mit „Erneut versuchen“ und dem Fehler als Toast.
+  - **Auf eine zweite Aktion wartet in `abschicken` niemand**, auch nicht auf den neuen Stand oder die Akte: `void neuLaden()`.
+    Klickt jemand weiter, und die Antwort kommt, während die nächste Seite noch lädt, startet Next die zweite nie. Mit
+    `await` hinge die ganze Oberfläche daran, bis man neu lädt. `laeuft` endet auch so erst mit dem neuen Stand.
   - Nach der Antwort sind die Felder wieder frei, auch wenn die Seite noch lädt. Ob etwas ungespeichert ist, vergleicht
     das Blatt deshalb erst beim nächsten Speichern mit der Seite (`BeitragsartenPflege`). Eine Begründung gehört zu
     der einen Buchung, beim Zurücknehmen zur Zahlung: Nach dem Erfolg ist sie leer, nach einem Fehler steht sie noch da.
-  - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite. „Konto löschen“, Zugang und Rollen nennen
-    deshalb die Person.
+  - Wer beim Senden weitergeht, liest die Meldung auf der nächsten Seite, auch einen Grund, der sonst am Formular stünde
+    (`useAbschluss`). „Konto löschen“, Zugang und Rollen nennen deshalb die Person, der Beitragslauf das Jahr: Die Karte
+    gehört nach einem Wechsel sofort zum neuen (`key`). Next verwirft dann den neuen Stand aus der Antwort. `mitNeuemStand`
+    lädt ihn deshalb auch nach einem Erfolg, aber nur, wenn jemand weiterging (`instrumentation-client.ts`): Sonst wären
+    Tabelle und nächster Schritt später frei.
 - Steht vom ersten Versuch noch ein Grund über dem Knopf, bleibt sein Platz beim Haken frei (`Rueckmeldung`): Sonst
   rutschte der Knopf nach oben. Kann das Blatt lang werden, steht der Grund im haftenden Fuß (Rechtstexte), sonst läge er
   außerhalb des Bilds.
