@@ -563,6 +563,48 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(r, PlatzErgebnis(ok: false, meldung: "Dafür fehlt dir die Berechtigung.", kollisionen: nil))
     }
 
+    /// Alles, was nicht genau eine Zeile mit beiden Zahlen ist: Die Antwort fehlt.
+    private static let keineZeile: [Attrappe.Antwort] = [
+        .json("<html></html>"), .json("[]"), .json("[{}]"), .json(#"[{"angelegt":1}]"#), .json("null"), .leer,
+        .json(#"[{"angelegt":1,"verdraengt":0},{"angelegt":1,"verdraengt":0}]"#), .netzfehler(.networkConnectionLost), .json("", status: 502),
+    ]
+
+    func testSperrenUndSerienOhneAntwort() async {
+        let (platz, verwaltung) = (Platzdaten(client: client), Verwaltungsdaten(client: client))
+        let (von, bis) = (Zeit.berlinTime(day: Beispiel.tag(1), minutes: 600), Zeit.berlinTime(day: Beispiel.tag(1), minutes: 720))
+        let (ab, ende) = (VerwaltungLogik.isoZuDeutsch(Beispiel.tag(1)), VerwaltungLogik.isoZuDeutsch(Beispiel.tag(30)))
+        let serie = SerienEingabe(
+            courtId: "c8", bookingTypeCode: "training", weekday: 2, startTime: "18:30", endTime: "20:00", validFrom: ab, validTo: ende, title: "Training"
+        )
+        let wege: [(String, () async -> PlatzErgebnis)] = [
+            ("sperrung_anlegen", { await platz.sperre(platzId: "c1", von: von, bis: bis, typCode: "platzpflege", grund: "", verdraengen: false) }),
+            ("sperrung_aendern", {
+                await platz.aendereSperre(bookingId: "b9", platzIds: ["c1"], von: von, bis: bis, typCode: "platzpflege", grund: "", verdraengen: false)
+            }),
+            ("sperrung_anlegen", {
+                await verwaltung.sperre(platzIds: ["c1"], tag: ab, von: "10:00", bis: "12:00", artCode: "platzpflege", grund: "", verdraengen: false)
+            }),
+            ("serie_anlegen", { await verwaltung.legeSerieAn(serie, verdraengen: false) }),
+            ("serie_aendern", {
+                await verwaltung.aendereSerie(id: "s1", startTime: "18:30", endTime: "20:00", titel: "Training", validTo: ende, verdraengen: false)
+            }),
+        ]
+        for (i, (rpc, sende)) in wege.enumerated() {
+            for (j, antwort) in Self.keineZeile.enumerated() {
+                a.setze(rpc, antwort)
+                let r = await sende()
+                XCTAssertFalse(r.ok, "\(i) \(rpc), \(j)")
+                XCTAssertTrue(r.ohneAntwort, "\(i) \(rpc), \(j): \(r.meldung)")
+                XCTAssertNil(r.kollisionen, "\(i) \(rpc), \(j)")
+            }
+        }
+        for (j, antwort) in [Attrappe.Antwort.json("<html></html>"), .json("[]"), .leer, .netzfehler(.timedOut)].enumerated() {
+            a.setze("serie_beenden", antwort)
+            let r = await verwaltung.beendeSerie("s1")
+            XCTAssertTrue(r.ohneAntwort, "beenden, \(j): \(r.meldung)")
+        }
+    }
+
     // MARK: - Onboardingdaten
 
     func testOnboardingLesen() async throws {
@@ -778,6 +820,10 @@ final class DatenschichtTests: XCTestCase {
         r = await d.legeSerieAn(eingabe, verdraengen: false)
         XCTAssertTrue(r.ok, r.meldung)
         XCTAssertEqual(a.letzte("serie_anlegen")?["p_titel"] as? String, "Jugendtraining")
+        a.setze("serie_aendern", .fehler("23P01", "2 Termine kollidieren mit bestehenden Buchungen. Bestätige das Verdrängen."))
+        r = await d.aendereSerie(id: "s1", startTime: "18:30", endTime: "20:00", titel: "Training", validTo: "", verdraengen: false)
+        XCTAssertEqual(r.kollisionen, 2)
+        XCTAssertNil(a.letzte("serie_aendern")?["p_gueltig_bis"], "Ohne Angabe bleibt das Ende, wie es ist.")
         a.setze("serie_beenden", json: "4")
         r = await d.beendeSerie("s1")
         XCTAssertTrue(r.ok, r.meldung)

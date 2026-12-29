@@ -4,10 +4,8 @@
  * Laedt den Tag, haelt ihn ueber Realtime aktuell und fuehrt aus, was im
  * Blatt angestossen wird. Klappt eine Aktion, schliesst das Blatt, die
  * Meldung kommt als Toast und die betroffene Belegung ist kurz
- * hervorgehoben (U16). Scheitert sie, bleibt das Blatt offen und der Grund
- * der Datenbank steht ueber dem Knopf. Buchen, Absagen und Mitspielen zeigen
- * ihren Ausgang am Knopf selbst (KnopfVorgang), beim ✓ im Kopf steht er
- * fest unten.
+ * hervorgehoben (U16). Scheitert sie, bleibt das Blatt offen: Der Grund
+ * steht am Knopf (KnopfVorgang), beim ✓ im Kopf fest unten.
  */
 
 import Foundation
@@ -103,7 +101,6 @@ final class PlaetzeModell {
     var meineId: String?
 
     var fenster: Fenster?
-    var fensterFehler: String?
     var laedt = true
     /// Fuer welchen Tag die Daten gerade stehen.
     var geladenFuer: String?
@@ -302,7 +299,6 @@ final class PlaetzeModell {
             return
         }
         let stunde = PlaetzeLogik.stunde(von: minute, oeffnung: oeffnung, anzeige: anzeige)
-        fensterFehler = nil
         gebucht = nil
         fenster = .buchen(
             courtId: platz.id, platzName: platz.name ?? "", tag: datum, stunde: stunde,
@@ -312,13 +308,11 @@ final class PlaetzeModell {
 
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.platzId) else { return }
-        fensterFehler = nil
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
     }
 
     func schliesseFenster() {
         fenster = nil
-        fensterFehler = nil
         gebucht = nil
     }
 
@@ -345,30 +339,22 @@ final class PlaetzeModell {
         return await arbeit()
     }
 
-    private func ergebnis(_ r: PlatzErgebnis, ziel: Markierung? = nil) async {
-        if r.ok {
-            meldung = ToastMeldung(ok: true, text: r.meldung)
-            markiert = ziel
-            fenster = nil
-            fensterFehler = nil
-            auswahl = nil
-            await laden(still: true)
-        } else {
-            fensterFehler = r.meldung
-        }
-    }
-
     /// Sendet aus dem Blatt. Klappt es, kommt erst der Haken am Knopf, dann schliesst das Blatt. `imKopf`: Es war ein ✓ in der
-    /// Kopfleiste, dann schliesst es sofort.
+    /// Kopfleiste, dann schliesst es sofort. `frage` bekommt, wie viele Buchungen im Weg liegen; false: Dort ist niemand mehr.
     private func sende(
-        _ v: Vorgang, ziel: Markierung? = nil, _ vielleicht: String? = nil, imKopf: Bool = false, _ tun: @escaping () async -> PlatzErgebnis
+        _ v: Vorgang, ziel: Markierung? = nil, _ vielleicht: String? = nil, imKopf: Bool = false, frage: ((Int) -> Bool)? = nil,
+        _ tun: @escaping () async -> PlatzErgebnis
     ) {
         guard !laeuft, let lauf = v.starte() else { return }
-        fensterFehler = nil
         let offen = fenster
         sitzung.imKonto { [self] in
-            let r = await mitLauf(tun)
+            var r = await mitLauf(tun)
             if Task.isCancelled { return }
+            if let n = r.kollisionen {
+                // Weder Erfolg noch Fehler, und was davor unten stand, ist ueberholt.
+                if v.gilt(lauf), v.nochOffen, frage?(n) == true { return v.vergiss() }
+                r = PlatzErgebnis(ok: false, meldung: PlaetzeLogik.imWegNein(n))
+            }
             guard r.ok else { return await scheitere(v, lauf, r, vielleicht, imKopf: imKopf) }
             // Bestaetigt: Was davor an dieser Buchung offen blieb, zaehlt nicht mehr.
             if case let .buchung(id)? = ziel { unbeantwortet = unbeantwortet.filter { $0.key.first != AnyHashable(id) } }
@@ -414,7 +400,7 @@ final class PlaetzeModell {
             let plan = await self.plan(tag)
             // Ein Nein nach einem Versuch ohne Antwort, und der Plan laedt nicht: Auch das bleibt offen.
             r = plan.map(erkannt) == true ? PlatzErgebnis(ok: true, meldung: erfolg)
-                : PlatzErgebnis(ok: false, meldung: r.meldung, ohneAntwort: r.ohneAntwort || plan == nil)
+                : PlatzErgebnis(ok: false, meldung: r.meldung, kollisionen: plan == nil ? nil : r.kollisionen, ohneAntwort: r.ohneAntwort || plan == nil)
         }
         if r.ok { unbeantwortet[was] = nil } else if r.ohneAntwort { unbeantwortet[was] = erkannt }
         return r
@@ -456,7 +442,6 @@ final class PlaetzeModell {
             guard r.ok else { return await scheitere(v, lauf, r, "Der Platz ist vielleicht schon gebucht.") }
             markiert = ziel
             nurFrei = false
-            fensterFehler = nil
             if v.nochOffen, v.sofortGelungen(lauf, meldung: "\(bestaetigung.titel), \(bestaetigung.zeile)") {
                 gebucht = bestaetigung
             } else {
@@ -576,39 +561,37 @@ final class PlaetzeModell {
         }
     }
 
-    /**
-     * Sperren. Liegen Buchungen im Weg, kommt deren Zahl zurueck und das Blatt
-     * fragt selbst nach ("1 Buchung verdraengen") - sonst nil.
-     */
-    func sperren(courtId: String, tag: String, von: Int, bis: Int, typ: String, grund: String, verdraengen: Bool) async -> Int? {
-        let beginn = Zeit.berlinTime(day: tag, minutes: von)
-        let r = await mitLauf {
-            await daten.sperre(
-                platzId: courtId, von: beginn, bis: Zeit.berlinTime(day: tag, minutes: bis), typCode: typ,
-                grund: grund, verdraengen: verdraengen
-            )
+    /// Liegen Buchungen im Weg, kommt deren Zahl ueber `frage`, und erst mit `verdraengen` werden sie abgesagt.
+    func sperren(
+        _ v: Vorgang, courtId: String, tag: String, von: Int, bis: Int, typ: String, grund: String, verdraengen: Bool,
+        frage: @escaping (Int) -> Bool
+    ) {
+        let (beginn, ende) = (Zeit.berlinTime(day: tag, minutes: von), Zeit.berlinTime(day: tag, minutes: bis))
+        let (ziel, titel) = (Markierung.stelle(courtId: courtId, beginn: beginn), Platzplan.nichtLeer(grund))
+        sende(v, ziel: ziel, "Der Platz ist vielleicht schon gesperrt.", imKopf: true, frage: frage) { [self] in
+            let r = await versuche(["sperren", courtId, beginn, ende, typ, titel], tag: tag, erfolg: Platzdaten.gesperrt) {
+                await daten.sperre(platzId: courtId, von: beginn, bis: ende, typCode: typ, grund: grund, verdraengen: verdraengen)
+            } steht: { b, neu in
+                neu && ziel.trifft(b) && Zeit.datum(b.ende) == ende && b.sorte == "sperrung" && b.artSchluessel == typ
+                    && Platzplan.nichtLeer(b.titel) == titel
+            }
+            // Ohne Antwort nur die Auswahl, von der aus gesperrt wurde.
+            if r.ok || r.ohneAntwort && (von..<bis).contains(auswahl?.minute ?? bis) { raeumeAuswahl(courtId, tag: tag, von: von, dauer: bis - von) }
+            return r
         }
-        return await kollisionOderErgebnis(r, ziel: .stelle(courtId: courtId, beginn: beginn))
     }
 
     func sperreAendern(
-        _ id: String, platzIds: [String], tag: String, von: Int, bis: Int, typ: String, grund: String, verdraengen: Bool
-    ) async -> Int? {
-        let r = await mitLauf {
-            await daten.aendereSperre(
+        _ v: Vorgang, _ id: String, platzIds: [String], tag: String, von: Int, bis: Int, typ: String, grund: String, verdraengen: Bool,
+        frage: @escaping (Int) -> Bool
+    ) {
+        sende(v, ziel: .buchung(id), "Die Änderung ist vielleicht schon gespeichert.", imKopf: true, frage: frage) { [self] in
+            let r = await daten.aendereSperre(
                 bookingId: id, platzIds: platzIds, von: Zeit.berlinTime(day: tag, minutes: von),
                 bis: Zeit.berlinTime(day: tag, minutes: bis), typCode: typ, grund: grund, verdraengen: verdraengen
             )
+            if r.ok { platzIds.forEach { raeumeAuswahl($0, tag: tag, von: von, dauer: bis - von) } }
+            return r
         }
-        return await kollisionOderErgebnis(r, ziel: .buchung(id))
-    }
-
-    private func kollisionOderErgebnis(_ r: PlatzErgebnis, ziel: Markierung) async -> Int? {
-        if let n = r.kollisionen, !r.ok {
-            fensterFehler = nil
-            return n
-        }
-        await ergebnis(r, ziel: ziel)
-        return nil
     }
 }

@@ -29,9 +29,11 @@ final class TabsKontowechselTests: BildschirmTestfall {
     }
 
     /// Noah ist angemeldet und steht in den Tabs, wo `ziel` hinfuehrt.
-    private func noah(_ ziel: PushZiel, sieht text: String, umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line) async {
+    private func noah(
+        _ ziel: PushZiel, sieht text: String, platzrechte: Bool = false, umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line
+    ) async {
         a.setze("ich") { anfrage in
-            .json(Beispiel.objekt("ich") {
+            .json(Beispiel.objekt(platzrechte && anfrage.kopf["Authorization"] == Self.noah ? "ich-admin" : "ich") {
                 if anfrage.kopf["Authorization"] == Self.clara { $0["person"] = ["id": UUID().uuidString, "vorname": "Clara", "nachname": "Stein"] }
             })
         }
@@ -60,6 +62,16 @@ final class TabsKontowechselTests: BildschirmTestfall {
         let vorher = aufrufe(Self.noah, rpc)
         XCTAssertTrue(buehne.tippe(knopf, genau: false), knopf, line: line)
         if let dialog { await erreicht("Rückfrage", line: line) { self.buehne.tippeImDialog(dialog) } }
+        await erreicht("\(rpc) unterwegs", line: line) { self.aufrufe(Self.noah, rpc) == vorher + 1 }
+        return antwort
+    }
+
+    private func tippeImDialog(_ knopf: String, haelt rpc: String, _ json: String, line: UInt = #line) async -> DispatchGroup {
+        let antwort = DispatchGroup()
+        antwort.enter()
+        let vorher = aufrufe(Self.noah, rpc)
+        a.setze(rpc, .sobald(antwort, json))
+        await erreicht(knopf, line: line) { self.buehne.tippeImDialog(knopf) }
         await erreicht("\(rpc) unterwegs", line: line) { self.aufrufe(Self.noah, rpc) == vorher + 1 }
         return antwort
     }
@@ -216,6 +228,93 @@ final class TabsKontowechselTests: BildschirmTestfall {
         await rolleZu("Buchung stornieren")
         await bleibtBeiNoah(
             "buchung_stornieren", await tippe("Buchung stornieren", dialog: "Buchung stornieren", haelt: "buchung_stornieren", "")
+        )
+    }
+
+    private static let gesperrt = #"[{"angelegt":1,"verdraengt":0}]"#
+
+    func testSperren() async {
+        let platz5 = PlaetzeTestfall.platz5
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1), platzId: platz5, minute: 600))), sieht: "Platz 5 buchen", platzrechte: true)
+        await buehne.atme(0.6)
+        await rolleZu("Stattdessen sperren")
+        XCTAssertTrue(buehne.tippe("Stattdessen sperren", genau: false))
+        await erreicht("Platz sperren") { self.buehne.enthaelt("Grund der Sperrung") }
+        await buehne.atme(0.6)
+        await bleibtBeiNoah("sperrung_anlegen", await tippe("Sperren", haelt: "sperrung_anlegen", Self.gesperrt))
+    }
+
+    func testSperrungAendern() async {
+        a.setze("tagesplan", PlaetzeTestfall.plan())
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Linien erneuern", platzrechte: true)
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Linien erneuern", genau: false))
+        for knopf in ["Bearbeiten", "Änderungen speichern"] {
+            await erreicht(knopf) { self.buehne.enthaelt(knopf) }
+            await buehne.atme(0.6)
+            if knopf == "Bearbeiten" { XCTAssertTrue(buehne.tippe(knopf)) }
+        }
+        await bleibtBeiNoah("sperrung_aendern", await tippe("Änderungen speichern", haelt: "sperrung_aendern", Self.gesperrt))
+    }
+
+    // MARK: - Verwaltung
+
+    private func verwaltung(_ oeffnet: String, serien: Bool = true) async {
+        await noah(.tab(.verwaltung), sieht: "Platz 9", platzrechte: true)
+        await buehne.atme(0.3)
+        if serien { XCTAssertTrue(buehne.tippe("Serien")) }
+        await erreicht(oeffnet) { self.buehne.enthaelt(oeffnet) }
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe(oeffnet, genau: false))
+        await erreicht("Blatt") { self.buehne.enthaelt("Schließen") }
+        await buehne.atme(0.6)
+    }
+
+    private func titel(_ text: String) async {
+        let geschrieben = await buehne.tippeText(text, feld: "Titel")
+        XCTAssertTrue(geschrieben)
+        await buehne.atme(0.3)
+    }
+
+    func testPlaetzeSperren() async {
+        await verwaltung("Plätze sperren", serien: false)
+        XCTAssertTrue(buehne.tippe("Plätze 3"))
+        await buehne.atme(0.3)
+        await bleibtBeiNoah("sperrung_anlegen", await tippe("Platz 3 sperren", haelt: "sperrung_anlegen", Self.gesperrt))
+    }
+
+    func testSerieAnlegen() async {
+        a.setze("serie_vorschau", json: "[]")
+        await verwaltung("Serie anlegen")
+        await titel("Bambini")
+        a.setze("serie_vorschau") { _ in .json(Beispiel.veraendert("serie_vorschau") { $0.map { $0.merging(["belegung_id": NSNull()]) { $1 } } }) }
+        XCTAssertTrue(buehne.tippe("Vorschau"))
+        await erreicht("Anlegen") { self.buehne.enthaelt("nichts im Weg") }
+        await buehne.atme(0.6)
+        await bleibtBeiNoah("serie_anlegen", await tippe("Anlegen", haelt: "serie_anlegen", Self.gesperrt))
+    }
+
+    func testSerieAendern() async {
+        await verwaltung("Jugendtraining")
+        await titel(" Süd")
+        await bleibtBeiNoah("serie_aendern", await tippe("Änderung speichern", haelt: "serie_aendern", Self.gesperrt))
+    }
+
+    func testSerieBeenden() async {
+        await verwaltung("Jugendtraining")
+        await rolleZu("Serie beenden")
+        await bleibtBeiNoah("serie_beenden", await tippe("Serie beenden", dialog: "Serie beenden", haelt: "serie_beenden", "8"))
+    }
+
+    /// Vor dem Verdraengen sieht die App nach, ob das Ende noch stimmt. Danach ginge die Aenderung sonst mit Claras Zugang hinaus.
+    func testSerieVerdraengen() async {
+        await verwaltung("Jugendtraining")
+        await titel(" Süd")
+        a.setze("serie_aendern", .fehler("23P01", "2 Termine kollidieren mit bestehenden Buchungen. Bestätige das Verdrängen."))
+        XCTAssertTrue(buehne.tippe("Änderung speichern"))
+        await erreicht("Rückfrage") { self.buehne.enthaelt("2 Buchungen verdrängen") }
+        await bleibtBeiNoah(
+            "serie_aendern", await tippeImDialog("2 Buchungen verdrängen", haelt: "serien_uebersicht", Beispiel.text("serien_uebersicht")!)
         )
     }
 

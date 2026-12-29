@@ -4,10 +4,9 @@
  * Plaetze sperren, Serie anlegen und eine Serie aendern oder beenden. Alle
  * drei zweistufig wie im Web: erst zaehlen bzw. die Vorschau, dann fragen,
  * dann verdraengen. Wer danach etwas aendert, muss neu pruefen - sonst
- * gaelte eine alte Zahl. Scheitert eine Aktion, bleibt das Blatt offen und
- * der Grund der Datenbank steht im Formular; klappt sie, schliesst es und
- * die Meldung steht auf der Seite. Gestaltet als native Formulare: ✕ links,
- * ✓ rechts, Datum und Uhrzeit ueber die System-Picker, Rueckfragen als
+ * gaelte eine alte Zahl. Der Knopf unten zeigt Laden, Haken und Grund
+ * (KnopfVorgang); klappt es, schliesst das Blatt und die Meldung steht auf
+ * der Seite. Gestaltet als native Formulare: ✕ links, Datum und Uhrzeit ueber die System-Picker, Rueckfragen als
  * Action Sheet.
  */
 
@@ -58,21 +57,6 @@ enum VerwaltungZeitwahl {
             get: { zeitFormat.date(from: VerwaltungLogik.normZeit(text.wrappedValue) ?? text.wrappedValue) ?? zeitFormat.date(from: "08:00")! },
             set: { text.wrappedValue = zeitFormat.string(from: $0) }
         )
-    }
-}
-
-/// Fehler der Datenbank als rote Zeile im Formular.
-private struct BlattFehler: View {
-    let text: String
-
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Farbe.redInk)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 }
 
@@ -192,8 +176,7 @@ private struct SperrenBlatt: View {
     @State private var art = ""
     @State private var grund = ""
     @State private var kollisionen: Int?
-    @State private var fehler: String?
-    @State private var laeuft = false
+    @State private var vorgang = Vorgang()
 
     var body: some View {
         let plaetze = stand.aktivePlaetze
@@ -202,18 +185,16 @@ private struct SperrenBlatt: View {
             titel: "Plätze sperren",
             art: .blatt,
             geaendert: !gewaehlt.isEmpty || !grund.isEmpty,
-            laeuft: laeuft,
+            vorgang: vorgang,
             speichern: { absenden(verdraengen: false) },
             speichernLabel: VerwaltungLogik.sperrenKnopf(plaetze.filter { gewaehlt.contains($0.id) }.map { VerwaltungLogik.platzChip($0.kurzname) }),
-            speichernGesperrt: gewaehlt.isEmpty,
+            speichernGesperrt: gewaehlt.isEmpty || modell.laeuft && !vorgang.gesperrt,
             zu: { modell.blatt = nil }
         ) {
-            if let fehler { BlattFehler(text: fehler) }
             AbschnittTitel(
                 titel: "Plätze", verweis: alleGewaehlt ? "Keinen" : "Alle",
                 verweisName: alleGewaehlt ? "Keinen Platz wählen" : "Alle Plätze wählen"
             ) {
-                kollisionen = nil
                 gewaehlt = alleGewaehlt ? [] : plaetze.map(\.id)
             }
             KreisWahl(
@@ -221,19 +202,18 @@ private struct SperrenBlatt: View {
                 gewaehlt: { gewaehlt.contains($0) },
                 zweiReihen: plaetze.count == 8
             ) { id in
-                kollisionen = nil
                 if gewaehlt.contains(id) { gewaehlt.removeAll { $0 == id } } else { gewaehlt.append(id) }
             }
             AbschnittTitel(titel: "Zeit")
             ZeitFeld(
                 label: "Tag", wert: VerwaltungLogik.deutschZuIso(tag).flatMap(PlaetzeLogik.tagLang) ?? tag,
-                datum: VerwaltungZeitwahl.tag(geaendert($tag)), komponenten: .date
+                datum: VerwaltungZeitwahl.tag($tag), komponenten: .date
             )
-            VonBis(von: geaendert($von), bis: geaendert($bis))
+            VonBis(von: $von, bis: $bis)
             AbschnittTitel(titel: "Art")
             WahlKapseln(
                 optionen: stand.blockungsarten.map { ($0.schluessel, $0.name ?? $0.schluessel) },
-                auswahl: geaendert($art)
+                auswahl: $art
             )
             RahmenFeld(label: "Grund", text: $grund, stil: .grau, hinweis: "Freiwillig")
             BlattNotiz(text: "Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
@@ -248,6 +228,7 @@ private struct SperrenBlatt: View {
             }
             Button("Doch nicht", role: .cancel) { kollisionen = nil }
         }
+        .onChange(of: [gewaehlt, tag, von, bis, art, grund] as [AnyHashable]) { if !vorgang.gesperrt { vorgang.eingabeGeaendert() } }
         .onAppear {
             // Vorgabe aus den Einstellungen, nicht fest eingetippt.
             if von.isEmpty { von = stand.oeffnung }
@@ -256,28 +237,11 @@ private struct SperrenBlatt: View {
         }
     }
 
-    /// Jede Aenderung macht eine alte Kollisionszahl ungueltig.
-    private func geaendert(_ wert: Binding<String>) -> Binding<String> {
-        Binding(get: { wert.wrappedValue }, set: {
-            wert.wrappedValue = $0
-            kollisionen = nil
-        })
-    }
-
+    /// Das Ja gilt fuer genau einen Versuch: Der Knopf fragt immer neu.
     private func absenden(verdraengen: Bool) {
-        guard !laeuft else { return }
-        laeuft = true
-        Task {
-            let e = await modell.daten.sperre(
-                platzIds: gewaehlt, tag: tag, von: von, bis: bis, artCode: art, grund: grund, verdraengen: verdraengen
-            )
-            laeuft = false
-            if e.ok {
-                await modell.erledigt(e)
-            } else {
-                kollisionen = e.kollisionen
-                fehler = e.kollisionen == nil ? e.meldung : nil
-            }
+        let (daten, gewaehlt, tag, von, bis, art, grund) = (modell.daten, gewaehlt, tag, von, bis, art, grund)
+        modell.sende(vorgang, "Die Plätze sind vielleicht schon gesperrt.", frage: { kollisionen = $0 }) {
+            await daten.sperre(platzIds: gewaehlt, tag: tag, von: von, bis: bis, artCode: art, grund: grund, verdraengen: verdraengen)
         }
     }
 }
@@ -293,8 +257,7 @@ private struct SerieAnlegenBlatt: View {
         validFrom: "", validTo: "", title: ""
     )
     @State private var vorschau: [SerienTermin]?
-    @State private var fehler: String?
-    @State private var laeuft = false
+    @State private var vorgang = Vorgang()
     @State private var nachfragen = false
 
     var body: some View {
@@ -313,21 +276,21 @@ private struct SerieAnlegenBlatt: View {
             titel: "Serie anlegen",
             art: .blatt,
             geaendert: !form.title.isEmpty,
-            laeuft: laeuft,
+            vorgang: vorgang,
             speichern: {
                 switch aktion {
-                case .pruefen: pruefen()
+                case .pruefen: modell.vorschau(vorgang, form) { vorschau = $0 }
                 case .leer: break
                 case .nachfragen: nachfragen = true
                 case .anlegen: anlegen(verdraengen: false)
                 }
             },
             speichernLabel: aktion == .pruefen || aktion == .leer ? "Vorschau" : "Anlegen",
-            speichernGesperrt: aktion == .leer || form.title.trimmingCharacters(in: .whitespaces).isEmpty,
+            speichernGesperrt: aktion == .leer || form.title.trimmingCharacters(in: .whitespaces).isEmpty
+                || modell.laeuft && !vorgang.gesperrt,
             fussHinweis: vorschau == nil ? "Erst die Vorschau zeigt, was im Weg liegt." : nil,
             zu: { modell.blatt = nil }
         ) {
-            if let fehler { BlattFehler(text: fehler) }
             RahmenFeld(label: "Titel", text: feld(\.title), stil: .grau, hinweis: "z. B. Jugendtraining")
             AbschnittTitel(titel: "Art")
             WahlKapseln(optionen: stand.blockungsarten.map { ($0.schluessel, $0.name ?? $0.schluessel) }, auswahl: feld(\.bookingTypeCode))
@@ -398,44 +361,20 @@ private struct SerieAnlegenBlatt: View {
         form[keyPath: pfad] = wert
         vorschau = nil
         nachfragen = false
-        fehler = nil
+        if !vorgang.gesperrt { vorgang.eingabeGeaendert() }
     }
 
     private func feld<T>(_ pfad: WritableKeyPath<SerienEingabe, T>) -> Binding<T> {
         Binding(get: { form[keyPath: pfad] }, set: { setze(pfad, $0) })
     }
 
-    private func pruefen() {
-        guard !laeuft else { return }
-        laeuft = true
-        let eingabe = form
-        Task {
-            let ergebnis = await modell.daten.vorschau(eingabe)
-            laeuft = false
-            guard eingabe == form else { return }
-            switch ergebnis {
-            case let .success(termine):
-                vorschau = termine
-                fehler = nil
-            case let .failure(m):
-                fehler = m.text
-            }
-        }
-    }
-
     private func anlegen(verdraengen: Bool) {
-        guard !laeuft else { return }
-        laeuft = true
-        let eingabe = form
-        Task {
-            let e = await modell.daten.legeSerieAn(eingabe, verdraengen: verdraengen)
-            laeuft = false
-            if e.ok {
-                await modell.erledigt(e)
-            } else {
-                vorschau = nil
-                fehler = e.meldung
-            }
+        let (daten, eingabe) = (modell.daten, form)
+        modell.sende(vorgang, "Die Serie ist vielleicht schon angelegt.") {
+            let e = await daten.legeSerieAn(eingabe, verdraengen: verdraengen)
+            // Der naechste Versuch beginnt mit einer neuen Vorschau. Kam die Serie doch an, liegt sie dort im Weg.
+            if !e.ok { vorschau = nil }
+            return e
         }
     }
 }
@@ -456,8 +395,12 @@ private struct SerieBlatt: View {
     @State private var ende: String
     @State private var kollisionen: Int?
     @State private var beendenFrage = false
-    @State private var fehler: String?
-    @State private var laeuft = false
+    @State private var vorgang = Vorgang()
+    @State private var beenden = Vorgang()
+    /// Enden, die ohne Antwort hinausgingen: Eines davon gilt vielleicht schon. Leer hiess, es bleibt, wie es ist.
+    @State private var unbeantwortet: Set<String> = []
+    /// Beim Beenden fehlte die Antwort: Wer jetzt noch speichert, legte die abgesagten Termine vielleicht wieder an.
+    @State private var vielleichtZuEnde = false
     private let anfang: [String]
 
     init(modell: VerwaltungModell, serie: Serie) {
@@ -480,10 +423,12 @@ private struct SerieBlatt: View {
             titel: "Serie",
             art: .blatt,
             geaendert: geaendert,
-            laeuft: laeuft,
+            vorgang: vorgang,
+            imInhalt: beenden,
             speichern: { speichern(verdraengen: false) },
             speichernLabel: "Änderung speichern",
-            speichernGesperrt: !geaendert || titel.trimmingCharacters(in: .whitespaces).isEmpty,
+            speichernGesperrt: !geaendert && unbeantwortet.isEmpty || titel.trimmingCharacters(in: .whitespaces).isEmpty
+                || vielleichtZuEnde || beenden.gesperrt || modell.laeuft && !vorgang.gesperrt,
             zu: { modell.blatt = nil }
         ) {
             VStack(alignment: .leading, spacing: 4) {
@@ -493,10 +438,9 @@ private struct SerieBlatt: View {
                     .foregroundStyle(Farbe.ink2)
             }
             .accessibilityElement(children: .combine)
-            if let fehler { BlattFehler(text: fehler) }
             RahmenFeld(label: "Titel", text: $titel, stil: .grau)
-            VonBis(von: zuruecksetzend($von), bis: zuruecksetzend($bis))
-            ZeitFeld(label: "Läuft bis", wert: ende, datum: VerwaltungZeitwahl.tag(zuruecksetzend($ende)), komponenten: .date)
+            VonBis(von: $von, bis: $bis)
+            ZeitFeld(label: "Läuft bis", wert: ende, datum: VerwaltungZeitwahl.tag($ende), komponenten: .date)
             BlattNotiz(text: "Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")
             Karte {
                 HStack {
@@ -507,30 +451,29 @@ private struct SerieBlatt: View {
                 .padding(14)
             }
             .accessibilityElement(children: .combine)
-            Button(role: .destructive) { beendenFrage = true } label: {
-                Text("Serie beenden")
-                    .font(.headline)
-                    .foregroundStyle(Farbe.redInk)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Farbe.red.opacity(0.1), in: Capsule())
-            }
-            .buttonStyle(.eintauchend(auf: Farbe.red.opacity(0.1)))
-            .disabled(laeuft)
-            .confirmationDialog(
-                "Serie beenden?",
-                isPresented: $beendenFrage,
-                titleVisibility: .visible
-            ) {
-                Button("Serie beenden", role: .destructive) { beenden() }
-                Button("Doch nicht", role: .cancel) {}
-            } message: {
-                if let anzahl = serie.kuenftige, anzahl > 0 {
-                    Text(anzahl == 1 ? "Ein künftiger Termin wird abgesagt." : "\(anzahl) künftige Termine werden abgesagt.")
-                } else {
-                    Text("Es gibt keine weiteren Termine. Vergangene Termine bleiben stehen.")
+            MitGrund(vorgang: beenden) {
+                VorgangKnopf(
+                    titel: "Serie beenden", vorne: Farbe.redInk, hinten: Farbe.red.opacity(0.1), getoent: true,
+                    gesperrt: modell.laeuft && !beenden.gesperrt && !vorgang.gesperrt, federt: false, vorgang: beenden
+                ) { beendenFrage = true }
+                .confirmationDialog(
+                    "Serie beenden?",
+                    isPresented: $beendenFrage,
+                    titleVisibility: .visible
+                ) {
+                    Button("Serie beenden", role: .destructive, action: beende)
+                    Button("Doch nicht", role: .cancel) {}
+                } message: {
+                    if let anzahl = serie.kuenftige, anzahl > 0 {
+                        Text(anzahl == 1 ? "Ein künftiger Termin wird abgesagt." : "\(anzahl) künftige Termine werden abgesagt.")
+                    } else {
+                        Text("Es gibt keine weiteren Termine. Vergangene Termine bleiben stehen.")
+                    }
                 }
             }
         }
+        // Zu "Serie beenden" gehoert keine Eingabe: Dessen Grund bleibt stehen.
+        .onChange(of: [von, bis, titel, ende]) { if !vorgang.gesperrt { vorgang.eingabeGeaendert() } }
         .confirmationDialog(
             kollisionen.map { PlaetzeLogik.imWegText($0) } ?? "",
             isPresented: Binding(get: { kollisionen != nil }, set: { if !$0 { kollisionen = nil } }),
@@ -543,41 +486,43 @@ private struct SerieBlatt: View {
         }
     }
 
-    private func zuruecksetzend(_ wert: Binding<String>) -> Binding<String> {
-        Binding(get: { wert.wrappedValue }, set: {
-            wert.wrappedValue = $0
-            kollisionen = nil
-        })
-    }
-
     private func speichern(verdraengen: Bool) {
-        guard !laeuft else { return }
-        laeuft = true
-        Task {
-            let e = await modell.daten.aendereSerie(
-                id: serie.id, startTime: von, endTime: bis, titel: titel, validTo: ende, verdraengen: verdraengen
+        beenden.vergiss()
+        let (daten, von, bis, titel, ende, vorher) = (modell.daten, von, bis, titel, ende, anfang[3])
+        // Unveraendert geht das Ende nicht mit: Hat jemand anderes die Serie beendet, legte das alte ihre Termine neu an.
+        // Ging schon ein neues ohne Antwort hinaus, kommt das alte nur ausdruecklich zurueck. Auch verdraengt wird nur bis
+        // dorthin: Hat jemand die Serie verlaengert, standen die Buchungen danach nicht in der Rueckfrage.
+        let (neue, offen) = (unbeantwortet.subtracting([""]), !unbeantwortet.isEmpty)
+        let ausdruecklich = ende == vorher && (verdraengen || !neue.isEmpty)
+        let gueltigBis = ende == vorher && !ausdruecklich ? "" : ende
+        modell.sende(vorgang, "Die Änderung ist vielleicht schon gespeichert.", frage: { kollisionen = $0 }) {
+            if ausdruecklich, let nein = await fremdesEnde(neue.union([vorher]), offen: offen) { return nein }
+            let e = await daten.aendereSerie(
+                id: serie.id, startTime: von, endTime: bis, titel: titel, validTo: gueltigBis, verdraengen: verdraengen
             )
-            laeuft = false
-            if e.ok {
-                await modell.erledigt(e)
-            } else {
-                kollisionen = e.kollisionen
-                fehler = e.kollisionen == nil ? e.meldung : nil
-            }
+            if e.ohneAntwort { unbeantwortet.insert(gueltigBis) }
+            return e
         }
     }
 
-    private func beenden() {
-        guard !laeuft else { return }
-        laeuft = true
-        Task {
-            let e = await modell.daten.beendeSerie(serie.id)
-            laeuft = false
-            if e.ok {
-                await modell.erledigt(e)
-            } else {
-                fehler = e.meldung
-            }
+    /// Gilt eines aus `eigene`, darf das alte Ende zurueckkommen (nil). Sonst geht nichts hinaus. `offen`: Einem Versuch
+    /// davor fehlt noch die Antwort.
+    private func fremdesEnde(_ eigene: Set<String>, offen: Bool) async -> PlatzErgebnis? {
+        do {
+            let ende = try await modell.daten.serien().first { $0.id == serie.id }?.gueltigBis
+            return eigene.contains(VerwaltungLogik.isoZuDeutsch(ende)) ? nil : PlatzErgebnis(ok: false, meldung: VerwaltungLogik.serieAnderesEnde)
+        } catch {
+            return PlatzErgebnis(ok: false, meldung: Meldung.aus(error).text, ohneAntwort: offen)
+        }
+    }
+
+    private func beende() {
+        vorgang.vergiss()
+        let daten = modell.daten
+        modell.sende(beenden, "Die Serie ist vielleicht schon beendet.") {
+            let e = await daten.beendeSerie(serie.id)
+            if e.ohneAntwort { vielleichtZuEnde = true }
+            return e
         }
     }
 }

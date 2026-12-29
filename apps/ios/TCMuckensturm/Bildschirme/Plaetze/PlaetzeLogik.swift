@@ -276,6 +276,11 @@ enum PlaetzeLogik {
         "\(n) \(n == 1 ? "Buchung" : "Buchungen") verdrängen"
     }
 
+    /// Statt der Rueckfrage, wenn niemand mehr auf der Seite ist.
+    static func imWegNein(_ n: Int) -> String {
+        "Nicht gespeichert: \(n == 1 ? "1 Buchung liegt" : "\(n) Buchungen liegen") im Weg."
+    }
+
     static func imWegText(_ n: Int) -> String {
         n == 1
             ? "1 Buchung liegt im Weg. Sie wird abgesagt, die Mitglieder bekommen Bescheid."

@@ -24,7 +24,7 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
     func testPlaetzeSperrenOeffnetDieWaehler() async {
         let a = Attrappe()
         a.setze("ich", json: Beispiel.text("ich-admin")!)
-        let m = VerwaltungModell(client: a.client())
+        let m = VerwaltungModell(a.sitzung())
         await m.laden()
         buehne.zeige(VerwaltungBlattInhalt(modell: m, blatt: .sperren))
         let fehlt = await buehne.warteAuf(["Plätze sperren", "Von", "Bis"])
@@ -35,7 +35,7 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
     func testSerieOeffnetDieWaehler() async throws {
         let a = Attrappe()
         a.setze("ich", json: Beispiel.text("ich-admin")!)
-        let m = VerwaltungModell(client: a.client())
+        let m = VerwaltungModell(a.sitzung())
         await m.laden()
         buehne.zeige(VerwaltungBlattInhalt(modell: m, blatt: .serieAnlegen))
         var fehlt = await buehne.warteAuf(["Training", "Ab"])

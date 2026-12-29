@@ -99,10 +99,73 @@ class PlaetzeTestfall: BildschirmTestfall {
         if let dialog {
             await erreicht("Rückfrage \(dialog)", line: line) { self.buehne.tippeImDialog(dialog) }
             // Ihr Knopf heisst meist wie der im Blatt.
-            await erreicht("Rückfrage weg", line: line) {
-                !(self.buehne.fenster.rootViewController?.presentedViewController?.presentedViewController is UIAlertController)
-            }
+            await erreicht("Rückfrage weg", line: line) { !self.fragt }
         }
         await erreicht(rpc, line: line) { self.a.aufrufe(rpc).count > bisher }
+    }
+
+    var fragt: Bool {
+        var c = buehne.fenster.rootViewController
+        while let hier = c {
+            if hier is UIAlertController { return true }
+            c = hier.presentedViewController
+        }
+        return false
+    }
+
+    /// Wartet danach, bis die Rueckfrage ganz weg ist: Die naechste zeigte sonst noch deren Text.
+    func imDialog(_ knopf: String, line: UInt = #line) async {
+        await erreicht("Rückfrage \(knopf)", line: line) { self.buehne.tippeImDialog(knopf) }
+        await erreicht("Rückfrage weg", line: line) { !self.fragt }
+        await buehne.atme(0.5)
+    }
+
+    nonisolated static func offen(_ vielleicht: String) -> String {
+        "Keine Antwort erhalten. \(vielleicht) Schließe das Blatt, lade neu und sieh zuerst nach."
+    }
+
+    /// Der Grund steht da und ist gelesen, der ✓ nimmt wieder etwas an.
+    func gelesen(_ knopf: String, line: UInt = #line) async {
+        for _ in 0..<60 where !frei(knopf) {
+            await uhr.vor(100)
+            await buehne.atme(0.05)
+        }
+        XCTAssertTrue(frei(knopf), "\(knopf): \(buehne.texte())", line: line)
+    }
+
+    var blattOffen: Bool { buehne.fenster.rootViewController?.presentedViewController != nil }
+
+    func blattZu(line: UInt = #line) async {
+        await erreicht("Blatt zu", line: line) { !self.blattOffen }
+    }
+
+    /// Die Antwort kommt erst, wenn der Test die Gruppe verlaesst.
+    func warteschlange(_ rpc: String, _ antwort: Attrappe.Antwort = .leer) -> DispatchGroup {
+        let gruppe = DispatchGroup()
+        gruppe.enter()
+        a.setze(rpc, .unterwegs(gruppe) { antwort })
+        return gruppe
+    }
+
+    /// Zurueck auf die Karte, wie der Knopf „Zurueck“.
+    func zurueck(animiert: Bool = false, line: UInt = #line, dabei: (() -> Void)? = nil) async {
+        var offen = [buehne.fenster.rootViewController?.presentedViewController].compactMap { $0 }
+        var leiste: UINavigationController?
+        while leiste == nil, let c = offen.popLast() {
+            leiste = c as? UINavigationController
+            offen += c.children
+        }
+        XCTAssertNotNil(leiste?.popViewController(animated: animiert), line: line)
+        dabei?()
+        await buehne.atme(0.8)
+    }
+
+    /// Der Grund steht fest unten und ganz im Bild. Danach ist die Buehne leer.
+    func imBild(_ grund: String, _ name: String, line: UInt = #line) async {
+        await sieht(grund, line: line)
+        await buehne.atme(0.5)
+        haengeAn(buehne.bild(), name: "plaetze-\(name)")
+        XCTAssertNotNil(lage(grund), "\(name): \(String(describing: buehne.knoten().last { $0.label == grund }?.objekt.accessibilityFrame))", line: line)
+        buehne.raeumeAb()
     }
 }

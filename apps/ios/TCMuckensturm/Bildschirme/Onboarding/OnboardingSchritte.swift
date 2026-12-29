@@ -605,10 +605,7 @@ struct SchrittEinwilligungen: View {
                 // Eine Wahl gilt nur fuer den Text, der dabei zu lesen war.
                 let anders = wahl.keys.filter { OnboardingLogik.gefragt($0, in: stand) != OnboardingLogik.gefragt($0, in: k.zustand) }
                 if !anders.isEmpty {
-                    for code in anders {
-                        wahl[code] = nil
-                        unklar.remove(code)
-                    }
+                    vergiss(anders + gespeichert(in: stand))
                     k.zeige(stand)
                     return OnboardingLogik.auswahlInzwischen
                 }
@@ -618,14 +615,25 @@ struct SchrittEinwilligungen: View {
                     r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
                     if r.ok { stand.merkmale[i].gesetzt = neu } else { unklar.insert(m.code) }
                 }
-                // Was gespeichert ist, geht nicht noch einmal hinaus: Bis zum naechsten Tipp ist es vielleicht im Web widerrufen.
-                for m in stand.merkmale where wahl[m.code] == m.gesetzt { wahl[m.code] = nil }
+                vergiss(gespeichert(in: stand))
                 k.zeige(stand)
                 return r
             } catch {
                 return .fehler(Meldung.aus(error))
             }
         })
+    }
+
+    /// Was gespeichert ist, geht nicht noch einmal hinaus: Bis zum naechsten Tipp ist es vielleicht im Web widerrufen.
+    private func gespeichert(in stand: OnboardingZustand) -> [String] {
+        stand.merkmale.filter { wahl[$0.code] == $0.gesetzt }.map(\.code)
+    }
+
+    private func vergiss(_ codes: [String]) {
+        for code in codes {
+            wahl[code] = nil
+            unklar.remove(code)
+        }
     }
 }
 
