@@ -5,6 +5,7 @@ import { useState } from "react";
 import { formatCents, type Database } from "@tcm/core";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
+import { istAlt } from "@/lib/finanzen";
 
 /** Zeile von getraenkemonate(p_anzahl). monat ist der Erste des Monats ("2026-09-01"). */
 export type MonatZeile = Omit<
@@ -50,7 +51,9 @@ export function GetraenkemonatKarte({ monate }: { monate: MonatZeile[] }) {
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
   const jetzt = monatsZahl(heute);
 
-  const [gewaehlt, setGewaehlt] = useState<MonatZeile | null>(null);
+  const [monat, setMonat] = useState<string | null>(null);
+  /** Aus der aktuellen Liste: Nach dem Monatslauf stimmt sonst das offene Blatt nicht mehr. */
+  const gewaehlt = monate.find((m) => m.monat === monat);
 
   return (
     <section className="liste-abschnitt" id="getraenkemonate" aria-labelledby="h-getraenkemonate">
@@ -87,7 +90,7 @@ export function GetraenkemonatKarte({ monate }: { monate: MonatZeile[] }) {
                   pfeil={false}
                   /* Kein eigenes aria-label: der Name ist der sichtbare Text samt
                      Schritt, sonst widerspricht er ihm (WCAG 2.5.3). */
-                  onClick={schritt ? () => setGewaehlt(m) : undefined}
+                  onClick={schritt ? () => istAlt() || setMonat(m.monat) : undefined}
                 />
               </li>
             );
@@ -103,7 +106,7 @@ export function GetraenkemonatKarte({ monate }: { monate: MonatZeile[] }) {
             titel={monatsName(gewaehlt)}
             unterzeile={monatStand(gewaehlt, jetzt).text}
             offen
-            onSchliessen={() => setGewaehlt(null)}
+            onSchliessen={() => setMonat(null)}
           >
             <dl className="angaben gruppe">
               <div><dt>Entnahmen</dt><dd className="tnum">{gewaehlt.entnahmen}</dd></div>

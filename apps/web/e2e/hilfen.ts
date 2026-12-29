@@ -306,13 +306,17 @@ export async function serverMitAbriss() {
 /**
  * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
  * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
- * Folgt auf die Aktion gleich die nächste (die Akte im Detail einer Forderung), schickt `weiter` beide. Ein Ergebnis ist
- * hier `{ ok: … }` oder ein bloßes `true` (finanzenNeuLaden).
+ * Folgt auf die Aktion gleich die nächste (der neue Stand, die Akte im Detail einer Forderung), schickt `weiter(2)` beide,
+ * sobald sie da sind. Ein Ergebnis ist hier `{ ok: … }` oder ein bloßes `true` (finanzenNeuLaden).
  */
 export async function seiteHalten(page: Page) {
   await page.evaluate(() => {
     const echt = window.fetch, offen: (() => void)[] = [];
-    (window as unknown as { seite: () => void }).seite = () => { for (const los of offen.splice(0)) los(); };
+    (window as unknown as { seite: (n: number) => boolean }).seite = (n) => {
+      if (offen.length < n) return false;
+      for (const los of offen.splice(0)) los();
+      return true;
+    };
     window.fetch = async (...was) => {
       const antwort = await echt(...was);
       if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
@@ -327,7 +331,9 @@ export async function seiteHalten(page: Page) {
       }), antwort);
     };
   });
-  return { weiter: () => page.evaluate(() => (window as unknown as { seite: () => void }).seite()) };
+  return {
+    weiter: (seiten = 0) => expect.poll(() => page.evaluate((n) => (window as unknown as { seite: (n: number) => boolean }).seite(n), seiten)).toBe(true),
+  };
 }
 
 /**
