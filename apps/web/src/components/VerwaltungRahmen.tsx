@@ -7,7 +7,8 @@ import { usePathname, useRouter } from "next/navigation";
 /**
  * Die Verwaltung ist für den Schreibtisch gebaut. Unter 1024 px steht statt
  * ihrer ein Hinweis (die CSS entscheidet). Ausgenommen sind die Plätze: der
- * Platzwart sperrt vor Ort am Handy.
+ * Platzwart sperrt vor Ort am Handy. Fremde Buchungen verwaltet er auch dort
+ * erst ab 1024 px (`VerwaltenInhalt` in `BuchungsFenster`).
  *
  * Der Pfad kommt aus dem Browser, nicht aus dem Layout: ein Layout rendert
  * beim Wechsel innerhalb von /admin nicht neu, der Hinweis bliebe sonst
@@ -37,7 +38,7 @@ export function VerwaltungRahmen({ platzBereich, platzwart, gesperrt, children }
         <section className="verwaltung-handy" aria-labelledby="h-verwaltung-handy">
           <h1 id="h-verwaltung-handy">Verwaltung</h1>
           <p>Die Verwaltung ist für größere Bildschirme gebaut. Öffne sie am Computer oder am Tablet im Querformat.</p>
-          <p>Plätze sperren und die Belegung ansehen geht auch hier.</p>
+          <p>Plätze sperren, Serien verwalten und die Belegung ansehen kannst du auch hier.</p>
           <span className="knopfreihe">
             <Link href={platzBereich} className="knopf haupt">Zu den Plätzen</Link>
             <Link href="/" className="knopf leise">Zur App</Link>

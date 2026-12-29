@@ -25,8 +25,9 @@ const LANG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric",
  * Plätze in der Verwaltung (Boards VwBelegung und VwSerien).
  *
  * Belegung: alle Plätze an einem Tag, ein Klick auf einen Termin öffnet
- * rechts das Blatt mit allem, was der Vorstand damit tun kann. Serien: die
- * wiederkehrenden Belegungen als Tabelle, rechts „Neue Serie“.
+ * rechts das Blatt mit allem, was der Vorstand damit tun kann (unter 1024 px
+ * nur bei Sperrungen und Serien). Serien: die wiederkehrenden Belegungen als
+ * Tabelle, rechts „Neue Serie“.
  *
  * Plätze, Buchungsarten und Regeln stehen in den Einstellungen unter
  * „Buchen & Plätze“. Der Platzwart sieht dasselbe wie der Vorstand.
@@ -123,7 +124,7 @@ export default async function PlaetzeSeite({
       <header className="verwaltung-kopf">
         <div>
           <h1 className="pagetitle">Belegung</h1>
-          <p className="unterzeile">Alle Plätze an einem Tag. Klick auf einen Termin zeigt Details.</p>
+          <p className="unterzeile">Alle Plätze an einem Tag. <span className="nur-rechner">Klick auf einen Termin zeigt Details.</span></p>
         </div>
         <div className="aktionen">
           <Link className="knopf leise wechsel" href="/admin/plaetze?ansicht=serien">

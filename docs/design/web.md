@@ -40,9 +40,13 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
 - **Glocke** als runder Knopf oben rechts in der Zeile des Titels, Zahl als
   blaue Kapsel.
 - **Verwaltung am Telefon:** unter 1024 px steht statt der Verwaltung ein
-  Hinweis. Ausgenommen sind die Plätze (Belegung, Sperren), damit der Platzwart
-  auf der Anlage arbeiten kann (`.ueberall` in `VerwaltungRahmen`). Das ist nur
-  Darstellung; die Rechte prüft die Datenbank.
+  Hinweis. Ausgenommen sind die Plätze (Belegung, Sperren, Serien), damit der
+  Platzwart auf der Anlage arbeiten kann (`.ueberall` in `VerwaltungRahmen`).
+  Mit einer Buchung können Vorstand und Platzwart dort nur, was jedes Mitglied
+  kann, auch unter `/plan`: Umsetzen und fremde Buchungen ändern oder
+  stornieren geht erst ab 1024 px (`lib/breite.ts`, 29.12.2026). Ein offenes
+  Blatt behält, was es beim Öffnen konnte. Das ist nur Darstellung; die Rechte
+  prüft die Datenbank.
 - **Einstellungen** sind ein eigener Bereich mit zweiter Spalte
   (`EinstellungenNav`), Gruppen Verein, Plätze, Geld, Kommunikation, System
   (`EINSTELLUNGEN` in `EinstellungenNav.tsx`). „Thekengeräte“ steht unter

@@ -13,6 +13,7 @@ import {
 } from "@/app/plan/aktionen";
 import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
 import { gebuchtAus, type Gebucht } from "@/components/GebuchtAnsicht";
+import { amRechner, useAmRechner } from "@/lib/breite";
 import { buchungsWunsch } from "@/lib/freiePlaetze";
 import { Toast, type Meldung } from "@/components/Toast";
 
@@ -91,7 +92,7 @@ interface Props {
   kontingentFrei: number | null;
   /** Gastgebuehr je Gast in Cent. */
   gastgebuehrCents: number;
-  /** Vorstand, App Admin oder Platzwart: sperren und fremde Buchungen verwalten. */
+  /** Vorstand, App Admin oder Platzwart: sperren, am Rechner auch fremde Buchungen verwalten. */
   darfPlaetze: boolean;
   /** Belegung in der Verwaltung (Board VwBelegung): im Kopf „N Std frei“ statt des Status. */
   verwaltung?: boolean;
@@ -152,6 +153,7 @@ export function Belegungsplan(props: Props) {
   const [markiert, setMarkiert] = useState<Markierung | null>(null);
   const [fensterFehler, setFensterFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
+  const rechner = useAmRechner();
   // Die gewaehlte freie Zeit (iOS-Stil, TCM-40): erst waehlen, dann unten in
   // der Buchen-Leiste buchen - wie PlaetzeBildschirm.swift.
   const [wahl, setAuswahl] = useState<{ tag: string; courtId: string; minute: number } | null>(null);
@@ -427,7 +429,7 @@ export function Belegungsplan(props: Props) {
     setAuswahl({ tag: props.datum, courtId, minute });
     // Board Plätze: am Rechner steht das Blatt rechts neben dem Plan und
     // öffnet sich mit der Wahl; die Leiste unten gibt es nur am Telefon.
-    if (window.matchMedia("(min-width: 1024px)").matches) {
+    if (amRechner()) {
       oeffneBuchen(courtId, minute);
       return;
     }
@@ -462,10 +464,11 @@ export function Belegungsplan(props: Props) {
    * Neben Bucher und Platzrechten auch jeder, dem sie offensteht: eine
    * ausgeschriebene Buchung ist eine Einladung, und die muss anklickbar sein,
    * ebenso ein Spiel, in dem man eingetragen ist. Andere fremde Buchungen
-   * bleiben fuer Mitglieder reine Anzeige.
+   * bleiben fuer Mitglieder reine Anzeige. Unter 1024 px zaehlen Platzrechte
+   * nur fuer Sperrungen und Serien.
    */
   function verwaltbar(b: Belegung): boolean {
-    if (props.darfPlaetze) return true;
+    if (props.darfPlaetze && (rechner || b.sorte === "sperrung")) return true;
     if (vergangen(lokaleMinuten(b.beginn)) || b.sorte !== "buchung") return false;
     // Ohne Namen (TCM-120) ist die Buchung fremd und sucht niemanden: nur Anzeige.
     if (namenVerborgen(b)) return false;
@@ -813,10 +816,12 @@ export function Belegungsplan(props: Props) {
                         ? blockingLabel(b).kategorie
                         : [b.bucher_name, ...b.spieler].filter(Boolean).map((n) => nachname(n!)).slice(0, 2).join(" / ")
                           + (b.spieler.length > 1 ? ` +${b.spieler.length - 1}` : "");
+                    const oeffnet = verwaltbar(b);
+                    // Der Knopf nennt die Zeit in seinem Vorspann, reine Anzeige liest vor, was dasteht.
                     const inhalt = props.verwaltung ? (
                       <>
-                        <b className="v-titel" aria-hidden="true">{vTitel || "belegt"}</b>
-                        <span className="v-zeit tnum" aria-hidden="true">
+                        <b className="v-titel" aria-hidden={oeffnet || undefined}>{vTitel || "belegt"}</b>
+                        <span className="v-zeit tnum" aria-hidden={oeffnet || undefined}>
                           {alsUhrzeit(lokaleMinuten(b.beginn))}–{alsUhrzeit(lokaleMinuten(b.ende))} · {b.serie_id ? "Serie" : b.sorte === "sperrung" ? (blockingLabel(b).grund || "Sperrung") : b.art_name}
                         </span>
                         <span className="wer">{wer(b)}</span>
@@ -854,7 +859,7 @@ export function Belegungsplan(props: Props) {
 
                     const info = props.verwaltung ? undefined
                       : `${platz.name} · ${alsUhrzeit(von)}–${alsUhrzeit(bis)} · ${wer(b)}`;
-                    return verwaltbar(b) ? (
+                    return oeffnet ? (
                       <button
                         key={b.belegung_id}
                         type="button"
@@ -946,7 +951,7 @@ export function Belegungsplan(props: Props) {
             if (gebucht) { gebuchtFertig(); return; }
             setFenster(null);
             setFensterFehler(null);
-            if (window.matchMedia("(min-width: 1024px)").matches) setAuswahl(null);
+            if (amRechner()) setAuswahl(null);
             // Die Leiste kommt zurueck; der Fokus geht auf "Buchen" statt auf body.
             requestAnimationFrame(() => buchenKnopf.current?.focus());
           }}

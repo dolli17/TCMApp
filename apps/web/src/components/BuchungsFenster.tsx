@@ -16,6 +16,7 @@ import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { amRechner } from "@/lib/breite";
 import { GebuchtAnsicht, type Gebucht } from "@/components/GebuchtAnsicht";
 
 /** Eine Serie, wie die Verwaltung sie im Blatt eines Serientermins zeigt (Board VwBelegung). */
@@ -47,7 +48,7 @@ interface Props {
   vorlaufTage: number;
   /** Gastgebuehr je Gast in Cent. */
   gastgebuehrCents: number;
-  /** Vorstand, App Admin oder Platzwart: sperren und fremde Buchungen verwalten. */
+  /** Vorstand, App Admin oder Platzwart: sperren, am Rechner auch fremde Buchungen verwalten. */
   darfPlaetze: boolean;
   laeuft: boolean;
   /** Rueckmeldung der Datenbank, steht ueber dem Hauptknopf. */
@@ -104,21 +105,21 @@ function buchungstag({ datum, jetzt, serien }: Props): string {
  */
 export function BuchungsFenster(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const seitlich = useRef(false);
+  // Gilt, bis das Blatt zugeht: Wird das Fenster schmaler oder breiter, geht keine Eingabe verloren.
+  const [rechner] = useState(amRechner);
 
   useEffect(() => {
     const el = dialog.current;
     if (!el || el.open) return;
     // Board Plätze: am Rechner steht das Blatt rechts neben dem Plan, der Plan
     // bleibt bedienbar. Am Telefon faehrt es als Blatt von unten herein.
-    seitlich.current = window.matchMedia("(min-width: 1024px)").matches;
-    if (seitlich.current) {
+    if (rechner) {
       el.show();
       el.querySelector<HTMLElement>(".blatt-zu")?.focus({ preventScroll: true });
     } else {
       el.showModal();
     }
-  }, []);
+  }, [rechner]);
 
   return (
     <dialog
@@ -129,7 +130,7 @@ export function BuchungsFenster(props: Props) {
       onCancel={(e) => { if (e.target === dialog.current) props.onSchliessen(); }}
       onKeyDown={(e) => {
         // Ein nicht modaler Dialog schliesst nicht von selbst mit Escape.
-        if (e.key === "Escape" && seitlich.current && !e.defaultPrevented) {
+        if (e.key === "Escape" && rechner && !e.defaultPrevented) {
           e.preventDefault();
           props.onSchliessen();
         }
@@ -137,7 +138,7 @@ export function BuchungsFenster(props: Props) {
       onClick={(e) => {
         // Klick auf die Flaeche neben dem Fenster schliesst es. Das Ziel ist
         // nur dann der Dialog selbst, wenn wirklich daneben geklickt wurde.
-        if (e.target === dialog.current && !seitlich.current) dialog.current?.close();
+        if (e.target === dialog.current && !rechner) dialog.current?.close();
       }}
       aria-label={props.gebucht ? "Gebucht" : props.fenster.modus === "buchen" ? "Platz buchen" : "Buchung verwalten"}
     >
@@ -151,7 +152,7 @@ export function BuchungsFenster(props: Props) {
       ) : props.fenster.modus === "buchen" ? (
         <BuchenInhalt {...props} fenster={props.fenster} />
       ) : (
-        <VerwaltenInhalt {...props} fenster={props.fenster} />
+        <VerwaltenInhalt {...props} fenster={props.fenster} rechner={rechner} />
       )}
     </dialog>
   );
@@ -658,7 +659,7 @@ function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: numbe
   );
 }
 
-function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "verwalten" }> }) {
+function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "verwalten" }>; rechner: boolean }) {
   const b = props.fenster.belegung;
   const platz = props.plaetze.find((p) => p.id === b.platz_id);
 
@@ -687,6 +688,9 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
 
   // Eine Blockung hat keine Mitspieler - dort bleibt nur das Aufheben.
   const nurStorno = b.sorte === "sperrung";
+  // Fremde Buchungen verwaltet man am Rechner; darunter zählen Platzrechte
+  // nur für Sperrungen und Serientermine (wie Verwalten in PlaetzeLogik.kt).
+  const platzrechte = props.darfPlaetze && (props.rechner || nurStorno);
 
   // Drei Rollen an demselben Blatt: der Bucher verwaltet, wer Platzrechte
   // hat, verwaltet fremd, und wer nur eingeladen ist, kann ausschliesslich
@@ -698,7 +702,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     joined: b.bin_dabei,
     partnerWanted: b.sucht_mitspieler,
     free: b.frei,
-    managesCourts: props.darfPlaetze,
+    managesCourts: platzrechte,
     now: props.jetzt,
   });
   const darfVerwalten = darf.cancel;
@@ -711,13 +715,13 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   // Umsetzen nur fuer normale Buchungen, die noch nicht vorbei sind - so
   // eng wie buchung_umsetzen. Sperrungen und Serientermine haben eigene Wege.
   const kannUmsetzen =
-    props.darfPlaetze && b.sorte === "buchung" && !istSerientermin && ende > props.jetzt.getTime();
-  const grundNoetig = props.darfPlaetze && !b.ist_eigene && b.sorte === "buchung";
+    platzrechte && b.sorte === "buchung" && !istSerientermin && ende > props.jetzt.getTime();
+  const grundNoetig = platzrechte && !b.ist_eigene && b.sorte === "buchung";
   const grundPflicht = grundNoetig || (istSerientermin && darfVerwalten);
   const grundFehlt = grundPflicht && grund.trim() === "";
   // Eine Sperrung aendert, wer sperren darf (sperrung_aendern). Serientermine
   // gehoeren zur Serie und werden dort geaendert.
-  const kannSperreAendern = props.darfPlaetze && nurStorno && !istSerientermin;
+  const kannSperreAendern = platzrechte && nurStorno && !istSerientermin;
   const kannSpielerAendern = darf.editPlayers && !nurStorno && !istSerientermin;
   const sperre = blockingLabel(b);
   const geaendert =
@@ -933,11 +937,11 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         )}
         {nurStorno && !istSerientermin && sperre.grund && <p className="blatt-notiz">{sperre.grund}</p>}
         {nurStorno && !istSerientermin && b.art_schluessel === "platzpflege" && <Vereinsbild motiv="pflege" />}
-        {props.darfPlaetze && !b.ist_eigene && !nurStorno && !istSerientermin && (
+        {platzrechte && !b.ist_eigene && !nurStorno && !istSerientermin && (
           <p className="blatt-notiz">Du bearbeitest eine fremde Buchung mit Platzrechten.</p>
         )}
         {laeuftSchon && !nurStorno && (
-          <p className="blatt-hinweis">Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.</p>
+          <p className="blatt-hinweis">Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten{props.darfPlaetze && !platzrechte && " am Rechner"}.</p>
         )}
 
         {!nurStorno && !istSerientermin && !stornoOffen && !laeuftGerade && (
@@ -1074,7 +1078,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
             </div>
           ) : (
             <>
-              {darfGefahr && (!laeuftGerade || props.darfPlaetze) && (
+              {darfGefahr && (!laeuftGerade || platzrechte) && (
                 <button data-laden type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
                   {gefahrText}
                 </button>
