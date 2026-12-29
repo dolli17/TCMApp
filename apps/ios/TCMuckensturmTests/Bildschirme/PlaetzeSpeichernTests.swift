@@ -504,46 +504,60 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         }
     }
 
+    /// Speichert das Doppel mit einem Gast aus einer eigenen Ansicht, ohne Oberflaeche.
+    private func speichere(gaeste: Int, dazu: [String] = [], _ sitzung: Sitzung, _ zustand: PlaetzeZustand) {
+        let m = PlaetzeModell(sitzung, zustand)
+        m.datum = Self.morgen
+        func stand(_ mitglieder: [String], _ gaeste: Int) -> Kartenstand {
+            Kartenstand(besetzung: Besetzung(mitglieder, Array(repeating: "Gast", count: gaeste)), suche: nil)
+        }
+        m.bearbeitungSpeichern(Vorgang(), Self.buchung()["belegung_id"] as! String, alt: stand([], 1), neu: stand(dazu, gaeste)) { _ in }
+    }
+
     /// Dieselbe Buchung aus zwei Ansichten gespeichert: Was der eine Versuch noch erfaehrt, sagt nichts ueber den anderen. Blieb
     /// einer ohne Antwort, sieht der naechste erst nach.
     func testAntwortGiltNurDemEigenenVersuch() async {
-        let id = Self.buchung()["belegung_id"] as! String
-        func mitGaesten(_ zahl: Int) -> Kartenstand {
-            Kartenstand(besetzung: Besetzung([], Array(repeating: "Gast", count: zahl)), suche: nil)
-        }
         let verloren = Attrappe.Antwort.netzfehler(.timedOut)
         for (name, erster, zweiter) in [
             ("spätes Nein", .fehler("P0001", "Das geht nicht mehr."), verloren), ("später Erfolg", .leer, verloren),
             ("spät verloren", verloren, .leer),
         ] as [(String, Attrappe.Antwort, Attrappe.Antwort)] {
             let (sitzung, zustand) = (a.sitzung(), PlaetzeZustand())
-            var modelle: [PlaetzeModell] = []
-            func speichere(_ zahl: Int) {
-                let m = PlaetzeModell(sitzung, zustand)
-                m.datum = Self.morgen
-                modelle.append(m)
-                m.bearbeitungSpeichern(Vorgang(), id, alt: mitGaesten(1), neu: mitGaesten(zahl)) { _ in }
-            }
             let (gesendet, ergebnisse) = (gesendeteGaeste().count, haptik.count)
             a.setze("tagesplan", Self.doppel())
             let unterwegs = warteschlange("buchung_mitspieler_setzen", erster)
-            speichere(2)
+            speichere(gaeste: 2, sitzung, zustand)
             await erreicht("erster") { self.gesendeteGaeste().count == gesendet + 1 }
             a.setze("buchung_mitspieler_setzen") { [a] _ in
                 a.setze("tagesplan", .netzfehler(.timedOut))
                 return zweiter
             }
-            speichere(3)
+            speichere(gaeste: 3, sitzung, zustand)
             await erreicht("zweiter") { self.haptik.count == ergebnisse + 1 }
             unterwegs.leave()
             await erreicht("erster fertig") { self.haptik.count == ergebnisse + 2 }
 
             a.setze("tagesplan", Self.doppel(dazu: [Self.erika]))
             a.setze("buchung_mitspieler_setzen", .leer)
-            speichere(2)
+            speichere(gaeste: 2, sitzung, zustand)
             await erreicht("dritter") { self.haptik.count == ergebnisse + 3 }
             XCTAssertEqual(gesendeteGaeste().count, gesendet + 2, "\(name): Sonst wäre Erika wieder ausgetragen.")
         }
+    }
+
+    /// Steht der eigene Entwurf schon im Plan, sagt das nichts ueber einen anderen, der noch offen ist.
+    func testNachsehenHaktNichtsAb() async {
+        let (sitzung, zustand) = (a.sitzung(), PlaetzeZustand())
+        a.setze("buchung_mitspieler_setzen", .netzfehler(.timedOut))
+        for (n, (plan, gaeste, dazu)) in ([
+            (.netzfehler(.timedOut), 2, []), (Self.doppel(dazu: [Self.erika]), 1, [Self.erika]), (Self.doppel(gaeste: 2, dazu: [Self.erika]), 3, []),
+        ] as [(Attrappe.Antwort, Int, [String])]).enumerated() {
+            a.setze("tagesplan", plan)
+            speichere(gaeste: gaeste, dazu: dazu, sitzung, zustand)
+            await erreicht("Ergebnis \(n)") { self.haptik.count == n + 1 }
+        }
+        XCTAssertEqual(haptik, [.error, .success, .error])
+        XCTAssertEqual(gesendeteGaeste(), [2], "Nur der erste ging hinaus.")
     }
 
     /// ✕, „Aenderungen verwerfen“, und wenn die Karte dann noch steht, noch einmal ✕.
@@ -718,11 +732,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
     func testLaufendeSucheGehtNachVollerBesetzungWiederMit() async {
         a.setze("tagesplan", Self.doppel(gaeste: 2, Self.sucht))
         a.setze("buchung_suche_setzen", .fehler("P0001", "Es ist kein Platz mehr frei."))
-        await karte("Platz 5, 10:00", knopf: "Spielform")
-        XCTAssertTrue(buehne.tippe("Bearbeiten"))
-        await erreicht("Fertig") { self.frei("Fertig") }
-        await buehne.atme(0.6)
-        await mitGast()
+        await bearbeite()
         await aendereSuche(Self.suchen[1])
         await sende("Fertig", "buchung_suche_setzen")
         await sieht("Die Mitspieler sind gespeichert, die Suche nicht: Es ist kein Platz mehr frei.")
@@ -740,6 +750,27 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         XCTAssertEqual(gesendeteGaeste(), [3, 2])
         XCTAssertEqual(a.letzte("buchung_suche_setzen")?["p_sucht"] as? Bool, true)
         XCTAssertNil(a.letzte("buchung_suche_setzen")?["p_fuer"] as? String)
+    }
+
+    /// Ein Nein zum Ausschalten heisst: Sie laeuft noch. Zurueckgestellt geht sie nicht noch einmal hinaus.
+    func testNeinZumAusschalten() async {
+        a.setze("tagesplan", Self.doppel(gaeste: 2, Self.sucht))
+        a.setze("buchung_suche_setzen", .fehler("P0001", "Ohne Suche braucht „Doppel“ mindestens 3 Spieler."))
+        await bearbeite(gast: false)
+        await rolleZu("Gast entfernen")
+        XCTAssertTrue(buehne.tippe("Gast entfernen"))
+        await buehne.atme(0.3)
+        await aendereSuche(Self.suchen[2])
+        await sende("Fertig", "buchung_suche_setzen")
+        await sieht("Die Mitspieler sind gespeichert, die Suche nicht: Ohne Suche braucht „Doppel“ mindestens 3 Spieler.")
+        await gelesen("Fertig")
+        await aendereSuche(Self.suchen[2])
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        // Nicht am Wort „Bearbeiten“ zu erkennen, so heisst auch der Titel.
+        await erreicht("Karte") { !self.buehne.knoten().contains { ["Abbrechen", "Fertig"].contains($0.label) } }
+        await buehne.atme(0.5)
+        XCTAssertFalse(buehne.enthaelt("Fertig"), "\(buehne.texte())")
+        XCTAssertEqual(a.aufrufe("buchung_suche_setzen").count, 1)
     }
 
     /// Bleiben die Mitspieler offen, geht die Suche nicht hinaus.
