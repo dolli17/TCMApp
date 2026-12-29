@@ -9,7 +9,6 @@
   "bucher_id": "4186ddd9-ab11-969c-b195-648f14051b8e",
   "bucher_name": "Julia Stein",
   "spieler": [
-   "Julia Stein",
    "Jan Bauer"
   ],
   "frei": 2,
@@ -27,9 +26,7 @@
   "art_name": "Einzel",
   "bucher_id": "e2e00000-0000-4000-8000-000000000002",
   "bucher_name": "Noah Brandt",
-  "spieler": [
-   "Noah Brandt"
-  ],
+  "spieler": [],
   "frei": 1,
   "bin_dabei": true,
   "lk_von": null,

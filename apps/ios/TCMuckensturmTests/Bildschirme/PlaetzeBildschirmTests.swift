@@ -62,6 +62,35 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(Set(a.rpcs), ["meine_buchungen", "offene_spiele", "meine_ungelesenen", "plaetze_aktiv", "buchungsregeln"])
     }
 
+    /// Zwei Gaeste heissen beide "Gast". Auf der Karte stehen so viele Kreise wie bei zwei verschiedenen Namen mit G.
+    func testSpieleMitZweiGaesten() async throws {
+        let a = Attrappe()
+        let sitzung = a.sitzung()
+        sitzung.starten()
+        let da = await buehne.warte { sitzung.ich != nil }
+        XCTAssertTrue(da)
+        for (rpc, andere, spieler) in [("meine_buchungen", "offene_spiele", ["Noah Brandt"]), ("offene_spiele", "meine_buchungen", [])] {
+            a.setze(andere, json: "[]")
+            var bilder: [Data?] = []
+            for zweiter in ["Gustav", "Gast"] {
+                a.setze(rpc, json: Beispiel.veraendert(rpc) { zeilen in
+                    zeilen.filter { $0["bucher_name"] as? String == "Julia Stein" }
+                        .map { $0.merging(["spieler": spieler + ["Gast", zweiter], "frei": 1]) { $1 } }
+                })
+                let zustand = PlaetzeZustand()
+                zustand.sicht = .spiele
+                buehne.zeige(PlaetzeBildschirm().environment(zustand).environment(sitzung))
+                let fehlt = await buehne.warteAuf(["Julia Stein"])
+                XCTAssertEqual(fehlt, [], rpc)
+                await buehne.atme(0.6)
+                let bild = buehne.bild()
+                haengeAn(bild, name: "plaetze-spiele-zwei-gaeste-\(rpc)-\(zweiter)")
+                bilder.append(bild.pngData())
+            }
+            XCTAssertTrue(bilder[0] == bilder[1], "\(rpc): Es fehlt ein Kreis.")
+        }
+    }
+
     func testSpieleOffeneZuerst() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele-offen", schemata: [.hell], erwartet: ["Julia Stein"]) { plaetze(a, .spiele, offeneZuerst: true) }

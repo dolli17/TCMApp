@@ -11,7 +11,6 @@
   "bucher_name": "Noah Brandt",
   "bin_bucher": true,
   "spieler": [
-   "Noah Brandt",
    "Erika Sommer"
   ]
  },
@@ -27,7 +26,6 @@
   "bucher_name": "Julia Stein",
   "bin_bucher": false,
   "spieler": [
-   "Julia Stein",
    "Noah Brandt",
    "Jan Bauer",
    null
