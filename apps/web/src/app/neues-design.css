@@ -1224,7 +1224,7 @@ dialog.fenster.blatt.blatt-neu {
 }
 @media (width < 1024px) {
   /* Am Rechner geöffnet, dann schmal gezogen: Das Blatt bleibt im Bild, statt unter den Plan zu rutschen. */
-  .plan-buehne > dialog.fenster.blatt.blatt-neu:not(:modal) { position: fixed; inset: 0; z-index: 41; }
+  .plan-buehne > dialog.fenster.blatt.blatt-neu:not(:modal) { position: fixed; inset: 0; z-index: 41; animation: none; }
 }
 @media (min-width: 1024px) {
   .mitglieder-plaetze.neu .plan-buehne > dialog.fenster.blatt.blatt-neu:not(:modal) { max-height: 100%; }

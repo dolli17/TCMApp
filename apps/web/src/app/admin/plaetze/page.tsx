@@ -26,8 +26,8 @@ const LANG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric",
  *
  * Belegung: alle Plätze an einem Tag, ein Klick auf einen Termin öffnet
  * rechts das Blatt mit allem, was der Vorstand damit tun kann (unter 1024 px
- * nur bei Sperrungen und Serien). Serien: die
- * wiederkehrenden Belegungen als Tabelle, rechts „Neue Serie“.
+ * nur bei Sperrungen und Serien). Serien: die wiederkehrenden Belegungen als
+ * Tabelle, rechts „Neue Serie“.
  *
  * Plätze, Buchungsarten und Regeln stehen in den Einstellungen unter
  * „Buchen & Plätze“. Der Platzwart sieht dasselbe wie der Vorstand.

@@ -53,55 +53,56 @@ async function knoepfe(page: Page, welche: string) {
   return texte;
 }
 
-for (const konto of ["vorstand", "platzwart"] as const) {
-  for (const pfad of ["/plan", "/admin/plaetze"]) {
-    test(`${konto} auf ${pfad}: am Handy Sperrungen und Serien, am Rechner auch fremde Buchungen`, async ({ page }) => {
-      test.slow(); // rund vierzig Blätter
-      const fehler: string[] = [];
-      page.on("pageerror", (e) => fehler.push(e.message));
-      await breite(page, 390);
-      await anmelden(page, NUTZER[konto]);
-      await page.goto(`${pfad}?tag=${TAG}`);
-      const verwaltung = pfad !== "/plan";
-      const serie = `.spalte[aria-label="Platz 4"] .beleg.serie`;
+for (const [konto, pfad] of [["vorstand", "/plan"], ["platzwart", "/admin/plaetze"]] as const) {
+  test(`${konto} auf ${pfad}: am Handy Sperrungen und Serien, am Rechner auch fremde Buchungen`, async ({ page }) => {
+    test.slow(); // rund zwanzig Blätter
+    const fehler: string[] = [];
+    page.on("pageerror", (e) => fehler.push(e.message));
+    await breite(page, 390);
+    await anmelden(page, NUTZER[konto]);
+    await page.goto(`${pfad}?tag=${TAG}`);
+    const verwaltung = pfad !== "/plan";
+    const serie = `.spalte[aria-label="Platz 4"] .beleg.serie`;
 
-      for (const px of [390, 820, 1024, 1280]) {
-        const rechner = px >= 1024;
-        await breite(page, px);
-        await expect.poll(() => oeffnetEtwas(page, FREMD), `${px} px`).toBe(rechner);
-        if (rechner) {
-          expect(await knoepfe(page, FREMD)).toEqual(["Bearbeiten", "Teilen", "Umsetzen", "Buchung stornieren"]);
-        } else {
-          // Nur Anzeige: Vorgelesen wird, was dasteht.
-          const gelesen = await page.locator('.spalte[aria-label="Platz 1"]').ariaSnapshot();
-          expect(gelesen).toMatch(/12:00–13:00/);
-          expect(gelesen).toMatch(/Block/);
-          expect(gelesen).toMatch(/Cross/);
-          expect(gelesen).not.toContain("verwalten");
-        }
-        expect(await knoepfe(page, OFFEN)).toEqual(rechner
-          ? ["Bearbeiten", "Teilen", "Umsetzen", "Buchung stornieren", "Mitspielen"]
-          : ["Teilen", "Mitspielen"]);
-        expect(await knoepfe(page, EIGEN[konto])).toEqual(["Bearbeiten", "Teilen", ...(rechner ? ["Umsetzen"] : []), "Buchung stornieren"]);
-        expect(await knoepfe(page, SPERRE)).toEqual(["Bearbeiten", "Sperrung aufheben"]);
-        expect(await knoepfe(page, serie)).toEqual([verwaltung ? "Nur diesen Termin absagen" : "Fällt diese Woche aus"]);
-        if (verwaltung) {
-          await expect(page.getByText("Klick auf einen Termin zeigt Details.")).toBeVisible({ visible: rechner });
-          await waehleUndBuche(page, freieStunde(page, "Platz 7", "12:00"));
-          await expect(fenster(page).getByRole("button", { name: "Stattdessen sperren" })).toBeVisible();
-          await fenster(page).getByRole("button", { name: "Schließen" }).click();
-          await page.keyboard.press("Escape");
-        }
+    for (const px of [390, 820, 1024, 1280]) {
+      const rechner = px >= 1024;
+      await breite(page, px);
+      await expect.poll(() => oeffnetEtwas(page, FREMD), `${px} px`).toBe(rechner);
+      if (rechner) {
+        expect(await knoepfe(page, FREMD)).toEqual(["Bearbeiten", "Teilen", "Umsetzen", "Buchung stornieren"]);
+      } else {
+        // Nur Anzeige: Vorgelesen wird, was dasteht.
+        const gelesen = await page.locator('.spalte[aria-label="Platz 1"]').ariaSnapshot();
+        expect(gelesen).toMatch(/12:00–13:00/);
+        expect(gelesen).toMatch(/Block/);
+        expect(gelesen).toMatch(/Cross/);
+        expect(gelesen).not.toContain("verwalten");
       }
+      expect(await knoepfe(page, OFFEN)).toEqual(rechner
+        ? ["Bearbeiten", "Teilen", "Umsetzen", "Buchung stornieren", "Mitspielen"]
+        : ["Teilen", "Mitspielen"]);
+      expect(await knoepfe(page, EIGEN[konto])).toEqual(["Bearbeiten", "Teilen", ...(rechner ? ["Umsetzen"] : []), "Buchung stornieren"]);
+      expect(await knoepfe(page, SPERRE)).toEqual(["Bearbeiten", "Sperrung aufheben"]);
+      expect(await knoepfe(page, serie)).toEqual([verwaltung ? "Nur diesen Termin absagen" : "Fällt diese Woche aus"]);
+      if (verwaltung) {
+        await expect(page.getByText("Klick auf einen Termin zeigt Details.")).toBeVisible({ visible: rechner });
+      }
+      await waehleUndBuche(page, freieStunde(page, "Platz 7", "12:00"));
+      await expect(fenster(page).getByRole("button", { name: "Stattdessen sperren" })).toBeVisible();
+      await fenster(page).getByRole("button", { name: "Schließen" }).click();
+      // Am Handy bleibt die Zeit danach gewählt.
+      const auswahl = page.getByRole("region", { name: "Auswahl" });
+      if (!rechner) await auswahl.getByRole("button", { name: /buchen$/ }).press("Escape");
+      await expect(auswahl).toHaveCount(0);
+    }
 
-      await page.goto(`${pfad}?tag=${FRUEHER}`);
-      await expect.poll(() => oeffnetEtwas(page, GESPIELT)).toBe(true);
-      expect(await knoepfe(page, GESPIELT)).toEqual(["Bearbeiten", "Teilen", "Buchung stornieren"]);
-      await breite(page, 820);
-      await expect.poll(() => oeffnetEtwas(page, GESPIELT)).toBe(false);
-      expect(fehler).toEqual([]);
-    });
-  }
+    await page.goto(`${pfad}?tag=${FRUEHER}`);
+    await expect.poll(() => oeffnetEtwas(page, GESPIELT)).toBe(true);
+    expect(await knoepfe(page, GESPIELT)).toEqual(["Bearbeiten", "Teilen", "Buchung stornieren"]);
+    await breite(page, 820);
+    await expect.poll(() => oeffnetEtwas(page, GESPIELT)).toBe(false);
+    expect(fehler).toEqual([]);
+  });
 }
 
 test("wechselt die Breite bei offenem Blatt, bleibt es, wie es aufging", async ({ page }) => {
@@ -142,7 +143,7 @@ test("wechselt die Breite bei offenem Blatt, bleibt es, wie es aufging", async (
   await blatt.getByRole("button", { name: "Wirklich stornieren" }).click();
   await aktionen.unterwegs();
   await breite(page, 1280);
-  await expect(block(page, OFFEN)).toBeVisible();
+  await expect.poll(() => oeffnetEtwas(page, FREMD)).toBe(true);
   await breite(page, 390);
   await expect(blatt.getByLabel("Grund", { exact: true })).toHaveValue("ZZTest Regen");
   await aktionen.laufen();
