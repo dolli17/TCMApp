@@ -1022,7 +1022,7 @@ private struct SperrAnsicht: View {
 
 /**
  * Eine bestehende Buchung, Sperrung oder ein Training als Karte - nach dem
- * Vorbild der Karten-App (Blatt mit halber und ganzer Hoehe, Aktionsreihe)
+ * Vorbild der Karten-App (Blatt mit halber und ganzer Hoehe)
  * und der Kontakte-App (Bearbeiten in derselben Ansicht: ✕ verwirft, ✓
  * speichert). Stornieren fragt per Action Sheet, ein Serientermin per Alert
  * auch nach dem Grund.
