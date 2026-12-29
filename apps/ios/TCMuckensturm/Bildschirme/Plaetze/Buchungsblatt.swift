@@ -1375,14 +1375,14 @@ private struct VerwaltenInhalt: View {
         let umfang = art.map { Platzplan.otherPlayersLabel($0.info) }
 
         let fremd = !eigen && b.binDabei != true
+        // Der Bucher steht nicht in `spieler`. Gleiche Namen bleiben: Gaeste heissen alle "Gast".
         let leute = ([b.bucherName ?? ""] + (b.spieler ?? []).compactMap { $0 }).filter { !$0.isEmpty }
-            .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return Section {
             if fremd {
                 // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
-                        ForEach(leute, id: \.self) { n in
+                        ForEach(Array(leute.enumerated()), id: \.offset) { _, n in
                             SpielerKreis(text: PlaetzeLogik.initialen(name: n), name: n.split(separator: " ").first.map(String.init) ?? n)
                         }
                         ForEach(0..<max(b.frei ?? 0, 0), id: \.self) { _ in SpielerKreis(art: .frei, name: "frei") }

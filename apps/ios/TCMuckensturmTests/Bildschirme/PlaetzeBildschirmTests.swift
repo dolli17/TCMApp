@@ -344,6 +344,26 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Zwei Gaeste heissen beide "Gast". Jeder bekommt seinen Kreis und zaehlt mit.
+    func testBlattFremdesDoppelMitZweiGaesten() async throws {
+        let a = Attrappe()
+        for (name, spieler, frei, dabei) in [
+            ("plaetze-zwei-gaeste", ["Jan Bauer", "Gast", "Gast"], 0, "4 von 4 dabei"),
+            ("plaetze-zwei-gaeste-gesucht", ["Gast", "Gast"], 1, "3 von 4 dabei"),
+        ] {
+            a.setze("tagesplan", json: Beispiel.veraendert("tagesplan") { zeilen in
+                zeilen.map { $0.merging(["spieler": spieler, "frei": frei, "sucht_mitspieler": frei > 0]) { $1 } }
+            })
+            let m = await modell(a)
+            let b = try belegung(m, "0002")
+            await pruefe(name, schemata: [.hell], erwartet: ["Platz 2", dabei], danach: { buehne in
+                XCTAssertEqual(buehne.texte().count { $0 == "Gast" }, 2, name)
+            }) {
+                Buchungsblatt(modell: m, fenster: .verwalten(belegung: b, platzName: "Platz 2", tag: m.datum))
+            }
+        }
+    }
+
     /// Schlaegt eine Aktion fehl, steht der Satz der Datenbank im Blatt.
     func testBlattZeigtFehlerDerAktion() async throws {
         let a = Attrappe()

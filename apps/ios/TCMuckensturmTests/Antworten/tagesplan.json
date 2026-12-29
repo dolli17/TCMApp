@@ -62,11 +62,9 @@
   "bucher_id": "4186ddd9-ab11-969c-b195-648f14051b8e",
   "ist_eigene": false,
   "spieler": [
-   "Julia Stein",
    "Jan Bauer"
   ],
   "spieler_ids": [
-   "4186ddd9-ab11-969c-b195-648f14051b8e",
    "bfdfdb16-4bc5-71bd-1d32-7160ad22eb8e"
   ],
   "gaeste": [],
