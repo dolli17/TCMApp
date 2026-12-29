@@ -127,23 +127,30 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         }) { assistent(a) }
     }
 
-    /// Auf dem kleinen Geraet laege der Fehler am Telefon unter der Leiste: Die Seite rollt zu ihm.
+    /// Auf dem kleinen Geraet laegen Feld und Fehler unter der Leiste: Die Seite rollt, bis der Fehler zu sehen ist.
     func testFeldfehlerRolltInsBild() async {
-        let a = Attrappe()
-        a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
-        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
-            for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
-        })
-        // So viel laesst die Tastatur auf dem kleinen Geraet.
-        buehne.zeige(assistent(a).frame(width: 375, height: 364))
-        await buehne.warteAuf(["Weiter"])
-        let name = await buehne.tippeText("Eva", feld: "Name")
-        XCTAssertTrue(name, "Feld Name")
-        func lage(_ text: String) -> CGRect { buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame ?? .null }
-        XCTAssertGreaterThan(lage("Telefon").maxY, lage("Weiter").minY, "Das Feld ist schon zu sehen")
-        XCTAssertTrue(buehne.tippe("Weiter"))
-        let gerollt = await buehne.warte { !lage(Profil.notfallPaarText).isNull && lage(Profil.notfallPaarText).maxY <= lage("Weiter").minY }
-        XCTAssertTrue(gerollt, "\(lage(Profil.notfallPaarText)) unter \(lage("Weiter"))")
+        let faelle: [(OnboardingSchrittKey, leer: [String], feld: String, fehler: String)] = [
+            (.notfallkontakt, ["notfall_telefon"], "Telefon", Profil.notfallPaarText),
+            (.stammdaten, ["geburtsdatum"], "Geburtsdatum", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben."),
+            (.stammdaten, ["geschlecht"], "weiblich", "Bitte das Geschlecht wählen."),
+        ]
+        for (schritt, leer, feld, fehler) in faelle {
+            let a = Attrappe()
+            a.setze("mein_onboarding", json: zustand(bis: schritt))
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { p in
+                p["notfall_name"] = "Eva"
+                leer.forEach { p[$0] = NSNull() }
+            })
+            // So viel laesst die Tastatur auf dem kleinen Geraet.
+            buehne.zeige(assistent(a).frame(width: 375, height: 364))
+            await buehne.warteAuf(["Weiter"])
+            func lage(_ text: String) -> CGRect { buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame ?? .null }
+            XCTAssertGreaterThan(lage(feld).maxY, lage("Weiter").minY, "\(feld) ist schon zu sehen")
+            XCTAssertTrue(buehne.tippe("Weiter"))
+            let gerollt = await buehne.warte { !lage(fehler).isNull && lage(fehler).maxY <= lage("Weiter").minY }
+            XCTAssertTrue(gerollt, "\(fehler) \(lage(fehler)) unter \(lage("Weiter"))")
+            buehne.raeumeAb()
+        }
     }
 
     /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung

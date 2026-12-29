@@ -168,6 +168,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         let faelle: [(String, Attrappe.Antwort)] = [
             ("keine Person", .json("{}")), ("null", .json("null")), ("HTML", .json(Self.html)), ("kein Netz", .netzfehler(.notConnectedToInternet)),
             ("leere Person", .json(Beispiel.objekt("mein_onboarding-offen") { $0["person_id"] = NSNull() })),
+            ("ohne Stand", .json(Self.onboarding(mandat: true).replacingOccurrences(of: "\"erledigt\"", with: "\"fremd\""))),
         ]
         await ausgefuellt()
         for (fall, antwort) in faelle {
@@ -363,6 +364,21 @@ final class OnboardingMandatTests: BildschirmTestfall {
         a.setze("onboarding_abschliessen", json: #""2026-12-28T10:00:00+00:00""#)
         XCTAssertTrue(buehne.tippe("Erneut versuchen"))
         await erreicht("Freigeschaltet") { self.freigeschaltet }
+        XCTAssertEqual(mandate, 1)
+    }
+
+    /// Widerrufen, und die Freischaltung bleibt wieder ohne Antwort: "Erneut versuchen" erteilte dann ein neues Mandat.
+    func testWiderrufenUndOhneAntwort() async {
+        let uhr = stelleUhr()
+        a.setze("onboarding_abschliessen", .netzfehler(.timedOut))
+        await ausgefuellt()
+        XCTAssertTrue(buehne.tippe(Self.knopf))
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
+        stand(mandat: false)
+        XCTAssertTrue(buehne.tippe("Erneut versuchen"))
+        await erreicht("Formular") { self.buehne.enthaelt("IBAN") }
+        await bisZumGrund(uhr)
+        XCTAssertTrue(frei(Self.knopf), "\(buehne.texte())")
         XCTAssertEqual(mandate, 1)
     }
 
@@ -572,7 +588,7 @@ final class OnboardingMandatTests: BildschirmTestfall {
         XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, [])
     }
 
-    /// Der Haken steht schon. Trotzdem wechselt und meldet er nichts mehr.
+    /// Der gruene Kreis laeuft schon. Trotzdem wechselt und meldet er nichts mehr.
     func testAbmeldenWaehrendDesHakens() async {
         await abgemeldetWaehrendDesHakens { XCTAssertTrue(self.buehne.tippe("Abmelden")) }
         XCTAssertEqual(haptik, [])

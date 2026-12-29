@@ -112,14 +112,17 @@ struct SchrittStammdaten: View {
                     feld("nachname", "Nachname", inhalt: .familyName, gross: .words)
                 }
                 feld("titel", "Titel (freiwillig)", inhalt: .namePrefix)
-                Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum"))
+                // Mit dem Fehler darunter, sonst rollte die Seite nur bis zum Feld.
+                VStack(alignment: .leading, spacing: 12) { Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum")) }
                     .id("geburtsdatum")
                 Text("Geschlecht").font(.caption).foregroundStyle(Farbe.ink2).padding(.top, 4).accessibilityHidden(true)
-                WahlFelder(optionen: OnboardingLogik.geschlechter.map { ($0.wert, $0.label) }, auswahl: wert("geschlecht"))
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Geschlecht")
-                    .id("geschlecht")
-                if let f = fehlerText("geschlecht") { FeldFehler(text: f) }
+                VStack(alignment: .leading, spacing: 12) {
+                    WahlFelder(optionen: OnboardingLogik.geschlechter.map { ($0.wert, $0.label) }, auswahl: wert("geschlecht"))
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Geschlecht")
+                    if let f = fehlerText("geschlecht") { FeldFehler(text: f) }
+                }
+                .id("geschlecht")
             } header: {
                 KleinKopf(titel: "Person").padding(.top, 6)
             }
@@ -400,7 +403,7 @@ struct SchrittMandat: View {
         switch OnboardingLogik.mandatSchritt(erledigt: false, vorschau: stand.mandat) {
         case .formular(angaben.text): break
         case .formular: return Fehlschlag(text: KontoLogik.mandatstextNeu)
-        default: return Fehlschlag(text: OnboardingLogik.mandatFehlt)
+        default: return Fehlschlag(text: OnboardingLogik.mandatFehlt, sofort: true)
         }
 
         let r = await k.daten.erteileMandat(iban: angaben.iban, kontoinhaber: angaben.inhaber, bestaetigt: true)
@@ -430,10 +433,11 @@ struct SchrittMandat: View {
         switch await k.naechstes() {
         case let .gescheitert(grund, stand):
             if Task.isCancelled { return nil }
-            // Ist es inzwischen widerrufen, steht wieder das Formular da.
-            erteilt = eigenes && stand?.erledigt(.mandat) != false
+            // Ist es inzwischen widerrufen, steht wieder das Formular da, und der Knopf erteilt ein neues.
+            let steht = stand?.erledigt(.mandat) != false
+            erteilt = eigenes && steht
             if let stand { k.zeige(stand) }
-            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort, sofort: neu)
+            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort && steht, sofort: neu)
         case let .geschafft(stand, freigeschaltet, gehe):
             if Task.isCancelled { return nil }
             let titel = OnboardingLogik.freigeschaltetTitel

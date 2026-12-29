@@ -21,7 +21,7 @@ struct Fehlschlag: Equatable {
     var wiederholbar = false
     /// Hat nichts mit der Eingabe zu tun und gilt deshalb auch, wenn sie inzwischen anders ist.
     var ohneAntwort = false
-    /// Ein Teil hat geklappt oder steht schon: Der Grund kommt ohne den roten Kreis davor.
+    /// Der Grund kommt ohne den roten Kreis davor: Ein Teil hat geklappt, oder der Knopf tut danach etwas anderes.
     var sofort = false
 
     /// Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. `imBlatt`: Dafuer muss es erst zu.

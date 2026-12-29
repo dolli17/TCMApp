@@ -111,7 +111,10 @@ struct Onboardingdaten: Sendable {
 
     /// Alles fuer den Assistenten in einem Zug; nil ohne Person (Thekengeraet). Wirft eine Meldung.
     func laden() async throws -> OnboardingZustand? {
-        let onboarding = Onboarding.meinOnboardingLesen(try await rpc.json("mein_onboarding", felder: ["person_id", "schritte"]))
+        let antwort = try await rpc.json("mein_onboarding", felder: ["person_id", "schritte"])
+        // Ohne `erledigt` laese der Kern "offen", und das Mandat ginge noch einmal hinaus.
+        guard !Leser.objektListe(antwort["schritte"], { Leser.wahrOderNil($0["erledigt"]) }).contains(nil) else { throw Rpc.fremdeAntwort }
+        let onboarding = Onboarding.meinOnboardingLesen(antwort)
         if onboarding.personId.isEmpty { return nil }
         async let profil = konto.profil()
         async let zustimmungen: [Zustimmung] = rpc.liste("meine_zustimmungen")
