@@ -900,7 +900,7 @@ final class PushNavigationTests: BildschirmTestfall {
 
     /// Mit Platzrechten kommt kurz nach dem Start der Tab "Verwaltung" dazu. Die Spiele blieben dabei leer.
     func testSpieleBeimKaltstartMitPlatzrechten() async {
-        await oeffne(["ziel": "/plaetze/spiele"], kaltstart: true, ich: "ich-admin", erwartet: ["Verwaltung", "Meine & offene Spiele", "Mitspielen"])
+        await oeffne(["ziel": "/plaetze/spiele"], kaltstart: true, ich: "ich-admin", erwartet: ["Verwaltung", "Deine Termine"])
     }
 
     func testBelegung() async {

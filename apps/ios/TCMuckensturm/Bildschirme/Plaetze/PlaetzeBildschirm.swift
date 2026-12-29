@@ -93,8 +93,8 @@ struct PlaetzeBildschirm: View {
     @Environment(PlaetzeZustand.self) private var zustand
 
     var body: some View {
-        // Die feste Huelle haelt den Tab. Ohne sie ersetzt jeder Wechsel der Sicht den ganzen Tab, und kommt dabei der Tab
-        // "Verwaltung" dazu, bleibt er leer.
+        // Ohne die feste Huelle haengt der ganze Tab an der Sicht: Fuehrte ein Kaltstart zu den Spielen und kam dann der
+        // Tab "Verwaltung" dazu, blieb "Plätze" leer.
         ZStack { sicht.transition(.identity) }
     }
 
