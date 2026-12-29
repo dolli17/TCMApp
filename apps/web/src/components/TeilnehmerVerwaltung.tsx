@@ -121,7 +121,7 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
         "Steht der Name in der Liste, ist die Anmeldung da. Ein zweiter Versuch meldet niemanden doppelt an.",
       );
       return { ...e, meldung: `${anzeigeName(m.name)}: ${e.meldung}` };
-    }, () => { setName(""); setBegleitung("0"); setBemerkung(""); });
+    }, () => { setMeldung(null); setName(""); setBegleitung("0"); setBemerkung(""); });
   }
 
   function seit(z: TeilnehmerZeile): string {

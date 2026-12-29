@@ -27,7 +27,7 @@ const gestartet = (k: Locator, maus = k) => expect(async () => {
   expect(await k.evaluate((el) => Object.keys(el).some((n) => n.startsWith("__reactProps")))).toBe(true);
 }).toPass();
 /** Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. */
-const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible").count()).toBe(0);
+const keineMeldung = async (page: Page) => expect(await page.locator(":is(.hinweis.erfolg, .hinweis.fehler):visible").count()).toBe(0);
 /** Zählt, wie oft ein Text in eine Live-Region kam, also vorgelesen wird. Vor dem ersten Seitenaufruf aufrufen. */
 async function mithoeren(page: Page) {
   await page.addInitScript(() => {

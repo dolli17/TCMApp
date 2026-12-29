@@ -209,8 +209,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     So lange wechselt das Blatt auch die Adresse nicht (`MandatBlatt`): Next verwirft sonst mit der Antwort die neuen Werte.
   - Geht mit einem Fehler die Rückfrage zu, kommt der Grund als Toast (`undToast`): Die Karte dahinter kann weit außerhalb
     des Bilds liegen. Nur Kündigung und Abmelden von einer Veranstaltung zeigen ihn in ihrer Karte. Mit dem nächsten
-    Ergebnis derselben Karte oder Liste geht dieser Toast, fremde bleiben. Kennt `useAbschluss` den Bereich (`useAbschluss("Anträge")`), gilt das auch nach
-    einem Umweg über eine andere Seite.
+    Ergebnis derselben Karte oder Liste geht dieser Toast, fremde bleiben. Kennt `useAbschluss` den Bereich
+    (`useAbschluss("Anträge")`), gilt das auch nach einem Umweg über eine andere Seite.
   - Der neue Stand ist mit der Antwort schon geladen. Was sich dadurch im Blatt oder in der Karte ändern würde (Knopfname,
     Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
     entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite: Sie nähme es zu früh weg.
@@ -245,8 +245,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Noch mit Toast: Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
-  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag, Veranstaltung, Getränk). Der Satz kommt dann auch, wenn die
-  Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen und bei Anträgen auch bei einer Absage von unterwegs (502).
+  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag, Veranstaltung, Getränk). Der
+  Satz kommt dann auch, wenn die Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen, bei Anträgen,
+  Veranstaltungen und Getränken auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
