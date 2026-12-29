@@ -376,7 +376,7 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
 
   /**
    * Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. Ging derweil jemand weiter,
-   * startet Next sie womöglich nie (mitNeuemStand). Dann kommt sie mit der neuen Zeile.
+   * wartet niemand auf sie: Next startet sie dann womöglich nie (mitNeuemStand), und sie kommt erst mit der neuen Zeile.
    */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
     const vorher = weitergegangen;
@@ -384,7 +384,9 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
     setGesendetBei(jetzt);
     abschicken(async () => {
       const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
-      if (weitergegangen === vorher) neu = await akteLaden();
+      const laden = akteLaden();
+      if (weitergegangen === vorher) neu = await laden;
+      else void laden.then(wechseln);
       return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
     }, () => {
       setGrund("");

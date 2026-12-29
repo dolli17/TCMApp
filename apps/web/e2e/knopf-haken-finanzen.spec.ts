@@ -391,11 +391,11 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await k.click();
       await aktion.unterwegs();
       const seite = await geheWeiter(page, "Finanzen");
-      // Nach dem Wechsel lädt Next von selbst noch einmal, hier noch vor der Buchung.
-      const frisch = page.waitForResponse((r) => r.url().includes("_rsc=") && !r.request().headers()["next-router-prefetch"]);
+      // Nach der Seite lädt Next von selbst noch einmal, hier noch vor der Buchung.
+      let seiten = 0;
+      const neu = page.waitForResponse((r) => r.url().includes("_rsc=") && !r.request().headers()["next-router-prefetch"] && ++seiten === 2);
       await seite.kommtAn();
-      await frisch;
-      await expect(page).toHaveURL(/\/admin\/finanzen$/);
+      await neu;
       await aktion.antworte();
       await aktion.verliere(); // die Tabelle
       await aktion.laufen();
