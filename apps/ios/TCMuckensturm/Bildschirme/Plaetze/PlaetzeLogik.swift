@@ -373,9 +373,6 @@ struct Verwalten: Equatable {
         return serientermin ? "Fällt diese Woche aus" : nurStorno ? "Sperrung aufheben" : "Buchung stornieren"
     }
 
-    /// Ein Grundfeld gibt es beim Absagen eines Serientermins und beim Stornieren einer Buchung.
-    var grundFeld: Bool { serientermin || !nurStorno }
-
     /// "Hier wird noch ein Mitspieler gesucht." bzw. "… werden noch 2 Mitspieler …", dazu "Eingeschränkt: LK 10–16 · Herren."
     static func suchtText(_ b: TagesBelegung) -> String? {
         guard b.suchtMitspieler == true, let frei = b.frei, frei > 0 else { return nil }

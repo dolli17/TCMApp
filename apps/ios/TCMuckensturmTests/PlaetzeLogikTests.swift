@@ -240,7 +240,6 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertTrue(s.nurStorno)
         XCTAssertTrue(s.darfVerwalten)
         XCTAssertTrue(s.kannSperreAendern)
-        XCTAssertFalse(s.grundFeld)
         XCTAssertEqual(s.untertitel, "Gesperrt · Platzpflege")
         XCTAssertEqual(s.stornoText(bestaetigen: false), "Sperrung aufheben")
 
@@ -249,7 +248,6 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertTrue(t.serientermin)
         XCTAssertTrue(t.darfVerwalten)
         XCTAssertFalse(t.kannSperreAendern)
-        XCTAssertTrue(t.grundFeld)
         XCTAssertEqual(t.untertitel, "Training · Serientermin")
         XCTAssertEqual(t.stornoText(bestaetigen: false), "Fällt diese Woche aus")
         XCTAssertEqual(t.stornoText(bestaetigen: true), "Termin wirklich absagen")
