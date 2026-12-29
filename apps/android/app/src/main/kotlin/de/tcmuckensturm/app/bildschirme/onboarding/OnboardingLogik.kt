@@ -223,13 +223,20 @@ object OnboardingLogik {
     /** Der Text aus mandat_vorschau; leer, wenn er fehlt (dann ist mandatEinrichtbar falsch). */
     fun mandatstext(m: MandatVorschau?): String = m?.mandatstext?.takeIf { it.isNotBlank() } ?: ""
 
-    // ---- Einstellungen ----------------------------------------------------------
+    // ---- Einwilligungen und Einstellungen ---------------------------------------
+
+    /** Beim Nachsehen stand anderes zur Wahl als auf dem Bildschirm. Gesendet ist nichts. */
+    const val AUSWAHL_INZWISCHEN = "Die Auswahl hat sich inzwischen geändert. Bitte sieh sie dir noch einmal an."
+
+    /** Was zu einer Einwilligung zu lesen ist; null, wenn der Verein sie nicht abfragt. */
+    fun gefragt(code: String, z: OnboardingZustand): Pair<String, String?>? =
+        z.merkmale.firstOrNull { it.code == code }?.let { it.name to it.beschreibung }
 
     /** Die Vorgabe von private.mail_vorliebe, wenn nichts gesetzt ist. */
     const val MAIL_VORGABE = "wichtige"
 
-    fun mailWert(gespeichert: String?, optionen: List<String>): String =
-        gespeichert?.takeIf { it in optionen } ?: MAIL_VORGABE
+    /** Auch eine Wahl, die nicht mehr angeboten wird: Fuer den Versand gilt sie weiter. */
+    fun mailWert(gespeichert: String?): String = gespeichert ?: MAIL_VORGABE
 
     /** Gespeichert wird, wenn sich etwas geaendert hat oder noch gar nichts gesetzt ist. */
     fun mailSpeichern(gewaehlt: String, gespeichert: String?): Boolean = gespeichert == null || gewaehlt != gespeichert

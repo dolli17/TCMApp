@@ -140,7 +140,7 @@ private fun RundHaken(an: Boolean, groesse: Dp = 26.dp) {
     }
 }
 
-/** Der Schritt ist inzwischen erledigt, aber anders als eben eingegeben. Der Knopf fuehrt danach weiter: erst lesen lassen. */
+/** Es gilt inzwischen etwas anderes als eben eingegeben, und der Knopf tut danach etwas anderes: erst lesen lassen. */
 private fun inzwischen(text: String) = Knopffehler(text, ohneAntwort = true, sofort = true)
 
 // ---- Passwort ---------------------------------------------------------------
@@ -575,6 +575,8 @@ fun MandatFelder(
 fun SchrittEinwilligungen(k: OnboardingKontext) {
     val merkmale = k.zustand.merkmale
     val wahl = retain { mutableStateMapOf<String, Boolean>() }
+    /** Einmal nicht bestaetigt: Der Auftrag kann noch ankommen. Dann zaehlt die Wahl auch, wenn sie dem Gezeigten gleicht. */
+    val unklar = retain { mutableSetOf<String>() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (merkmale.isEmpty()) {
             Text("Der Verein fragt gerade keine Einwilligungen ab.", style = Entwurf.body, color = TcmTheme.farben.ink2)
@@ -589,13 +591,30 @@ fun SchrittEinwilligungen(k: OnboardingKontext) {
         }
     }
     OnboardingKnoepfe(k) knoepfe@{
-        // Nur was sich geaendert hat; ein boolesches Merkmal ist "ja", sobald die Zeile existiert. Denselben Wert lehnt die
-        // Datenbank ein zweites Mal ab (TCM-185): Ein neuer Versuch schickt deshalb nur, was wirklich noch fehlt.
-        for (m in k.nachsehen().merkmale) {
-            val neu = wahl[m.code] ?: m.gesetzt
-            if (neu == m.gesetzt) continue
+        // Was schon so dasteht, ist keine eigene Wahl: hin und zurueck gelegt oder mit dem Versuch davor gespeichert.
+        for (m in merkmale) if (wahl[m.code] == m.gesetzt && m.code !in unklar) wahl -= m.code
+        var stand = k.nachsehen()
+        // Eine Wahl gilt nur fuer den Text, der dabei zu lesen war.
+        val anders = wahl.keys.filter { OnboardingLogik.gefragt(it, stand) != OnboardingLogik.gefragt(it, k.zustand) }
+        if (anders.isNotEmpty()) {
+            wahl -= anders
+            unklar -= anders
+            return@knoepfe inzwischen(OnboardingLogik.AUSWAHL_INZWISCHEN)
+        }
+        // Ein boolesches Merkmal ist "ja", sobald die Zeile existiert. Denselben Wert lehnt die Datenbank ein zweites Mal ab
+        // (TCM-185): Ein neuer Versuch schickt deshalb nur, was wirklich noch fehlt.
+        val (gespeichert, offen) = stand.merkmale.filter { it.code in wahl }.partition { wahl[it.code] == it.gesetzt }
+        unklar -= gespeichert.map { it.code }
+        for (m in offen) {
+            val neu = !m.gesetzt
             val r = if (neu) k.aktionen.setzeMerkmal(m.code, "ja") else k.aktionen.entferneMerkmal(m.code)
-            if (!r.ok) return@knoepfe r.fehler()
+            if (!r.ok) {
+                unklar += m.code
+                return@knoepfe r.fehler()
+            }
+            unklar -= m.code
+            stand = stand.copy(merkmale = stand.merkmale.map { if (it.code == m.code) it.copy(gesetzt = neu) else it })
+            k.zeigen(stand)
         }
         null
     }
@@ -635,8 +654,9 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
     val optionen = k.zustand.mailOptionen
     // Nur was hier jemand antippt; sonst gilt, was gespeichert ist, auch wenn es sich inzwischen im Web geaendert hat.
     var gewaehlt by retain { mutableStateOf<String?>(null) }
-    fun wahl(gespeichert: String?) = gewaehlt ?: OnboardingLogik.mailWert(gespeichert, optionen.map { it.wert })
-    val mails = wahl(k.zustand.mail)
+    /** Die Wahl ist bestaetigt, es fehlt nur der Rest: Sie geht nicht noch einmal hinaus. */
+    var gespeichert by retain { mutableStateOf(false) }
+    val mails = gewaehlt ?: OnboardingLogik.mailWert(k.zustand.mail)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Einfachauswahl: eine Zeile je Wahl, die gewaehlte mit blauem Kreis.
@@ -660,7 +680,10 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .selectable(aktiv, role = Role.RadioButton, onClick = k.vorgang.tipp { gewaehlt = wert })
+                            .selectable(aktiv, role = Role.RadioButton, onClick = k.vorgang.tipp {
+                                gewaehlt = wert
+                                gespeichert = false
+                            })
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -672,13 +695,22 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
         }
         Karte { Box(Modifier.padding(16.dp)) { k.pushSchalter("Das Gerät fragt einmal nach deiner Erlaubnis.") } }
     }
-    OnboardingKnoepfe(k, weiterText = if (k.letzter) "Fertig" else "Weiter", haken = k.letzter) {
+    OnboardingKnoepfe(k, weiterText = if (k.letzter) "Fertig" else "Weiter", haken = k.letzter) knoepfe@{
+        if (gespeichert) gewaehlt = null
+        val stand = k.nachsehen()
+        val wert = gewaehlt ?: OnboardingLogik.mailWert(stand.mail)
         // Wie bei den Einwilligungen: Denselben Wert nimmt die Datenbank nicht noch einmal.
-        val gespeichert = k.nachsehen().mail
-        if (optionen.isNotEmpty() && OnboardingLogik.mailSpeichern(wahl(gespeichert), gespeichert)) {
-            k.aktionen.setzeMerkmal(OnboardingZustand.MAIL_MERKMAL, wahl(gespeichert)).fehler()
-        } else {
-            null
+        if (OnboardingLogik.mailSpeichern(wert, stand.mail)) {
+            if (stand.mailOptionen.none { it.wert == wert }) {
+                // Ohne eigene Wahl und ohne gespeicherte gilt die Vorgabe auch so.
+                if (gewaehlt == null) return@knoepfe null
+                gewaehlt = null
+                return@knoepfe inzwischen(OnboardingLogik.AUSWAHL_INZWISCHEN)
+            }
+            k.aktionen.setzeMerkmal(OnboardingZustand.MAIL_MERKMAL, wert).fehler()?.let { return@knoepfe it }
+            k.zeigen(stand.copy(onboarding = stand.onboarding.copy(mailbenachrichtigung = wert)))
         }
+        gespeichert = true
+        null
     }
 }
