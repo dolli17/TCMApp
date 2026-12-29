@@ -989,6 +989,16 @@ test.describe("Knopf: Haken bei den Läufen", () => {
     await fertig();
     expect(erzeugt()).toBe(`2 über ${2 * preis}`);
 
+    // Gleich viele, aber eine andere Summe.
+    fehlt(mitglieder[0]!);
+    await page.reload();
+    await nochmal.click();
+    fehlt(mitglieder[0]!, "jugend");
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText(/^1 Forderung über .* erzeugt\.$/);
+    await expect(toast(page)).not.toContainText(euro(preis));
+    await fertig();
+
     // Zahl und Summe stimmen, aber eine Mitgliedschaft bekommt keinen Beitrag.
     sqlLokal(`insert into public.beitragsarten (code, name) values ('${CODE}', 'ZZTest ohne Preis')`, "Beitragsart ohne Preis");
     fehlt(mitglieder[0]!);
