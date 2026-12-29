@@ -3,11 +3,12 @@ import { aktionenHalten, anmelden, erfolgIn, freieStunde, NUTZER, PERSON_ID, pla
 import { sqlLokal } from "./lokale-db";
 
 /**
- * Unter 1024 px gelten Platzrechte nur für Sperrungen und Serien: Eine Buchung ist dort für Vorstand und Platzwart
- * dieselbe wie für jedes Mitglied (docs/design/web.md, „Verwaltung am Telefon“). Ab 1024 px verwalten sie alles.
+ * Unter 1024 px gelten Platzrechte nur für Sperrungen und Serien: Mit einer Buchung können Vorstand und Platzwart
+ * dort nur, was jedes Mitglied kann (docs/design/web.md, „Verwaltung am Telefon“). Ab 1024 px verwalten sie alles.
  *
  * Alles um 12 Uhr an einem Mittwoch in vier bis fünf Wochen, dort liegt sonst nur das Mannschaftstraining des Seeds
- * (Platz 4, 18 Uhr). Die gespielte Buchung liegt lange zurück, so hängt „nach Spielbeginn“ nicht an der Uhrzeit.
+ * (Platz 4, 18 Uhr; es reicht 55 Tage ab dem letzten `db:reset`). Die gespielte Buchung liegt lange zurück, so hängt
+ * „nach Spielbeginn“ nicht an der Uhrzeit.
  */
 const TAG = [28, 29, 30, 31, 32, 33, 34].map(tagIn).find((t) => new Date(`${t}T12:00:00Z`).getUTCDay() === 3)!;
 const FRUEHER = tagIn(-40);

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 const RECHNER = "(min-width: 1024px)";
 
-/** Ab 1024 px ist das Web das am Rechner: Das Blatt steht neben dem Plan, die Verwaltung ist vollständig. */
+/** Ab 1024 px gilt die Ansicht für den Rechner: Das Blatt steht neben dem Plan, die Verwaltung ist vollständig. */
 export const amRechner = () => window.matchMedia(RECHNER).matches;
 
 function beiWechsel(melden: () => void) {
