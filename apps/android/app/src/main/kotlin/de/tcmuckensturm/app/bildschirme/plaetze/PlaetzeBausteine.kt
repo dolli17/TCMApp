@@ -385,7 +385,7 @@ fun GesuchtKarte(an: Boolean, wechsel: (Boolean) -> Unit) {
  * blau mit der Zahl in onBrand, heute ist der Text blueInk. Kein Rand.
  */
 @Composable
-fun TagKachel(tag: String, heute: String? = null, aktiv: Boolean, aktion: () -> Unit) {
+fun TagKachel(tag: String, heute: String, aktiv: Boolean, aktion: () -> Unit) {
     val f = TcmTheme.farben
     val k = PlaetzeLogik.kachel(tag)
     val istHeute = tag == heute

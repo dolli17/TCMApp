@@ -56,7 +56,7 @@ sealed interface AbrechnungKurz {
 }
 
 object Abrechnung {
-    fun forderungZeileLesen(o: JsonObject) = ForderungZeile(
+    private fun forderungZeileLesen(o: JsonObject) = ForderungZeile(
         id = Leser.text(o["id"]),
         art = Leser.text(o["art"]),
         zeitraum = Leser.textOderNull(o["zeitraum"]),
@@ -95,7 +95,7 @@ object Abrechnung {
     }
 
     /** Die Marken der Mandatsstaende (MANDATSSTAND), festgehalten von KontoGoldenTest.mandatZeile. */
-    val mandatsstand = mapOf("aktiv" to "Aktiv", "gesperrt" to "Gesperrt", "widerrufen" to "Widerrufen", "erloschen" to "Erloschen")
+    private val mandatsstand = mapOf("aktiv" to "Aktiv", "gesperrt" to "Gesperrt", "widerrufen" to "Widerrufen", "erloschen" to "Erloschen")
 
     /** Die Marke des Mandats wie auf konto/bank: "Mandat aktiv", "Mandat widerrufen". Ein unbekannter Stand bleibt lesbar. */
     fun mandatMarke(stand: String): String = "Mandat ${(mandatsstand[stand] ?: stand).lowercase()}"

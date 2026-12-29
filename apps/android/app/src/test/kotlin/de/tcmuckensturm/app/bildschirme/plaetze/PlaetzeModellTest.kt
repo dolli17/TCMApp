@@ -312,12 +312,21 @@ class PlaetzeModellTest {
         assertNull(m.meldung)
     }
 
+    /** Mitspieler aendert man nur an der eigenen Buchung, hier an zweien. */
+    private val sucht = PlatzAttrappe.SUCHT.copy(istEigene = true)
+    private val belegt = PlatzAttrappe.BELEGT.copy(istEigene = true)
+
+    private fun mitEigenen() = PlatzAttrappe().apply {
+        belegung = listOf(sucht, belegt)
+        speicherAntwort = ohneAntwort
+    }
+
     /** Zwei Listen blieben ohne Antwort. Steht die erste schon im Plan, kann die zweite noch ankommen. */
     @Test
     fun nachZweiOffenenListenGehtDieErsteNochEinmalHinaus() = runTest {
-        val quelle = PlatzAttrappe(platzrechte = true).apply { speicherAntwort = ohneAntwort }
+        val quelle = mitEigenen()
         val m = geladen(quelle)
-        m.oeffne(PlatzAttrappe.SUCHT)
+        m.oeffne(sucht)
         assertTrue(m.speichern("sucht", listOf("m1"), emptyList()).grund.erneut)
         assertTrue(m.speichern("sucht", listOf("m2"), emptyList()).grund.erneut)
         quelle.belegung = quelle.belegung.map { if (it.belegungId == "sucht") it.copy(spielerIds = listOf("m1")) else it }
@@ -329,15 +338,15 @@ class PlaetzeModellTest {
     /** Aus dem alten Raster neu geoeffnet, zeigt das Blatt noch die Besetzung von vorher. Eva floege wieder hinaus. */
     @Test
     fun auchNachDemSchliessenZaehltDerNeuePlan() = runTest {
-        val quelle = PlatzAttrappe(platzrechte = true).apply { speicherAntwort = ohneAntwort }
+        val quelle = mitEigenen()
         val m = geladen(quelle)
-        m.oeffne(PlatzAttrappe.SUCHT)
+        m.oeffne(sucht)
         assertTrue(m.speichern("sucht", emptyList(), emptyList()).grund.erneut)
         quelle.speicherAntwort = PlatzErgebnis(false, "Die Spielzeit hat schon begonnen.", erfolg = "Mitspieler aktualisiert.")
         assertEquals("im Plan steht noch Anna", "Die Spielzeit hat schon begonnen.", m.speichern("sucht", emptyList(), emptyList()).grund.text)
 
         m.schliesseFenster()
-        m.oeffne(PlatzAttrappe.SUCHT)
+        m.oeffne(sucht)
         quelle.belegung = quelle.belegung.map { if (it.belegungId == "sucht") it.copy(spielerIds = listOf("m4", "m1")) else it }
         quelle.speicherAntwort = null
         assertTrue(m.speichern("sucht", emptyList(), emptyList()).grund.ohneAntwort)
@@ -347,17 +356,17 @@ class PlaetzeModellTest {
     /** Jede Buchung hat ihren eigenen offenen Versuch, und hat es geklappt, haelt er nichts mehr auf. */
     @Test
     fun einOffenerVersuchGiltJeBuchungUndNurBisErGeklaertIst() = runTest {
-        val quelle = PlatzAttrappe(platzrechte = true).apply { speicherAntwort = ohneAntwort }
+        val quelle = mitEigenen()
         val m = geladen(quelle)
         fun spielen(vararg ids: String) {
             quelle.belegung = quelle.belegung.map { if (it.belegungId == "sucht") it.copy(spielerIds = ids.toList()) else it }
         }
-        m.oeffne(PlatzAttrappe.SUCHT)
+        m.oeffne(sucht)
         assertTrue(m.speichern("sucht", emptyList(), emptyList()).grund.erneut)
-        m.oeffne(PlatzAttrappe.BELEGT)
+        m.oeffne(belegt)
         assertTrue(m.speichern("belegt", listOf("m2"), emptyList()).grund.erneut)
 
-        m.oeffne(PlatzAttrappe.SUCHT)
+        m.oeffne(sucht)
         quelle.speicherAntwort = null
         spielen("m4", "m1")
         assertTrue("Eva floege wieder hinaus", m.speichern("sucht", emptyList(), emptyList()) is Knopfstand.Gescheitert)

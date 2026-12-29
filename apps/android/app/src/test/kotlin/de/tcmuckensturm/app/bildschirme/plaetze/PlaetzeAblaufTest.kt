@@ -575,7 +575,10 @@ class PlaetzeAblaufTest {
     /** 18:30 Uhr: Das fremde und das gesuchte Spiel laufen. */
     private val nachBeginn = Zeit.berlinTime(PlatzAttrappe.TAG, 18 * 60 + 30)
 
-    /** Umsetzen, Stornieren und Bearbeiten gibt es nur im Web. In der App sieht man mit Platzrechten dasselbe wie ohne. */
+    /**
+     * Umsetzen, Stornieren und Bearbeiten fremder Buchungen gibt es nur im Web. Aus denselben Daten macht das Blatt mit
+     * Platzrechten dasselbe wie ohne. Welche Namen und Suchen ankommen, entscheidet der Server.
+     */
     @Test
     fun mitPlatzrechtenIstEineBuchungWieFuerAlle() {
         val laeuft = listOf(PlatzAttrappe.FREMD, PlatzAttrappe.SUCHT, PlatzAttrappe.EIGENE).map { it.copy(beginn = PlatzAttrappe.zeit(18 * 60), ende = PlatzAttrappe.zeit(19 * 60)) }
