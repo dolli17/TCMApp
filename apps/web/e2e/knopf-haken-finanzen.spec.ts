@@ -869,124 +869,261 @@ test.describe("Knopf: Haken bei Beitragsarten", () => {
 });
 
 test.describe("Knopf: Haken bei den Läufen", () => {
-  let person = "";
+  const CODE = "zz_haken_lauf", NACHNAME = "ZZTestHakenLauf";
+  /** Zwei eigene Mitglieder: Die Seite zählt nur, was bei ihnen fehlt, alle anderen sind berechnet. */
+  let mitglieder: string[] = [];
+  const unsere = `(select m.id from public.mitgliedschaften m join public.personen p on p.id = m.person_id where p.nachname like '${NACHNAME}%')`;
+  const nachziehen = () => sqlLokal("select private.beitraege_nachziehen();", "Beiträge nachziehen");
+  /** Dem Mitglied fehlt der Beitrag dieses Jahres wieder. */
+  const fehlt = (person: string, art = "erwachsener") => sqlLokal(
+    `begin;
+     set local session_replication_role = replica;
+     delete from public.forderungen where art = 'beitrag' and person_id = '${person}';
+     delete from public.beitragszuordnungen where mitgliedschaft_id in (select id from public.mitgliedschaften where person_id = '${person}');
+     insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab)
+       select m.id, a.id, m.beginn from public.mitgliedschaften m, public.beitragsarten a where m.person_id = '${person}' and a.code = '${art}';
+     commit;`, "Der Beitrag fehlt wieder");
+  const erzeugt = () => sqlWert(
+    `select count(*) || ' über ' || coalesce(sum(betrag_cent), 0) from public.forderungen where art = 'beitrag' and mitgliedschaft_id in ${unsere}`, "Beiträge zählen");
   const aufraeumen = () => sqlLokal(
     `begin;
      set local session_replication_role = replica;
-     delete from public.forderungen where art = 'beitrag' and person_id in (select id from public.personen where nachname like 'ZZTestLaufHaken%');
-     update public.beitragszuordnungen set berechnet_bis = '2099-12-31' where mitgliedschaft_id in
-       (select m.id from public.mitgliedschaften m join public.personen p on p.id = m.person_id where p.nachname like 'ZZTestLaufHaken%');
-     commit;`, "Beiträge des Testmitglieds wegräumen");
+     delete from public.forderungen where mitgliedschaft_id in ${unsere};
+     delete from public.beitragszuordnungen where mitgliedschaft_id in ${unsere};
+     delete from public.beitragsarten where code = '${CODE}';
+     commit;`, "Beiträge der Testmitglieder wegräumen");
+  const preis = Number(sqlWert(
+    `select private.beitragspreis(id, extract(year from private.heute())::integer) from public.beitragsarten where code = 'erwachsener'`, "Preis lesen"));
+  const EINE = `1 Forderung über ${euro(preis)}`;
+  const NEIN = "Das dürfen nur Vorstand und App Admin.";
+  /** Die Datenbank lehnt den Lauf ab, den `aktion` gerade festhält. */
+  async function lehntAb(aktion: Awaited<ReturnType<typeof aktionenHalten>>) {
+    const vorstand = (sql: string) => sqlLokal(`begin; set local session_replication_role = replica; ${sql} commit;`, "Rolle Vorstand");
+    await aktion.unterwegs();
+    vorstand(`delete from public.rollen where person_id = '${PERSON_ID.vorstand}' and rolle = 'vorstand';`);
+    try {
+      await aktion.antworte();
+    } finally {
+      vorstand(`insert into public.rollen (person_id, rolle) values ('${PERSON_ID.vorstand}', 'vorstand');`);
+    }
+  }
 
-  /** Ein Mitglied, dessen Beitrag für dieses Jahr noch fehlt; alle anderen sind berechnet. */
-  test.beforeEach(async () => {
-    aufraeumen();
-    sqlLokal("select private.beitraege_nachziehen((now() at time zone 'Europe/Berlin')::date);", "Übrige Beiträge nachziehen");
-    const supabase = await alsKonto(NUTZER.admin), nachname = testName("LaufHaken");
-    const { data, error } = await supabase.rpc("person_anlegen", {
-      p_daten: { vorname: "Test", nachname, geschlecht: "divers", geburtsdatum: "1990-05-17", email: `${nachname}@example.com`.toLowerCase() },
-      p_mitgliedschaft: { beginn: "2020-01-01" },
-    });
-    if (error) throw error;
-    person = data;
-    fehlt();
+  test.beforeAll(async () => {
+    const supabase = await alsKonto(NUTZER.admin);
+    mitglieder = [];
+    for (const vorname of ["Erste", "Zweite"]) {
+      const nachname = testName("HakenLauf");
+      const { data, error } = await supabase.rpc("person_anlegen", {
+        p_daten: { vorname, nachname, geschlecht: "divers", geburtsdatum: "1990-05-17", email: `${vorname}.${nachname}@example.com`.toLowerCase() },
+        p_mitgliedschaft: { beginn: "2020-01-01" },
+      });
+      if (error) throw error;
+      mitglieder.push(data);
+    }
   });
-  test.afterEach(() => {
+  test.beforeEach(() => {
     aufraeumen();
-    sqlLokal(`update public.mitgliedschaften set ende = current_date - 1 where person_id = '${person}'`, "Austritt eintragen");
+    nachziehen();
+    fehlt(mitglieder[0]!);
   });
-  const fehlt = () => {
-    sqlLokal(
-      `begin;
-       set local session_replication_role = replica;
-       delete from public.forderungen where art = 'beitrag' and person_id = '${person}';
-       delete from public.beitragszuordnungen where mitgliedschaft_id in (select id from public.mitgliedschaften where person_id = '${person}');
-       insert into public.beitragszuordnungen (mitgliedschaft_id, beitragsart_id, gueltig_ab)
-         select m.id, a.id, m.beginn from public.mitgliedschaften m, public.beitragsarten a where m.person_id = '${person}' and a.code = 'erwachsener';
-       commit;`, "Der Beitrag fehlt wieder");
-  };
-  const erzeugt = () => sqlWert(`select count(*) from public.forderungen where art = 'beitrag' and person_id = '${person}'`, "Beiträge zählen");
+  test.afterEach(aufraeumen);
+  test.afterAll(() => sqlLokal(`update public.mitgliedschaften set ende = current_date - 1 where id in ${unsere}`, "Austritt eintragen"));
 
   async function karteOeffnen(page: Page) {
     await anmelden(page, NUTZER.vorstand);
     await page.goto("/admin/finanzen?abschnitt=beitraege");
     const karte = page.locator("section.karte").filter({ hasText: "Stand der Beiträge" });
-    return { karte, erzeugen: karte.getByRole("button", { name: /^1 Forderung über .* erzeugen$/ }) };
+    return { karte, nochmal: knopf(karte, "Jetzt nachziehen"), erzeugen: knopf(karte, `${EINE} erzeugen`) };
   }
 
-  test("Beiträge nachziehen: Haken bei genau der angekündigten Zahl und Summe", async ({ page }) => {
-    const haken = await hakenHalten(page), { karte, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
-    await knopf(karte, "Jetzt nachziehen").click();
-    const name = await erzeugen.textContent(), vorher = await lage(erzeugen);
+  test("Beiträge nachziehen: Haken bei genau der angekündigten Zahl und Summe, bis dahin bleibt alles stehen", async ({ page }) => {
+    const haken = await hakenHalten(page), { karte, nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    const hinweis = page.getByText("1 Person hat kein gültiges SEPA-Mandat.");
+    await nochmal.click();
+    const vorher = await lage(erzeugen);
+    await expect(hinweis).toBeVisible();
     await erzeugen.dblclick();
+    await aktion.unterwegs();
+    await expect(knopf(karte, "Doch nicht")).toBeDisabled();
     await aktion.antworte();
     await haken.steht();
     await expect(page.locator(".kennzahl").first()).toContainText("0"); // die Seite ist schon neu
-    await expect(erzeugen).toHaveText(name!);
+    await expect(erzeugen).toBeVisible();
+    await expect(hinweis).toBeVisible();
     expect(await lage(erzeugen)).toEqual(vorher);
     await expect(toast(page)).toHaveCount(0);
     await haken.weiter();
     await expect(karte).toContainText("ist alles berechnet");
-    await expect(toast(page)).toHaveText(name!.replace(/ erzeugen$/, " erzeugt."));
-    expect([erzeugt(), aktion.anzahl()]).toEqual(["1", 1]);
+    await expect(hinweis).toHaveCount(0);
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
+    expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
   });
 
-  test("kommt es anders als angekündigt, sagt es sofort die Meldung, ohne Haken", async ({ page }) => {
+  test("lädt die Seite nach dem Haken noch, lässt sich so lange nichts noch einmal nachziehen", async ({ page }) => {
+    const haken = await hakenHalten(page), { karte, nochmal, erzeugen } = await karteOeffnen(page), seite = await seiteHalten(page);
+    await nochmal.click();
+    await erzeugen.click();
+    await haken.steht();
+    await haken.weiter();
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
+    await expect(nochmal).toBeDisabled();
+    await seite.weiter();
+    await expect(karte).toContainText("ist alles berechnet");
+  });
+
+  test("kommt es anders als angekündigt, nennt die Meldung sofort, was entstanden ist, ohne Haken", async ({ page }) => {
     await hakenHalten(page); // ein Haken bliebe hier stehen
-    const { karte, erzeugen } = await karteOeffnen(page);
-    await knopf(karte, "Jetzt nachziehen").click();
-    sqlLokal("select private.beitraege_nachziehen((now() at time zone 'Europe/Berlin')::date);", "Jemand anderes ist schneller");
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page), fertig = () => expect(karte).toContainText("ist alles berechnet");
+    await nochmal.click();
+    nachziehen(); // jemand anderes ist schneller
     await erzeugen.click();
     await expect(toast(page)).toHaveText("Es gab nichts Neues zu berechnen.");
-    await expect(karte).toContainText("ist alles berechnet");
+    await fertig();
+
+    fehlt(mitglieder[0]!);
+    await page.reload();
+    await nochmal.click();
+    fehlt(mitglieder[1]!);
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText(`2 Forderungen über ${euro(2 * preis)} erzeugt.`);
+    await fertig();
+    expect(erzeugt()).toBe(`2 über ${2 * preis}`);
+
+    // Zahl und Summe stimmen, aber eine Mitgliedschaft bekommt keinen Beitrag.
+    sqlLokal(`insert into public.beitragsarten (code, name) values ('${CODE}', 'ZZTest ohne Preis')`, "Beitragsart ohne Preis");
+    fehlt(mitglieder[0]!);
+    fehlt(mitglieder[1]!, CODE);
+    await page.reload();
+    await nochmal.click();
+    await erzeugen.click();
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt. 1 Mitgliedschaft ohne Preis ausgelassen.`);
+    await fertig();
   });
 
-  test("reißt die Verbindung ab, zeigt die Karte, was noch fehlt", async ({ page }) => {
-    const { karte, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
-    const satz = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.";
-    await knopf(karte, "Jetzt nachziehen").click();
+  test("nach einem Nein geht es gleich weiter, ohne auf den neuen Stand zu warten", async ({ page }) => {
+    // Hängt der Lauf an einem anderen fest und bricht ab, hinge die Vorschau dahinter genauso, und die Seite ginge verloren.
+    const haken = await hakenHalten(page), { nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    await nochmal.click();
+    await erzeugen.click();
+    await lehntAb(aktion);
+    await expect(toast(page)).toHaveText(NEIN);
+    await expect(nochmal).toBeEnabled();
+    expect([erzeugt(), aktion.anzahl()]).toEqual(["0 über 0", 1]);
+    await nochmal.click();
+    await erzeugen.click();
+    await aktion.antworte();
+    await haken.steht();
+    await expect(toast(page)).toHaveCount(0);
+    await haken.weiter();
+    await expect(toast(page)).toHaveText(`${EINE} erzeugt.`);
+  });
+
+  test("ohne Antwort zeigt die Karte, was noch fehlt, und nichts entsteht doppelt", async ({ page }) => {
+    await hakenHalten(page);
+    const { karte, nochmal, erzeugen } = await karteOeffnen(page), aktion = await aktionenHalten(page);
+    const SATZ = "Es kam keine Antwort. Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.";
+    await nochmal.click();
     await erzeugen.click();
     await aktion.verliere();
-    await aktion.laufen();
-    await expect(toast(page)).toHaveText(satz);
-    abriss.verliere("rpc/beitraege_nachziehen_jetzt");
-    await knopf(karte, "Jetzt nachziehen").click();
+    await aktion.verliere(); // auch der neue Stand kommt nicht
+    await expect(toast(page)).toHaveText(SATZ);
+    await expect(erzeugen).toHaveCount(0);
+    expect(erzeugt()).toBe("0 über 0");
+    // Mit neuen Daten geht es weiter, auch ohne die ganze Seite neu zu holen.
+    const dieselbe = await dieselbeSeite(page), jahr = diesesJahr();
+    await page.getByRole("link", { name: `${jahr + 1} ›` }).click();
+    await expect(karte).toContainText(`Die Beiträge für ${jahr + 1} entstehen von selbst`);
+    await page.getByRole("link", { name: `‹ ${jahr}`, exact: true }).click();
+    await nochmal.click();
+    await expect(erzeugen).toBeVisible();
+    expect(await dieselbe()).toBe(true);
     await erzeugen.click();
-    await expect(karte).toContainText("ist alles berechnet");
-    await expect(toast(page)).toHaveText(satz);
-    expect(erzeugt()).toBe("1");
+    await aktion.verliere();
+    await aktion.verliere();
+    await expect(toast(page)).toHaveText(SATZ);
+    await holtDieSeite(page, nochmal, aktion);
+
+    // Angekommen ist sie, nur die Antwort fehlt: abgerissen, von unterwegs (502) oder ohne die Zeile mit Zahl und Summe.
+    await aktion.laufen();
+    for (const art of ["", "502 ", "leer "]) {
+      abriss.verliere(`${art}rpc/beitraege_nachziehen_jetzt`);
+      fehlt(mitglieder[0]!);
+      await page.reload();
+      await nochmal.click();
+      await erzeugen.click();
+      await expect(toast(page)).toHaveText(SATZ);
+      await expect(karte).toContainText("ist alles berechnet");
+      expect(erzeugt()).toBe(`1 über ${preis}`);
+    }
   });
 
-  test("Monatslauf: Haken in der Rückfrage; ohne Antwort sagt die Meldung, dass ein zweiter nichts ändert", async ({ page }) => {
-    const automatik = sqlWert("select wert from public.einstellungen where schluessel = 'einzug.automatisch'", "Automatik lesen") || "true";
-    sqlLokal("update public.einstellungen set wert = 'false' where schluessel = 'einzug.automatisch'", "Automatik aus");
-    try {
-      const haken = await hakenHalten(page);
+  test.describe("Monatslauf", () => {
+    let automatik = "true";
+    const MONATSLAUF = "Der Monatslauf ist durch. Ist ein Schritt gescheitert, steht es in deinen Benachrichtigungen.";
+    // Sonst legte er einen Einzug an, der die Tests danach stört.
+    test.beforeEach(() => {
+      automatik = sqlWert("select wert from public.einstellungen where schluessel = 'einzug.automatisch'", "Automatik lesen") || "true";
+      sqlLokal("update public.einstellungen set wert = 'false' where schluessel = 'einzug.automatisch'", "Automatik aus");
+    });
+    test.afterEach(() => sqlLokal(`update public.einstellungen set wert = '${automatik}' where schluessel = 'einzug.automatisch'`, "Automatik zurück"));
+
+    async function oeffnen(page: Page) {
       await anmelden(page, NUTZER.vorstand);
       await page.goto("/admin/getraenke");
-      const ausloeser = knopf(page, "Monatslauf jetzt starten"), frage = dialog(page, "Monatslauf jetzt starten"), k = knopf(frage, "Ja, starten");
-      const aktion = await aktionenHalten(page);
+      const frage = dialog(page, "Monatslauf jetzt starten");
+      return { ausloeser: knopf(page, "Monatslauf jetzt starten"), frage, k: knopf(frage, "Ja, starten") };
+    }
+
+    test("Haken in der Rückfrage, und bis dahin startet kein zweiter", async ({ page }) => {
+      const haken = await hakenHalten(page), { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
       await ausloeser.click();
       await k.dblclick();
       await aktion.unterwegs();
       await expect(knopf(frage, "Abbrechen")).toBeDisabled();
-      await expect(ausloeser).toHaveAttribute("aria-disabled", "true");
       await aktion.antworte();
       await haken.steht();
       await expect(frage).toBeVisible();
+      await expect(toast(page)).toHaveCount(0);
       await haken.weiter();
       await expect(frage).toHaveCount(0);
-      await expect(toast(page)).toHaveText("Der Monatslauf ist durch. Ist dabei ein Schritt gescheitert, steht es in deinen Benachrichtigungen.");
-      expect([erzeugt(), aktion.anzahl()]).toEqual(["1", 1]);
+      await expect(toast(page)).toHaveText(MONATSLAUF);
+      expect([erzeugt(), aktion.anzahl()]).toEqual([`1 über ${preis}`, 1]);
 
+      // Wer die Rückfrage beim Senden schließt, liest das Ergebnis auf der Seite.
       await ausloeser.click();
       await k.click();
-      await aktion.verliere();
-      await aktion.laufen();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
       await expect(frage).toHaveCount(0);
-      await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Noch einmal starten schadet nicht: Ein zweiter Lauf im selben Monat ändert nichts.");
-    } finally {
-      sqlLokal(`update public.einstellungen set wert = '${automatik}' where schluessel = 'einzug.automatisch'`, "Automatik zurück");
-    }
+      await expect(ausloeser).toBeDisabled();
+      await toast(page).click();
+      await expect(toast(page)).toHaveCount(0);
+      await aktion.antworte();
+      await expect(toast(page)).toHaveText(MONATSLAUF);
+      await expect(ausloeser).toBeEnabled();
+    });
+
+    test("ohne Antwort sagt die Meldung, was ein zweiter Lauf tut, nach einem Nein geht es gleich weiter", async ({ page }) => {
+      await hakenHalten(page);
+      const { ausloeser, frage, k } = await oeffnen(page), aktion = await aktionenHalten(page);
+      await ausloeser.click();
+      await k.click();
+      await lehntAb(aktion);
+      await expect(toast(page)).toHaveText(NEIN);
+      await expect(ausloeser).toBeEnabled();
+      expect(aktion.anzahl()).toBe(1);
+      await aktion.laufen();
+      for (const art of ["", "502 ", "leer "]) {
+        abriss.verliere(`${art}rpc/monatslauf_jetzt`);
+        fehlt(mitglieder[0]!);
+        await ausloeser.click();
+        await k.click();
+        await expect(frage).toHaveCount(0);
+        await expect(toast(page)).toHaveText("Es kam keine Antwort. Der Monatslauf kann trotzdem durch sein. Ein zweiter holt nur nach, was noch fehlt.");
+        expect(erzeugt()).toBe(`1 über ${preis}`);
+        await toast(page).click();
+        await expect(toast(page)).toHaveCount(0);
+      }
+    });
   });
 });

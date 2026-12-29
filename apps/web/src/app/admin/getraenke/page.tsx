@@ -49,7 +49,7 @@ export default async function GetraenkemonateSeite() {
         unterzeile="Was an der Theke gebucht wurde, Monat für Monat abgerechnet"
       >
         <Link className="knopf leise" href="/admin/einstellungen/getraenke">Getränkekarte</Link>
-        <MonatslaufStarten />
+        <MonatslaufStarten stand={monate} />
       </VerwaltungsKopf>
 
       {monateRes.error ? (

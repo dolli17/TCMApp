@@ -6,7 +6,7 @@ import { beitraegeNachziehen } from "@/app/admin/finanzen/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { mitNeuemStand } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, useStand } from "@/lib/finanzen";
 
 /**
  * Wann die Beiträge eines Jahres entstehen und der Knopf, der sie von Hand
@@ -25,68 +25,71 @@ export function BeitragslaufKarte(geladen: {
   jahr: number;
   aktuellesJahr: number;
   /** Aus beitraege_vorschau: was entstehen würde */
-  anzahl: number;
-  summeCent: number;
+  geplant: { anzahl: number; summe_cent: number };
   /** Stichtag der Vorschau, ISO */
   stichtag: string;
-  /** Ein Hinweis über dem Knopf. Er wechselt mit dem Lauf und erst nach dem Haken: Sonst rutschte der Knopf weg. */
+  /** Der Hinweis über der Karte. Er geht mit dem Lauf, aber erst nach dem Haken: Sonst rutschte der Knopf weg. */
   children?: ReactNode;
 }) {
   const [gefragt, setGefragt] = useState(false);
   const { meldung, laeuft, abschicken } = useAbschluss();
-  const { jahr, aktuellesJahr, anzahl, summeCent, stichtag, children } = useGehalten(geladen, meldung);
+  const { jahr, aktuellesJahr, geplant, stichtag, children } = useGehalten(geladen, meldung);
   const zurueck = () => setGefragt(false);
+  useStand(geladen.geplant);
 
-  const forderungen = `${anzahl} ${anzahl === 1 ? "Forderung" : "Forderungen"} über ${formatCents(summeCent)}`;
+  const forderungen = `${geplant.anzahl} ${geplant.anzahl === 1 ? "Forderung" : "Forderungen"} über ${formatCents(geplant.summe_cent)}`;
 
   return (
-    <section className="karte" style={{ marginBottom: 18 }}>
-      <h2 className="dpl">Stand der Beiträge</h2>
+    <>
       {children}
+      <section className="karte" style={{ marginBottom: 18 }}>
+        <h2 className="dpl">Stand der Beiträge</h2>
 
-      {meldung && <Rueckmeldung meldung={meldung} />}
+        {meldung && <Rueckmeldung meldung={meldung} />}
 
-      {jahr > aktuellesJahr ? (
-        <p className="unterzeile">
-          Die Beiträge für {jahr} entstehen von selbst in der Nacht zum {isoDateLabel(stichtag)}. Nach
-          heutigem Stand sind das {forderungen}.
-        </p>
-      ) : jahr < aktuellesJahr ? (
-        <p className="unterzeile">Die Beiträge für {jahr} sind abgerechnet.</p>
-      ) : anzahl === 0 ? (
-        <p className="unterzeile">Für {jahr} ist alles berechnet. Neue Mitglieder kommen am Morgen nach dem Eintritt dazu.</p>
-      ) : (
-        <>
+        {jahr > aktuellesJahr ? (
           <p className="unterzeile">
-            Zum heutigen Tag fehlen noch {forderungen}. Sie entstehen sonst morgen früh von selbst;
-            eingezogen wird damit noch nichts.
+            Die Beiträge für {jahr} entstehen von selbst in der Nacht zum {isoDateLabel(stichtag)}. Nach
+            heutigem Stand sind das {forderungen}.
           </p>
-          <div className="fenster-fuss">
-            {gefragt ? (
-              <>
-                <button
-                  type="button"
-                  className="knopf haupt"
-                  disabled={laeuft}
-                  onClick={() => abschicken(() => mitNeuemStand(
-                    beitraegeNachziehen({ anzahl, summeCent }),
-                    "Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.",
-                  ), zurueck, undToast(zurueck))}
-                >
-                  <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erzeugt…">{`${forderungen} erzeugen`}</KnopfInhalt>
+        ) : jahr < aktuellesJahr ? (
+          <p className="unterzeile">Die Beiträge für {jahr} sind abgerechnet.</p>
+        ) : geplant.anzahl === 0 ? (
+          <p className="unterzeile">Für {jahr} ist alles berechnet. Neue Mitglieder kommen am Morgen nach dem Eintritt dazu.</p>
+        ) : (
+          <>
+            <p className="unterzeile">
+              Zum heutigen Tag fehlen noch {forderungen}. Sie entstehen sonst morgen früh von selbst;
+              eingezogen wird damit noch nichts.
+            </p>
+            <div className="fenster-fuss">
+              {gefragt ? (
+                <>
+                  <button
+                    type="button"
+                    className="knopf haupt"
+                    disabled={laeuft}
+                    onClick={() => abschicken(() => mitNeuemStand(
+                      beitraegeNachziehen(geplant),
+                      "Die Forderungen können trotzdem schon erzeugt sein. Lade die Seite neu: Die Karte zeigt, was noch fehlt.",
+                      false,
+                    ), zurueck, undToast(zurueck))}
+                  >
+                    <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erzeugt…">{`${forderungen} erzeugen`}</KnopfInhalt>
+                  </button>
+                  <button type="button" className="knopf leise" disabled={laeuft} onClick={zurueck}>
+                    Doch nicht
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="knopf" disabled={laeuft} onClick={() => setGefragt(!istAlt())}>
+                  Jetzt nachziehen
                 </button>
-                <button type="button" className="knopf leise" disabled={laeuft} onClick={zurueck}>
-                  Doch nicht
-                </button>
-              </>
-            ) : (
-              <button type="button" className="knopf" disabled={laeuft} onClick={() => setGefragt(true)}>
-                Jetzt nachziehen
-              </button>
-            )}
-          </div>
-        </>
-      )}
-    </section>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+    </>
   );
 }

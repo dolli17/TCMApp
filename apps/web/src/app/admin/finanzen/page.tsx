@@ -383,8 +383,7 @@ function Jahresbeitraege({
       <BeitragslaufKarte
         jahr={jahr}
         aktuellesJahr={aktuellesJahr}
-        anzahl={vorschau.forderungen.anzahl}
-        summeCent={vorschau.forderungen.summe_cent}
+        geplant={vorschau.forderungen}
         stichtag={vorschau.stichtag}
       >
         {ohneMandat.length > 0 && (

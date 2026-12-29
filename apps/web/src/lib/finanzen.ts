@@ -27,9 +27,13 @@ export function istAlt() {
   return alt;
 }
 
-/** Wie `mitAntwort`. Nach einem Fehler kommt gleich der neue Stand: Gebucht sein kann es trotzdem. Nicht mit einem Entwurf im Blatt. */
-export async function mitNeuemStand(aktion: Promise<Ergebnis>, pruefen: string): Promise<Ergebnis> {
+/**
+ * Wie `mitAntwort`. Nach einem Fehler kommt gleich der neue Stand: Gebucht sein kann es trotzdem. Nicht mit einem Entwurf im Blatt.
+ * `nachNein`: auch wenn die Datenbank ablehnt. Bei einem Lauf nicht: Geändert hat er dann nichts, und die Vorschau
+ * wartete womöglich auf denselben Lauf, an dem er gescheitert ist.
+ */
+export async function mitNeuemStand(aktion: Promise<Ergebnis>, pruefen: string, nachNein = true): Promise<Ergebnis> {
   const e = await mitAntwort(aktion, pruefen);
-  if (!e.ok) await neuLaden();
+  if (!e.ok && (nachNein || e.meldung.endsWith(pruefen))) await neuLaden();
   return e;
 }

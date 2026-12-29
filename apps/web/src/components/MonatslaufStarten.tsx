@@ -5,17 +5,22 @@ import { monatslaufStarten } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { gesperrt, undToast, useAbschluss } from "@/lib/abschluss";
-import { mitNeuemStand } from "@/lib/finanzen";
+import { mitNeuemStand, useStand } from "@/lib/finanzen";
 
 /**
  * Notweg „Monatslauf jetzt starten“ (Teil 21, W8): Der Monatslauf läuft sonst
  * nachts von selbst. Von Hand nur mit Rückfrage; ein zweiter Lauf im selben
- * Monat ändert nichts (monatslauf_jetzt).
+ * Monat holt nur nach, was noch fehlt (monatslauf_jetzt). Dazu zählt auch ein
+ * abgebrochener Einzug: Ihn legt er neu an und kündigt ihn noch einmal an.
  */
-export function MonatslaufStarten() {
+export function MonatslaufStarten({ stand }: {
+  /** Was die Seite geladen hat (useStand). */
+  stand: object;
+}) {
   const [frage, setFrage] = useState(false);
   const { meldung, laeuft, abschicken } = useAbschluss();
   const zu = () => setFrage(false);
+  useStand(stand);
 
   return (
     <>
@@ -32,7 +37,8 @@ export function MonatslaufStarten() {
               type="button" className="knopf haupt" disabled={laeuft}
               onClick={() => abschicken(() => mitNeuemStand(
                 monatslaufStarten(),
-                "Der Monatslauf kann trotzdem durch sein. Noch einmal starten schadet nicht: Ein zweiter Lauf im selben Monat ändert nichts.",
+                "Der Monatslauf kann trotzdem durch sein. Ein zweiter holt nur nach, was noch fehlt.",
+                false,
               ), zu, undToast(zu))}
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gestartet…">Ja, starten</KnopfInhalt>
