@@ -464,8 +464,9 @@ begin
   return next is((select count(*)::integer from tests.antrag_einreichen(
       tests.antrag_erwachsen('Anna', 'ip12@example.com'), '203.0.113.8')), 1,
     'Eine andere Herkunft schon');
-  return next ok((select ip_hash from public.mitgliedsantraege where email = 'ip10@example.com') !~ '203',
-    'Die Adresse steht nicht im Klartext da');
+  -- Die ganze Form prüfen, keine Ziffernfolge suchen: „203“ kommt in jedem 66. Hash zufällig vor.
+  return next ok((select ip_hash from public.mitgliedsantraege where email = 'ip10@example.com') ~ '^[0-9a-f]{64}$',
+    'Die Adresse steht nicht im Klartext da, nur ihr Hash');
 end; $f$;
 
 create or replace function tests.test_antrag_grenze_gesamt()

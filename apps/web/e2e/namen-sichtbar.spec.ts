@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { berlinTime, NAMEN_VERBORGEN_TEXT } from "@tcm/core";
-import { anmelden, erwarteKapsel, NUTZER, PERSON_ID, platzId, tagIn } from "./hilfen";
+import { anmelden, erwarteKapsel, NUTZER, PERSON_ID, platzId } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 import { alsKonto } from "./verwaltung-hilfen";
 
@@ -10,7 +10,7 @@ import { alsKonto } from "./verwaltung-hilfen";
  * der Schalter in der Verwaltung sie umstellt und der Plan den Fall ohne
  * Namen richtig zeigt.
  *
- * Termine (Tag +1, siehe ablaeufe.spec.ts):
+ * Termine (FREMDE_BUCHUNG.tag, siehe ablaeufe.spec.ts):
  *   Platz 8 12:00  fremde Buchung aus dem globalSetup (Bernd Block mit Clara Cross)
  *   Platz 7 13:00  eigene Buchung von Anna mit Clara Cross, legt dieser Test an
  */
@@ -31,7 +31,7 @@ test.describe("Namen in der Belegung", () => {
     const anna = await alsKonto(NUTZER.mitglied);
     const { data, error } = await anna.rpc("buchung_anlegen", {
       p_platz: platzId(EIGENE.nr),
-      p_beginn: berlinTime(tagIn(1), EIGENE.minute).toISOString(),
+      p_beginn: berlinTime(FREMDE_BUCHUNG.tag, EIGENE.minute).toISOString(),
       p_art: "einzel",
       p_mitspieler: [PERSON_ID.clara],
     });
@@ -69,7 +69,7 @@ test.describe("Namen in der Belegung", () => {
 
   test("Mitglied sieht eine fremde Buchung als „Gebucht“, die eigene mit Namen", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
-    await page.goto(`/plan?tag=${tagIn(FREMDE_BUCHUNG.inTagen)}`);
+    await page.goto(`/plan?tag=${FREMDE_BUCHUNG.tag}`);
 
     const fremd = block(page, FREMDE_BUCHUNG.platz, FREMDE_BUCHUNG.zeit);
     await expect(fremd).toHaveCount(1);
@@ -89,7 +89,7 @@ test.describe("Namen in der Belegung", () => {
 
   test("Vorstand sieht weiter alle Namen", async ({ page }) => {
     await anmelden(page, NUTZER.vorstand);
-    await page.goto(`/plan?tag=${tagIn(FREMDE_BUCHUNG.inTagen)}`);
+    await page.goto(`/plan?tag=${FREMDE_BUCHUNG.tag}`);
     const fremd = block(page, FREMDE_BUCHUNG.platz, FREMDE_BUCHUNG.zeit);
     await expect(fremd).toContainText("Bernd Block");
     await expect(fremd).toContainText("Clara Cross");

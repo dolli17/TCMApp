@@ -45,7 +45,9 @@ test.describe("Sperrungen", () => {
       await expect.poll(() => zeile.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await expect.poll(ueberlauf).toBeLessThanOrEqual(1);
 
-      // Erst die Rückfrage, „Behalten“ ändert nichts.
+      // Erst die Rückfrage, „Behalten“ ändert nichts. Die Zeile steht dafür mitten im Fenster: Wie weit unten
+      // sie sonst liegt, hängt an den anderen Sperrungen, etwa der aus dem Seed.
+      await zeile.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
       await zeile.getByRole("button", { name: `${titel} aufheben` }).click();
       await expect(zeile.getByRole("button", { name: "Wirklich aufheben" })).toBeInViewport({ ratio: 1 });
       await expect.poll(ueberlauf).toBeLessThanOrEqual(1);
