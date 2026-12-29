@@ -48,7 +48,7 @@ struct Einwilligung: Equatable, Sendable {
     let code: String
     let name: String
     let beschreibung: String?
-    let gesetzt: Bool
+    var gesetzt: Bool
     let darfIch: Bool
 }
 

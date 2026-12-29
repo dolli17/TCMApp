@@ -220,7 +220,8 @@ final class OnboardingSchritteTests: OnboardingTestfall {
 
     private func gesendet(_ rpc: String) -> [String] { a.aufrufe(rpc).compactMap { $0.text("p_code") } }
 
-    /// Nach der ersten bricht es ab. Der naechste Tipp schickt nur noch, was fehlt.
+    /// Nach der ersten bricht es ab. Der naechste Tipp schickt nur noch, was fehlt, auch wenn das Gespeicherte inzwischen
+    /// im Web widerrufen ist.
     func testEinwilligungenHolenNurDenRestNach() async {
         let db = Merkmale(a)
         await freiwillig(.einwilligungen)
@@ -230,9 +231,10 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
         XCTAssertEqual(db.stand, ["newsletter"])
         db.verstumme([])
+        db.stelle("newsletter", false)
         XCTAssertTrue(buehne.tippe("Erneut versuchen"))
         await erreicht("Tennis") { self.steht(.tennis) }
-        XCTAssertEqual(db.stand, ["newsletter", "whatsapp"])
+        XCTAssertEqual(db.stand, ["whatsapp"])
         XCTAssertEqual(gesendet("merkmal_setzen"), ["newsletter", "whatsapp", "whatsapp"])
         XCTAssertEqual(gesendet("merkmal_entfernen"), ["foto"])
     }
@@ -414,6 +416,18 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertTrue(buehne.tippe("Fertig"))
         await erreicht("Tabs") { self.s.ziel == .tabs }
         XCTAssertEqual(a.aufrufe("merkmal_setzen").compactMap { $0.text("p_option") }, gesendet)
+    }
+
+    /// Bricht es danach ab, steht neben "Erneut versuchen" auch die Wahl aus dem Web da.
+    func testFertigZeigtDieWahlAusDemWeb() async {
+        await freiwillig(.einstellungen)
+        a.setze("mein_onboarding") { [unowned a] _ in
+            a.setze("mein_onboarding", .netzfehler(.timedOut))
+            return .json(Self.onboarding(bis: .einwilligungen, mail: "keine"))
+        }
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
+        XCTAssertEqual(buehne.knoten().filter { $0.merkmale.contains(.selected) }.map(\.label), ["Keine E-Mails"])
     }
 
     /// HTML und fehlende Antwort sind kein Haken. Kam die Wahl doch an, geht sie nicht noch einmal hinaus.

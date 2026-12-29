@@ -572,7 +572,9 @@ struct SchrittEinwilligungen: View {
     @Environment(Sitzung.self) private var sitzung
     let k: OnboardingKontext
 
+    /// Umgelegt und noch nicht gespeichert.
     @State private var wahl: [String: Bool] = [:]
+    @State private var getippt = 0
 
     var body: some View {
         let merkmale = k.zustand.merkmale
@@ -584,25 +586,26 @@ struct SchrittEinwilligungen: View {
                 OnboardingSchalter(
                     label: m.name,
                     beschreibung: m.beschreibung,
-                    an: Binding(get: { wahl[m.code] ?? m.gesetzt }, set: { wahl[m.code] = $0 })
+                    an: Binding(get: { wahl[m.code] ?? m.gesetzt }, set: { wahl[m.code] = $0; getippt += 1 })
                 )
             }
         }
-        .fuss(OnboardingAktionen(k: k, eingaben: wahl) {
+        .fuss(OnboardingAktionen(k: k, eingaben: getippt) {
             if wahl.isEmpty { return .erfolg("") }
             do {
                 // Nur was wirklich noch fehlt: Denselben Wert lehnt die Datenbank ein zweites Mal ab (TCM-185). Ein boolesches
                 // Merkmal ist "ja", sobald die Zeile existiert.
-                let stand = try await k.daten.nachsehen(.einwilligungen)
-                for m in stand.merkmale {
-                    guard let neu = wahl[m.code], neu != m.gesetzt else { continue }
-                    let r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
-                    if !r.ok {
-                        k.zeige(stand)
-                        return r
-                    }
+                var stand = try await k.daten.nachsehen(.einwilligungen)
+                var r = Ergebnis.erfolg("")
+                for (i, m) in stand.merkmale.enumerated() {
+                    guard r.ok, let neu = wahl[m.code], neu != m.gesetzt else { continue }
+                    r = neu ? await k.daten.setzeMerkmal(code: m.code, option: "ja") : await k.daten.entferneMerkmal(code: m.code)
+                    if r.ok { stand.merkmale[i].gesetzt = neu }
                 }
-                return .erfolg("")
+                // Was gespeichert ist, geht nicht noch einmal hinaus: Bis zum naechsten Tipp ist es vielleicht im Web widerrufen.
+                for m in stand.merkmale where wahl[m.code] == m.gesetzt { wahl[m.code] = nil }
+                k.zeige(stand)
+                return r
             } catch {
                 return .fehler(Meldung.aus(error))
             }
@@ -701,6 +704,7 @@ struct SchrittEinstellungen: View {
             do {
                 // Wer hier nichts antippt, laesst stehen, was inzwischen im Web gewaehlt ist.
                 let stand = try await k.daten.nachsehen(.einstellungen)
+                k.zeige(stand)
                 let gewaehlt = mails ?? OnboardingLogik.mailWert(stand.mail, optionen: stand.mailOptionen.map(\.wert))
                 guard !stand.mailOptionen.isEmpty, OnboardingLogik.mailSpeichern(gewaehlt: gewaehlt, gespeichert: stand.mail) else { return .erfolg("") }
                 return await k.daten.setzeMerkmal(code: OnboardingZustand.mailMerkmal, option: gewaehlt)
@@ -719,10 +723,16 @@ private struct HakenZeile: View {
     let fassung: String?
     @Binding var an: Bool
     var gesperrt = false
+    /// Wie in `MandatFelder`.
+    @State private var getippt = 0
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Button { if !gesperrt { an.toggle() } } label: {
+            Button {
+                if gesperrt { return }
+                an.toggle()
+                getippt += 1
+            } label: {
                 Image(systemName: an ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24))
                     .foregroundStyle(an ? Farbe.blue : Farbe.line2)
@@ -737,7 +747,7 @@ private struct HakenZeile: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 14)
-        .sensoryFeedback(.selection, trigger: an)
+        .sensoryFeedback(.selection, trigger: getippt)
     }
 
     /// Das Dokument im Satz als Verweis ins Web, wenn es eine Adresse gibt.
