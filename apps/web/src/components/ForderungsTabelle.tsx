@@ -16,6 +16,7 @@ import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung, toast, type Ergebnis } from "@/components/Rueckmeldung";
 import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { weitergegangen } from "@/instrumentation-client";
 import { istAlt, mitNeuemStand, neuLaden, useStand } from "@/lib/finanzen";
 import { STAENDE } from "@/lib/forderungen";
 
@@ -357,6 +358,8 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
 
   useEffect(() => {
     let aktuell = true;
+    // Die bisherige passt nicht mehr zur Zeile: Sonst stünde hier nach dem Haken wieder „Offen“, bis die neue da ist.
+    setZuletzt((z) => (z.akte && z.akte.stand !== geladen.stand ? { akte: null, akteFehler: null } : z));
     akteLaden().then((e) => {
       if (!aktuell) return;
       akteZeigen(e);
@@ -372,27 +375,25 @@ function ForderungDetail({ geladen, abschluss: { meldung, setMeldung, laeuft, ab
   const braucheGrund = weg === "erlassen" || weg === "storniert";
 
   /**
-   * Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. Auch auf sie wartet niemand
-   * (mitNeuemStand). Sie geht nach der Tabelle hinaus: Wäre sie älter, bliebe sie stehen, obwohl die Tabelle schon weiter ist.
+   * Zur Antwort gehört die neue Akte: Der nächste Schritt baute sonst auf dem alten Stand auf. Ging derweil jemand weiter,
+   * startet Next sie womöglich nie (mitNeuemStand). Dann kommt sie mit der neuen Zeile.
    */
   function buchen(aktion: () => Promise<Ergebnis>, mehr = false) {
-    let neu: Promise<AkteAntwort>;
+    const vorher = weitergegangen;
+    let neu: AkteAntwort | undefined;
     setGesendetBei(jetzt);
     abschicken(async () => {
       const e = await mitNeuemStand(aktion(), "Sieh im Verlauf nach, ob es schon gebucht ist, bevor du es noch einmal versuchst.");
-      neu = akteLaden();
+      if (weitergegangen === vorher) neu = await akteLaden();
       return { ...e, meldung: `${f.person}${e.ok && mehr ? "" : `, ${formatCents(f.betrag_cent)}`}: ${e.meldung}`, mehr };
     }, () => {
       setGrund("");
-      void neu.then(wechseln);
+      if (neu) wechseln(neu);
     }, (fehler) => {
-      setMeldung(fehler);
-      void neu.then((a) => {
-        wechseln(a);
-        if (a.ok) return;
-        setMeldung(null);
-        toast(fehler); // fällt auch die Tabelle aus, ist das Detail gleich weg
-      });
+      if (neu) wechseln(neu);
+      if (!neu || neu.ok) return setMeldung(fehler);
+      setMeldung(null);
+      return toast(fehler); // fällt auch die Tabelle aus, ist das Detail gleich weg
     });
   }
 

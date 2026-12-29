@@ -332,7 +332,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       await expect(k).toBeEnabled();
     });
 
-    test("kommt die Akte erst nach dem Haken, bleibt es beim neuen Stand, und nichts geht zweimal hinaus", async ({ page }) => {
+    test("lädt die Akte lange, steht nie wieder der alte Stand da, und nichts geht zweimal hinaus", async ({ page }) => {
       await forderung(ZWECK);
       await forderung(`${ZWECK} zwei`);
       const haken = await hakenHalten(page), { d, verlauf, k, stand, marke } = await oeffnen(page), aktion = await aktionenHalten(page);
@@ -340,17 +340,27 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       page.on("request", (r) => { if (r.headers()["next-action"] && r.postData()?.includes("von Hand als bezahlt vermerkt")) gesendet++; });
       await k.click();
       await aktion.antworte();
-      await aktion.unterwegs(); // die Akte. Die Tabelle wartet auf sie
-      await haken.steht();
-      await haken.weiter();
+      await aktion.unterwegs(); // die Akte, und auf sie wartet auch die Tabelle
+      await expect(k).toHaveAttribute("data-stand", "laedt");
       await expect(k).toBeDisabled();
       await k.click({ force: true });
+      const gebucht = await neueSeite(page);
       await aktion.antworte();
-      await expect(stand).toHaveText("Bezahlt");
+      await haken.steht();
+      await gebucht.istDa();
+      await aktion.unterwegs(); // die Akte zur neuen Zeile. Die zur Buchung ist schon da
+      const leer = await verlauf.evaluateHandle((ol) => {
+        const je = { leer: false };
+        new MutationObserver(() => { je.leer ||= !ol.childElementCount; }).observe(ol, { childList: true });
+        return je;
+      });
+      await haken.weiter();
       await expect(marke).toHaveText("Bezahlt");
+      expect(await stand.innerText()).toBe("Bezahlt");
       await expect(verlauf).toContainText("von Hand als bezahlt vermerkt");
       await expect(d).toBeFocused();
-      await aktion.antworte(); // die zur neuen Zeile
+      expect(await leer.evaluate((je) => je.leer)).toBe(false);
+      await aktion.antworte();
 
       // Ging derweil jemand weiter, und die Seite behält das Detail, holt Next die Tabelle selbst und die Akte zur Buchung nie.
       await knopf(page, `Clara Cross, ${ZWECK} zwei öffnen`).click();

@@ -32,9 +32,9 @@ export function istAlt() {
  * Wie `mitAntwort`. Nach einem Fehler lädt gleich der neue Stand: Gebucht sein kann es trotzdem. Nach einem Erfolg kam er mit
  * der Antwort, außer derweil ging jemand weiter: Dann verwirft Next ihn. Nicht mit einem Entwurf im Blatt.
  *
- * Darauf und auf jede andere zweite Aktion in `abschicken` wartet niemand. Lädt gerade die nächste Seite, startet Next sie
- * nie (`dispatchAction`), und die ganze Oberfläche hinge daran. Neu lädt es dann von selbst. `laeuft` endet auch ohne
- * Warten erst mit dem neuen Stand.
+ * Darauf wartet niemand, auf eine andere zweite Aktion in `abschicken` nur, solange niemand weiterging. Lädt gerade die
+ * nächste Seite, startet Next sie nie (`dispatchAction`), und die ganze Oberfläche hinge daran. Neu lädt es dann von
+ * selbst. `laeuft` endet auch ohne Warten erst mit dem neuen Stand.
  *
  * `nachNein`: auch wenn die Datenbank ablehnt. Bei einem Lauf nicht: Geändert hat er dann nichts, und die Vorschau
  * wartete womöglich auf denselben Lauf, an dem er gescheitert ist.
