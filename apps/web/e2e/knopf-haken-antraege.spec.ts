@@ -578,6 +578,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
   }
 
   test("wer beim Senden denselben Antrag noch einmal anklickt, behält ihn danach nicht", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1400 }); // Liste und Knopf zugleich im Bild, sonst gäbe es keinen Haken
     const a = antrag("Kim", 9), b = antrag("Lea", 8), haken = await hakenHalten(page);
     const { karte, titel, ablehnen, zeile } = await oeffnen(page, a), aktion = await aktionenHalten(page);
     await knopf(karte, "Ablehnen …").click();
