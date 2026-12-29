@@ -1,16 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import {
-  LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG, beschriftung, chargeKindsText, einzugAktionen, einzugStand,
+  EINZUGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG, beschriftung, chargeKindsText, einzugAktionen, einzugStand,
   formatCents, formatCentsZahl, isoDateLabel, parseAmountToCents,
   type Einzug, type EinzugAktion, type EinzugLastschrift, type Enums,
 } from "@tcm/core";
 import {
   dateiErzeugen, dateiVerwerfen, einzugAbbrechen, einzugAbgelehnt, einzugEingereicht, lastschriftVerwerfen,
-  rueckgabeErfassen,
+  rueckgabeErfassen, type Gezeigt,
 } from "@/app/admin/finanzen/einzuege/aktionen";
-import { rueckgabeAufloesen, type AktionsErgebnis, type HandWeg } from "@/app/admin/finanzen/aktionen";
+import { rueckgabeAufloesen, type HandWeg } from "@/app/admin/finanzen/aktionen";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { ArtMarken } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
@@ -19,8 +19,10 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { istAlt, mitNeuemStand, useStand } from "@/lib/finanzen";
 
 const AUSSCHNITT = 25;
 
@@ -40,6 +42,15 @@ const FOLGE_TEXT: Record<Folge, string> = {
   bezahlt: "Das Geld kam auf anderem Weg.",
   storniert: "Die Forderungen gelten nicht mehr.",
   melden: "Der Vorstand klärt es mit der Person; bis dahin geht nichts in einen Einzug.",
+};
+
+/** Was der Schritt schickt und auf welchem Stand der Einzug danach steht. */
+const SCHRITT: Record<EinzugAktion["rpc"], { tun: (g: Gezeigt, grund: string) => Promise<Ergebnis>; stand: Enums<"einzugsstand"> }> = {
+  einzug_datei_daten: { tun: (g) => dateiErzeugen(g), stand: "datei_erzeugt" },
+  einzug_eingereicht: { tun: (g) => einzugEingereicht(g), stand: "eingereicht" },
+  einzug_datei_verwerfen: { tun: (g) => dateiVerwerfen(g), stand: "entwurf" },
+  einzug_abbrechen: { tun: einzugAbbrechen, stand: "abgebrochen" },
+  einzug_abgelehnt: { tun: einzugAbgelehnt, stand: "abgebrochen" },
 };
 
 /** Blätter und Rückfragen der Seite. */
@@ -65,10 +76,10 @@ type Offen =
  * der Einzug selbst. Eine Rückgabe lässt sich auch danach erfassen.
  *
  * Datei, Einreichen und jeder Weg zurück gehen erst nach einer Rückfrage mit
- * Anzahl, Summe und Abbuchungstag (U10).
+ * Anzahl, Summe und Abbuchungstag (U10). Erst zeigt der Knopf den Haken, dann wechselt die Seite auf den neuen Stand.
  */
 export function LastschriftLauf({
-  einzug, heute, eingezogenNachTagen, nichtDabei,
+  heute, eingezogenNachTagen, ...geladen
 }: {
   einzug: Einzug;
   heute: string;
@@ -76,10 +87,13 @@ export function LastschriftLauf({
   eingezogenNachTagen: number;
   nichtDabei?: NichtDabei[];
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [offen, setOffen] = useState<Offen | null>(null);
   const [alle, setAlle] = useState(false);
-  const [laeuft, starte] = useTransition();
+  /** Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Ergebnis, ein Toast ginge nach 4 s. */
+  const [zuLesen, setZuLesen] = useState("");
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss(`Einzug ${geladen.einzug.id}`);
+  useStand(geladen.einzug);
+  const { einzug, nichtDabei, hinweis } = useGehalten({ ...geladen, hinweis: zuLesen }, meldung);
 
   const lastschriften = einzug.lastschriften;
   const gueltig = lastschriften.filter((l) => l.stand !== "verworfen");
@@ -100,23 +114,32 @@ export function LastschriftLauf({
   )}, Abbuchung am ${isoDateLabel(einzug.einzugstag)}`;
   const zeige = alle ? lastschriften : lastschriften.slice(0, AUSSCHNITT);
 
-  function melde(e: AktionsErgebnis) {
-    setMeldung({ ok: e.ok, text: e.meldung });
-    if (e.ok) setOffen(null);
+  const zu = () => setOffen(null);
+  function oeffnen(was: Offen) {
+    if (istAlt()) return;
+    setMeldung(null); // gehört zum vorigen Blatt
+    setOffen(was);
+  }
+
+  /** Jede Meldung sagt, um wen es geht: Sie kann auf einer anderen Seite ankommen. Nach einem Nein behält das Blatt seine Eingaben. */
+  function senden(wer: string, aktion: () => Promise<Ergebnis>, pruefen: string, sonst: Parameters<typeof abschicken>[2] = setMeldung) {
+    abschicken(async () => {
+      const { mehr, ...e } = await mitNeuemStand(aktion(), `${pruefen}, bevor du es noch einmal versuchst.`);
+      const text = `${wer}: ${e.meldung}`;
+      setZuLesen(mehr ? text : "");
+      return { ...e, meldung: text };
+    }, zu, sonst);
   }
 
   /** Eine Aktion des Einzugs ausführen; grund nur für Abbrechen und Abgelehnt. */
-  function ausfuehren(a: EinzugAktion, grund = "") {
-    starte(async () => {
-      switch (a.rpc) {
-        case "einzug_datei_daten": melde(await dateiErzeugen(einzug.id)); break;
-        case "einzug_eingereicht": melde(await einzugEingereicht(einzug.id, null)); break;
-        case "einzug_datei_verwerfen": melde(await dateiVerwerfen(einzug.id)); break;
-        case "einzug_abbrechen": melde(await einzugAbbrechen(einzug.id, grund)); break;
-        case "einzug_abgelehnt": melde(await einzugAbgelehnt(einzug.id, grund)); break;
-      }
-    });
+  function ausfuehren(a: EinzugAktion, grund = "", sonst?: Parameters<typeof abschicken>[2]) {
+    const { id, datei_pfad, anzahl, summe_cent } = einzug, s = SCHRITT[a.rpc];
+    senden(
+      `Einzug am ${isoDateLabel(einzug.einzugstag)}`, () => s.tun({ id, datei_pfad, anzahl, summe_cent }, grund),
+      `Sieh nach, ob der Einzug schon auf „${beschriftung(EINZUGSSTAND, s.stand).bezeichnung}“ steht`, sonst,
+    );
   }
+  const fuer = (l: EinzugLastschrift) => `${l.name}, ${formatCents(l.betrag_cent)}`;
 
   const tagLang = (iso: string) =>
     new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
@@ -181,7 +204,8 @@ export function LastschriftLauf({
 
       <Geldweg schritte={stand.schritte} />
 
-      {meldung && <Rueckmeldung bleibt meldung={meldung} />}
+      {/* Angesagt ist es schon mit dem Haken oder als Toast. */}
+      {hinweis && <div className="hinweis erfolg einblenden">{hinweis}</div>}
 
       <div className="ez-raster">
         <div className="ez-links">
@@ -263,7 +287,8 @@ export function LastschriftLauf({
                           : ziel?.art === "klaeren" ? `${l.name}: Rückgabe klären`
                           : undefined
                         }
-                        onClick={ziel && !laeuft ? () => { setMeldung(null); setOffen(ziel); } : undefined}
+                        onClick={ziel ? () => oeffnen(ziel) : undefined}
+                        gesperrt={laeuft}
                       />
                     </li>
                   );
@@ -310,29 +335,28 @@ export function LastschriftLauf({
           </ul>
           <div className="ez-knoepfe">
             {vorn && (
-              <button data-laden type="button" className="knopf haupt breit" disabled={laeuft} onClick={() => setOffen({ art: "frage", aktion: vorn })}>
+              <button data-laden type="button" className="knopf haupt breit" onClick={() => oeffnen({ art: "frage", aktion: vorn })} {...gesperrt(laeuft)}>
                 {vorn.titel}
               </button>
             )}
             {zurueck.map((a) => (
               <button
-                key={a.rpc} type="button" className="knopf leise breit" disabled={laeuft}
-                onClick={() => setOffen(a.rpc === "einzug_datei_verwerfen" ? { art: "frage", aktion: a } : { art: "grund", aktion: a })}
+                key={a.rpc} type="button" className="knopf leise breit"
+                onClick={() => oeffnen({ art: a.rpc === "einzug_datei_verwerfen" ? "frage" : "grund", aktion: a })}
+                {...gesperrt(laeuft)}
               >
                 {a.titel}
               </button>
             ))}
           </div>
           {offen?.art === "frage" && (
-            <Rueckfrage name="Rückfrage" onAbbrechen={() => setOffen(null)}>
+            <Rueckfrage name="Rückfrage" onAbbrechen={zu}>
               <span>{frageText(offen.aktion, eckdaten)}</span>
               <span className="knopfreihe">
-                <button type="button" className={`knopf klein ${offen.aktion.zurueck ? "gefahr" : "haupt"}`} disabled={laeuft} onClick={() => ausfuehren(offen.aktion)}>
-                  <KnopfInhalt laedt={laeuft} ladetext="Einen Moment…">{jaText(offen.aktion)}</KnopfInhalt>
+                <button type="button" className={`knopf klein ${offen.aktion.zurueck ? "gefahr" : "haupt"}`} disabled={laeuft} onClick={() => ausfuehren(offen.aktion, "", undToast(zu))}>
+                  <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Einen Moment…">{jaText(offen.aktion)}</KnopfInhalt>
                 </button>
-                <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setOffen(null)}>
-                  Abbrechen
-                </button>
+                <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft, meldung)}>Abbrechen</button>
               </span>
             </Rueckfrage>
           )}
@@ -348,7 +372,7 @@ export function LastschriftLauf({
           eckdaten={eckdaten}
           laeuft={laeuft}
           meldung={meldung}
-          onSchliessen={() => setOffen(null)}
+          onSchliessen={zu}
           onBestaetigen={(grund) => ausfuehren(offen.aktion, grund)}
         />
       )}
@@ -358,20 +382,23 @@ export function LastschriftLauf({
           titel="Lastschrift verwerfen"
           unterzeile={`${offen.l.name} · ${formatCents(offen.l.betrag_cent)}`}
           offen
-          onSchliessen={() => setOffen(null)}
+          onSchliessen={zu}
         >
-          {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
           <p className="unterzeile">
             Die Forderungen werden wieder offen, und {offen.l.name} bekommt eine Nachricht, dass die
             Lastschrift am {isoDateLabel(einzug.einzugstag)} entfällt.
           </p>
-          <button data-laden
+          <Rueckmeldung meldung={meldung} />
+          <button
             type="button"
             className="knopf gefahr block gross"
             disabled={laeuft}
-            onClick={() => { const l = offen.l; starte(async () => melde(await lastschriftVerwerfen(einzug.id, l.id))); }}
+            onClick={() => senden(
+              fuer(offen.l), () => lastschriftVerwerfen(einzug.id, offen.l.id),
+              "Sieh in der Liste nach, ob sie schon auf „Verworfen“ steht",
+            )}
           >
-            Lastschrift verwerfen
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird verworfen…">Lastschrift verwerfen</KnopfInhalt>
           </button>
         </FensterKnopf>
       )}
@@ -383,11 +410,12 @@ export function LastschriftLauf({
           heute={heute}
           laeuft={laeuft}
           meldung={meldung}
-          onSchliessen={() => setOffen(null)}
-          onErfassen={(angaben) => {
-            const l = offen.l;
-            starte(async () => melde(await rueckgabeErfassen({ einzugId: einzug.id, lastschriftId: l.id, ...angaben })));
-          }}
+          setMeldung={setMeldung}
+          onSchliessen={zu}
+          onErfassen={(angaben) => senden(
+            fuer(offen.l), () => rueckgabeErfassen({ einzugId: einzug.id, lastschriftId: offen.l.id, ...angaben }),
+            "Sieh in der Liste nach, ob sie schon auf „Zurückgegeben“ steht",
+          )}
         />
       )}
 
@@ -397,11 +425,11 @@ export function LastschriftLauf({
           l={offen.l}
           laeuft={laeuft}
           meldung={meldung}
-          onSchliessen={() => setOffen(null)}
-          onKlaeren={(folge, weg) => {
-            const id = offen.l.rueckgabe!.id;
-            starte(async () => melde(await rueckgabeAufloesen(id, folge, weg)));
-          }}
+          onSchliessen={zu}
+          onKlaeren={(folge, weg) => senden(
+            fuer(offen.l), () => rueckgabeAufloesen(offen.l.rueckgabe!.id, folge, weg),
+            "Sieh in der Liste nach, ob sie noch „Zur Klärung“ steht",
+          )}
         />
       )}
     </div>
@@ -437,7 +465,7 @@ function GrundBlatt({
   aktion: EinzugAktion;
   eckdaten: string;
   laeuft: boolean;
-  meldung: { ok: boolean; text: string } | null;
+  meldung: Meldung | null;
   onSchliessen: () => void;
   onBestaetigen: (grund: string) => void;
 }) {
@@ -445,7 +473,6 @@ function GrundBlatt({
   const abgelehnt = aktion.rpc === "einzug_abgelehnt";
   return (
     <FensterKnopf titel={aktion.titel} unterzeile={eckdaten} offen onSchliessen={onSchliessen}>
-      {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
       <p className="unterzeile">
         {abgelehnt
           ? "Alle Lastschriften entfallen, die Forderungen sind wieder offen. Niemand bekommt eine Nachricht; ein neuer Einzug kündigt neu an."
@@ -459,8 +486,9 @@ function GrundBlatt({
           </label>
         </div>
       </div>
+      <Rueckmeldung meldung={meldung} />
       <button type="button" className="knopf gefahr block gross" disabled={laeuft} onClick={() => onBestaetigen(grund)}>
-        <KnopfInhalt laedt={laeuft} ladetext="Einen Moment…">{aktion.titel}</KnopfInhalt>
+        <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Einen Moment…">{aktion.titel}</KnopfInhalt>
       </button>
     </FensterKnopf>
   );
@@ -468,12 +496,13 @@ function GrundBlatt({
 
 /** Eine Rückgabe erfassen: Datum, Grund, Bankgebühr und die eine Folge für alle Forderungen. */
 function RueckgabeBlatt({
-  l, heute, laeuft, meldung, onSchliessen, onErfassen,
+  l, heute, laeuft, meldung, setMeldung, onSchliessen, onErfassen,
 }: {
   l: EinzugLastschrift;
   heute: string;
   laeuft: boolean;
-  meldung: { ok: boolean; text: string } | null;
+  meldung: Meldung | null;
+  setMeldung: (meldung: Meldung) => void;
   onSchliessen: () => void;
   onErfassen: (angaben: {
     folge: Folge; datum: string | null; grund: string; bankgebuehrCent: number;
@@ -487,7 +516,6 @@ function RueckgabeBlatt({
   const [weitergeben, setWeitergeben] = useState(false);
   const [sperren, setSperren] = useState(false);
   const [weg, setWeg] = useState<HandWeg>("ueberweisung");
-  const [fehler, setFehler] = useState<string | null>(null);
 
   function erfassen() {
     let cent = 0;
@@ -495,11 +523,9 @@ function RueckgabeBlatt({
       try {
         cent = parseAmountToCents(gebuehr);
       } catch {
-        setFehler("Bitte die Bankgebühr in Euro angeben, etwa 3,50.");
-        return;
+        return setMeldung({ ok: false, text: "Bitte die Bankgebühr in Euro angeben, etwa 3,50." });
       }
     }
-    setFehler(null);
     onErfassen({
       folge, datum: datum || null, grund, bankgebuehrCent: cent,
       gebuehrWeitergeben: weitergeben && cent > 0, mandatSperren: sperren,
@@ -509,8 +535,6 @@ function RueckgabeBlatt({
 
   return (
     <FensterKnopf titel="Rückgabe erfassen" unterzeile={`${l.name} · ${formatCents(l.betrag_cent)}`} offen onSchliessen={onSchliessen}>
-      {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
-      {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
       <p className="unterzeile">
         Die Folge gilt für alle Forderungen der Lastschrift. Den Grund sieht nur die Verwaltung.
       </p>
@@ -554,8 +578,9 @@ function RueckgabeBlatt({
           <span>Mandat sperren</span>
         </label>
       </div>
+      <Rueckmeldung meldung={meldung} />
       <button type="button" className="knopf gefahr block gross" disabled={laeuft} onClick={erfassen}>
-        <KnopfInhalt laedt={laeuft} ladetext="Wird erfasst…">Rückgabe erfassen</KnopfInhalt>
+        <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird erfasst…">Rückgabe erfassen</KnopfInhalt>
       </button>
     </FensterKnopf>
   );
@@ -567,7 +592,7 @@ function KlaerenBlatt({
 }: {
   l: EinzugLastschrift;
   laeuft: boolean;
-  meldung: { ok: boolean; text: string } | null;
+  meldung: Meldung | null;
   onSchliessen: () => void;
   onKlaeren: (folge: Exclude<Folge, "melden">, weg?: HandWeg) => void;
 }) {
@@ -575,7 +600,6 @@ function KlaerenBlatt({
   const [weg, setWeg] = useState<HandWeg>("ueberweisung");
   return (
     <FensterKnopf titel="Rückgabe klären" unterzeile={`${l.name} · ${formatCents(l.betrag_cent)}`} offen onSchliessen={onSchliessen}>
-      {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
       <fieldset className="fz-weiter rot">
         <legend>Was ist herausgekommen?</legend>
         {(["erneut", "bezahlt", "storniert"] as const).map((f) => (
@@ -598,8 +622,9 @@ function KlaerenBlatt({
           </div>
         </div>
       )}
+      <Rueckmeldung meldung={meldung} />
       <button type="button" className="knopf haupt block gross" disabled={laeuft} onClick={() => onKlaeren(folge, folge === "bezahlt" ? weg : undefined)}>
-        <KnopfInhalt laedt={laeuft} ladetext="Einen Moment…">Klärung übernehmen</KnopfInhalt>
+        <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Einen Moment…">Klärung übernehmen</KnopfInhalt>
       </button>
     </FensterKnopf>
   );

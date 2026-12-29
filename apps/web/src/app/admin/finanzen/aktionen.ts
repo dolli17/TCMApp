@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  forderungAkteLesen, formatCents, translateDbError, VERBINDUNGSFEHLER_TEXT,
+  forderungAkteLesen, formatCents, translateDbError,
   type Enums, type ForderungAkte, type Json, type StaffelZeile,
 } from "@tcm/core";
 import type { Ergebnis } from "@/components/Rueckmeldung";
+import { absage } from "@/lib/absage";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 
 export type AktionsErgebnis = Ergebnis;
@@ -36,13 +37,6 @@ export async function finanzenNeuLaden(): Promise<boolean> {
   frisch();
   return true;
 }
-
-/**
- * Ohne Code von Postgres oder PostgREST kam die Absage von unterwegs (502, Zeit abgelaufen): Gebucht sein kann es trotzdem.
- * Ebenso, wenn mit dem Erfolg nicht kommt, was die Datenbank dazu sagt (null).
- */
-const absage = (error: { code?: string; message: string } | null): AktionsErgebnis =>
-  ({ ok: false, meldung: /^(PGRST[1-9]\d\d|(?=.*\d)[0-9A-Z]{5})$/.test(error?.code ?? "") ? translateDbError(error) : VERBINDUNGSFEHLER_TEXT });
 
 function anzahl(n: number, eins: string, mehr: string): string {
   return `${n} ${n === 1 ? eins : mehr}`;
@@ -294,15 +288,16 @@ export async function rueckgabeAufloesen(
   weg?: HandWeg,
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("rueckgabe_aufloesen", {
+  const { error, status } = await supabase.rpc("rueckgabe_aufloesen", {
     p_id: rueckgabeId,
     p_folge: folge,
     p_weg: folge === "bezahlt" ? weg : undefined,
   });
-  if (error) return absage(error);
+  if (status !== 204) return absage(error); // mehr sagt die Datenbank zum Erfolg nicht
   frisch();
   return {
     ok: true,
+    mehr: true,
     meldung:
       folge === "erneut"
         ? "Geklärt. Was von der Lastschrift noch offen ist, lässt sich wieder einziehen."
