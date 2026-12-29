@@ -163,7 +163,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
   }
 
   test("kam gar nichts an, bleiben die Eingaben, und der zweite Versuch nimmt den Fehler mit", async ({ page }) => {
-    const a = antrag("Kim", 9), haken = await hakenHalten(page), { karte, titel, k, nummer } = await oeffnen(page, a);
+    const a = antrag("Kim", 9), haken = await hakenHalten(page), { karte, titel, k, nummer, zeile } = await oeffnen(page, a);
     const aktion = await aktionenHalten(page), neu = `ZZ${Date.now().toString().slice(-6)}`;
     await nummer.fill(neu);
     await k.click();
@@ -173,6 +173,14 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(titel).toHaveText(`${a.name} aufnehmen`);
     await expect(nummer).toHaveValue(neu);
     await expect(k).toBeEnabled();
+    // Nachsehen, wie es die Meldung sagt, und dann noch einmal.
+    const filter = page.getByRole("navigation", { name: "Filter" });
+    await filter.getByRole("link", { name: /^Erledigt/ }).click();
+    await expect(page).toHaveURL(/filter=erledigt/);
+    await expect(zeile(a)).toHaveCount(0);
+    await filter.getByRole("link", { name: /^Offen/ }).click();
+    await expect(titel).toHaveText(`${a.name} aufnehmen`);
+    await nummer.fill(neu);
     await k.click();
     await aktion.antworte();
     await haken.steht();

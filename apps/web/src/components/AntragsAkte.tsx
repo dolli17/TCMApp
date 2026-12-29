@@ -66,13 +66,13 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
   alleArten: Beitragsart[];
 }) {
   const router = useRouter();
-  const wahl = useSearchParams().get("antrag");
+  const wahl = useSearchParams().toString();
   const abschluss = useAbschluss();
   /** Der Antrag, der gerade unterwegs ist. Jeder andere bleibt frei. */
-  const [gesendet, setGesendet] = useState<{ id: string; wahl: string | null } | null>(null);
+  const [gesendet, setGesendet] = useState<{ id: string; wahl: string } | null>(null);
   useStand(neu.antraege);
   // Entschieden fällt der Antrag aus der Liste, und der nächste steht da. Bis der Haken stand, bleibt beides, wie es war,
-  // es sei denn, jemand hat inzwischen selbst einen anderen gewählt.
+  // es sei denn, jemand hat inzwischen selbst einen anderen Antrag oder eine andere Ansicht gewählt.
   const { antraege, akte } = useGehalten(neu, gesendet?.wahl === wahl ? abschluss.meldung : null);
   const index = akte ? antraege.findIndex((a) => a.antrag_id === akte.antrag.id) : -1;
   const link = (id: string) => `/admin/mitglieder/antraege?filter=${filter}&antrag=${id}`;
@@ -98,7 +98,7 @@ export function AntragsAkte({ filter, beitragsarten, alleArten, ...neu }: {
 
   return (
     <div className="antrag-raster">
-      <ul className="liste-gruppe antrag-liste" aria-label="Anträge">
+      <ul key={filter} className="liste-gruppe antrag-liste" aria-label="Anträge">
         {antraege.map((a) => (
           <li key={a.antrag_id}>
             <Link
@@ -155,7 +155,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
   const [spamOffen, setSpamOffen] = useState(false);
   const [aufgenommen, setAufgenommen] = useState<AntragsErgebnis | null>(null);
   useLayoutEffect(() => setMeldung(null), []); // gehört zum vorigen Antrag
-  // Ein Link wartet, bis die Antwort da ist. Was dann nur hier stünde, sähe niemand mehr: Dafür gibt es den Toast.
+  // Ein Link wartet auf die Antwort. Was dann nur in dieser Karte stünde, sähe niemand mehr: Dafür gibt es den Toast.
   const ungesehen = useRef<Meldung | null>(null);
   useEffect(() => { if (!laedt) ungesehen.current = null; }, [laedt]);
   useEffect(() => () => { if (ungesehen.current) toast(ungesehen.current); }, []);
@@ -181,7 +181,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
     abschicken(async () => {
       e = await mitAntwort(aktion(), pruefen);
       const text = `${titel}: ${e.meldung}`;
-      if (e.sofort || e.zurEingabe) ungesehen.current = { ok: e.ok, text };
+      if (e.personId || e.zurEingabe) ungesehen.current = { ok: e.ok, text };
       else if (!e.ok) await neuLaden();
       return { ...e, meldung: text };
     }, () => danach(e), (fehler) => (e.zurEingabe ? setMeldung(fehler) : undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler)));
