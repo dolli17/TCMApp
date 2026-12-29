@@ -240,8 +240,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     In der Verwaltung kommt nach dem Haken der Toast mit der Zahl der Benachrichtigten oder den Gebühren. Ging die Nachricht
     an die Mitglieder nicht oder vielleicht nicht hinaus, bleibt das als Fehler stehen, denn nachholen lässt sie sich nicht.
     Das Formular führt danach zur Veranstaltung, Löschen zur Liste, beides nur, wenn niemand schon selbst weiterging. Ihre
-    Aktionen laden deshalb nicht neu: Knöpfe oder Seite wechselten sonst vor dem Haken. Bis die nächste Seite da ist,
-    bleiben die Knöpfe gesperrt, sonst entstünde eine zweite Veranstaltung.
+    Aktionen laden deshalb nicht neu: Knöpfe oder Seite wechselten sonst vor dem Haken. Geht jemand selbst weg, lädt der
+    neue Stand dann (`useNachladen`), sonst fehlte die Veranstaltung in der Liste. Bis die nächste Seite da ist, bleiben
+    die Knöpfe gesperrt, auch wenn es eine andere ist: Sonst entstünde eine zweite Veranstaltung.
   - Noch mit Toast: Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
@@ -250,7 +251,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   Veranstaltungen und Getränken auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
-    lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
+    lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`). Steht das Formular in der
+    Seite selbst, lädt sie trotzdem gleich, aber nur, wenn die Veranstaltung gerade zu lesen ist (`laden` bei
+    `mitNeuemStand`): Bei einer Störung ersetzte die Fehlerseite sonst das Formular samt Eingaben (`EventAnmeldung`).
   - In den Finanzen, bei Anträgen und Rückmeldungen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über
     eine Aktion. Nicht mit `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Jede Seite
     kennt die Aktion (`Bewegung`): Eine fremde reicht Next nur weiter und lädt dann nichts neu. Kam der neue Stand nicht,

@@ -6,7 +6,7 @@ import {
   eventTagKurz, FORDERUNGSSTAND, formatCents, stundenText, type EventRegistrationStatus, type TeilnehmerZeile,
 } from "@tcm/core";
 import {
-  teilnahmeAbmelden, teilnahmeAendern, teilnahmeBestaetigen, teilnehmerHinzufuegen,
+  teilnahmeAbmelden, teilnahmeAendern, teilnahmeBestaetigen, teilnehmerHinzufuegen, veranstaltungNeuLaden,
 } from "@/app/admin/veranstaltungen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -112,13 +112,15 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
   function hinzufuegen() {
     const m = waehlbar.find((x) => x.name === name.trim());
     if (!m) {
-      nachtrag.setMeldung({ ok: false, text: "Bitte ein Mitglied aus der Liste wählen." });
+      nachtrag.setMeldung({ ok: false, text: mitglieder.some((x) => x.name === name.trim())
+        ? `${anzeigeName(name.trim())} steht schon in der Liste.` : "Bitte ein Mitglied aus der Liste wählen." });
       return;
     }
     nachtrag.abschicken(async () => {
       const e = await mitNeuemStand(
         teilnehmerHinzufuegen({ veranstaltungId, personId: m.id, begleitpersonen: Number(begleitung) || 0, bemerkung }),
         "Steht der Name in der Liste, ist die Anmeldung da. Ein zweiter Versuch meldet niemanden doppelt an.",
+        true, () => veranstaltungNeuLaden(veranstaltungId),
       );
       return { ...e, meldung: `${anzeigeName(m.name)}: ${e.meldung}` };
     }, () => { setMeldung(null); setName(""); setBegleitung("0"); setBemerkung(""); });

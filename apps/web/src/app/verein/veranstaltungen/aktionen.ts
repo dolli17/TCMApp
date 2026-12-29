@@ -6,8 +6,14 @@ import type { Ergebnis } from "@/components/Rueckmeldung";
 import { absage } from "@/lib/absage";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-/** Beim Zurückkehren nur die angezeigte Veranstaltung neu abfragen. */
+/**
+ * Nur die angezeigte Veranstaltung neu abfragen, beim Zurückkehren und nach einem Fehler. Ist sie gerade nicht zu lesen,
+ * wirft es, und die Seite bleibt: Sonst ersetzte der Ladefehler das Formular samt den Eingaben.
+ */
 export async function wartelisteAktualisieren(id: string) {
+  const supabase = await createServerSupabase();
+  const { error, status } = await supabase.rpc("veranstaltungen_fuer_mich").eq("id", id).maybeSingle();
+  if (error || status > 299) throw new Error(error?.message);
   revalidatePath(`/verein/veranstaltungen/${uuidSchema.parse(id)}`);
 }
 
@@ -71,8 +77,8 @@ export async function anmeldungAendern(
 
 export async function abmelden(veranstaltungId: string): Promise<Ergebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("veranstaltung_abmelden", { p_veranstaltung: veranstaltungId });
-  if (error) return absage(error);
+  const { error, status } = await supabase.rpc("veranstaltung_abmelden", { p_veranstaltung: veranstaltungId });
+  if (error || status > 299) return absage(error); // sonst sagt sie zum Erfolg nichts
   frisch(veranstaltungId);
   return { ok: true, meldung: "Du bist abgemeldet." };
 }

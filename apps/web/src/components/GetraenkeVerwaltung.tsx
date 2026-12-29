@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { formatCents, GETRAENKEKATEGORIE, parseAmountToCents, type Database } from "@tcm/core";
 import {
   geplantenPreisEntfernen, getraenkSpeichern, getraenkUmschalten, getraenkeSortieren,
@@ -14,7 +14,7 @@ import { KapselFeld } from "./KapselFeld";
 import { mitAntwort, Rueckmeldung, useMeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { useAbschluss } from "@/lib/abschluss";
-import { neuLaden } from "@/lib/finanzen";
+import { neuLaden, useNachladen } from "@/lib/finanzen";
 
 /**
  * Zeile von getraenke_uebersicht(). Ohne Preis (noch keiner gültig) sind
@@ -103,6 +103,11 @@ function Kartenliste({
 }: { getraenke: GetraenkZeile[]; laeuft: boolean; starte: Starter; melde: Melder }) {
   const [gewaehlt, setGewaehlt] = useState<GetraenkZeile | null>(null);
   const abschluss = useAbschluss("Getränkekarte");
+  function schliessen() {
+    setGewaehlt(null);
+    // Auch nach einem Fehler kann es gespeichert sein. Bis der neue Stand da ist, geht kein Blatt mehr auf.
+    if (abschluss.laeuft || abschluss.meldung) abschluss.starte(neuLaden);
+  }
 
   function verschieben(index: number, richtung: -1 | 1) {
     const neu = [...getraenke];
@@ -152,7 +157,7 @@ function Kartenliste({
 
       {/* Bearbeiten, Reihenfolge und Stilllegen stehen im Blatt (Regel 4) */}
       {gewaehlt && (
-        <FensterKnopf titel={gewaehlt.name} unterzeile="Getränk bearbeiten" offen onSchliessen={() => setGewaehlt(null)}>
+        <FensterKnopf titel={gewaehlt.name} unterzeile="Getränk bearbeiten" offen onSchliessen={schliessen}>
           <GetraenkFormular key={gewaehlt.id} vorhanden={gewaehlt} aendern={{ ...abschluss, onFertig: () => setGewaehlt(null) }} />
           {aktuell && <PreisImBlatt getraenk={aktuell} />}
           <div className="liste-gruppe">
@@ -206,10 +211,8 @@ export function GetraenkFormular({
   const [legtAn, starte] = useTransition();
   const { meldung, laeuft } = aendern ?? { meldung: angelegt, laeuft: legtAn };
   const neu = form.id === null;
-  // Auch nach einem Fehler kann es gespeichert sein. Neu lädt die Karte erst, wenn das Blatt zu ist: Scheiterte das, wären die Eingaben weg.
-  const unklar = useRef(false);
-  unklar.current = laeuft || (!!meldung && !meldung.ok);
-  useEffect(() => () => { if (unklar.current) void neuLaden(); }, []);
+  // Auch nach einem Fehler kann es angelegt sein. Neu lädt die Karte erst, wenn das Blatt zu ist: Scheiterte das, wären die Eingaben weg.
+  useNachladen().current = legtAn || angelegt?.ok === false;
 
   function speichern() {
     const preis = form.preis.trim() === "" ? null : inCents(form.preis);

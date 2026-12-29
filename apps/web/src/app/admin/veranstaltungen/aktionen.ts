@@ -16,6 +16,13 @@ function frisch(id: string) {
   revalidatePath("/konto");
 }
 
+/** Für mitNeuemStand. Ist die Veranstaltung gerade nicht zu lesen, bleibt die Seite, wie sie ist, samt allem Eingetippten. */
+export async function veranstaltungNeuLaden(id: string) {
+  const supabase = await createServerSupabase();
+  const { error, status } = await supabase.rpc("veranstaltungen_uebersicht").eq("id", id).maybeSingle();
+  if (!error && status < 300) frisch(id);
+}
+
 /**
  * Die Mitglieder über die Veröffentlichung benachrichtigen
  * (veranstaltung_ankuendigen). Die Datenbank schreibt genau einmal je
@@ -65,8 +72,8 @@ export async function veranstaltungVeroeffentlichen(
   id: string, benachrichtigen = false,
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("veranstaltung_veroeffentlichen", { p_id: id });
-  if (error) return absage(error);
+  const { error, status } = await supabase.rpc("veranstaltung_veroeffentlichen", { p_id: id });
+  if (error || status > 299) return absage(error);
   const e = await veroeffentlicht(supabase, id, benachrichtigen);
   frisch(id);
   return e;
@@ -99,8 +106,8 @@ export async function veranstaltungAbsagen(id: string): Promise<AktionsErgebnis>
 /** Ohne `frisch`: Die Antwort brächte sonst schon die leere Seite mit, bevor der Haken steht. Neu lädt VeranstaltungsAktionen danach. */
 export async function veranstaltungLoeschen(id: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("veranstaltung_loeschen", { p_id: id });
-  if (error) return absage(error);
+  const { error, status } = await supabase.rpc("veranstaltung_loeschen", { p_id: id });
+  if (error || status > 299) return absage(error);
   return { ok: true, meldung: "Der Entwurf ist gelöscht." };
 }
 

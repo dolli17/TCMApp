@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import type { EventStatus } from "@tcm/core";
 import {
-  veranstaltungAbsagen, veranstaltungLoeschen, veranstaltungVeroeffentlichen,
+  veranstaltungAbsagen, veranstaltungLoeschen, veranstaltungNeuLaden, veranstaltungVeroeffentlichen,
 } from "@/app/admin/veranstaltungen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "./Rueckfrage";
 import { Rueckmeldung, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
 import { weitergegangen } from "@/instrumentation-client";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
-import { mitNeuemStand } from "@/lib/finanzen";
+import { mitNeuemStand, useNachladen } from "@/lib/finanzen";
 
 /**
  * Der Kopf einer Veranstaltung mit seinen Knöpfen: Bearbeiten, Liste exportieren,
@@ -37,14 +37,16 @@ export function VeranstaltungsAktionen({ id, titel, liste, ...neu }: {
   const zu = () => setFrage(null);
 
   const tue = (aktion: () => Promise<Ergebnis>, pruefen: string, sonst?: (fehler: Meldung) => number) => abschicken(async () => {
-    const e = await mitNeuemStand(aktion(), pruefen);
+    const e = await mitNeuemStand(aktion(), pruefen, true, () => veranstaltungNeuLaden(id));
     return { ...e, meldung: `${titel}: ${e.meldung}` };
   }, zu, sonst);
 
   // Gelöscht gibt es diese Seite nicht mehr: Ist die Rückfrage zu, geht es zur Liste, außer jemand ging schon selbst weiter.
   const [geloescht, setGeloescht] = useState<number | null>(null);
+  const nachladen = useNachladen(); // ging er: In der Liste stünde der Entwurf sonst noch
   useEffect(() => {
     if (frage || geloescht !== weitergegangen) return;
+    nachladen.current = false;
     router.push(liste);
     router.refresh();
   }, [frage, geloescht]);
@@ -52,7 +54,7 @@ export function VeranstaltungsAktionen({ id, titel, liste, ...neu }: {
     const vorher = weitergegangen;
     tue(async () => {
       const e = await veranstaltungLoeschen(id);
-      if (e.ok) setGeloescht(vorher);
+      if (e.ok) { nachladen.current = true; setGeloescht(vorher); }
       return e;
     }, "Steht der Entwurf nicht mehr in der Liste, ist er gelöscht.", undToast(zu));
   }

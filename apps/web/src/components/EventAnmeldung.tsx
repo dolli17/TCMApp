@@ -86,17 +86,25 @@ export function EventAnmeldung(neu: {
   const leeren = () => { setBegleitung(0); setBemerkung(""); };
   // Es kam keine Antwort, aber der neue Stand zeigt sie: Dann steht statt der Frage da, was daraus wurde.
   useEffect(() => {
-    if (!meldung?.text.endsWith(dabei ? ANMELDEN_OFFEN : ABMELDEN_OFFEN)) return;
+    if (e.stand === "abgesagt" || !meldung?.text.endsWith(dabei ? ANMELDEN_OFFEN : ABMELDEN_OFFEN)) return;
     if (!dabei) leeren();
     setMeldung({ ok: true, text: `${e.titel}: ${dabei ? e.mein_stand === "wartend" ? "Du stehst auf der Warteliste." : "Du bist angemeldet." : "Du bist abgemeldet."}` });
   }, [meldung, dabei]);
 
   /** Der Grund eines Neins bleibt in der Karte, auch nach der Rückfrage: Sie steht gleich dahinter. */
   const tue = (aktion: () => Promise<Ergebnis>, offen: string, zu: () => void) => abschicken(async () => {
-    const r = await mitNeuemStand(aktion(), offen);
+    const r = await mitNeuemStand(aktion(), offen, true, () => wartelisteAktualisieren(e.id));
     return { ...r, meldung: `${e.titel}: ${r.meldung}` };
   }, zu, (fehler) => { frageZu(); setMeldung(fehler); });
   const fertig = () => setBearbeiten(false), frageZu = () => setAbmeldenFrage(false);
+
+  /** Beginnt mit dem, was gilt: Angemeldet hat man sich vielleicht derweil in der App. */
+  function aendern() {
+    setBegleitung(e.meine_begleitpersonen ?? 0);
+    setBemerkung(e.meine_bemerkung ?? "");
+    setMeldung(null);
+    setBearbeiten(true);
+  }
 
   const gebuehr = eventGebuehrHinweis(e, begleitung);
   const hinweis = meldung && (
@@ -226,7 +234,7 @@ export function EventAnmeldung(neu: {
             ) : (
               <div className="event-knoepfe">
                 {eventAenderbar(e, jetzt) && (
-                  <button type="button" className="knopf" onClick={() => { setMeldung(null); setBearbeiten(true); }} {...gesperrt(laeuft)}>
+                  <button type="button" className="knopf" onClick={aendern} {...gesperrt(laeuft)}>
                     Anmeldung ändern
                   </button>
                 )}
