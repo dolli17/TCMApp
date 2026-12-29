@@ -221,7 +221,7 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
 
   test("kam in einem anderen Fenster etwas dazu, geht nichts hinaus, bis die neue Zahl bestätigt ist", async ({ page }) => {
     await forderung(1250);
-    const { d, ja, tag, auswahl, fragen } = await oeffnen(page);
+    const { fuss, d, ja, tag, auswahl, fragen } = await oeffnen(page);
     await fragen();
     await forderung(700);
     await ja.click();
@@ -229,6 +229,9 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
       `Es ist noch kein Einzug entstanden: Inzwischen sind es ${umfang(1, 1950)} statt ${umfang(1, 1250)}. Sieh dir die Vorschau noch einmal an.`);
     expect([einzuege(), nachrichten("lastschrift_angekuendigt")]).toEqual(["0", "0"]);
     await expect(page.locator(".kachel.gruen small")).toHaveText(euro(1950));
+    // Der Fehler bleibt stehen, darf aber nicht über der neuen Zahl und dem Knopf liegen.
+    const [unten, oben] = await Promise.all([toast(page).boundingBox(), fuss.boundingBox()]);
+    expect(unten!.y + unten!.height).toBeLessThanOrEqual(oben!.y);
     await expect(page.getByLabel("Bezeichnung")).toHaveValue(ZWECK);
     await expect(page.getByLabel("Abbuchungstag")).toHaveValue(tag);
     await expect(auswahl).toBeChecked();
