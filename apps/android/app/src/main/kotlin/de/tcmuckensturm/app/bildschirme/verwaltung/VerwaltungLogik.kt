@@ -168,16 +168,12 @@ object VerwaltungLogik {
 
     // ---- Web --------------------------------------------------------------------
 
-    /** Admins in die ganze Verwaltung, der Platzwart gleich zu den Plaetzen. */
-    fun webPfad(admin: Boolean): String = if (admin) "/admin" else "/admin/plaetze"
-
-    fun webTitel(admin: Boolean): String = if (admin) "Weitere Verwaltung am PC" else "Plätze & Serien am PC"
-
-    fun webText(admin: Boolean): String =
-        if (admin) {
-            "Mitglieder, Kasse, Getränke, Plätze und Buchungsregeln pflegst du in der Verwaltung im Web."
+    /** Hier gibt es nur Plaetze und Serien. Der Platzwart verwaltet auch im Web weder Mitglieder noch Finanzen. */
+    fun webHinweis(volleRechte: Boolean): String =
+        if (volleRechte) {
+            "Mitglieder, Finanzen und alles Weitere verwaltest du im Web am Rechner."
         } else {
-            "Sperren und Serien pflegst du bequemer in der Verwaltung im Web."
+            "Alles Weitere zu den Plätzen verwaltest du im Web am Rechner."
         }
 
     // ---- Einstellungen ----------------------------------------------------------

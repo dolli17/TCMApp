@@ -202,23 +202,6 @@ class PlatzdatenServerTest : ServerTest() {
     }
 
     @Test
-    fun umsetzen() = runBlocking {
-        server.rpc("buchung_umsetzen", Antwort.LEER)
-        assertEquals(PlatzErgebnis(true, "Die Buchung ist umgesetzt."), daten.setzeUm("b1", "c2", "2026-10-29", 10 * 60, " Turnier "))
-        // Im Sommer zwei Stunden vor UTC: der Beginn ist ein Zeitpunkt in Berlin, nie in der Zone des Geraets.
-        daten.setzeUm("b1", "c2", "2026-07-04", 18 * 60 + 30, null)
-        assertEquals(
-            listOf(
-                """{"p_beginn":"2026-10-29T09:00:00.000Z","p_grund":"Turnier","p_id":"b1","p_platz":"c2"}""",
-                """{"p_beginn":"2026-07-04T16:30:00.000Z","p_id":"b1","p_platz":"c2"}""",
-            ),
-            server.rpcs("buchung_umsetzen").map { it.parameter },
-        )
-        server.rpc("buchung_umsetzen", VERBOTEN)
-        assertEquals(nein(KEIN_RECHT, "Die Buchung ist umgesetzt."), daten.setzeUm("b1", "c2", "2026-10-29", 600, null))
-    }
-
-    @Test
     fun sperren() = runBlocking {
         server.rpc("sperrung_anlegen", """[{"angelegt":1,"verdraengt":0}]""")
         assertEquals(PlatzErgebnis(true, "Gesperrt."), daten.sperre("c1", zehnUhr, elfUhr, "sperre", " Platzpflege ", verdraengen = false))
@@ -281,7 +264,6 @@ class PlatzdatenServerTest : ServerTest() {
             "aufheben" to { daten.hebeSperreAuf("b1") },
             "mitspielen" to { daten.spieleMit("b1") },
             "suche" to { daten.sucheMitspieler("b1", true, offen, false) },
-            "umsetzen" to { daten.setzeUm("b1", "c2", "2026-10-29", 600, null) },
             "sperren" to { daten.sperre("c1", zehnUhr, elfUhr, "sperre", "", false) },
             "sperre aendern" to { daten.aendereSperre("b1", listOf("c1"), zehnUhr, elfUhr, "sperre", "", false) },
         )

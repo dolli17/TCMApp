@@ -17,6 +17,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.zuerstNachsehen
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
@@ -33,15 +34,6 @@ import kotlinx.coroutines.launch
 enum class VerwaltungAnsicht(val label: String) {
     PLAETZE("Plätze"),
     SERIEN("Serien"),
-
-    /** Nur mit vollen Rechten (TCM-134). */
-    MITGLIEDER("Mitglieder"),
-    ;
-
-    companion object {
-        /** Die Segmente, die jemand sieht: "Mitglieder" nur mit vollen Rechten. */
-        fun fuer(volleRechte: Boolean): List<VerwaltungAnsicht> = if (volleRechte) entries else listOf(PLAETZE, SERIEN)
-    }
 }
 
 sealed interface VerwaltungBlatt {
@@ -81,7 +73,7 @@ class VerwaltungModell(
     var meldung by mutableStateOf<PlatzErgebnis?>(null)
         private set
 
-    /** null, solange ich() nicht geantwortet hat - dann fehlen Avatar und Web-Hinweis. */
+    /** null, solange ich() nicht geantwortet hat - dann fehlt der Hinweis aufs Web. */
     var ich by mutableStateOf<Ich?>(null)
         private set
 
@@ -142,7 +134,7 @@ class VerwaltungModell(
 
     /**
      * Fragt ich() neu. Ein Fehler laesst das bekannte ich stehen (sonst
-     * verschwaende das Segment "Mitglieder" bei jedem Funkloch); nur eine
+     * verschwaende der Hinweis aufs Web bei jedem Funkloch); nur eine
      * Ablehnung (42501) nimmt es weg.
      */
     suspend fun ladeIch() {
@@ -153,13 +145,6 @@ class VerwaltungModell(
         } catch (e: Exception) {
             if (Meldung.aus(e).code == "42501") ich = null
         }
-        // Ohne volle Rechte gibt es das Segment nicht mehr.
-        if (ansicht == VerwaltungAnsicht.MITGLIEDER && ich?.volleRechte != true) ansicht = VerwaltungAnsicht.PLAETZE
-    }
-
-    /** Nur die Rechte neu fragen (Ziehen im Segment "Mitglieder"). */
-    fun ichNeu() {
-        scope.launch { ladeIch() }
     }
 
     /** Ziehen oder "Erneut versuchen": auch die Rechte neu fragen. */
@@ -187,7 +172,7 @@ class VerwaltungModell(
         }
         return when {
             e.ok -> Knopfstand.Geschafft(e.meldung)
-            e.ohneAntwort -> Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.ohneAntwort(vielleicht), ohneAntwort = true))
+            e.ohneAntwort -> Knopfstand.Gescheitert(zuerstNachsehen(vielleicht))
             e.kollisionen != null -> {
                 kollision(e.kollisionen)
                 Knopfstand.Ruhe

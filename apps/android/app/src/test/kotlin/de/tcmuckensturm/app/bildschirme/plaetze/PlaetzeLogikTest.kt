@@ -252,8 +252,6 @@ class PlaetzeLogikTest {
         val v = Verwalten(b, darfPlaetze = false, jetzt = jetzt)
         assertTrue(v.darfVerwalten)
         assertFalse(v.kannMitspielen)
-        assertFalse(v.kannUmsetzen)
-        assertFalse(v.grundNoetig)
         assertEquals("Einzel · gebucht von dir", v.untertitel)
         assertEquals("Buchung stornieren", v.stornoText(bestaetigen = false))
         assertEquals("Wirklich stornieren", v.stornoText(bestaetigen = true))
@@ -276,8 +274,10 @@ class PlaetzeLogikTest {
         assertTrue(d.kannAustragen)
         assertEquals("Mich austragen", d.stornoText(bestaetigen = false))
         assertEquals("Austragen und stornieren", d.stornoText(bestaetigen = true))
-        // Mit Platzrechten storniert man die Buchung, statt sich auszutragen.
-        assertFalse(Verwalten(dabei, darfPlaetze = true, jetzt = jetzt).kannAustragen)
+        // Auch mit Platzrechten traegt man sich aus, statt die fremde Buchung zu stornieren.
+        val p = Verwalten(dabei, darfPlaetze = true, jetzt = jetzt)
+        assertTrue(p.kannAustragen)
+        assertFalse(p.darfVerwalten)
     }
 
     /** TCM-120: tagesplan verbirgt Bucher und Spieler - "Gebucht" statt eines Namens, keine Aktionen. */
@@ -292,7 +292,6 @@ class PlaetzeLogikTest {
         assertTrue(v.namenVerborgen)
         assertFalse(v.darfVerwalten)
         assertFalse(v.kannMitspielen)
-        assertFalse(v.kannUmsetzen)
         assertEquals("Einzel · gebucht", v.untertitel)
         assertNull(Verwalten.suchtText(b))
 
@@ -312,17 +311,14 @@ class PlaetzeLogikTest {
 
     @Test
     fun platzrechte() {
+        // Fremde Buchungen verwaltet man im Web, vor und nach Spielbeginn.
         val fremd = belegung("bucher_name" to "Eva Muster", "art_name" to "Einzel")
-        val v = Verwalten(fremd, darfPlaetze = true, jetzt = jetzt)
-        assertTrue(v.darfVerwalten)
-        assertTrue(v.kannUmsetzen)
-        assertTrue(v.grundNoetig)
+        for (um in listOf(jetzt, Zeit.datum("2026-10-29T16:30:00Z")!!)) assertFalse(Verwalten(fremd, darfPlaetze = true, jetzt = um).darfVerwalten)
 
         val s = Verwalten(belegung("sorte" to "sperrung", "art_name" to "Platzpflege", "titel" to "Regen"), true, jetzt)
         assertTrue(s.nurStorno)
+        assertTrue(s.darfVerwalten)
         assertTrue(s.kannSperreAendern)
-        assertFalse(s.kannUmsetzen)
-        assertFalse(s.grundNoetig)
         assertFalse(s.grundFeld)
         assertEquals("Gesperrt · Platzpflege", s.untertitel)
         assertEquals("Sperrung aufheben", s.stornoText(bestaetigen = false))
@@ -331,21 +327,26 @@ class PlaetzeLogikTest {
         val training = belegung("sorte" to "sperrung", "serie_id" to "s1", "titel" to "Training", "art_name" to "Training")
         val t = Verwalten(training, darfPlaetze = true, jetzt = jetzt)
         assertTrue(t.serientermin)
+        assertTrue(t.darfVerwalten)
         assertFalse(t.kannSperreAendern)
         assertTrue(t.grundFeld)
         assertEquals("Training · Serientermin", t.untertitel)
         assertEquals("Fällt diese Woche aus", t.stornoText(bestaetigen = false))
         assertEquals("Termin wirklich absagen", t.stornoText(bestaetigen = true))
+        assertFalse(Verwalten(training, darfPlaetze = false, jetzt = jetzt).darfVerwalten)
     }
 
     @Test
     fun nachBeginn() {
-        // Laeuft seit 14:30 Berlin: der Bucher darf nichts mehr, Platzrechte schon.
+        // Laeuft seit 14:30 Berlin: An der Buchung geht nichts mehr, auch nicht mit Platzrechten.
         val b = belegung("ist_eigene" to true, "beginn" to "2026-10-29T13:30:00Z", "ende" to "2026-10-29T14:30:00Z")
         assertFalse(Verwalten(b, darfPlaetze = false, jetzt = jetzt).darfVerwalten)
         assertTrue(Verwalten(b, darfPlaetze = false, jetzt = jetzt).laeuftSchon)
-        assertTrue(Verwalten(b, darfPlaetze = true, jetzt = jetzt).darfVerwalten)
-        assertTrue(Verwalten(b, darfPlaetze = true, jetzt = jetzt).kannUmsetzen)
+        assertFalse(Verwalten(b, darfPlaetze = true, jetzt = jetzt).darfVerwalten)
+        // Eine laufende Sperrung schon.
+        val sperre = belegung("sorte" to "sperrung", "beginn" to "2026-10-29T13:30:00Z", "ende" to "2026-10-29T14:30:00Z")
+        assertTrue(Verwalten(sperre, darfPlaetze = true, jetzt = jetzt).darfVerwalten)
+        assertTrue(Verwalten(sperre, darfPlaetze = true, jetzt = jetzt).kannSperreAendern)
         // Austragen geht nur bis Spielbeginn.
         val dabei = belegung("bin_dabei" to true, "beginn" to "2026-10-29T13:30:00Z", "ende" to "2026-10-29T14:30:00Z")
         assertFalse(Verwalten(dabei, darfPlaetze = false, jetzt = jetzt).kannAustragen)

@@ -148,8 +148,6 @@ interface PlatzQuelle {
     /** Suche an/aus; bei an gilt `filter` (auch zum Aendern eines bestehenden Filters). */
     suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean): PlatzErgebnis
 
-    suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?): PlatzErgebnis
-
     suspend fun sperre(
         platzId: String,
         von: Instant,
@@ -335,19 +333,6 @@ class Platzdaten(private val client: SupabaseClient, private val start: Startdat
         )
 
     // ---- Platzrechte ----------------------------------------------------------------
-
-    /** Auf einen anderen Platz, Tag oder Beginn (buchung_umsetzen), nur mit Platzrechten. */
-    override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) =
-        schreibe(
-            "Die Buchung ist umgesetzt.",
-            "buchung_umsetzen",
-            buildJsonObject {
-                put("p_id", belegungId)
-                put("p_platz", platzId)
-                put("p_beginn", Zeit.iso(Zeit.berlinTime(tag, minute)))
-                Platzplan.nichtLeer(grund)?.let { put("p_grund", it) }
-            },
-        )
 
     private fun sperrParameter(
         belegungId: String?,

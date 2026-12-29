@@ -4,8 +4,8 @@
  * Portierung aus packages/core/src: courtStatus.ts (courtStatusAt),
  * freeSlots.ts (freeSlotsOfDay, freeGaps, startInGap, occupancyLabel),
  * home.ts (blockingLabel, namenVerborgen) und booking.ts (bookingActions, checkPlayers,
- * missingPlayers, otherPlayersLabel, umsetzZiele), wie Kern/Platzplan.swift
- * der iOS-App. Gerechnet wird in Europe/Berlin (Zeit). Gepruefte Faelle:
+ * missingPlayers, otherPlayersLabel), wie Kern/Platzplan.swift der iOS-App.
+ * Gerechnet wird in Europe/Berlin (Zeit). Gepruefte Faelle:
  * packages/core/golden/<funktion>.json (PlatzplanGoldenTest).
  *
  * Wie ueberall gilt: Durchgesetzt werden die Regeln nur in den RPCs. Die App
@@ -16,7 +16,6 @@ package de.tcmuckensturm.kern
 
 import java.time.Duration
 import java.time.Instant
-import kotlin.math.ceil
 import kotlin.math.floor
 
 /** Eine Belegung mit allem, was Status und Beschriftung brauchen (CourtSlot). */
@@ -27,11 +26,6 @@ interface PlanSlot : BelegterSlot, Belegungsmerkmale {
 
     /** null, wenn tagesplan den Bucher verbirgt (TCM-120, namenVerborgen). */
     val bucherId: String?
-}
-
-/** Eine Belegung mit Kennung - fuers Umsetzen (UmsetzBuchung). */
-interface BuchungsSlot : BelegterSlot {
-    val belegungId: String
 }
 
 /** `wert` wie in TypeScript (CourtStatusKind). */
@@ -115,12 +109,6 @@ data class BookingTypeInfo(
     val minPlayers: Int,
     val maxPlayers: Int,
     val requiresPartner: Boolean,
-)
-
-data class UmsetzZiel(
-    val courtId: String,
-    /** Startzeit in Minuten seit Mitternacht (Berlin) */
-    val minute: Int,
 )
 
 /** Beginn und Ende einer Sperrung in Minuten des Tages, an dem sie beginnt. */
@@ -430,58 +418,6 @@ object Platzplan {
         }
         if (gesamt > type.maxPlayers) return "„${type.name}“ erlaubt höchstens ${type.maxPlayers} Spieler."
         return null
-    }
-
-    /**
-     * Wohin laesst sich eine Buchung umsetzen? Dieselbe Frei-Regel wie
-     * canStartAt, ohne die Buchung selbst; die Dauer bleibt. Eine laufende
-     * Buchung wechselt nur den Platz, eine vergangene hat keine Ziele. Den
-     * Buchungsvorlauf gibt es beim Umsetzen nicht.
-     */
-    fun umsetzZiele(
-        booking: BuchungsSlot,
-        day: String,
-        courtIds: List<String>,
-        openingMinutes: Int,
-        closingMinutes: Int,
-        slotMinutes: Int,
-        occupied: List<BuchungsSlot>,
-        now: Instant = Instant.now(),
-    ): List<UmsetzZiel> {
-        val beginn = Zeit.datum(booking.beginn) ?: return emptyList()
-        val ende = Zeit.datum(booking.ende) ?: return emptyList()
-        if (ende <= now) return emptyList()
-
-        val dauer = jsRound(Duration.between(beginn, ende).toMillis() / 60_000.0)
-        val andere = occupied.filter { it.belegungId != booking.belegungId }
-        val out = mutableListOf<UmsetzZiel>()
-
-        if (beginn <= now) {
-            if (day != Zeit.berlinDay(beginn)) return emptyList()
-            val minute = Zeit.minutesOf(booking.beginn)
-            for (courtId in courtIds) {
-                if (courtId == booking.platzId) continue
-                // Die Zeit steht schon fest: nur ob der Platz frei ist.
-                val frei = Belegung.canStartAt(day, courtId, minute, dauer, Int.MAX_VALUE / 2, andere, now = beginn)
-                if (frei) out += UmsetzZiel(courtId, minute)
-            }
-            return out
-        }
-
-        // Das Raster zaehlt wie in der Datenbank ab Mitternacht, nicht ab Oeffnung.
-        val erste = ceil(openingMinutes.toDouble() / slotMinutes).toInt() * slotMinutes
-        for (courtId in courtIds) {
-            var minute = erste
-            while (minute + dauer <= closingMinutes) {
-                val dortSchon = courtId == booking.platzId && Zeit.berlinTime(day, minute) == beginn
-                if (!dortSchon) {
-                    val frei = Belegung.canStartAt(day, courtId, minute, dauer, closingMinutes, andere, now = now)
-                    if (frei) out += UmsetzZiel(courtId, minute)
-                }
-                minute += slotMinutes
-            }
-        }
-        return out
     }
 
     // ---- apps/mobile/src/lib/plan.ts ------------------------------------------

@@ -209,14 +209,6 @@ object Symbol {
         }
     }
 
-    /** arrow.left.arrow.right */
-    val tauschen: ImageVector by lazy {
-        linie("Tauschen") {
-            moveTo(4f, 8f); lineTo(20f, 8f); moveTo(16.5f, 4.5f); lineTo(20f, 8f); lineTo(16.5f, 11.5f)
-            moveTo(20f, 16f); lineTo(4f, 16f); moveTo(7.5f, 12.5f); lineTo(4f, 16f); lineTo(7.5f, 19.5f)
-        }
-    }
-
     /** repeat */
     val wiederholen: ImageVector by lazy {
         linie("Wiederholen") {

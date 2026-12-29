@@ -132,7 +132,7 @@ fun VerwaltungBlattInhalt(m: VerwaltungModell, offen: VerwaltungBlatt, blatt: Bl
  * selbst zeigt. Mit Aenderungen fragt ✕ erst nach.
  */
 @Composable
-internal fun FormBlatt(
+private fun FormBlatt(
     titel: String,
     blatt: Blatt,
     geaendert: Boolean,
@@ -140,14 +140,12 @@ internal fun FormBlatt(
     knopfGesperrt: Boolean,
     speichern: () -> Unit,
     fussHinweis: String? = null,
-    /** Auch die Zurueck-Taste fragt nach; gehoert zu [BlattFenster] mit `schuetzt`. */
-    auchTaste: Boolean = true,
     /** Zeigt gerade ein anderer Knopf im Blatt dessen Vorgang, bekommt der untere einen eigenen, der ruht. */
     vorgang: Knopfvorgang = blatt.vorgang,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
-    BlattSchutz(blatt, geaendert, auchTaste = auchTaste)
+    BlattSchutz(blatt, geaendert, auchTaste = false)
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding().navigationBarsPadding()) {
         // Das Kreuz schliesst nicht, solange gesendet wird: Die Antwort gehoert zu diesem Blatt.
         ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", gesperrt = blatt.laeuft, aktion = blatt::zurueck, zeilen = 2)
@@ -189,31 +187,14 @@ internal fun FormBlatt(
  * neue ist noch nicht da.
  */
 @Composable
-internal fun BlattOhneStand(titel: String, knopf: String, blatt: Blatt, fehler: String?, laeuft: Boolean, erneut: () -> Unit) =
+private fun BlattOhneStand(titel: String, knopf: String, blatt: Blatt, fehler: String?, laeuft: Boolean, erneut: () -> Unit) =
     FormBlatt(titel, blatt, geaendert = false, knopf = knopf, knopfGesperrt = true, speichern = {}) {
         if (fehler != null) FehlerKarte(fehler, laeuft, erneut) else Ladekreis()
     }
 
-/** Etwas im Formular liess sich nicht laden. */
-@Composable
-internal fun BlattFehler(text: String) {
-    val f = TcmTheme.farben
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(f.red.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-            .padding(14.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
-        Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.redInk)
-    }
-}
-
 /** Ueberschrift eines Abschnitts im Blatt, rechts optional ein blauer Verweis. */
 @Composable
-internal fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: String? = null, aktion: (() -> Unit)? = null) {
+private fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: String? = null, aktion: (() -> Unit)? = null) {
     val f = TcmTheme.farben
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(titel, style = Entwurf.schrift(21.sp, FontWeight.Bold, (-0.3).sp), color = f.ink, modifier = Modifier.weight(1f).semantics { heading() })
@@ -234,7 +215,7 @@ internal fun AbschnittTitel(titel: String, verweis: String? = null, verweisName:
 
 /** Grauer Satz unter einem Abschnitt. */
 @Composable
-internal fun BlattNotiz(text: String) {
+private fun BlattNotiz(text: String) {
     Text(text, style = Entwurf.schrift(14.sp), color = TcmTheme.farben.ink2)
 }
 
@@ -351,7 +332,6 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blatt: Bl
         knopf = VerwaltungLogik.sperrenKnopf(plaetze.filter { it.id in gewaehlt }.map { VerwaltungLogik.platzChip(it.kurzname) }),
         knopfGesperrt = gewaehlt.isEmpty() || tag.isBlank(),
         speichern = { absenden(verdraengen = false) },
-        auchTaste = false,
     ) {
         AbschnittTitel(
             "Plätze",
@@ -456,7 +436,6 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
             }
         },
         fussHinweis = if (v == null) "Erst die Vorschau zeigt, was im Weg liegt." else null,
-        auchTaste = false,
     ) {
         RahmenFeld("Titel", form.title, setze { form.copy(title = it) }, hinweis = "z. B. Jugendtraining", stil = FeldStil.GRAU)
         AbschnittTitel("Art")
@@ -587,7 +566,6 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         knopf = "Änderung speichern",
         knopfGesperrt = (!geaendert && unbeantwortet.isEmpty()) || titel.isBlank() || vielleichtZuEnde,
         speichern = { speichern(verdraengen = false) },
-        auchTaste = false,
         vorgang = if (beendet) ruht else v,
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {

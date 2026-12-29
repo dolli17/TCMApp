@@ -2,9 +2,11 @@ package de.tcmuckensturm.app
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.core.os.bundleOf
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,6 +15,7 @@ import de.tcmuckensturm.app.push.PushZiel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +77,25 @@ class HauptActivityTest {
         activity.newIntent(absicht { putExtra("ziel", "/konto") })
         assertEquals(PushZiel.Tab(de.tcmuckensturm.app.navigation.HauptTab.KONTO), app.push.offenesZiel.value)
         activity.pause().stop().destroy()
+    }
+
+    /**
+     * Nach einem Update zeigt der gemerkte Stand vielleicht auf Bildschirme, die es nicht mehr gibt.
+     * Staende von frueher nennen keine Version.
+     */
+    @Test
+    fun gemerkterStandGiltNurInDerselbenVersion() {
+        val stand = Bundle()
+        Robolectric.buildActivity(HauptActivity::class.java, absicht()).setup()
+            .also { a -> a.get().savedStateRegistry.registerSavedStateProvider("probe") { bundleOf("da" to true) } }
+            .pause().stop().saveInstanceState(stand).destroy()
+        fun geblieben(aendern: Bundle.() -> Unit = {}): Boolean {
+            val activity = Robolectric.buildActivity(HauptActivity::class.java, absicht()).create(Bundle(stand).apply(aendern))
+            return (activity.get().savedStateRegistry.consumeRestoredStateForKey("probe") != null).also { activity.destroy() }
+        }
+        assertTrue("nach einer Drehung bleibt er", geblieben())
+        assertFalse("nach einem Update nicht", geblieben { putInt(STAND_VERSION, BuildConfig.VERSION_CODE + 1) })
+        assertFalse("ohne Angabe auch nicht", geblieben { remove(STAND_VERSION) })
     }
 
     /** Ohne Sitzung fuehrt ein Link mit dem eigenen Schema nirgendwohin - und stuerzt nicht ab. */

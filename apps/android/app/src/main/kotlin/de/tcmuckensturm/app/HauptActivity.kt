@@ -23,10 +23,15 @@ import de.tcmuckensturm.app.start.StartAnsicht
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.widgets.WidgetLink
 
+/** Unter diesem Namen steht im gemerkten Stand, welche Version ihn geschrieben hat. */
+internal const val STAND_VERSION = "tcm.version"
+
 class HauptActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
+        // Nach einem Update beginnt die App vorn: Der gemerkte Stand kann auf Bildschirme
+        // zeigen, die es nicht mehr gibt, und daran stuerzt die Navigation ab.
+        super.onCreate(savedInstanceState?.takeIf { it.getInt(STAND_VERSION) == BuildConfig.VERSION_CODE })
         val app = TcmApp.aus(this)
         val sitzung = app.sitzung
         sitzung?.starten()
@@ -43,6 +48,11 @@ class HauptActivity : ComponentActivity() {
                 TcmTheme { KonfigurationFehlt(app.konfiguration.exceptionOrNull()) }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STAND_VERSION, BuildConfig.VERSION_CODE)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -263,7 +263,7 @@ fun AbschnittKopf(
 
 /** Blauer Verweis rechts in einem Kopf ("Alle anzeigen"). */
 @Composable
-fun Verweis(text: String, bedienName: String? = null, aktion: () -> Unit) {
+fun Verweis(text: String, aktion: () -> Unit) {
     Text(
         text,
         style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
@@ -271,7 +271,6 @@ fun Verweis(text: String, bedienName: String? = null, aktion: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = aktion)
-            .semantics { if (bedienName != null) contentDescription = bedienName }
             .padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }
@@ -392,25 +391,19 @@ fun SymbolZeile(
 
 // ---- Pillen ---------------------------------------------------------------------
 
-enum class PillenTon { GRUEN, ROT, BLAU, GRAU, GOLD }
+enum class PillenTon { GRUEN, GRAU }
 
-/** Kleine runde Marke: frei gruen, rot, blau, grau, gold. */
+/** Kleine runde Marke: gruen oder grau. */
 @Composable
 fun Pille(text: String, ton: PillenTon = PillenTon.GRAU, punkt: Boolean = false, modifier: Modifier = Modifier) {
     val f = TcmTheme.farben
     val vorne = when (ton) {
         PillenTon.GRUEN -> f.greenInk
-        PillenTon.ROT -> f.redInk
-        PillenTon.BLAU -> f.blueInk
         PillenTon.GRAU -> f.ink2
-        PillenTon.GOLD -> f.onGold
     }
     val hinten = when (ton) {
         PillenTon.GRUEN -> f.green.copy(alpha = 0.14f)
-        PillenTon.ROT -> f.red.copy(alpha = 0.12f)
-        PillenTon.BLAU -> f.blueSoft
         PillenTon.GRAU -> f.chip
-        PillenTon.GOLD -> f.gold
     }
     Row(
         modifier
@@ -447,8 +440,6 @@ fun RahmenFeld(
     gesperrt: Boolean = false,
     fehler: String? = null,
     tastatur: KeyboardOptions = KeyboardOptions.Default,
-    /** Was TalkBack als Namen liest, wenn er vom Etikett abweicht. */
-    bedienName: String = label,
     /** Fuer Autofill (Name, Telefon, neues Passwort). */
     inhaltsTyp: ContentType? = null,
     /** So viele Zeilen ist das Feld mindestens und hoechstens hoch; danach scrollt es. */
@@ -461,7 +452,6 @@ fun RahmenFeld(
         name = label,
         leer = wert.isEmpty(),
         modifier = modifier,
-        bedienName = bedienName,
         inhaltsTyp = inhaltsTyp,
         flaeche = if (gesperrt || grau) f.chip else f.surf,
         rand = if (gesperrt || grau) null else f.rahmen,

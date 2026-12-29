@@ -415,20 +415,6 @@ class PlaetzeBildschirmfotoTest {
     }
 
     @Test
-    fun umsetzenHell() = modell(platzrechte = true).let { m ->
-        fotoNach("plaetze-umsetzen-hell", dunkel = false, { Blatt(m, eigene) }) {
-            compose.onNodeWithText("Umsetzen").performScrollTo().performClick()
-        }
-    }
-
-    @Test
-    fun umsetzenDunkel() = modell(platzrechte = true).let { m ->
-        fotoNach("plaetze-umsetzen-dunkel", dunkel = true, { Blatt(m, eigene) }) {
-            compose.onNodeWithText("Umsetzen").performScrollTo().performClick()
-        }
-    }
-
-    @Test
     fun sperrungBearbeiten() = modell(platzrechte = true).let { m ->
         fotoNach("plaetze-sperrung-bearbeiten", dunkel = false, { Blatt(m, Fenster.Bestehend(PlatzAttrappe.SPERRE, "Platz 3", PlatzAttrappe.TAG)) }) {
             compose.onNodeWithText("Sperrung bearbeiten").performClick()

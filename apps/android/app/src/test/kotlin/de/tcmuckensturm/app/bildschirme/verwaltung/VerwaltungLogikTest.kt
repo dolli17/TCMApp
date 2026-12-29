@@ -7,7 +7,6 @@ import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.daten.VerwalteterPlatz
-import de.tcmuckensturm.app.start.Umgebung
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -50,22 +49,11 @@ class VerwaltungLogikTest {
         assertFalse(VerwaltungLogik.sichtbar(null))
     }
 
+    /** Der Platzwart verwaltet auch im Web weder Mitglieder noch Finanzen. */
     @Test
-    fun webLinkJeNachRechten() {
-        assertEquals("/admin", VerwaltungLogik.webPfad(admin = true))
-        assertEquals("/admin/plaetze", VerwaltungLogik.webPfad(admin = false))
-        assertEquals("Plätze & Serien am PC", VerwaltungLogik.webTitel(admin = false))
-        assertEquals("Weitere Verwaltung am PC", VerwaltungLogik.webTitel(admin = true))
-        assertTrue(VerwaltungLogik.webText(admin = true).startsWith("Mitglieder, Kasse"))
-    }
-
-    @Test
-    fun webLinkAusDerUmgebung() {
-        val u = Umgebung.aus("https://x.supabase.co", "k", "https://tcm.example/", "")
-        assertEquals("https://tcm.example/admin/plaetze", u.webLink(VerwaltungLogik.webPfad(admin = false)))
-        assertEquals("https://tcm.example/admin", u.webLink(VerwaltungLogik.webPfad(admin = true)))
-        // Lokal ohne Webadresse: kein Link, nur der Satz.
-        assertNull(Umgebung.aus("https://x.supabase.co", "k", "", "").webLink("/admin"))
+    fun webHinweisJeNachRechten() {
+        assertEquals("Mitglieder, Finanzen und alles Weitere verwaltest du im Web am Rechner.", VerwaltungLogik.webHinweis(volleRechte = true))
+        assertEquals("Alles Weitere zu den Plätzen verwaltest du im Web am Rechner.", VerwaltungLogik.webHinweis(volleRechte = false))
     }
 
     // ---- normZeit -----------------------------------------------------------------------

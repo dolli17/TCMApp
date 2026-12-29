@@ -1,10 +1,10 @@
 /*
  * Tab Plätze: Navigationsgraph und Einstieg
  *
- * Ein Ziel: der Belegungsplan (PlaetzeBildschirm). Buchen, Verwalten,
- * Sperren und Umsetzen laufen im Bottom Sheet darueber (Buchungsblatt), wie
- * in der iOS-App (Bildschirme/Plaetze/). Andere Tabs fasst dieser Graph nicht
- * an; Spruenge dorthin gehen ueber LocalZuTab.
+ * Ein Ziel: der Belegungsplan (PlaetzeBildschirm). Buchen, Verwalten und
+ * Sperren laufen im Bottom Sheet darueber (Buchungsblatt), wie in der
+ * iOS-App (Bildschirme/Plaetze/). Andere Tabs fasst dieser Graph nicht an;
+ * Spruenge dorthin gehen ueber LocalZuTab.
  */
 
 package de.tcmuckensturm.app.bildschirme.plaetze

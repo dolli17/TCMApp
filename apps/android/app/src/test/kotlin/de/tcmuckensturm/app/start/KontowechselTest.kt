@@ -74,9 +74,9 @@ class KontowechselTest {
 
     private val angemeldet get() = test.client.auth.currentUserOrNull()?.email
 
-    private fun alsA(rechte: String = "", onboarding: Boolean = false) {
+    private fun alsA(onboarding: Boolean = false) {
         test.sonstLeer()
-        test.anmeldungGelingt("""{"zugang":true,"mitglied":false,"onboarding_offen":$onboarding,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}$rechte}""")
+        test.anmeldungGelingt("""{"zugang":true,"mitglied":false,"onboarding_offen":$onboarding,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         server.auth("verify") { Antwort.sitzung("zugang-b", "erika@tcm.local", "22222222-2222-4333-8444-555555555555") }
         compose.runOnUiThread { compose.activity.setContent { StartAnsicht(test.sitzung) } }
         compose.bisText("Willkommen zurück auf dem Platz.")
@@ -149,33 +149,6 @@ class KontowechselTest {
         bUebernimmt()
         antwortAnA()
         assertEquals(listOf("Bearer at-1"), zugaenge("mandat_erteilen"))
-    }
-
-    /** Auch vor einer neuen Fassung sieht die App erst nach. */
-    @Test
-    fun dieNeueFassungGehtNichtAnDasNaechsteKonto() {
-        var bereit = false
-        server.rpc("rechtstexte_uebersicht") {
-            if (bereit) haengt()
-            Antwort(200, """[{"id":"r1","code":"satzung","fassung":2,"titel":"Satzung","gilt_fuer":"mitglieder","aktiv":true,"text_md":"x","gueltig_ab":"2026-10-01","zustimmungen":3,"aenderbar":false}]""")
-        }
-        alsA(""","rollen":["vorstand"],"volle_rechte":true""")
-        tab("Verwaltung")
-        tippe("Mitglieder")
-        tippe("Rechtstexte")
-        compose.bis("Neue Fassung") { compose.onAllNodes(hasContentDescription("Satzung: Neue Fassung")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Satzung: Neue Fassung").performSemanticsAction(SemanticsActions.OnClick)
-        fuelle("Text", "Ein neuer Text")
-        tippe("Veröffentlichen")
-        compose.bisText("Neue Fassung veröffentlichen?")
-        bereit = true
-        val gefragt = server.rpcs("rechtstexte_uebersicht").size
-        tippe("Veröffentlichen")
-        compose.bis("sieht nach") { server.rpcs("rechtstexte_uebersicht").size > gefragt }
-
-        bUebernimmt()
-        antwortAnA()
-        assertEquals(emptyList<String>(), zugaenge("rechtstext_anlegen"))
     }
 
     private fun loescheKonto() {

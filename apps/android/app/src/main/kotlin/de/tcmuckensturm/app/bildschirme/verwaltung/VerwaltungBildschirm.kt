@@ -2,13 +2,13 @@
  * Verwaltung: Plaetze & Serien (apps/mobile/app/(tabs)/verwaltung/,
  * Bildschirme/Verwaltung/VerwaltungBildschirm.swift)
  *
- * Verwaltet wird am PC (Web unter /admin). Am Handy bleibt, was kurzfristig
- * an den Plaetzen passiert: Plaetze sperren und Serien pflegen. Zwei
- * Segmente; der blaue Knopf oben rechts passt zum Segment (Plaetze
- * sperren / Serie anlegen), wie in iOS. Die Plaetze stehen nur zum Lesen da, mit dem, was gerade auf
- * ihnen liegt - eine Sperrung fuehrt in den Tab Plaetze, wo sie bearbeitet
- * und aufgehoben wird. Unten verweist eine Karte ins Web: Admins auf
- * /admin, den Platzwart auf /admin/plaetze, geoeffnet als Custom Tab.
+ * Verwaltet wird am Rechner (Web unter /admin). Am Handy bleibt, was
+ * kurzfristig an den Plaetzen passiert: Plaetze sperren und Serien pflegen,
+ * fuer alle mit Platzrechten gleich. Zwei Segmente; der blaue Knopf oben
+ * rechts passt zum Segment (Plaetze sperren / Serie anlegen), wie in iOS. Die
+ * Plaetze stehen nur zum Lesen da, mit dem, was gerade auf ihnen liegt - eine
+ * Sperrung fuehrt in den Tab Plaetze, wo sie bearbeitet und aufgehoben wird.
+ * Unten steht, was es nur im Web gibt.
  *
  * Den Tab gibt es nur mit Platzrechten (rememberVerwaltungSichtbar,
  * HauptTabs). Das ist wie im Web nur die Oberflaeche: die RPCs pruefen selbst.
@@ -21,6 +21,7 @@ import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.SeitenKopf
 import de.tcmuckensturm.app.bildschirme.ReiterWahl
+import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.LeerKarte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.Karte
@@ -30,11 +31,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import androidx.browser.customtabs.CustomTabColorSchemeParams
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,8 +58,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -72,7 +66,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.ImVordergrund
@@ -84,7 +77,6 @@ import de.tcmuckensturm.app.daten.Serie
 import de.tcmuckensturm.app.daten.VerwalteterPlatz
 import de.tcmuckensturm.app.daten.VerwaltungsStand
 import de.tcmuckensturm.app.daten.Verwaltungsdaten
-import de.tcmuckensturm.app.daten.Mitgliederdaten
 import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
@@ -96,65 +88,29 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Groesse
 
 @Composable
-fun VerwaltungBildschirm(wege: VerwaltungWege = VerwaltungWege()) {
+fun VerwaltungBildschirm() {
     val sitzung = LocalSitzung.current
-    val context = LocalContext.current
     val m = viewModel { VerwaltungModell(Verwaltungsdaten(sitzung.client)) }
-    val mitglieder = viewModel { MitgliederStartModell(Mitgliederdaten(sitzung.client)) }
-    val farbe = TcmTheme.farben.bg
-    val dunkel = TcmTheme.dunkel
 
     LaunchedEffect(Unit) { m.ladeIch() }
     LaunchedEffect(Unit) { m.laden() }
-    // Auch beim Zurueckkehren aus einem Mitglied: Ein abgehakter Hinweis ist dann weg.
-    LaunchedEffect(m.ansicht) { if (m.ansicht == VerwaltungAnsicht.MITGLIEDER) mitglieder.erscheinen() }
-    ImVordergrund {
-        m.still()
-        if (m.ansicht == VerwaltungAnsicht.MITGLIEDER) mitglieder.erscheinen()
-    }
+    ImVordergrund { m.still() }
 
-    VerwaltungInhalt(
-        m = m,
-        webLink = { sitzung.umgebung.webLink(it) },
-        oeffnen = { oeffneImBrowser(context, it, farbe, dunkel) },
-        glocke = { Glocke() },
-        mitglieder = mitglieder,
-        wege = wege,
-    )
+    VerwaltungInhalt(m, glocke = { Glocke() })
 
     m.blatt?.let { VerwaltungBlattFenster(m, it) }
 }
 
-/**
- * Die Seite ohne Sitzung - so zeichnen sie auch die Screenshot-Tests.
- * `webLink` macht aus dem Pfad die Adresse (ohne Webadresse null), `oeffnen` zeigt sie.
- */
+/** Die Seite ohne Sitzung - so zeichnen sie auch die Screenshot-Tests. */
 @Composable
-fun VerwaltungInhalt(
-    m: VerwaltungModell,
-    webLink: (String) -> String?,
-    oeffnen: (String) -> Unit,
-    glocke: @Composable () -> Unit = {},
-    /** Das Segment "Mitglieder" (nur mit vollen Rechten); ohne Modell bleibt es weg. */
-    mitglieder: MitgliederStartModell? = null,
-    wege: VerwaltungWege = VerwaltungWege(),
-) {
+fun VerwaltungInhalt(m: VerwaltungModell, glocke: @Composable () -> Unit = {}) {
     val f = TcmTheme.farben
     val zuPlaetze = LocalZuPlaetze.current
     val s = m.stand
     val serien = m.ansicht == VerwaltungAnsicht.SERIEN
-    val segmente = VerwaltungAnsicht.fuer(m.ich?.volleRechte == true && mitglieder != null)
-    val mm = mitglieder.takeIf { m.ansicht == VerwaltungAnsicht.MITGLIEDER && VerwaltungAnsicht.MITGLIEDER in segmente }
     TennisAktualisieren(
-        laeuft = mm?.aktualisiert ?: m.aktualisiert,
-        aktualisieren = {
-            if (mm != null) {
-                mm.vonHand()
-                m.ichNeu()
-            } else {
-                m.vonHand()
-            }
-        },
+        laeuft = m.aktualisiert,
+        aktualisieren = m::vonHand,
         modifier = Modifier.fillMaxSize().background(f.bg),
     ) {
         Column(
@@ -168,7 +124,7 @@ fun VerwaltungInhalt(
             Column(Modifier.padding(top = 2.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 SeitenKopf("Verwaltung") {
                     glocke()
-                    if (s != null && mm == null) {
+                    if (s != null) {
                         // Wie im Entwurf: blau und rund; auf "Plätze" sperrt er, auf "Serien" legt er an.
                         val druck = rememberKnopfdruck(haptik = false)
                         Box(
@@ -186,23 +142,7 @@ fun VerwaltungInhalt(
                         }
                     }
                 }
-                ReiterWahl(
-                    segmente.map { it to it.label },
-                    m.ansicht,
-                    beschriftung = segmente.joinToString(", ") { it.label }.replace(Regex(", ([^,]*)$"), " und $1"),
-                    wahl = {
-                        // Wie die Meldung der Plaetze bleibt auch die des Segments Mitglieder nicht stehen.
-                        if (it != m.ansicht) mitglieder?.meldungVergessen()
-                        m.waehle(it)
-                    },
-                )
-            }
-            if (mm != null) {
-                MitgliederSegment(mm, wege)
-                m.ich?.let { ich ->
-                    Box(Modifier.padding(top = 18.dp)) { WebHinweis(ich.volleRechte, webLink(VerwaltungLogik.webPfad(ich.volleRechte)), oeffnen) }
-                }
-                return@Column
+                ReiterWahl(VerwaltungAnsicht.entries.map { it to it.label }, m.ansicht, beschriftung = "Plätze und Serien", wahl = m::waehle)
             }
             m.fehler?.let { text ->
                 Box(Modifier.padding(bottom = 16.dp)) { FehlerKarte(text, laeuft = m.aktualisiert, erneut = m::vonHand) }
@@ -212,7 +152,7 @@ fun VerwaltungInhalt(
                     CircularProgressIndicator(color = f.muted)
                 }
             } else if (s != null) {
-                Inhalt(m, s, webLink, oeffnen) { id ->
+                Inhalt(m, s) { id ->
                     zuPlaetze(PlaetzeZiel.Plan(Platzwunsch(Zeit.berlinDay(m.jetzt), sperreId = id)))
                 }
             }
@@ -221,13 +161,7 @@ fun VerwaltungInhalt(
 }
 
 @Composable
-private fun Inhalt(
-    m: VerwaltungModell,
-    s: VerwaltungsStand,
-    webLink: (String) -> String?,
-    oeffnen: (String) -> Unit,
-    zuPlaetzen: (String) -> Unit,
-) {
+private fun Inhalt(m: VerwaltungModell, s: VerwaltungsStand, zuPlaetzen: (String) -> Unit) {
     val f = TcmTheme.farben
     m.meldung?.let {
         Row(
@@ -253,11 +187,8 @@ private fun Inhalt(
             PlatzListe(s.plaetze, s.zustand, zuPlaetzen)
         }
     }
-    // Erst wenn ich() geantwortet hat, steht fest, wohin der Weg ins Web fuehrt.
-    m.ich?.let { ich ->
-        val admin = ich.volleRechte
-        Box(Modifier.padding(top = 18.dp)) { WebHinweis(admin, webLink(VerwaltungLogik.webPfad(admin)), oeffnen) }
-    }
+    // Erst wenn ich() geantwortet hat, steht fest, was es im Web noch gibt.
+    m.ich?.let { Leise(VerwaltungLogik.webHinweis(it.volleRechte), Modifier.padding(top = 18.dp)) }
 }
 
 // ---- Listen -----------------------------------------------------------------------------
@@ -413,55 +344,5 @@ fun VerwaltungZeile(
             )
         }
         if (aktion != null) ZeilenPfeil()
-    }
-}
-
-// ---- Web --------------------------------------------------------------------------------
-
-/**
- * Mitglieder, Kasse, Getraenke und die Plaetze selbst gibt es nur im Web:
- * eine Karte mit Symbol, Titel und Satz. Ohne Webadresse (lokal) steht sie ohne Verweis da.
- */
-@Composable
-private fun WebHinweis(admin: Boolean, link: String?, oeffnen: (String) -> Unit) {
-    val f = TcmTheme.farben
-    Karte(aktion = link?.let { { oeffnen(it) } }) {
-        Row(
-            Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                Icon(Symbol.extern, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(VerwaltungLogik.webTitel(admin), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
-                Text(VerwaltungLogik.webText(admin), style = Entwurf.schrift(14.sp), color = f.ink2)
-            }
-            if (link != null) ZeilenPfeil()
-        }
-    }
-}
-
-/**
- * Oeffnet die Adresse als Custom Tab in den Farben der App; ohne Browser,
- * der Custom Tabs kann, als gewoehnlicher Link.
- */
-fun oeffneImBrowser(context: Context, url: String, leiste: Color, dunkel: Boolean) {
-    val uri = url.toUri()
-    val farben = CustomTabColorSchemeParams.Builder().setToolbarColor(leiste.toArgb()).build()
-    val tab = CustomTabsIntent.Builder()
-        .setColorScheme(if (dunkel) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
-        .setDefaultColorSchemeParams(farben)
-        .setShowTitle(true)
-        .build()
-    try {
-        tab.launchUrl(context, uri)
-    } catch (_: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: ActivityNotFoundException) {
-            // Kein Browser auf dem Geraet: dann bleibt es beim Satz auf der Karte.
-        }
     }
 }

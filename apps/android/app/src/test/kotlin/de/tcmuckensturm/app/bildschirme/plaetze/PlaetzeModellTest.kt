@@ -369,21 +369,6 @@ class PlaetzeModellTest {
         assertEquals(2, quelle.geschrieben.size)
     }
 
-    /** Der Plan zeigt den Umzug, aber nicht, mit welchem Grund. Ein anderer Grund ist deshalb ein anderer Versuch. */
-    @Test
-    fun mitAnderemGrundGiltBeimUmsetzenDasNein() = runTest {
-        val quelle = PlatzAttrappe(platzrechte = true).apply { umsetzAntwort = ohneAntwort }
-        val m = geladen(quelle)
-        suspend fun nachP2(grund: String) = m.umsetzen("eigen", "p2", PlatzAttrappe.TAG, 17 * 60, grund)
-        assertTrue(nachP2("Pfütze").grund.ohneAntwort)
-        quelle.belegung = quelle.belegung.map {
-            if (it.belegungId != "eigen") it else it.copy(platzId = "p2", beginn = PlatzAttrappe.zeit(17 * 60), ende = PlatzAttrappe.zeit(18 * 60))
-        }
-        quelle.umsetzAntwort = PlatzErgebnis(false, "Die Buchung liegt schon dort.", erfolg = "Die Buchung ist umgesetzt.")
-        assertEquals("Die Buchung liegt schon dort.", nachP2("Netz gerissen").grund.text)
-        assertTrue(nachP2("Pfütze") is Knopfstand.Geschafft)
-    }
-
     /** Was vor dem Versuch schon im Plan stand, ist nicht von ihm. Auch die andere Endzeit gehoert zu etwas anderem. */
     @Test
     fun nurWasNeuImPlanStehtBestaetigt() = runTest {

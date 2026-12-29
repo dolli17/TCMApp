@@ -519,7 +519,7 @@ private fun GrauesFeld(
 /**
  * Auswahl als Menuezeile (Picker .menu in iOS): Etikett links, rechts der Wert in
  * muted und das Doppel-Chevron. Antippen oeffnet ein Menue. Fuer zwei bis drei
- * Werte lieber [Segment]. Solange `vorgang` gesperrt ist, bleibt das Menue zu.
+ * Werte lieber [Segment].
  */
 @Composable
 fun <W> AuswahlZeile(
@@ -531,7 +531,6 @@ fun <W> AuswahlZeile(
     erste: Boolean = false,
     fehler: String? = null,
     leerText: String = "Wählen",
-    vorgang: Knopfvorgang? = null,
 ) {
     val f = TcmTheme.farben
     var offen by remember { mutableStateOf(false) }
@@ -542,7 +541,7 @@ fun <W> AuswahlZeile(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.DropdownList, onClickLabel = "Auswahl öffnen") { if (vorgang?.gesperrt != true) offen = true }
+                    .clickable(role = Role.DropdownList, onClickLabel = "Auswahl öffnen") { offen = true }
                     .semantics {
                         contentDescription = label
                         stateDescription = wertText ?: leerText
@@ -591,7 +590,7 @@ fun <W> AuswahlZeile(
 
 /**
  * Einfach- oder Mehrfachauswahl in einer Liste: eine Zeile je Wert, die gewaehlten
- * mit blauem Haken rechts (wie in den iOS-Einstellungen). `aus` graut eine Zeile aus.
+ * mit blauem Haken rechts (wie in den iOS-Einstellungen).
  */
 @Composable
 fun HakenZeile(
@@ -602,7 +601,6 @@ fun HakenZeile(
     erste: Boolean = false,
     unterzeile: String? = null,
     mehrfach: Boolean = false,
-    aus: Boolean = false,
 ) {
     val f = TcmTheme.farben
     Column(modifier.fillMaxWidth()) {
@@ -613,12 +611,11 @@ fun HakenZeile(
                 .then(
                     if (mehrfach) {
                         // Mehrfachwahl: TalkBack sagt "aktiviert" wie bei einem Kaestchen.
-                        Modifier.toggleable(value = gewaehlt, enabled = !aus, role = Role.Checkbox) { aktion() }
+                        Modifier.toggleable(value = gewaehlt, role = Role.Checkbox) { aktion() }
                     } else {
-                        Modifier.selectable(selected = gewaehlt, enabled = !aus, role = Role.RadioButton, onClick = aktion)
+                        Modifier.selectable(selected = gewaehlt, role = Role.RadioButton, onClick = aktion)
                     },
                 )
-                .alpha(if (aus) 0.4f else 1f)
                 .heightIn(min = Groesse.zeile)
                 .padding(horizontal = Abstand.gruppenRand, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
