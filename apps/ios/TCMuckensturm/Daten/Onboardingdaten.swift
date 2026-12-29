@@ -98,6 +98,12 @@ struct Abschluss: Equatable, Sendable {
 
 // MARK: - Laden und Speichern
 
+private extension Result where Failure == any Error {
+    static func von(_ laden: () async throws -> Success) async -> Self {
+        do { return .success(try await laden()) } catch { return .failure(error) }
+    }
+}
+
 struct Onboardingdaten: Sendable {
     let rpc: Rpc
 
@@ -123,11 +129,15 @@ struct Onboardingdaten: Sendable {
         if onboarding.personId.isEmpty { return nil }
         // Eine Person ohne Schritte gibt es in der Datenbank nicht.
         guard onboarding.schritte.contains(where: { $0.key != nil }) else { throw Rpc.fremdeAntwort }
-        // Aus einer Seite von davor wuerden leere Felder, und "Weiter" loeschte, was sie zeigen sollten.
-        async let profil = Profil.meinProfilLesen(rpc.json("mein_profil", felder: ["id", "vorname"]))
-        async let zustimmungen: [Zustimmung] = rpc.liste("meine_zustimmungen")
-        async let merkmale = konto.merkmale()
-        let zeilen = try await merkmale
+        let d = self
+        // Ohne `async let` (Daten/Gleichzeitig.swift, TCM-107). `Abschnitt` behielte vom Fehler nur den Text, ohne `ohneAntwort`.
+        let (merkmale, profil, zustimmungen) = await gleichzeitig(
+            { await Result.von { try await d.konto.merkmale() } },
+            // Aus einer Seite von davor wuerden leere Felder, und "Weiter" loeschte, was sie zeigen sollten.
+            { await Result.von { Profil.meinProfilLesen(try await d.rpc.json("mein_profil", felder: ["id", "vorname"])) } },
+            { await Result.von { () async throws -> [Zustimmung] in try await d.rpc.liste("meine_zustimmungen") } }
+        )
+        let zeilen = try merkmale.get()
         var gesehen = Set<String>()
         let einwilligungen = zeilen
             .filter { $0.einwilligung == true && $0.wertart == "ja_nein" }
@@ -135,8 +145,8 @@ struct Onboardingdaten: Sendable {
             .map { Einwilligung(code: $0.code, name: $0.name ?? $0.code, beschreibung: $0.beschreibung, gesetzt: $0.gesetztAm != nil, darfIch: $0.darfIch == true) }
         return OnboardingZustand(
             onboarding: onboarding,
-            profil: try await profil,
-            dokumente: try await zustimmungen,
+            profil: try profil.get(),
+            dokumente: try zustimmungen.get(),
             merkmale: einwilligungen,
             mailOptionen: zeilen.first { $0.code == OnboardingZustand.mailMerkmal }?.optionen ?? []
         )

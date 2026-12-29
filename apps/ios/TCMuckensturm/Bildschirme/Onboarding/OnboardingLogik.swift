@@ -245,15 +245,21 @@ enum OnboardingLogik {
         return t
     }
 
-    // MARK: - Einstellungen
+    // MARK: - Einwilligungen und Einstellungen
+
+    /// Beim Nachsehen stand anderes zur Wahl als auf dem Bildschirm. Gesendet ist nichts.
+    static let auswahlInzwischen = Ergebnis.fehler("Die Auswahl hat sich inzwischen geändert. Bitte sieh sie dir noch einmal an.")
+
+    /// Was zu einer Einwilligung zu lesen ist; nil, wenn der Verein sie nicht abfragt.
+    static func gefragt(_ code: String, in z: OnboardingZustand) -> [String?]? {
+        z.merkmale.first { $0.code == code }.map { [$0.name, $0.beschreibung] }
+    }
 
     /// Die Vorgabe von private.mail_vorliebe, wenn nichts gesetzt ist.
     static let mailVorgabe = "wichtige"
 
-    static func mailWert(_ gespeichert: String?, optionen: [String]) -> String {
-        if let gespeichert, optionen.contains(gespeichert) { return gespeichert }
-        return mailVorgabe
-    }
+    /// Auch eine Wahl, die nicht mehr angeboten wird: Fuer den Versand gilt sie weiter.
+    static func mailWert(_ gespeichert: String?) -> String { gespeichert ?? mailVorgabe }
 
     /// Gespeichert wird, wenn sich etwas geaendert hat oder noch gar nichts gesetzt ist.
     static func mailSpeichern(gewaehlt: String, gespeichert: String?) -> Bool {

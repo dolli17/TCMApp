@@ -602,6 +602,16 @@ struct SchrittEinwilligungen: View {
                 // Nur was wirklich noch fehlt: Denselben Wert lehnt die Datenbank ein zweites Mal ab (TCM-185). Ein boolesches
                 // Merkmal ist "ja", sobald die Zeile existiert.
                 var stand = try await k.daten.nachsehen(.einwilligungen)
+                // Eine Wahl gilt nur fuer den Text, der dabei zu lesen war.
+                let anders = wahl.keys.filter { OnboardingLogik.gefragt($0, in: stand) != OnboardingLogik.gefragt($0, in: k.zustand) }
+                if !anders.isEmpty {
+                    for code in anders {
+                        wahl[code] = nil
+                        unklar.remove(code)
+                    }
+                    k.zeige(stand)
+                    return OnboardingLogik.auswahlInzwischen
+                }
                 var r = Ergebnis.erfolg("")
                 for (i, m) in stand.merkmale.enumerated() {
                     guard r.ok, let neu = wahl[m.code], neu != m.gesetzt else { continue }
@@ -672,7 +682,7 @@ struct SchrittEinstellungen: View {
     var body: some View {
         let gespeichert = k.zustand.mail
         let optionen = k.zustand.mailOptionen
-        let gewaehlt = mails ?? OnboardingLogik.mailWert(gespeichert, optionen: optionen.map(\.wert))
+        let gewaehlt = mails ?? OnboardingLogik.mailWert(gespeichert)
         Group {
             Karte {
                 VStack(alignment: .leading, spacing: 3) {
@@ -715,8 +725,14 @@ struct SchrittEinstellungen: View {
                 // Wie bei den Einwilligungen: Einmal gespeichert, geht sie nicht noch einmal hinaus.
                 if mails == stand.mail { mails = nil }
                 k.zeige(stand)
-                let gewaehlt = mails ?? OnboardingLogik.mailWert(stand.mail, optionen: stand.mailOptionen.map(\.wert))
-                guard !stand.mailOptionen.isEmpty, OnboardingLogik.mailSpeichern(gewaehlt: gewaehlt, gespeichert: stand.mail) else { return .erfolg("") }
+                let gewaehlt = mails ?? OnboardingLogik.mailWert(stand.mail)
+                guard stand.mailOptionen.contains(where: { $0.wert == gewaehlt }) else {
+                    // Ohne eigene Wahl gilt weiter, was gespeichert ist, oder die Vorgabe.
+                    if mails == nil { return .erfolg("") }
+                    mails = nil
+                    return OnboardingLogik.auswahlInzwischen
+                }
+                guard OnboardingLogik.mailSpeichern(gewaehlt: gewaehlt, gespeichert: stand.mail) else { return .erfolg("") }
                 let r = await k.daten.setzeMerkmal(code: OnboardingZustand.mailMerkmal, option: gewaehlt)
                 if r.ok {
                     (mails, stand.onboarding.mailbenachrichtigung) = (nil, gewaehlt)

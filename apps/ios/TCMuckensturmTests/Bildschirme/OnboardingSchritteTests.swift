@@ -12,6 +12,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         "Keine Antwort erhalten. Dein Passwort gilt vielleicht schon. Beim nächsten Versuch sieht die App zuerst nach."
     private nonisolated static let passwortInzwischen =
         "Es ist schon ein Passwort gesetzt, vielleicht das davor eingegebene. Ändern kannst du es später im Konto."
+    private nonisolated static let auswahlInzwischen = "Die Auswahl hat sich inzwischen geändert. Bitte sieh sie dir noch einmal an."
     private nonisolated static let eingerichtet = "Dein Konto ist eingerichtet."
     private nonisolated static let passwortPfad = "/auth/v1/user"
 
@@ -181,22 +182,27 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         /// Fuer diese Merkmale kommt keine Antwort. Gespeichert wird es mit `trotzdem` doch.
         private var stumm: Set<String> = []
         private var trotzdem = false
+        /// Was der Vorstand inzwischen geaendert hat; nil nimmt das Merkmal weg.
+        private var geaendert: (code: String, neu: [String: Any]?)?
 
         init(_ a: Attrappe) {
-            a.setze("meine_merkmale") { [self] _ in
-                let da = schloss.withLock { gesetzt }
-                return .json(Beispiel.veraendert("meine_merkmale") { $0.map { alt in
-                    var m = alt
-                    if m["wertart"] as? String == "ja_nein" { m["gesetzt_am"] = da.contains(m["code"] as! String) ? "2026-12-28T10:00:00+00:00" : NSNull() }
-                    return m
-                } })
-            }
+            a.setze("meine_merkmale") { [self] _ in .json(Beispiel.veraendert("meine_merkmale") { $0.compactMap(zeile) }) }
             a.setze("merkmal_setzen") { [self] in antwort($0, setzt: true) }
             a.setze("merkmal_entfernen") { [self] in antwort($0, setzt: false) }
         }
 
+        private func zeile(_ alt: [String: Any]) -> [String: Any]? {
+            let (da, anders) = schloss.withLock { (gesetzt, geaendert) }
+            let code = alt["code"] as! String
+            var m = alt
+            if m["wertart"] as? String == "ja_nein" { m["gesetzt_am"] = da.contains(code) ? "2026-12-28T10:00:00+00:00" : NSNull() }
+            guard let anders, anders.code == code else { return m }
+            return anders.neu.map { m.merging($0) { _, neu in neu } }
+        }
+
         func stelle(_ code: String, _ an: Bool) { schloss.withLock { if an { gesetzt.insert(code) } else { gesetzt.remove(code) } } }
         func verstumme(_ codes: Set<String>, trotzdem: Bool = false) { schloss.withLock { (stumm, self.trotzdem) = (codes, trotzdem) } }
+        func aendere(_ code: String, _ neu: [String: Any]?) { schloss.withLock { geaendert = (code, neu) } }
         var stand: Set<String> { schloss.withLock { gesetzt } }
 
         private func antwort(_ anfrage: Attrappe.Anfrage, setzt: Bool) -> Attrappe.Antwort {
@@ -272,8 +278,9 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertEqual(db.stand, [])
     }
 
-    /// Der erste Versuch kommt erst an, nachdem der zweite nachgesehen hat. Auch dann geht das Zurueck hinaus.
-    func testEinwilligungKamSpaetAn() async {
+    /// Nach dem Nachsehen ist es doch schon gesetzt, und die Datenbank lehnt ab. Wer danach zurueckstellt, will es nicht: Auch
+    /// das geht hinaus.
+    func testEinwilligungNachEinemNeinZurueck() async {
         let db = Merkmale(a)
         db.stelle("foto", false)
         await freiwillig(.einwilligungen)
@@ -321,6 +328,43 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertTrue(buehne.tippe("Weiter"))
         await erreicht("Tennis") { self.steht(.tennis) }
         XCTAssertEqual(db.stand, ["whatsapp"])
+    }
+
+    /// Gespeichert wird nur, was beim Tippen dastand. Ist das Feld inzwischen weg oder keine Einwilligung mehr, sagt es der Knopf,
+    /// statt den Widerruf zu verschlucken. Was sonst umgelegt ist, bleibt und geht mit dem naechsten Tipp hinaus.
+    func testEinwilligungInzwischenStillgelegt() async {
+        await inzwischenAnders("foto", nil, umgelegt: ["Fotos", "Messenger"], danach: ["foto", "whatsapp"])
+    }
+    func testInzwischenKeineEinwilligungMehr() async {
+        await inzwischenAnders("foto", ["einwilligung": false], umgelegt: ["Fotos", "Messenger"], danach: ["foto", "whatsapp"])
+    }
+
+    /// Ein Ja gilt nur fuer den Text, der dabei zu lesen war. Danach steht der Schalter wieder auf Aus.
+    func testEinwilligungInzwischenAndererName() async {
+        await inzwischenAnders("whatsapp", ["name": "Gruppen und Werbung"], umgelegt: ["Messenger"], danach: ["foto"])
+    }
+    func testEinwilligungInzwischenAndereBeschreibung() async {
+        await inzwischenAnders("whatsapp", ["beschreibung": "Auch für Werbung."], umgelegt: ["Messenger"], danach: ["foto"])
+    }
+
+    private func inzwischenAnders(_ code: String, _ neu: [String: Any]?, umgelegt: [String], danach: Set<String>) async {
+        let db = Merkmale(a)
+        await freiwillig(.einwilligungen)
+        for name in umgelegt { await schalte(name) }
+        db.aendere(code, neu)
+        merke()
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Hinweis") { self.buehne.enthaelt(Self.auswahlInzwischen) && self.frei("Weiter") }
+        await buehne.atme(0.5)
+        XCTAssertTrue(steht(.einwilligungen))
+        XCTAssertEqual(gesendet("merkmal_setzen") + gesendet("merkmal_entfernen"), [])
+        XCTAssertEqual(neueHaptik, [.error])
+        XCTAssertEqual(neuGesagt, [Self.auswahlInzwischen])
+        if let text = neu?.values.first as? String { XCTAssertTrue(buehne.enthaelt(text), "\(buehne.texte())") }
+        XCTAssertEqual(buehne.enthaelt("Fotos und Veröffentlichung"), code != "foto", "\(buehne.texte())")
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Tennis") { self.steht(.tennis) }
+        XCTAssertEqual(db.stand, danach)
     }
 
     // MARK: Nein, keine und fremde Antwort
@@ -528,6 +572,56 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         XCTAssertTrue(buehne.tippe("Erneut versuchen"))
         await erreicht("Tabs") { self.s.ziel == .tabs }
         XCTAssertEqual(a.aufrufe("merkmal_setzen").count, 1)
+    }
+
+    /// Die E-Mail-Wahl, aber `ohne` diese Option; nil: Das ganze Feld fehlt.
+    private func angebot(ohne wert: String?) {
+        a.setze("meine_merkmale", json: Beispiel.veraendert("meine_merkmale") { $0.compactMap { alt -> [String: Any]? in
+            guard alt["code"] as? String == "mailbenachrichtigung" else { return alt }
+            guard let wert else { return nil }
+            var m = alt
+            m["optionen"] = (m["optionen"] as! [[String: Any]]).filter { $0["wert"] as? String != wert }
+            return m
+        } })
+    }
+
+    /// Die gespeicherte Wahl gilt weiter, auch wenn es sie nicht mehr zu waehlen gibt. Ohne Tipp ersetzt sie niemand, und
+    /// angehakt ist dann keine Zeile.
+    func testFertigLaesstDieStillgelegteWahl() async {
+        await freiwillig(.einstellungen)
+        angebot(ohne: "keine")
+        a.setze("mein_onboarding") { [unowned a] _ in
+            a.setze("mein_onboarding", .netzfehler(.timedOut))
+            return .json(Self.onboarding(bis: .einwilligungen, mail: "keine"))
+        }
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
+        XCTAssertEqual(buehne.knoten().filter { $0.merkmale.contains(.selected) }.map(\.label), [])
+        a.setze("mein_onboarding", json: Self.onboarding(bis: .einwilligungen, mail: "keine"))
+        XCTAssertTrue(buehne.tippe("Erneut versuchen"))
+        await erreicht("Tabs") { self.s.ziel == .tabs }
+        XCTAssertTrue(a.aufrufe("merkmal_setzen").isEmpty)
+    }
+
+    /// Die angetippte Option gibt es nicht mehr, oder gleich das ganze Feld: erst zeigen, was jetzt gilt.
+    func testFertigOhneDieGewaehlteOption() async { await fertigInzwischen(ohne: "alle", danach: ["wichtige"]) }
+    func testFertigOhneDasGanzeFeld() async { await fertigInzwischen(ohne: nil, danach: []) }
+
+    private func fertigInzwischen(ohne wert: String?, danach: [String]) async {
+        await freiwillig(.einstellungen)
+        XCTAssertTrue(buehne.tippe("Alle Benachrichtigungen"))
+        await buehne.atme()
+        angebot(ohne: wert)
+        merke()
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        await erreicht("Hinweis") { self.buehne.enthaelt(Self.auswahlInzwischen) && self.frei("Fertig") }
+        await buehne.atme(0.5)
+        XCTAssertTrue(steht(.einstellungen))
+        XCTAssertEqual(gesendet("merkmal_setzen"), [])
+        XCTAssertEqual(neueHaptik, [.error])
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        await erreicht("Tabs") { self.s.ziel == .tabs }
+        XCTAssertEqual(a.aufrufe("merkmal_setzen").compactMap { $0.text("p_option") }, danach)
     }
 
     /// HTML und fehlende Antwort sind kein Haken. Kam die Wahl doch an, geht sie nicht noch einmal hinaus.

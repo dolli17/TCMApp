@@ -236,10 +236,10 @@ final class OnboardingTests: XCTestCase {
     }
 
     func testMailbenachrichtigung() {
-        let optionen = ["alle", "wichtige", "keine"]
-        XCTAssertEqual(OnboardingLogik.mailWert(nil, optionen: optionen), "wichtige")
-        XCTAssertEqual(OnboardingLogik.mailWert("alle", optionen: optionen), "alle")
-        XCTAssertEqual(OnboardingLogik.mailWert("quatsch", optionen: optionen), "wichtige")
+        XCTAssertEqual(OnboardingLogik.mailWert(nil), "wichtige")
+        XCTAssertEqual(OnboardingLogik.mailWert("alle"), "alle")
+        // Nicht mehr im Angebot: Sie gilt trotzdem weiter.
+        XCTAssertEqual(OnboardingLogik.mailWert("stillgelegt"), "stillgelegt")
         // Noch nichts gesetzt: speichern, auch wenn die Vorgabe bleibt.
         XCTAssertTrue(OnboardingLogik.mailSpeichern(gewaehlt: "wichtige", gespeichert: nil))
         XCTAssertFalse(OnboardingLogik.mailSpeichern(gewaehlt: "alle", gespeichert: "alle"))

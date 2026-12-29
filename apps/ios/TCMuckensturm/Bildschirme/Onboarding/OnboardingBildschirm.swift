@@ -456,6 +456,8 @@ extension OnboardingAktionen {
     init(k: OnboardingKontext, weiterText: String = "Weiter", eingaben: AnyHashable?, haken: Bool = false, speichern: @escaping @MainActor () async -> Ergebnis) {
         self.init(k: k, weiterText: weiterText, eingaben: eingaben) { vorgang, lauf in
             let r = await speichern()
+            // Der Knopf tut danach etwas anderes: erst lesen lassen.
+            if r == OnboardingLogik.auswahlInzwischen { return Fehlschlag(text: r.meldung, ohneAntwort: true, sofort: true) }
             return r.ok ? await k.weiter(vorgang, lauf, haken: haken) : Fehlschlag(text: r.meldung, feld: r.feld, wiederholbar: r.ohneAntwort)
         }
     }
