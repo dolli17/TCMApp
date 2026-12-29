@@ -63,10 +63,10 @@ export async function einzugVorschau(
     p_einzugstag: einzugstag,
     p_arten: artenOderAlle(arten),
   });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error || !data) return { ok: false, meldung: translateDbError(error) };
   return {
     ok: true,
-    zeilen: (data ?? []).map((z) => ({
+    zeilen: data.map((z) => ({
       person_id: z.person_id,
       name: z.name,
       anzahl: z.anzahl,

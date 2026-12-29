@@ -90,7 +90,7 @@ export function LastschriftLauf({
 }) {
   const [offen, setOffen] = useState<Offen | null>(null);
   const [alle, setAlle] = useState(false);
-  /** Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Schritt, anders als ein Toast. */
+  /** Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Ergebnis, anders als ein Toast. */
   const [zuLesen, setZuLesen] = useState<Meldung | null>(null);
   const { meldung, setMeldung, laeuft, abschicken } = useAbschluss(`Einzug ${id}`);
   const letzter = useRef(geladen.einzug), stehtDa = geladen.einzug ?? letzter.current;
@@ -132,11 +132,11 @@ export function LastschriftLauf({
 
   /** Jede Meldung sagt, um wen es geht: Sie kann auf einer anderen Seite ankommen. Nach einem Nein behält das Blatt seine Eingaben. */
   function senden(wer: string, aktion: () => Promise<Ergebnis>, pruefen: string, sonst: Parameters<typeof abschicken>[2] = setMeldung) {
-    setZuLesen(null);
+    setZuLesen((z) => (z?.ok ? z : null)); // Mängel gelten nur für den Versuch davor
     abschicken(async () => {
       const { mehr, ...e } = await mitNeuemStand(aktion(), `${pruefen}, bevor du es noch einmal versuchst.`);
       const text = `${wer}: ${e.meldung}`;
-      if (mehr) setZuLesen({ ok: e.ok, text });
+      setZuLesen(mehr ? { ok: e.ok, text } : null);
       return { ...e, meldung: text };
     }, zu, sonst);
   }
@@ -380,7 +380,7 @@ export function LastschriftLauf({
       {offen?.art === "grund" && (
         <GrundBlatt
           aktion={offen.aktion}
-          eckdaten={eckdaten}
+          eckdaten={`${stand.label} · ${eckdaten}`} // nach einem Nein der neue Stand: Ihm gilt der nächste Klick
           laeuft={laeuft}
           meldung={meldung}
           onSchliessen={zu}

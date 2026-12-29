@@ -386,12 +386,13 @@ test.describe("Knopf: Haken im Einzug", () => {
     await herunterladen.click();
     expect((await geladen).suggestedFilename()).toMatch(/\.xml$/);
 
-    // Eingereicht sagt schon der Stand: nur der Haken, und die Aufforderung ist weg.
+    // Eingereicht sagt schon der Stand: nur der Haken, und erst mit ihm geht die Aufforderung.
     await aktion.laufen();
     await knopf(page, "Als eingereicht vermerken").click();
     await knopf(d, "Ja, eingereicht").click();
     await haken.steht();
     await expect(marke).toHaveText("Bankdatei erzeugt");
+    await expect(zeile(page)).toBeVisible();
     await haken.weiter();
     await expect(marke).toHaveText("Eingereicht");
     await keineMeldung(page);
@@ -473,6 +474,7 @@ test.describe("Knopf: Haken im Einzug", () => {
       await knopf(blatt, "Einzug abbrechen").click();
       await expect(fehler).toHaveText(`${wer}: Inzwischen gibt es eine Bankdatei. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.`);
       await expect(marke).toHaveText("Bankdatei erzeugt");
+      await expect(blatt).toContainText(`Bankdatei erzeugt · ${umfang(1, 1250)}`); // Ihr gilt der nächste Klick
       await neueDatei(id);
       await expect(knopf(blatt, "Einzug abbrechen")).toBeEnabled();
       await knopf(blatt, "Einzug abbrechen").click();
