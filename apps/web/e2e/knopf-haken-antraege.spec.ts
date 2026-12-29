@@ -473,7 +473,7 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(zeile(a)).toHaveCount(0);
     expect(await gesagt(`${a.name}: Aufgenommen mit Nummer`)).toBe(1);
 
-    // Anders als erwartet: Gut möglich, dass die Karte gleich wieder weg ist. Vorgelesen wird deshalb erst der Toast.
+    // Anders als erwartet: Gut möglich, dass die Karte gleich wieder weg ist. Der Toast sagt es an, die Karte nicht noch einmal.
     const zuC = await linkHalten(page, zu(c));
     await k.click();
     await aktion.unterwegs();
@@ -483,9 +483,12 @@ test.describe("Knopf: Haken bei Mitgliedsanträgen", () => {
     await expect(titel).toHaveText(b.name);
     await expect(karte.locator(".hinweis")).toContainText("Testadresse");
     await expect(karte.getByRole("status")).toHaveCount(0);
+    await expect(toast(page)).toContainText(`${b.name}: Aufgenommen mit Nummer`);
     zuC.weiter();
     await expect(titel).toHaveText(`${c.name} aufnehmen`);
-    await expect(toast(page)).toContainText(`${b.name}: Aufgenommen mit Nummer`);
+    await aktion.antworte();
+    await expect(zeile(b)).toHaveCount(0);
+    expect(await gesagt(`${b.name}: Aufgenommen mit Nummer`)).toBe(1);
   });
 
   test("aufgenommen als bestehende Person: Karte, Ansage und Akte nennen deren Namen und nicht den aus dem Antrag", async ({ page }) => {

@@ -205,8 +205,13 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, abschlu
       else if (!e.ok || weitergegangen > vorher) void neuLaden(); // wie mitNeuemStand
       return { ...e, meldung: text };
     }, () => {
-      if (ungesehen.current && !e.sofort) ungesehen.current.gesagt = true; // mit dem Haken
-      danach(weitergegangen > vorher ? { ...e, sofort: false } : e); // dann sagt es der Toast an und nicht auch noch die Karte
+      const u = ungesehen.current;
+      if (u && (!e.sofort || weitergegangen > vorher)) {
+        if (e.sofort) gezeigt.current = toast({ ok: true, text: u.text }); // die Karte ist womöglich gleich wieder weg
+        u.gesagt = true; // sonst mit dem Haken
+        e = { ...e, sofort: false };
+      }
+      danach(e);
     }, (fehler) => (e.zurEingabe ? setMeldung(fehler) : undToast(() => { setMeldung(null); setSpamOffen(false); })(fehler)));
   }
 
