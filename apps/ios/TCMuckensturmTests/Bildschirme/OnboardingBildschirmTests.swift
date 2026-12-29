@@ -127,6 +127,34 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         }) { assistent(a) }
     }
 
+    /// Auf dem kleinen Geraet laegen Feld und Fehler unter der Leiste: Die Seite rollt, bis der Fehler zu sehen ist.
+    func testFeldfehlerRolltInsBild() async {
+        let faelle: [(OnboardingSchrittKey, leer: [String], feld: String, fehler: String)] = [
+            (.notfallkontakt, ["notfall_telefon"], "Telefon", Profil.notfallPaarText),
+            (.stammdaten, ["geburtsdatum"], "Geburtsdatum", "Bitte das Geburtsdatum als TT.MM.JJJJ angeben."),
+            (.stammdaten, ["geschlecht"], "weiblich", "Bitte das Geschlecht wählen."),
+        ]
+        for (schritt, leer, feld, fehler) in faelle {
+            let a = Attrappe()
+            a.setze("mein_onboarding", json: zustand(bis: schritt))
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { p in
+                p["notfall_name"] = "Eva"
+                leer.forEach { p[$0] = NSNull() }
+            })
+            // So viel laesst die Tastatur auf dem kleinen Geraet.
+            buehne.zeige(assistent(a).frame(width: 375, height: 364))
+            await buehne.warteAuf(["Weiter"])
+            func lage(_ text: String) -> CGRect { buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame ?? .null }
+            XCTAssertGreaterThan(lage(feld).maxY, lage("Weiter").minY, "\(feld) ist schon zu sehen")
+            XCTAssertTrue(buehne.tippe("Weiter"))
+            let gerollt = await buehne.warte {
+                !lage(fehler).isNull && lage(fehler).minY >= lage("Abmelden").maxY && lage(fehler).maxY <= lage("Weiter").minY
+            }
+            XCTAssertTrue(gerollt, "\(fehler) \(lage(fehler)) zwischen \(lage("Abmelden")) und \(lage("Weiter"))")
+            buehne.raeumeAb()
+        }
+    }
+
     /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
     /// Lucas, 19.12.2026): kein vorbelegter Name, der Hinweis darunter, und ohne Namen bleibt
     /// "Mandat erteilen" gesperrt.
@@ -167,7 +195,8 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             let sitzung = a.sitzung()
             let k = OnboardingKontext(
                 zustand: zustand, daten: Onboardingdaten(client: sitzung.client), weiter: { .erfolg("") }, zurueck: {},
-                ueberspringen: { .erfolg("") }, letzter: key == .einstellungen
+                ueberspringen: { .erfolg("") }, letzter: key == .einstellungen,
+                naechstes: { .geschafft(nil, freigeschaltet: false) {} }, zeige: { _ in }
             )
             OnboardingRahmen(kicker: OnboardingLogik.kicker, titel: titel) {
                 switch key {

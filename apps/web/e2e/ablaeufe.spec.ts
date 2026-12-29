@@ -32,13 +32,13 @@ import { alsKonto } from "./verwaltung-hilfen";
  * oder überspringt sich, wenn keine da ist.
  *
  *   Tag +1  Platz 1 11:00  Mitspielerpflicht (ohne Buchung)
- *           Platz 8 12:00  fremde Buchung aus dem globalSetup
  *           Platz 3 13:00  axe mit anstehender Buchung, hell (barrierefreiheit.spec.ts)
  *           Platz 3 14:00  dasselbe, dunkel
- *           Platz 7 13:00  eigene Buchung bei ausgeschalteten Namen (namen-sichtbar.spec.ts)
  *   Tag +2  Platz 1 11:00  Escape schließt (ohne Buchung)
  *           Platz 2 11:00  Admin storniert fremd mit Grund
  *           Platz 3, 4     buchungsregeln.spec.ts
+ *           Platz 8 12:00  fremde Buchung aus dem globalSetup (FREMDE_BUCHUNG.tag)
+ *           Platz 7 13:00  eigene Buchung bei ausgeschalteten Namen (namen-sichtbar.spec.ts)
  *   Tag +3  Platz 1 11:30  :30 buchen und stornieren
  *           Platz 6 11:00  Realtime
  *           Platz 7 14:00  Bestätigung unten am Telefon (darstellung.spec.ts)
@@ -268,7 +268,7 @@ test.describe("Platzbuchung", () => {
     expect(error).toBeNull();
     try {
       await anmelden(page, NUTZER.mitglied);
-      const f = await oeffneFreieStunde(page, tagIn(FREMDE_BUCHUNG.inTagen), FREMDE_BUCHUNG.platz, "11:00");
+      const f = await oeffneFreieStunde(page, FREMDE_BUCHUNG.tag, FREMDE_BUCHUNG.platz, "11:00");
       const halb = f.getByRole("radio", { name: "11:30" });
       await expect(halb).toBeDisabled();
       await f.getByRole("radio", { name: "Kurze Runde" }).check();
@@ -555,7 +555,7 @@ test.describe("Berechtigungen", () => {
   // Die fremde Buchung legt das globalSetup an (Bernd Block mit Clara Cross, testbestand-zuruecksetzen.ts).
   test("Admin kann jede fremde Buchung öffnen", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
-    await page.goto(`/plan?tag=${tagIn(FREMDE_BUCHUNG.inTagen)}`);
+    await page.goto(`/plan?tag=${FREMDE_BUCHUNG.tag}`);
 
     const fenster = await oeffneBuchung(page, FREMDE_BUCHUNG.platz, FREMDE_BUCHUNG.zeit);
     await expect(fenster).toContainText("mit Platzrechten");
@@ -564,7 +564,7 @@ test.describe("Berechtigungen", () => {
 
   test("normales Mitglied kann eine fremde Buchung nicht öffnen", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
-    await page.goto(`/plan?tag=${tagIn(FREMDE_BUCHUNG.inTagen)}`);
+    await page.goto(`/plan?tag=${FREMDE_BUCHUNG.tag}`);
     // Die Buchung steht im Plan ...
     await expect(
       page.locator(`.plan-raster .spalte[aria-label="${FREMDE_BUCHUNG.platz}"] .beleg`).first(),

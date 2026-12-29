@@ -21,6 +21,8 @@ struct Fehlschlag: Equatable {
     var wiederholbar = false
     /// Hat nichts mit der Eingabe zu tun und gilt deshalb auch, wenn sie inzwischen anders ist.
     var ohneAntwort = false
+    /// Der Grund kommt ohne den roten Kreis davor: Ein Teil hat geklappt, oder der Knopf tut danach etwas anderes.
+    var sofort = false
 
     /// Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. `imBlatt`: Dafuer muss es erst zu.
     static func ohneAntwort(_ vielleicht: String, imBlatt: Bool = true) -> String {
@@ -273,6 +275,13 @@ final class Vorgang {
             ruhe()
             return true
         }
+        FehlerAnsage.senden(neu.text)
+        if neu.sofort {
+            fehler = neu
+            ruhe()
+            lies()
+            return true
+        }
         balkenBis = uhr.jetzt()
         bewegtBis = uhr.jetzt() + Self.roterKreis + Self.zurueck
         phase = .gescheitert
@@ -281,7 +290,6 @@ final class Vorgang {
             $0.fehler = $0.ueberholt(neu) ? nil : neu
             $0.lies()
         }
-        FehlerAnsage.senden(neu.text)
         return true
     }
 
@@ -383,6 +391,12 @@ final class Vorgang {
         fehler = nil
         ungelesen = false
         ruhe()
+    }
+
+    /// Abgemeldet: Auch ein bestaetigter Erfolg wechselt und meldet nichts mehr.
+    func verwirf() {
+        wechsel = nil
+        vergiss()
     }
 
     func feldfehler(_ feld: String) -> String? { fehler?.feld == feld ? fehler?.text : nil }

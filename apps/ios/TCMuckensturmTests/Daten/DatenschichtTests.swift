@@ -584,9 +584,15 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertNotNil(z.mandat?.mandatstext)
         XCTAssertEqual(z.profil.vorname, "Noah")
         // Ohne Person (Thekengeraet): nil.
-        a.setze("mein_onboarding", json: "null")
+        a.setze("mein_onboarding", json: #"{"person_id": null, "schritte": []}"#)
         let ohne = try await d.laden()
         XCTAssertNil(ohne)
+        // Eine Seite von davor sagt dazu nichts.
+        for fremd in ["<html></html>", "null", "{}", ""] {
+            a.setze("mein_onboarding", json: fremd)
+            let text = await meldung { try await d.laden() }
+            XCTAssertEqual(text, DbFehler.allgemeinerFehlerText, fremd)
+        }
         a.setze("mein_onboarding", .netzfehler(.timedOut))
         let text = await meldung { try await d.laden() }
         XCTAssertEqual(text, DbFehler.verbindungsfehlerText)
@@ -633,8 +639,13 @@ final class DatenschichtTests: XCTestCase {
         r = await d.erteileMandat(iban: "DE89370400440532013000", kontoinhaber: "", bestaetigt: false)
         XCTAssertFalse(r.ok)
         r = await d.erteileMandat(iban: "DE00123", kontoinhaber: "", bestaetigt: true)
-        XCTAssertFalse(r.ok)
+        XCTAssertEqual(r.feld, "iban")
         XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty)
+        // Nur die Kennung des neuen Mandats bestaetigt es.
+        a.setze("mandat_erteilen", json: "<html></html>")
+        r = await d.erteileMandat(iban: "DE89370400440532013000", kontoinhaber: "Erika", bestaetigt: true)
+        XCTAssertTrue(!r.ok && r.ohneAntwort)
+        a.setze("mandat_erteilen", json: #""c0000000-0000-4000-8000-000000000009""#)
         r = await d.erteileMandat(iban: "DE89 3704 0044 0532 0130 00", kontoinhaber: " Erika Neumitglied ", bestaetigt: true)
         XCTAssertEqual(r, .erfolg("Das Mandat ist erteilt."))
         XCTAssertEqual(a.letzte("mandat_erteilen")?["p_iban"] as? String, "DE89370400440532013000")
@@ -645,14 +656,21 @@ final class DatenschichtTests: XCTestCase {
     /// Fehlt beim Abschluss noch etwas, nennt die Meldung der Datenbank es.
     func testOnboardingAbschliessen() async {
         let d = Onboardingdaten(client: client)
+        // Sie nennt den Zeitpunkt. Alles andere kam nicht von ihr.
+        a.setze("onboarding_abschliessen", json: #""2026-12-28T10:00:00+00:00""#)
         var e = await d.schliesseAb()
         XCTAssertEqual(e, Abschluss(ergebnis: .erfolg("Dein Konto ist freigeschaltet.")))
+        for fremd in ["<html></html>", "null", ""] {
+            a.setze("onboarding_abschliessen", json: fremd)
+            e = await d.schliesseAb()
+            XCTAssertEqual(e, Abschluss(ergebnis: .fehler(Rpc.fremdeAntwort)), fremd)
+        }
         a.setze("onboarding_abschliessen", .fehler("P0001", "Es fehlt noch etwas: Stammdaten."))
         e = await d.schliesseAb()
         XCTAssertEqual(e, Abschluss(ergebnis: .fehler("Es fehlt noch etwas: Stammdaten.")))
         a.setze("onboarding_abschliessen", .netzfehler(.notConnectedToInternet))
         e = await d.schliesseAb()
-        XCTAssertEqual(e, Abschluss(ergebnis: .fehler(DbFehler.verbindungsfehlerText)))
+        XCTAssertEqual(e, Abschluss(ergebnis: .fehler(Meldung(text: DbFehler.verbindungsfehlerText, ohneAntwort: true))))
     }
 
     // MARK: - Verwaltungsdaten

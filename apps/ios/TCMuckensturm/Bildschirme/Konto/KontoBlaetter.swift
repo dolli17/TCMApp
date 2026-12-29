@@ -443,9 +443,7 @@ private struct MandatFormular: View {
                 guard vorgang.nochOffen else { return nil }
                 if OnboardingLogik.mandatstext(stand.vorschau.wert ?? nil) ?? "" != text { return .fehler(KontoLogik.mandatstextNeu) }
             }
-            var r = await daten.erteileMandat(iban: iban, kontoinhaber: inhaber, bestaetigt: ja)
-            // Ohne `feld` aus der Datenschicht: Das Onboarding zeigt denselben Fehler anders.
-            if !r.ok, !Iban.istGueltig(iban) { r.feld = "iban" }
+            let r = await daten.erteileMandat(iban: iban, kontoinhaber: inhaber, bestaetigt: ja)
             if r.ok { unbeantwortet = nil }
             if r.ohneAntwort, unbeantwortet == nil { unbeantwortet = OffenesMandat(konto: konto, vorher: bisher) }
             return r

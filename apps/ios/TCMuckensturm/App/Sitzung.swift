@@ -113,7 +113,7 @@ final class Sitzung {
     private func abgemeldet() {
         // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
         WidgetBruecke.vergessen(umgebung: umgebung)
-        vorgaenge.values.forEach { $0.cancel() }
+        beendeVorgaenge()
         ich = nil
         runde += 1
         // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
@@ -199,6 +199,10 @@ final class Sitzung {
             vorgaenge[id] = nil
         }
     }
+
+    /// Beendet alles aus `imKonto`. Das Onboarding ruft es schon beim Tipp auf "Abmelden": Bis zur Abmeldung selbst vergehen
+    /// vielleicht Sekunden.
+    func beendeVorgaenge() { vorgaenge.values.forEach { $0.cancel() } }
 
     // MARK: - An- und Abmelden
 

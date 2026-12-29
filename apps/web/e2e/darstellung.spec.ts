@@ -9,6 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 import { anmelden as anmeldenAls, freieStunde, mitspielerWaehlen, MITSPIELER, NUTZER, tagIn, waehleUndBuche } from "./hilfen";
+import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 
 /** Der Tag nach heute in Europe/Berlin, JJJJ-MM-TT. 11–15 Uhr hält der Seed dort frei. */
 const morgen = () => tagIn(1);
@@ -166,13 +167,14 @@ test.describe("Layout", () => {
 
     test("Der Tageswechsel verwirft die Auswahl ohne Warnung über einen belegten Platz", async ({ page }) => {
       await anmelden(page);
-      await page.goto(`/plan?tag=${tagIn(2)}`);
+      await page.goto(`/plan?tag=${tagIn(3)}`);
       await freieStunde(page, "Platz 8", "12:00").click();
       const leiste = page.getByRole("region", { name: "Auswahl" });
       await expect(leiste).toContainText("Platz 8 · 12:00");
-      // Morgen hat Platz 8 um 12 Uhr die feste fremde Buchung.
-      await page.locator(`.datums-kacheln a[href="/plan?tag=${morgen()}"]`).click();
-      await expect(page.locator(".datums-kacheln [aria-current=date]")).toHaveAttribute("href", `/plan?tag=${morgen()}`);
+      // An diesem Tag hat Platz 8 um 12 Uhr die feste fremde Buchung.
+      const belegt = `/plan?tag=${FREMDE_BUCHUNG.tag}`;
+      await page.locator(`.datums-kacheln a[href="${belegt}"]`).click();
+      await expect(page.locator(".datums-kacheln [aria-current=date]")).toHaveAttribute("href", belegt);
       await expect(leiste).toHaveCount(0);
       await expect(page.getByText("Diese Zeit ist nicht mehr verfügbar.", { exact: false })).toHaveCount(0);
     });
@@ -383,7 +385,7 @@ test.describe("Layout", () => {
 
     test("Nur freie Zeiten öffnet genau die gewählte halbe Stunde", async ({ page }) => {
       await anmelden(page);
-      await page.goto(`/plan?tag=${morgen()}`);
+      await page.goto(`/plan?tag=${FREMDE_BUCHUNG.tag}`);
       const filter = page.getByRole("button", { name: "Nur freie Zeiten" });
       await filter.click();
       const liste = page.getByRole("region", { name: "Freie Zeiten", exact: true });

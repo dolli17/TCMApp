@@ -245,9 +245,9 @@ private struct Begleitung: ViewModifier {
                     nachfuehren(vorgang, neu == .ruhe ? vorgang.fehler : nil)
                 }
             }
-            // Verschwindet der alte Grund noch im roten Kreis, entscheidet erst dessen Ende.
+            // Verschwindet der alte Grund noch im roten Kreis, entscheidet erst dessen Ende. `sofort` hat keinen.
             .onChange(of: vorgang.fehler) { _, neu in
-                if neu == nil, vorgang.phase != .gescheitert { nachfuehren(vorgang, nil) }
+                if neu?.sofort ?? true, vorgang.phase != .gescheitert { nachfuehren(vorgang, neu) }
             }
             .beimSeitenwechsel { geht, tab in
                 (sicht.geht, sicht.andererTab) = (geht, tab)
