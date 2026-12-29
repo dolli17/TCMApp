@@ -1798,6 +1798,7 @@ body .notiz-feld input { width: 100%; min-width: 0; min-height: 24px; padding: 0
 .antrag-entscheidung .beschreibung { margin: 0; font-size: 14px; color: var(--ink-2); }
 .antrag-entscheidung .beschreibung.klein { font-size: 13px; color: var(--muted); }
 .antrag-entscheidung .antrag-feld:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.antrag-entscheidung .breit .knopf-label { display: inline-flex; align-items: center; gap: 8px; } /* das Symbol gehört zur Beschriftung, sonst bliebe es beim Haken stehen */
 .antrag-knoepfe { display: grid !important; grid-template-columns: 1fr auto; gap: 10px !important; }
 .antrag-knoepfe .gefahr-text { color: var(--red-ink); }
 .antrag-knoepfe > :only-child { grid-column: 1 / -1; }

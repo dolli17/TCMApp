@@ -214,6 +214,10 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
     Auch „Einladung erneut senden“, weil der Knopf stehen bleibt und die Meldung mehr sagt, und Schalter ohne Rückfrage
     (Rolle „Platzwart“).
+  - **Anträge:** Nach „Aufnehmen“ kommt mit dem Haken die Karte mit der Nummer, und die bleibt, bis jemand weitergeht.
+    Sofort und ohne Haken kommt sie, wenn es mit der Einladung anders lief als angekündigt. Ein Nein zu den Angaben steht
+    über dem Knopf, die Eingaben bleiben. Ist der Antrag schon entschieden oder fehlt die Antwort, kommen der neue Stand
+    und der Grund als Toast. Jede Meldung nennt die Person: Liste und Karte zeigen dann oft schon den nächsten Antrag.
   - **Finanzen:** Der Toast nennt Person und Betrag oder die Beitragsart: Er steht oft neben einer anderen Ansicht.
     Er kommt nach dem Haken beim Anlegen einer Forderung, bei „Mehrere auf einmal“, beim Klären einer Rückgabe (gilt
     für die ganze Lastschrift) und beim Preis mit Betrag und Jahr (die Liste zeigt nur den nächsten). Im Detail
@@ -221,15 +225,15 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Beitragsart offen bleibt, weil in einem anderen Abschnitt noch ein Entwurf steht. Tabelle und Leiste wechseln erst
     mit dem Haken (`useGehalten`), sonst rutschte der Knopf weg. Ein Fehler steht anders als sonst (`bewegung.md`,
     Abschnitt 4) über dem Knopf: Darunter läge er dort oft außerhalb des Bilds.
-  - Noch mit Toast: Beitragslauf und Monatslauf, Lastschrift-Einzug, Anträge, Rückmeldungen.
+  - Noch mit Toast: Beitragslauf und Monatslauf, Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
-  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart). Der Satz kommt dann auch, wenn die
-  Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen auch bei einer Absage von unterwegs (502).
+  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag). Der Satz kommt dann auch, wenn die
+  Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen und bei Anträgen auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`).
-  - In den Finanzen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
+  - In den Finanzen, bei Anträgen und Rückmeldungen machen das `mitNeuemStand` und `neuLaden` (`lib/finanzen.ts`) über eine Aktion. Nicht mit
     `router.refresh()`: Ohne Netz landet man damit auf der Fehlerseite des Browsers. Kam der neue Stand nicht, holt
     der nächste Klick, der auf Tabelle oder Liste aufbaut (öffnen, „Mehrere auf einmal“, exportieren), die ganze Seite
     (`istAlt`), bis neue Daten da sind (`useStand` in jeder Seite, die `neuLaden` benutzt). Lädt die Seite noch, ruhen
