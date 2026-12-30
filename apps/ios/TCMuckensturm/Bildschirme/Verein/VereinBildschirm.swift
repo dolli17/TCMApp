@@ -6,7 +6,7 @@
  * Zurueck-Geste zur Liste. Der Tab oeffnet auf dem zuletzt gewaehlten
  * Reiter (gemerkt unter tcm-verein-reiter), beim ersten Mal auf den Getraenken.
  *
- * Der Getraenkekorb liegt im VereinZustand, nicht im Bildschirm (U17): er
+ * Der Getraenkekorb (GetraenkeZustand) liegt im VereinZustand, nicht im Bildschirm (U17): er
  * uebersteht Reiter- und Tab-Wechsel. Wer mit vollem Korb geht, bekommt eine
  * Erinnerung mit dem Weg zurueck. Bewusst nur im Speicher - HauptTabs haelt
  * den Zustand, mit dem Abmelden ist er weg, und der Naechste auf dem Geraet
@@ -25,14 +25,12 @@ final class VereinZustand {
 
     /// Veranstaltungen im Detail, die oberste zuletzt.
     var pfad: [String] = []
-    var korb: Getraenkekorb = [:]
-    /// Die zuletzt geladene Karte - fuer die Erinnerung, auch wenn der Bildschirm weg ist.
-    var karte: [Getraenk] = []
+    let getraenke = GetraenkeZustand()
     /// Text der Rueckfrage "Noch nicht eingetragen", solange sie offen ist.
     var erinnerung: String?
 
     var korbSumme: (stueck: Int, sorten: Int, betrag: Int) {
-        let s = Getraenke.basketSummary(karte, korb)
+        let s = Getraenke.basketSummary(getraenke.karte, getraenke.korb)
         return (s.count, s.lines.count, s.totalCents)
     }
 
@@ -63,8 +61,7 @@ final class VereinZustand {
     /// Der Korb bleibt; die Rueckfrage bietet nur den Weg zurueck an.
     func erinnereAnKorb() {
         let s = korbSumme
-        guard s.stueck > 0 else { return }
-        erinnerung = VereinLogik.erinnerung(stueck: s.stueck, betrag: s.betrag)
+        erinnerung = s.stueck > 0 ? VereinLogik.erinnerung(stueck: s.stueck, betrag: s.betrag) : nil
     }
 }
 
@@ -92,6 +89,8 @@ private struct VereinTab: ViewModifier {
             .onChange(of: tab) { alt, neu in
                 if alt == .verein && neu != .verein && zustand.reiter == .getraenke { zustand.erinnereAnKorb() }
             }
+            // Was beim Gehen noch unterwegs war, ist inzwischen vielleicht gebucht.
+            .onChange(of: zustand.getraenke.korb) { if zustand.erinnerung != nil { zustand.erinnereAnKorb() } }
             .alert(
                 "Noch nicht eingetragen",
                 isPresented: Binding(get: { zustand.erinnerung != nil }, set: { if !$0 { zustand.erinnerung = nil } })

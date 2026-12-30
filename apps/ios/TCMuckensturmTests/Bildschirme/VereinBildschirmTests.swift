@@ -21,9 +21,9 @@ final class VereinBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         let karte: [Getraenk] = try JSONDecoder().decode([Getraenk].self, from: Beispiel.daten("getraenkekarte"))
         let zustand = VereinZustand()
-        zustand.karte = karte
-        zustand.korb = [karte[0].id: 2, karte[1].id: 1]
-        let summe = Geld.formatCents(Getraenke.basketSummary(karte, zustand.korb).totalCents)
+        zustand.getraenke.karte = karte
+        zustand.getraenke.korb = [karte[0].id: 2, karte[1].id: 1]
+        let summe = Geld.formatCents(Getraenke.basketSummary(karte, zustand.getraenke.korb).totalCents)
         await pruefe("verein-getraenke-korb", erwartet: ["Wasser still", summe]) { verein(a, zustand) }
     }
 
@@ -38,15 +38,16 @@ final class VereinBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("meine_entnahmen", json: "[]")
         let z = VereinZustand()
-        z.karte = try JSONDecoder().decode([Getraenk].self, from: Beispiel.daten("getraenkekarte"))
-        z.korb = [z.karte[0].id: 1]
+        z.getraenke.karte = try JSONDecoder().decode([Getraenk].self, from: Beispiel.daten("getraenkekarte"))
+        z.getraenke.korb = [z.getraenke.karte[0].id: 1]
         await pruefe("verein-getraenke-offline", schemata: [.hell], erwartet: ["Summe diesen Monat", "noch nicht eingetragen. Eintragen"],
                      nicht: ["Summe diesen Monat"], danach: { b in
-            a.netzAus()
+            a.setze("entnahme_buchen", .netzfehler(.networkConnectionLost))
+            a.setze("meine_entnahmen", .netzfehler(.notConnectedToInternet))
             XCTAssertTrue(b.tippe("noch nicht eingetragen. Eintragen", genau: false))
-            let fehlt = await b.warteAuf(["Noch einmal", "Wasser still"], hoechstens: 20)
+            let fehlt = await b.warteAuf(["Noch einmal", "Wasser still", "Entnahmen ansehen"], hoechstens: 20)
             XCTAssertTrue(fehlt.isEmpty, "\(fehlt)")
-            XCTAssertTrue(z.korb.isEmpty)
+            XCTAssertTrue(z.getraenke.korb.isEmpty)
         }) { verein(a, z) }
     }
 
