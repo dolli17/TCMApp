@@ -311,10 +311,10 @@ final class PlaetzeModell {
         guard runde == sitzung.kontoRunde else { return }
         // Wessen Buchung es ist, sagt die Meldung nicht, und kein Plan weiss, ob man bis eben mitspielte. Eine Frage, die erst
         // danach hinausgeht, kennt die Aenderung.
-        if !meldung.sperrung, meinKontingent.laeuft || kontingent.erlaubt > 0 {
-            meinKontingent.veraltet()
-            setze(\.vollstaendig, allesGilt)
-        }
+        if !meldung.sperrung, meinKontingent.laeuft || kontingent.erlaubt > 0 { meinKontingent.veraltet() }
+        // Ab sofort, auch wenn das Laden noch wartet: Vielleicht wechselt man vorher den Tag.
+        for (t, plan) in plaene where !plan.laeuft && meldung.aendert(t, gehalten[t]) { plan.veraltet() }
+        setze(\.vollstaendig, allesGilt)
         meldungen.append(meldung)
         guard !gleichtAb else { return }
         gleichtAb = true
@@ -652,7 +652,8 @@ final class PlaetzeModell {
         guard plan.contains(karte) else {
             return PlatzErgebnis(ok: false, meldung: Fehlschlag.erstNeuLaden("Die Sperrung hat sich inzwischen geändert."))
         }
-        ungeprueft = nil
+        // Inzwischen ist vielleicht schon eine andere Karte offen.
+        if ungeprueft == karte { ungeprueft = nil }
         return nil
     }
 

@@ -348,6 +348,17 @@ final class TageswechselTests: XCTestCase {
         await ruhe()
         XCTAssertEqual(m.belegung.map(\.belegungId), ["neu"])
         XCTAssertEqual(neu(), ["plan+1", "plan+2"])
+        // Auch wenn der Plan davor noch laedt.
+        a.setze("tagesplan") { [server] in
+            let tag = $0.text("p_tag")!
+            return tag == Beispiel.tag(1) ? .haengt : server.plan(tag)
+        }
+        await melde(.neu, "haengt", 1)
+        server[2] = [Self.buchung("zwei", 2)]
+        m.melde(Planmeldung(art: .neu, id: "zwei"))
+        tippe(2)
+        await ruhe()
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["zwei"])
     }
 
     func testKontingentKommtMitDerEigenenBuchung() async {
