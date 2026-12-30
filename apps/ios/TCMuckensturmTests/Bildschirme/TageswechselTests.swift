@@ -317,7 +317,7 @@ final class TageswechselTests: XCTestCase {
         XCTAssertEqual(neu(), [], "steht schon da")
         server[0].removeLast()
         await melde(.weg, "neu")
-        XCTAssertEqual(neu(), ["plan+0"], "geloescht: nur die Kennung")
+        XCTAssertEqual(neu(), ["plan+0", "mein_kontingent"], "geloescht: nur die Kennung, und wer zuletzt dabei war, weiss niemand")
         await melde(.weg, "neu")
         XCTAssertEqual(neu(), ["mein_kontingent"], "fehlt schon: Wem sie gehoerte, sagt niemand mehr.")
         await melde(.geaendert, "ohne Zeit")
@@ -524,6 +524,28 @@ final class TageswechselTests: XCTestCase {
         _ = neu()
         _ = await buche(0)
         XCTAssertTrue(neu().contains("ich"))
+    }
+
+    /// Eine Meldung wartet noch auf die Drossel. Bis dahin taugt der gezeigte Plan nicht mehr zum Vergleich.
+    func testWartendeMeldungEntwertetDenPlan() async {
+        let doppel: [String: Any] = ["ist_eigene": true, "art_schluessel": "doppel", "frei": 2]
+        server[0] = [Self.buchung("doppel", 0, doppel)]
+        await erscheine()
+        let beginn = Zeit.berlinTime(day: Beispiel.tag(0), minutes: 600)
+        // Hat gerade geladen, die naechste wartet darum eine Sekunde.
+        m.melde(Planmeldung(art: .neu, id: "davor", beginn: beginn, ende: beginn + 3600))
+        await ruhe()
+        let b = m.belegung[0]
+        m.oeffne(b)
+        server[0] = [Self.buchung("doppel", 0, doppel.merging(["frei": 1, "spieler": ["Erika"], "spieler_ids": ["e1"]]) { $1 })]
+        m.melde(Planmeldung(art: .geaendert, id: "doppel", beginn: beginn, ende: beginn + 3600))
+        let v = Vorgang()
+        m.bearbeitungSpeichern(
+            v, b, alt: Kartenstand(b), neu: Kartenstand(besetzung: Besetzung([], ["Gast", "Gast"]), suche: nil)
+        ) { _ in }
+        await warte { v.fehler != nil }
+        XCTAssertEqual(v.fehler?.text.contains("inzwischen geändert"), true, "\(String(describing: v.fehler))")
+        XCTAssertEqual(a.aufrufe("buchung_mitspieler_setzen").count, 0)
     }
 
     /// Vorgeladen, bevor jemand beitrat, und beim Wechsel noch unterwegs: Zeigen darf man das, vergleichen nicht.

@@ -123,7 +123,7 @@ final class PlaetzeModell {
     /// So lange gelten Plaetze, Regeln, Arten, Verzeichnis, die eigenen Rechte und das Kontingent.
     private static let stammdatenFrisch: TimeInterval = 5 * 60
 
-    /// Alles Noetige gilt und ist da, auch Spielformen und Rechte.
+    /// Alles gilt, auch Spielformen, Rechte und Kontingent.
     var vollstaendig = false
 
     @ObservationIgnored private let uhr: () -> Date
@@ -209,8 +209,8 @@ final class PlaetzeModell {
     var planGilt: Bool { plan(datum).gilt }
 
     /// Er wurde ausserdem gelesen, seit der Tag gewaehlt ist. Ein gehaltener oder vorgeladener taugt nicht als Vergleich:
-    /// Was darin fehlt, ist nicht unbedingt neu.
-    private var bestaetigt: Bool { planGilt && plan(datum).beantwortet > beiWahl }
+    /// Was darin fehlt, ist nicht unbedingt neu. Ebenso, solange eine Meldung noch auf die Drossel wartet.
+    private var bestaetigt: Bool { planGilt && meldungen.isEmpty && plan(datum).beantwortet > beiWahl }
 
     /// Zeigt, was fuer den gewaehlten Tag da ist, und woran es sonst fehlt.
     private func zeige() {
@@ -221,7 +221,7 @@ final class PlaetzeModell {
         let fehler = ([plan(datum)] + grundlage).compactMap(\.fehler).first
         setze(\.ladeFehler, fehler ?? weitere.compactMap(\.fehler).first)
         setze(\.laedt, geladenFuer != datum && fehler == nil)
-        setze(\.vollstaendig, geladenFuer == datum && planGilt && ladeFehler == nil && weitere.allSatisfy(\.da))
+        setze(\.vollstaendig, geladenFuer == datum && planGilt && ladeFehler == nil && weitere.allSatisfy(\.gilt))
         if geladenFuer == datum, let a = auswahl, fenster == nil, !laeuft, !verfuegbar(a.courtId, a.minute) {
             auswahl = nil
             if meldung?.ok != false { meldung = ToastMeldung(ok: false, text: Self.nichtFrei) }
@@ -331,7 +331,6 @@ final class PlaetzeModell {
             if Task.isCancelled || meldungen.isEmpty { return }
             let (tag, neu) = (datum, meldungen)
             meldungen = []
-            let vorher = plaene.filter(\.value.gilt).keys.flatMap { gehalten[$0] ?? [] }
             let zaehlt = neu.filter { zaehltVielleicht($0, tag) }
             for (t, plan) in plaene {
                 let stand = plan.laeuft ? nil : gehalten[t]
@@ -342,12 +341,11 @@ final class PlaetzeModell {
                 fragen()
                 await plan(tag).abwarten()
             }
-            // Wem eine Buchung gehoert, sagt nur der frische Plan, bei einer abgesagten der letzte gueltige mit ihr. Steht sie dort
-            // nicht, ist es vielleicht die eigene.
-            let nachher = plan(tag).gilt ? gehalten[tag] ?? [] : []
+            // Wem eine Buchung gehoert, sagt nur der frische Plan. Steht sie dort nicht, ist oder war es vielleicht die eigene:
+            // Wer zuletzt noch beitrat, wuesste auch ein gehaltener nicht.
+            let frisch = plan(tag).gilt ? gehalten[tag] ?? [] : []
             let fremd = { (m: Planmeldung) in
-                let b = m.art == .weg ? vorher.first { $0.belegungId == m.id } : nachher.first { $0.belegungId == m.id }
-                return b.map { $0.istEigene != true && $0.binDabei != true } ?? false
+                frisch.first { $0.belegungId == m.id }.map { $0.istEigene != true && $0.binDabei != true } ?? false
             }
             if !zaehlt.allSatisfy(fremd) {
                 letztesNachladen = Date()
@@ -387,7 +385,7 @@ final class PlaetzeModell {
         plan(t).veraltet()
         await holen()
         // Ein eigener Vorgang von eben laedt vielleicht noch einmal neu.
-        if !planGilt { await holen() }
+        if !planGilt, plan(t).fehler == nil { await holen() }
     }
 
     // MARK: - Blatt oeffnen

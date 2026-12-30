@@ -236,6 +236,31 @@ final class TabsKontowechselTests: BildschirmTestfall {
         )
     }
 
+    /// Der eigene Vorgang endet erst auf einem anderen Tab und laedt dort neu. Danach hoert niemand zu: Zurueck kommt der Plan frisch.
+    func testZurueckAufPlaetzeLaedtNeu() async {
+        a.setze("tagesplan", PlaetzeTestfall.plan())
+        let morgen = { self.a.aufrufe("tagesplan").count { $0.text("p_tag") == Beispiel.tag(1) } }
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Platz 1, 10:00")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Platz 1, 10:00", genau: false))
+        await erreicht("Karte") { self.buehne.enthaelt("Dein Spiel") }
+        await buehne.atme(0.6)
+        await rolleZu("Buchung stornieren")
+        let antwort = await tippe("Buchung stornieren", dialog: "Buchung stornieren", haelt: "buchung_stornieren", "")
+        await erreicht("Schließen") { self.buehne.tippe("Schließen") }
+        await buehne.atme(0.8)
+        PushZentrale.shared.offenesZiel = .tab(.home)
+        await erreicht("Start") { self.buehne.enthaelt("Hallo, Noah") }
+        await buehne.atme(0.5)
+        var bisher = morgen()
+        antwort.leave()
+        await erreicht("Nachladen") { morgen() > bisher }
+        await buehne.atme(0.5)
+        bisher = morgen()
+        PushZentrale.shared.offenesZiel = .tab(.plaetze)
+        await erreicht("frischer Plan") { morgen() > bisher }
+    }
+
     private static let gesperrt = #"[{"angelegt":1,"verdraengt":0}]"#
 
     func testSperren() async {

@@ -276,6 +276,8 @@ private struct PlaetzeInhalt: View {
         .task { await m.beobachte() }
         // Nicht am Ende von beobachte: Bis dahin kann der Tab schon wieder da sein.
         .onDisappear { m.verpasst() }
+        // Und noch einmal: Ein eigener Vorgang von davor lud inzwischen vielleicht neu, ohne dass danach jemand hinhoerte.
+        .onAppear { m.verpasst() }
         // Was waehrend des Schlafs passiert ist, hat der Kanal nicht gesehen.
         .onChange(of: phase) { _, neu in
             if neu == .active { Task { await m.laden() } }
