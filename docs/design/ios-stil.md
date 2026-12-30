@@ -132,7 +132,9 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
   Korb behält nur abgelehnte und noch nicht gesendete Positionen. Die Monatszeile
   erscheint erst wieder, wenn die Entnahmen aktuell sind, und nie unter einem
   anderen Monat. Bricht „Rückgängig“ ab, steht da, was zurückgenommen ist und was
-  nicht. Kommt beim Zurücknehmen keine Antwort, entscheidet die neu geladene Liste.
+  nicht. Kommt beim Zurücknehmen keine Antwort, entscheidet die neu geladene Liste. Bleibt
+  es offen, steht so lange keine Summe da. Die Leiste unten wächst nur bis zur ersten
+  Bedienungshilfen-Schrift und nimmt höchstens zwei Drittel der Seite ein, sonst rollt sie.
   Nur bestätigte Arbeitsstunden bewegen den Balken (350 ms).
   Bei Veranstaltungen zeigt der Knopf Haken oder Grund (`VorgangSeite`). Kommt
   es anders als angekündigt, etwa Warteliste statt Zusage, geht das Blatt ohne
