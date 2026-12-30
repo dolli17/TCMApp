@@ -31,17 +31,20 @@ import { createServerSupabase } from "./server";
 /**
  * So lange wartet das Web auf den Dienst. Eine Einladung braucht mit Kaltstart
  * und Mailversand wenige Sekunden; ohne Grenze wartet fetch fünf Minuten.
+ *
+ * Der Dienst läuft danach weiter. Deshalb gilt die Grenze nicht für
+ * email_aendern: Scheitert es spät, schreibt der Dienst die alte Adresse
+ * zurück und träfe damit eine, die inzwischen neu gespeichert ist.
  */
 const ZEITLIMIT_MS = 30_000;
 
 /**
  * Keine brauchbare Antwort. Nach Ablauf der Zeit kann der Dienst schon
- * gehandelt haben: Dann `teilweise`, und der Satz rät erst zum Nachsehen.
+ * gehandelt haben: Dann rät der Satz erst zum Nachsehen.
  */
 function ohneAntwort(fehler?: unknown): AnmeldedienstAntwort {
-  return fehler instanceof Error && fehler.name === "TimeoutError"
-    ? { ok: false, teilweise: true, meldung: OHNE_ANTWORT_TEXT }
-    : { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
+  const zeitUm = fehler instanceof Error && fehler.name === "TimeoutError";
+  return { ok: false, meldung: zeitUm ? OHNE_ANTWORT_TEXT : VERBINDUNGSFEHLER_TEXT };
 }
 
 /** Die Basisadresse der Edge Functions, auch für den Mitgliedsantrag. */
@@ -94,7 +97,7 @@ export async function anmeldedienst(anfrage: AnmeldedienstAnfrage): Promise<Anme
       },
       body: JSON.stringify(anfrage),
       cache: "no-store",
-      signal: AbortSignal.timeout(ZEITLIMIT_MS),
+      signal: anfrage.aktion === "email_aendern" ? undefined : AbortSignal.timeout(ZEITLIMIT_MS),
     });
   } catch (fehler) {
     console.error("member-login nicht erreichbar:", fehler);

@@ -81,7 +81,7 @@ export interface AnmeldedienstAntwort {
   /** Code einer RPC, die mit dem Token des Aufrufers lief (für translateDbError). */
   code?: string;
   details?: string | null;
-  /** Ein Teil ist geschehen, ein Teil nicht; `meldung` sagt, welcher. Oder es ist offen, was geschah (OHNE_ANTWORT_TEXT). */
+  /** Ein Teil ist geschehen, ein Teil nicht; `meldung` sagt, welcher. */
   teilweise?: boolean;
   /** `email_aendern`: der Satz, wenn der Hinweis an die alte Adresse nicht rausging. */
   hinweis?: string;
