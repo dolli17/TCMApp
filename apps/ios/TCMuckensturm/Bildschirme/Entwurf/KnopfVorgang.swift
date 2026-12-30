@@ -464,6 +464,8 @@ struct VorgangKnopf: View {
     var federt = true
     /// In einer Zeile: nur so breit wie sein Name.
     var klein = false
+    /// Neben einem Knopf ohne Vorgang: Schrift und Hoehe wie bei dem.
+    var wieNebenan: (schrift: Font, hoehe: CGFloat)?
     let vorgang: Vorgang
     let aktion: () -> Void
 
@@ -472,7 +474,9 @@ struct VorgangKnopf: View {
             VorgangBild(
                 titel: titel, wiederholen: vorgang.wiederholen,
                 vorne: gesperrt ? Farbe.muted : vorne, hinten: gesperrt ? Farbe.chip : hinten,
-                getoent: getoent, federt: federt, klein: klein, vorgang: vorgang
+                getoent: getoent, federt: federt, klein: klein,
+                schrift: wieNebenan?.schrift ?? (klein ? .system(size: 16, weight: .bold) : .headline.weight(.bold)),
+                hoehe: wieNebenan?.hoehe ?? (klein ? 42 : 54), vorgang: vorgang
             )
             .id(vorgang.bild)
             .transition(.identity)
@@ -493,6 +497,8 @@ private struct VorgangBild: View {
     let getoent: Bool
     let federt: Bool
     let klein: Bool
+    let schrift: Font
+    let hoehe: CGFloat
     let vorgang: Vorgang
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @ScaledMetric(relativeTo: .headline) private var haken: CGFloat = 24
@@ -537,10 +543,10 @@ private struct VorgangBild: View {
                 .opacity(gruen ? 1 : 0)
                 .animation(ruhig ? Self.blende : nil, value: gruen)
         }
-        .font(klein ? .system(size: 16, weight: .bold) : .headline.weight(.bold))
+        .font(schrift)
         .padding(.horizontal, klein ? 18 : 16)
         .padding(.vertical, klein ? 0 : 8)
-        .frame(maxWidth: klein ? nil : .infinity, minHeight: klein ? 42 : 54)
+        .frame(maxWidth: klein ? nil : .infinity, minHeight: hoehe)
         .background {
             ZStack {
                 flaeche

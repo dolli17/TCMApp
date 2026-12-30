@@ -123,7 +123,8 @@ struct VereinBildschirm: View {
             .navigationTitle("Verein")
             .entwurfSeite()
             .navigationDestination(for: String.self) { id in
-                VeranstaltungBildschirm(id: id)
+                // Fuehrt eine Mitteilung von einer Veranstaltung zur naechsten, beginnt die Seite neu.
+                VeranstaltungBildschirm(id: id).id(id)
             }
             .zurueckWischen()
         }

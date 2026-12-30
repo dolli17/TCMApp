@@ -246,6 +246,33 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertTrue(ArbeitsdienstLogik.hatStand(.fehler("Keine Verbindung."), eintraege: .wert([])))
     }
 
+    func testAngekuendigterStand() throws {
+        let frei = try event(["mein_stand": NSNull(), "personen": 78, "plaetze": 80])
+        XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.neu, begleitpersonen: 1), frei), "angemeldet")
+        XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.neu, begleitpersonen: 2), frei), "wartend")
+    }
+
+    func testEigenerStandInEinemSatz() throws {
+        XCTAssertNil(VereinLogik.standSatz(try event(["mein_stand": NSNull()])))
+        XCTAssertEqual(VereinLogik.standSatz(try event()), "Du bist angemeldet.")
+        XCTAssertEqual(VereinLogik.standSatz(try event(["mein_stand": "wartend"])), "Du stehst auf der Warteliste.")
+        XCTAssertEqual(VereinLogik.standSatz(try event(["mein_stand": "abgemeldet"])), "Du bist abgemeldet.")
+        XCTAssertEqual(VereinLogik.standSatz(try event(["stand": "abgesagt"])), "Diese Veranstaltung ist abgesagt.")
+    }
+
+    /// Nur genau das Abgeschickte beweist, dass es ankam.
+    func testStehtInDerDatenbank() throws {
+        let e = try event(["meine_begleitpersonen": 1, "meine_bemerkung": "vegetarisch"])
+        XCTAssertTrue(Anmeldung(.neu, begleitpersonen: 1, bemerkung: " vegetarisch\n").steht(e))
+        XCTAssertFalse(Anmeldung(.neu, begleitpersonen: 0, bemerkung: "vegetarisch").steht(e))
+        XCTAssertFalse(Anmeldung(.aendern, begleitpersonen: 1).steht(e))
+        XCTAssertFalse(Anmeldung(.ab).steht(e))
+        let weg = try event(["mein_stand": "abgemeldet", "meine_begleitpersonen": 1, "meine_bemerkung": "vegetarisch"])
+        XCTAssertTrue(Anmeldung(.ab).steht(weg))
+        XCTAssertFalse(Anmeldung(.neu, begleitpersonen: 1, bemerkung: "vegetarisch").steht(weg))
+        XCTAssertEqual(Anmeldung(aus: weg), Anmeldung(.neu))
+    }
+
     // MARK: - Korb und Erinnerung
 
     @MainActor

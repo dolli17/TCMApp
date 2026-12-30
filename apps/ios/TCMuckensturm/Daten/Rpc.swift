@@ -73,11 +73,12 @@ struct Rpc: Sendable {
 
     /// Ein schreibender Aufruf: nil heisst ok, sonst steht da, warum nicht. Unterscheidet ein Nein von einer fehlenden
     /// Antwort und glaubt nur der Datenbank: Auch was davor steht, antwortet mit 200. `gibtKennung`: Sie schickt die
-    /// Kennung des Neuen, sonst nichts oder `null`.
-    func versuche(_ name: String, _ parameter: RpcParameter = [:], gibtKennung: Bool = false) async -> Meldung? {
+    /// Kennung des Neuen, sonst nichts oder `null`. `nur204`: nichts, und das mit Status 204.
+    func versuche(_ name: String, _ parameter: RpcParameter = [:], gibtKennung: Bool = false, nur204: Bool = false) async -> Meldung? {
         do {
-            let daten = try await antwort(name, parameter).data
-            let bestaetigt = gibtKennung
+            let antwort = try await antwort(name, parameter)
+            let daten = antwort.data
+            let bestaetigt = nur204 ? daten.isEmpty && antwort.status == 204 : gibtKennung
                 ? (try? JSONDecoder().decode(UUID.self, from: daten)) != nil
                 : daten.isEmpty || daten == Data("null".utf8)
             return bestaetigt ? nil : Self.fremdeAntwort

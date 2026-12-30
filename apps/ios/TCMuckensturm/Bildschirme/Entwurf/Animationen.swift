@@ -12,30 +12,7 @@ enum Bewegung {
     static let weich = Animation.smooth(duration: 0.35)
 }
 
-// MARK: - Knopf wird zur Bestaetigung
-
-/// Endzustand eines Knopfs nach der Aktion: Haken und kurzer Text.
-struct Erledigt: Equatable {
-    enum Stil { case gruen, gelb, warteliste }
-    let text: String
-    var stil: Stil = .gruen
-
-    var vorne: Color {
-        switch stil {
-        case .gruen: Farbe.onBrand
-        case .gelb: Farbe.onGold
-        case .warteliste: Farbe.ink2
-        }
-    }
-
-    var hinten: Color {
-        switch stil {
-        case .gruen: Farbe.green
-        case .gelb: Farbe.gold
-        case .warteliste: Farbe.chip
-        }
-    }
-}
+// MARK: - Haken
 
 /// Haken, der sich einzeichnet.
 struct HakenForm: Shape {
@@ -64,49 +41,6 @@ struct ZeichnenderHaken: View {
             .frame(width: groesse, height: groesse)
             .onAppear { withAnimation(ruhig ? nil : .easeOut(duration: dauer).delay(verzug)) { anteil = 1 } }
             .accessibilityHidden(true)
-    }
-}
-
-/// Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken.
-struct ErledigtInhalt: View {
-    let erledigt: Erledigt
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if erledigt.stil == .warteliste {
-                Image(systemName: "hourglass").accessibilityHidden(true)
-            } else {
-                ZeichnenderHaken(farbe: erledigt.vorne, dauer: 0.22, verzug: 0)
-            }
-            Text(erledigt.text).font(.system(size: 17, weight: .bold))
-        }
-        .foregroundStyle(erledigt.vorne)
-        .transition(.opacity.combined(with: .scale(scale: 0.85)))
-    }
-}
-
-extension View {
-    /// Gibt beim Wechsel kurz nach und federt zurueck (Knopf nach der Aktion).
-    func nachgeben<W: Equatable>(bei wert: W) -> some View {
-        modifier(Nachgeben(wert: wert))
-    }
-}
-
-private struct Nachgeben<W: Equatable>: ViewModifier {
-    let wert: W
-    @Environment(\.accessibilityReduceMotion) private var ruhig
-
-    func body(content: Content) -> some View {
-        if ruhig {
-            content
-        } else {
-            content.keyframeAnimator(initialValue: 1.0, trigger: wert) { c, s in
-                c.scaleEffect(s)
-            } keyframes: { _ in
-                CubicKeyframe(0.94, duration: 0.1)
-                SpringKeyframe(1.0, duration: 0.4, spring: .bouncy)
-            }
-        }
     }
 }
 
