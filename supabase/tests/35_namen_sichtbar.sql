@@ -1,8 +1,8 @@
 -- ===========================================================================
 -- Namen im Belegungsplan abschaltbar (TCM-120)
 --
--- Regel: private.belegung_namen_sichtbar, Migration
--- 20270101003300_namen_sichtbar.sql. Geprüft wird über tagesplan,
+-- Regel: private.belegungen_sicht (Spalte namen_sichtbar), Migration
+-- 20270101003700_belegungen_lesewege.sql. Geprüft wird über tagesplan,
 -- offene_spiele und die Tabellen direkt, jeweils als die Rolle, die es
 -- betrifft; dazu die Einstellung und person_belegungen für die Akte.
 -- ===========================================================================
