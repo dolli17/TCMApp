@@ -231,10 +231,10 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       setHeute(berlinDay(new Date()));
+      onRouterTransitionStart(); // Next meldet nur eigene Wechsel
       if (t === ziel) return void plaene.hole(t, 0);
       wechsel.current++;
       setUnterwegs({ von: adresse, auf: t === heute ? null : t });
-      onRouterTransitionStart(); // Next meldet nur eigene Wechsel
       window.history.pushState(null, "", e.currentTarget.href);
     },
   });
