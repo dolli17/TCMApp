@@ -290,6 +290,11 @@ enum VereinLogik {
         }
     }
 
+    /// Beim Aendern ist man gar nicht mehr dabei.
+    static func nichtGeaendert(_ e: MitgliedEvent) -> String {
+        "Nicht gespeichert: " + (e.stand == "abgesagt" ? "Die Veranstaltung ist abgesagt." : "Du bist inzwischen abgemeldet.")
+    }
+
     /// Keine Antwort, und auch in der Datenbank steht noch nichts davon.
     static func ohneAntwort(_ art: Anmeldung.Art) -> String {
         switch art {

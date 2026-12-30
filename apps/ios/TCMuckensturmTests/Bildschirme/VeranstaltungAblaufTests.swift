@@ -61,7 +61,8 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
     private func geladen(_ id: String = sommerfest, _ anders: [String: Any] = [:], blatt: Bool = true) async -> VeranstaltungZustand {
         self.id = id
         a.setze(Self.liste, json: steht(anders))
-        let z = VeranstaltungZustand(id: id)
+        // Auf einem langsamen Rechner sind die fuenf Sekunden der App zu knapp.
+        let z = VeranstaltungZustand(id: id, frist: .seconds(60))
         await z.laden(s)
         z.karte = blatt
         return z
@@ -221,6 +222,37 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(haptik, [.error, .error])
     }
 
+    /// Beim Nachsehen ist man abgemeldet, etwa im Web, oder alles ist abgesagt: Derselbe Knopf meldete sonst neu an, vielleicht
+    /// mit Gebuehr. Das gilt ohne Antwort und nach einem Nein.
+    func testAendernMeldetNieNeuAn() async {
+        let nein = Attrappe.Antwort.fehler("P0002", "Du bist nicht angemeldet.", status: 500)
+        for (danach, vorher, antwort, satz) in [
+            (Self.dabei("abgemeldet", mit: 1), nil, Self.gekappt, "Nicht gespeichert: Du bist inzwischen abgemeldet."),
+            (Self.dabei("abgemeldet", mit: 1), Self.gekappt, nein, "Nicht gespeichert: Du bist inzwischen abgemeldet."),
+            (Self.dabei(mit: 1).merging(["stand": "abgesagt"]) { $1 }, nil, Self.gekappt, "Nicht gespeichert: Die Veranstaltung ist abgesagt."),
+        ] as [([String: Any], Attrappe.Antwort?, Attrappe.Antwort, String)] {
+            let z = await geladen(Self.sommerfest, Self.dabei(mit: 1))
+            let (v, was) = (Vorgang(), Anmeldung(.aendern, begleitpersonen: 1, bemerkung: "ohne Nüsse"))
+            if let vorher {
+                a.setze("anmeldung_aendern", vorher)
+                await sende(z, v, was)
+                XCTAssertTrue(v.wiederholen)
+            }
+            wirkt("anmeldung_aendern", danach, antwort: antwort)
+            let gespuert = haptik.count
+            await sende(z, v, was)
+            XCTAssertNil(v.fehler, satz)
+            XCTAssertFalse(z.karte, satz)
+            XCTAssertEqual(z.meldung, .fehler(satz))
+            XCTAssertEqual(angesagt.last, satz)
+            XCTAssertEqual(Array(haptik.dropFirst(gespuert)), [.error], satz)
+            // Auch nicht, waehrend das Blatt noch zugeht.
+            z.sende(v, Anmeldung(.neu, begleitpersonen: 1), s)
+            XCTAssertFalse(v.laeuft, satz)
+        }
+        XCTAssertEqual(a.aufrufe("veranstaltung_anmelden").count, 0)
+    }
+
     /// Mit anderer Auswahl noch einmal: Die erste gilt schon, von da an geht es um eine Aenderung.
     func testAndereAuswahlAendertDieErste() async throws {
         let z = await geladen()
@@ -284,6 +316,18 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
+    /// Haengt das Nachsehen, wartet der Knopf nicht ewig.
+    func testNachsehenHatEineFrist() async {
+        a.setze(Self.liste, json: steht(Self.dabei()))
+        let z = VeranstaltungZustand(id: id, frist: .milliseconds(50))
+        await z.laden(s)
+        a.setze("veranstaltung_abmelden", Self.gekappt)
+        let gruppe = warteschlange(Self.liste)
+        await sende(z, z.abmelden, Anmeldung(.ab))
+        XCTAssertEqual(z.abmelden.fehler?.text, Self.abmeldenOffen)
+        gruppe.leave()
+    }
+
     // MARK: - Drumherum
 
     /// Zweimal getippt geht es einmal hinaus. Wer das Blatt solange schliesst, liest das Ergebnis auf der Seite, und bis
@@ -327,6 +371,7 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertNil(e.meineGebuehrCent)
         XCTAssertFalse(Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0))
         a.setze("veranstaltung_anmelden", Self.angemeldet)
+        z.karte = true
         await sende(z, Vorgang(), Anmeldung(.neu, begleitpersonen: 1))
         XCTAssertEqual(z.gezeigt?.event.meineGebuehrCent, 2500)
         XCTAssertNil(z.gezeigt?.event.personen)
@@ -344,6 +389,23 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(haptik, [])
     }
 
+    /// Waehrend des Hakens steht schon die Zusage da: Gesagt wird, was jetzt gilt, auch wenn ihn niemand mehr sieht.
+    func testNachgeruecktWaehrendDesHakens() async {
+        for gesehen in [true, false] {
+            let z = await geladen(Self.sommerfest, Self.dabei("wartend", mit: 1))
+            let v = Vorgang()
+            wirkt("anmeldung_aendern", Self.dabei(), antwort: Self.wartend)
+            z.sende(v, Anmeldung(.aendern), s)
+            let da = await warte(hoechstens: 20) { z.nachgerueckt }
+            XCTAssertTrue(da)
+            XCTAssertTrue(z.gesperrt)
+            if !gesehen { v.vergiss() }
+            await fertig(z, v)
+            XCTAssertEqual(angesagt.last, "Geändert – du bist jetzt angemeldet.")
+            XCTAssertEqual(z.meldung, gesehen ? nil : .erfolg("Geändert – du bist jetzt angemeldet."))
+        }
+    }
+
     /// Von selbst neu geladen raeumt nichts weg, was vielleicht noch niemand gelesen hat: weder den Grund am Knopf noch den
     /// aus einem Blatt, das schon zu war.
     func testGrundBleibtBisManSelbstNeuLaedt() async {
@@ -352,7 +414,9 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         await sende(z, z.abmelden, Anmeldung(.ab))
         a.setze("anmeldung_aendern", .fehler("22023", "Zu spät."))
         let v = Vorgang()
+        z.karte = true
         z.sende(v, Anmeldung(.aendern, begleitpersonen: 1), s)
+        z.karte = false
         v.vergiss()
         let da = await warte(hoechstens: 20) { z.meldung == .fehler("Zu spät.") }
         XCTAssertTrue(da)
@@ -400,25 +464,25 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
     // MARK: - Auf der Seite
 
     private static let zuZweit = "Verbindlich anmelden · 25,00 €"
-    private var istOffen: Bool { buehne.fenster.rootViewController?.presentedViewController != nil }
 
-    private func seite(_ anders: [String: Any] = [:]) async {
-        a.setze(Self.liste, json: steht(anders))
+    private func seite() async {
+        a.setze(Self.liste, json: steht())
         buehne.fenster.traitOverrides.preferredContentSizeCategory = .large
         buehne.zeige(NavigationStack { VeranstaltungBildschirm(id: id) }.environment(s))
-        await erreicht("Leiste") { ["Anmelden", "Abmelden"].contains(where: self.frei) }
-        await buehne.atme(0.3)
+        await erreicht("Leiste") { self.frei("Anmelden") }
     }
 
     private func blatt(line: UInt = #line) async {
         XCTAssertTrue(buehne.tippe("Anmelden"), line: line)
-        await sieht("Wer kommt", line: line)
-        await buehne.atme(0.6)
+        await erreicht("Blatt offen", line: line) {
+            self.buehne.fenster.rootViewController?.presentedViewController?.isBeingPresented == false && self.buehne.enthaelt("Wer kommt")
+        }
     }
 
-    private func geschlossen(line: UInt = #line) async {
-        await erreicht("Blatt zu", line: line) { !self.istOffen }
-        await buehne.atme(0.3)
+    /// Die Antwort ist da, und dahinter ist neu geladen. Zu sehen ist davon noch nichts.
+    private func neuGeladen(nach bisher: Int, line: UInt = #line) async {
+        await erreicht("neu geladen", line: line) { self.a.aufrufe(Self.liste).count > bisher }
+        await buehne.atme()
     }
 
     /// Bis zum Ende des Hakens bleibt alles, wie es beim Absenden war, auch wenn dahinter schon neu geladen ist.
@@ -427,22 +491,24 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         await blatt()
         XCTAssertTrue(buehne.tippe("Eine Begleitperson mehr"))
         wirkt("veranstaltung_anmelden", Self.dabei(mit: 1), antwort: Self.angemeldet)
+        var bisher = a.aufrufe(Self.liste).count
         await sende(Self.zuZweit, "veranstaltung_anmelden")
         await uhr.ablauf(340)
-        await buehne.atme(0.5)
+        await neuGeladen(nach: bisher)
         XCTAssertTrue(buehne.enthaelt(Self.zuZweit), "\(buehne.texte())")
         XCTAssertFalse(buehne.enthaelt("Anmeldung ändern"), "\(buehne.texte())")
         await uhr.ablauf(240)
-        await geschlossen()
-        XCTAssertTrue(frei("Anmeldung ändern"), "\(buehne.texte())")
+        await blattZu()
+        await erreicht("Anmeldung ändern") { self.frei("Anmeldung ändern") }
         XCTAssertTrue(buehne.enthaelt("Du + 1 Begleitperson"), "\(buehne.texte())")
 
         // Begleitpersonen und Bemerkung bleiben nach dem Abmelden in der Datenbank stehen, fuer die naechste gelten sie nicht.
         wirkt("veranstaltung_abmelden", Self.dabei("abgemeldet", mit: 3, "ohne Nüsse"), antwort: .leer)
         let e = try! JSONDecoder().decode([MitgliedEvent].self, from: Data(steht(Self.dabei()).utf8)).first { $0.id == id }!
+        bisher = a.aufrufe(Self.liste).count
         await sende("Abmelden", "veranstaltung_abmelden", dialog: Veranstaltungen.eventAbmeldenKnopf(e, now: Date()))
         await uhr.ablauf(340)
-        await buehne.atme(0.5)
+        await neuGeladen(nach: bisher)
         XCTAssertFalse(buehne.texte().contains("Anmelden"), "\(buehne.texte())")
         await uhr.ablauf(240)
         await erreicht("Anmelden") { self.frei("Anmelden") }
@@ -467,16 +533,18 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         await sende(Self.zuZweit, "veranstaltung_anmelden")
         await bisZumGrund()
         await sieht(Self.anmeldenOffen)
-        XCTAssertTrue(frei("Erneut versuchen"), "\(buehne.texte())")
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
 
         let gruppe = warteschlange(Self.liste, .json(steht(Self.dabei(mit: 1, "ohne Nüsse"))))
+        let bisher = a.aufrufe(Self.liste).count
         XCTAssertTrue(buehne.tippe("Schließen"))
         await erreicht("Rückfrage") { self.buehne.tippeImDialog("Verwerfen") }
-        await geschlossen()
+        await blattZu()
+        await neuGeladen(nach: bisher)
         await blatt()
         XCTAssertFalse(buehne.enthaelt("ohne Nüsse"), "\(buehne.texte())")
         XCTAssertTrue(buehne.tippe("Eine Begleitperson mehr"))
-        await buehne.atme()
+        await erreicht(Self.zuZweit) { self.frei(Self.zuZweit) }
         XCTAssertTrue(buehne.tippe("Eine Begleitperson weniger"))
         gruppe.leave()
         await erreicht("Änderung speichern") { self.frei("Änderung speichern") }
@@ -486,11 +554,11 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_begleitpersonen"] as? Int, 0)
         XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_bemerkung"] as? String, "ohne Nüsse")
         XCTAssertTrue(buehne.tippe("Schließen"))
-        await geschlossen()
+        await blattZu()
         XCTAssertFalse(frei("Abmelden"), "\(buehne.texte())")
         antwort.leave()
         await sieht("Zu spät.")
-        XCTAssertTrue(frei("Abmelden"), "\(buehne.texte())")
+        await erreicht("Abmelden") { self.frei("Abmelden") }
     }
 
     /// Im selben Tab zur naechsten Veranstaltung, etwa aus einer Mitteilung: Von der ersten bleibt nichts stehen.

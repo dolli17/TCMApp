@@ -132,8 +132,9 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
   Bei Veranstaltungen zeigt der Knopf Haken oder Grund (`VorgangSeite`). Kommt
   es anders als angekündigt, etwa Warteliste statt Zusage, geht das Blatt ohne
   Haken zu, und die Seite sagt es, bei der Warteliste mit Sanduhr. Ohne Antwort
-  zählt, was neu geladen dasteht, aber nie der eigene alte Stand. Bis die Seite
-  danach neu geladen ist, steht statt der freien Plätze „…“ da. Beim
+  zählt, was neu geladen dasteht, aber nie der eigene alte Stand. Ist man beim
+  Ändern inzwischen abgemeldet, geht das Blatt zu: Derselbe Knopf meldete sonst
+  neu an. Bis die Seite neu geladen ist, steht statt der freien Plätze „…“ da. Beim
   Zurückkehren in die App wird ein Wartelistenplatz neu geprüft. Wer nachrückt,
   sieht die Zusage nach einem Wechsel von 300 ms.
   Nach dem Speichern steht der Haken am Knopf, dann schließt das

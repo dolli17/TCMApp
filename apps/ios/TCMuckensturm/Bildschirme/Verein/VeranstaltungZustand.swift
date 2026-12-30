@@ -30,8 +30,11 @@ final class VeranstaltungZustand {
     /// Was die Seite beim Tippen fuer jetzt hielt.
     private var getippt = Date()
     @ObservationIgnored private var anfrage = 0
+    /// So lange wartet ein Knopf hoechstens auf das Nachsehen.
+    @ObservationIgnored private let frist: Duration
 
-    init(id: String) { self.id = id }
+    /// `frist`: nur fuer Tests.
+    init(id: String, frist: Duration = .seconds(5)) { (self.id, self.frist) = (id, frist) }
 
     var gezeigt: VeranstaltungDetail? { fest ?? detail }
     var gesperrt: Bool { fest != nil }
@@ -66,7 +69,8 @@ final class VeranstaltungZustand {
      * hinausging. Kommt es anders als angekuendigt, geht es sofort und ohne Haken weiter.
      */
     func sende(_ v: Vorgang, _ a: Anmeldung, _ sitzung: Sitzung, jetzt: Date = Date()) {
-        guard !gesperrt, let vorher = detail, let lauf = v.starte() else { return }
+        // Geht das Blatt gerade zu, gilt sein Knopf nicht mehr.
+        guard !gesperrt, a.art == .ab || karte, let vorher = detail, let lauf = v.starte() else { return }
         (fest, meldung, getippt) = (vorher, nil, jetzt)
         let seite = abmelden.lauf
         let (daten, erwartet) = (Vereinsdaten(sitzung.rpc), VereinLogik.erwartet(a, vorher.event))
@@ -94,7 +98,9 @@ final class VeranstaltungZustand {
                     if haken.schliesst { karte = false }
                     // Die Seite bleibt, und man kann sich wieder an- und noch einmal abmelden.
                     if a.art == .ab { v.vergiss() }
-                    if let text = haken.leiste(VereinLogik.ergebnisSatz(a, stand: stand, erwartet: erwartet)) { melde(.erfolg(text)) }
+                    // Waehrend des Hakens ist man vielleicht schon nachgerueckt.
+                    let gilt = detail.flatMap { VereinLogik.dabei($0.event) ? $0.event.meinStand : nil } ?? stand
+                    if let text = haken.leiste(VereinLogik.ergebnisSatz(a, stand: gilt, erwartet: erwartet)) { melde(.erfolg(text)) }
                 }
                 if stand != erwartet {
                     v.ohneErgebnis(lauf)
@@ -106,6 +112,13 @@ final class VeranstaltungZustand {
                 if !nachgesehen { await laden(sitzung) }
             case let .failure(nein):
                 fest = nil
+                // Nicht mehr dabei: Derselbe Knopf meldete jetzt neu an, vielleicht mit Gebuehr. Das geht nur ueber eine neue Karte.
+                if a.art == .aendern, let e = detail?.event, !VereinLogik.dabei(e) {
+                    (offen[a], karte) = (nil, false)
+                    v.vergiss()
+                    ErgebnisHaptik.senden(.error)
+                    return melde(.fehler(VereinLogik.nichtGeaendert(e)))
+                }
                 // Kam ein frueherer Versuch an, geht es jetzt um eine Aenderung.
                 let art = a.art == .neu && detail.map { VereinLogik.dabei($0.event) } == true ? .aendern : a.art
                 let grund = nein.ohneAntwort ? VereinLogik.ohneAntwort(art) : nein.text
@@ -140,7 +153,7 @@ final class VeranstaltungZustand {
         do {
             let (id, daten) = (id, Vereinsdaten(sitzung.rpc))
             let neu = nachsehen
-                ? try await mitFrist(.seconds(5)) { try await daten.veranstaltung(id) } : try await daten.veranstaltung(id)
+                ? try await mitFrist(frist) { try await daten.veranstaltung(id) } : try await daten.veranstaltung(id)
             guard nummer == anfrage, konto == sitzung.kontoRunde else { return }
             // Waehrend etwas unterwegs ist, sagt es gleich der Knopf.
             if !gesperrt {
