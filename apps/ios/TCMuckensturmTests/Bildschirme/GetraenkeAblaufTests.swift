@@ -51,7 +51,10 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
 
     func testEintragenUndRueckgaengig() async {
         let z = await modell([Theke.still: 2, Theke.schorle: 1])
+        // Bestaetigtes zaehlt auch ohne neue Liste.
+        a.setze("meine_entnahmen", Theke.gekappt)
         await trageEin(z)
+        a.setze("meine_entnahmen") { [theke] _ in theke.liste }
         XCTAssertEqual(z.angebot?.text, "Eingetragen: 2× Wasser still, 1× Apfelschorle.")
         XCTAssertEqual(z.korb, [:])
         XCTAssertEqual(summe(z), 480)
@@ -157,7 +160,7 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
     func testWegWaehrendDesSendens() async {
         _ = theke
         let v = VereinZustand()
-        buehne.zeige(VereinBildschirm().environment(v).environment(s))
+        buehne.zeige(VereinBildschirm().environment(v).environment(s).environment(\.scenePhase, .active))
         a.setze("entnahme_stornieren", Self.zuSpaet)
         let karte = { self.buehne.enthaelt("Wasser still: eins mehr") }
         await erreicht("Karte", karte)
@@ -169,6 +172,8 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         await erreicht("unterwegs") { self.a.aufrufe("entnahme_buchen").count == 1 }
         v.wechsle(zu: .veranstaltungen)
         await erreicht("Veranstaltungen") { !karte() }
+        // Inzwischen lag die App im Hintergrund, eine Mitteilung brachte sie zurueck.
+        v.getraenke.eintragen.appRuht(true)
         v.erinnerung = nil
         v.wechsle(zu: .getraenke)
         await erreicht("Karte danach", karte)
@@ -239,21 +244,32 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         let z = await modell()
         XCTAssertEqual(summe(z), 150)
         let dezember = warteschlange("meine_entnahmen", theke.liste)
+        let karte = warteschlange("getraenkekarte", .json("[]"))
         async let spaet: Void = z.laden(s)
         await erreicht("Dezember unterwegs") { self.a.aufrufe("meine_entnahmen").count == 2 }
         jetzt += 120
         dezember.leave()
+        await erreicht("Januar ohne die Summe vom Dezember") { z.entnahmen == nil }
+        karte.leave()
         await spaet
-        XCTAssertNil(z.entnahmen, "alte Summe unter dem neuen Monat")
+        XCTAssertNil(z.entnahmen)
         a.setze("meine_entnahmen", json: "[]")
         z.takt(s)
-        let da = await warte(hoechstens: 20) { self.summe(z) == 0 }
-        XCTAssertTrue(da, "\(String(describing: z.entnahmen))")
-        // Danach fragt der Takt nicht weiter.
-        let bisher = a.aufrufe("meine_entnahmen").count
+        await erreicht("Januar") { self.summe(z) == 0 }
+    }
+
+    /// Der Takt faengt nicht von vorn an, solange noch geladen wird: Sonst kaeme der Fehler nie.
+    func testDerTaktWartetAufDasLaden() async {
+        let z = GetraenkeZustand()
+        let antwort = warteschlange("meine_entnahmen", Theke.gekappt)
+        z.ladeNeu(s)
+        await erreicht("unterwegs") { self.a.aufrufe("meine_entnahmen").count == 1 }
         z.takt(s)
-        await uhr.vor(0)
-        XCTAssertEqual(a.aufrufe("meine_entnahmen").count, bisher)
+        z.takt(s)
+        antwort.leave()
+        await erreicht("Fehler") { z.fehler != nil }
+        XCTAssertFalse(z.laedt)
+        XCTAssertEqual(a.aufrufe("meine_entnahmen").count, 1)
     }
 
     func testAeltereAntwortUeberschreibtNichts() async {

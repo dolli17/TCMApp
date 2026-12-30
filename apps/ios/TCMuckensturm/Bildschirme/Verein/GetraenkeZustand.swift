@@ -81,6 +81,7 @@ final class GetraenkeZustand {
     @ObservationIgnored private var anfrage = 0
     @ObservationIgnored private var karteVon = 0
     @ObservationIgnored private var runde = 0
+    @ObservationIgnored private var unterwegs = 0
     /// So lange wartet ein Knopf hoechstens auf das Nachsehen.
     @ObservationIgnored private let frist: Duration
     @ObservationIgnored private let uhr: () -> Date
@@ -134,14 +135,20 @@ final class GetraenkeZustand {
                 return
             }
             let daten = Vereinsdaten(sitzung.rpc)
-            var (ergebnisse, neue, unklar) = ([EintragErgebnis](), [Rueckgaengig.Entnahme](), false)
+            var (ergebnisse, neue, dazu, unklar) = ([EintragErgebnis](), [Rueckgaengig.Entnahme](), [EigenesGetraenk](), false)
             // Nacheinander, nicht parallel: die Meldung folgt der Reihenfolge der
             // Karte, und die Datenbank sieht keine gleichzeitigen Buchungen.
             for p in amKnopf {
                 var nein = unklar ? "Nicht gesendet" : nil
                 if !unklar {
-                    switch await daten.bucheGetraenk(p.id, menge: p.menge) {
-                    case let .success(id): neue.append(.init(id: id, posten: p.text))
+                    let antwort = await daten.bucheGetraenk(p.id, menge: p.menge)
+                    if Task.isCancelled { return }
+                    switch antwort {
+                    case let .success(id):
+                        neue.append(.init(id: id, posten: p.text))
+                        dazu.insert(EigenesGetraenk(
+                            id: id, getraenkName: p.name, menge: p.menge, summeCent: p.menge * p.preis, angelegtAm: Zeit.iso(uhr()), quelle: "app"
+                        ), at: 0)
                     case let .failure(m):
                         if m.ohneAntwort {
                             unklar = true
@@ -153,9 +160,10 @@ final class GetraenkeZustand {
                 }
                 ergebnisse.append(EintragErgebnis(id: p.id, name: p.name, quantity: p.menge, ok: nein == nil, message: nein))
             }
-            if Task.isCancelled { return }
             (laeuft, rueckgaengig, gueltigAb) = (false, nil, anfrage + 1)
             if unklar || !neue.isEmpty { markiert = vorher.map { .neu(vorher: $0) } }
+            // Bestaetigtes zaehlt sofort mit, auch wenn das Nachladen scheitert. Ist etwas offen, gibt es bis dahin keine Summe.
+            liste?.entnahmen.insert(contentsOf: dazu, at: 0)
             if unklar { liste = nil }
             // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             korb = Getraenke.basketAfterBatch(ergebnisse)
@@ -173,10 +181,7 @@ final class GetraenkeZustand {
                     melde(ok: true, bericht.text)
                 }
             }
-            let ab = gueltigAb
             await laden(sitzung)
-            // Ohne neue Liste fehlt in der alten Summe, was eben dazukam.
-            if !neue.isEmpty, (liste?.von ?? 0) < ab { liste = nil }
         }
     }
 
@@ -346,16 +351,19 @@ final class GetraenkeZustand {
 
     func takt(_ sitzung: Sitzung) {
         jetzt = uhr()
-        if !laeuft, liste?.monat != VereinLogik.monat(jetzt) { ladeNeu(sitzung) }
+        // Ein neues Laden ueberholte sonst jedes, das noch haengt, und dessen Fehler kaeme nie an.
+        if unterwegs == 0, !laeuft, liste?.monat != VereinLogik.monat(jetzt) { ladeNeu(sitzung) }
     }
 
     func ladeNeu(_ sitzung: Sitzung, vonHand: Bool = false) {
         sitzung.imKonto { [self] in await laden(sitzung, vonHand: vonHand) }
     }
 
-    /// Karte und Entnahmen gelten jede fuer sich, auch wenn die andere haengt oder nicht laedt.
+    /// Karte und Entnahmen gelten jede fuer sich. Fertig ist es, wenn beide da oder gescheitert sind.
     func laden(_ sitzung: Sitzung, vonHand: Bool = false) async {
         runde += 1
+        unterwegs += 1
+        defer { unterwegs -= 1 }
         let (meine, konto) = (runde, sitzung.kontoRunde)
         jetzt = uhr()
         if vonHand { aktualisiert = true }
@@ -396,14 +404,14 @@ final class GetraenkeZustand {
         let (nummer, konto, monat) = (anfrage, sitzung.kontoRunde, VereinLogik.monat(uhr()))
         let neu = try await Vereinsdaten(sitzung.rpc).eigeneGetraenke()
         guard nummer > liste?.von ?? 0, nummer >= gueltigAb, konto == sitzung.kontoRunde else { return }
-        liste = (neu, monat, nummer)
+        (liste, jetzt) = ((neu, monat, nummer), uhr())
         // Was in der Liste fehlt, etwa aus dem Monat davor, bleibt ungewiss.
         ungewiss.subtract(neu.map(\.id))
         erledige(Set(neu.filter { $0.storniertAm != nil }.map(\.id)))
         if zeile.fehler?.ohneAntwort == true, neu.contains(where: { $0.id == zeileZu }) { zeile.vergiss() }
         if let r = rueckgaengig {
             let fristen = neu.filter { b in r.entnahmen.contains { $0.id == b.id } }.map { $0.stornierbarBis.flatMap(Zeit.datum) ?? .distantPast }
-            rueckgaengig?.bis = (fristen + [r.bis].compactMap { $0 }).min()
+            if let bis = fristen.min() { rueckgaengig?.bis = bis }
         }
         berichtige()
     }

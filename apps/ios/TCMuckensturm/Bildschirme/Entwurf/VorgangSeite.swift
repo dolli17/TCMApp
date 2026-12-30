@@ -299,7 +299,11 @@ private struct Seitenlauf: ViewModifier {
             }
             // Dazwischen liegt `inactive`: Beim Wiederkommen fliegt die App da noch herein.
             .onChange(of: szene) { if szene != .inactive { vorgang.appRuht(szene == .background) } }
-            .onAppear { sicht.verlassen = false }
+            .onAppear {
+                sicht.verlassen = false
+                // Ein Vorgang, der laenger lebt als seine Seite, hoerte sonst nicht, dass die App wieder da ist.
+                if szene != .background { vorgang.appRuht(false) }
+            }
             .onDisappear {
                 sicht.verlassen = true
                 bleibt || sicht.andererTab ? vorgang.verdecke() : vorgang.vergiss()
