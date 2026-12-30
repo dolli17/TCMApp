@@ -11,9 +11,9 @@
 
 import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
-import type { User } from "@supabase/supabase-js";
 import { ichLesen, type Database, type Ich } from "@tcm/core";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { KONTO_KOPF, kontoLesen } from "@/lib/konto-kopf";
 
 export async function createServerSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -49,20 +49,23 @@ export async function createServerSupabase() {
  * Angemeldetes Konto und die Antwort von ich(). null ohne Sitzung.
  *
  * Je Anfrage einmal (React cache): Layout, Seite und Aktionen fragen dasselbe.
+ * Beim Laden einer Seite hat die Middleware beides schon geprueft und reicht es
+ * im Kopf weiter (lib/konto-kopf.ts); gefragt wird nur, was dort fehlt.
  * Scheitert der Aufruf, gilt ichLesen(null): kein Zugang, keine Rechte.
  *
  * Rechte in der Oberflaeche: ich.volle_rechte (Vorstand, App Admin),
  * hatPlatzRechte(ich.rollen) (dazu der Platzwart), ich.theke (Thekengeraet),
  * ich.mitglied (buchen, Getraenke). Massgeblich bleibt die Datenbank.
  */
-export const ichHolen = cache(async (): Promise<{ user: User; ich: Ich } | null> => {
+export const ichHolen = cache(async (): Promise<{ user: { id: string }; ich: Ich } | null> => {
+  const geprueft = kontoLesen((await headers()).get(KONTO_KOPF));
+  if (geprueft?.ich) return { user: { id: geprueft.id }, ich: geprueft.ich };
+
   const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const id = geprueft?.id ?? (await supabase.auth.getUser()).data.user?.id;
+  if (!id) return null;
 
   const { data, error } = await supabase.rpc("ich");
   if (error) console.error("ich() fehlgeschlagen:", error.message);
-  return { user, ich: ichLesen(error ? null : data) };
+  return { user: { id }, ich: ichLesen(error ? null : data) };
 });

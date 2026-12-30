@@ -8,7 +8,8 @@
  * Ausserdem vier Weichen: ohne Anmeldung zur Loginseite, ohne Zugang
  * (keine Person, geloescht, gesperrt; zugang.ts) abmelden und auf
  * /kein-zugang, das Thekenkonto nur auf /kiosk, und solange das Onboarding
- * offen ist, auf /onboarding. Alles aus einem Aufruf von ich().
+ * offen ist, auf /onboarding. Alles aus einem Aufruf von ich(). Das Ergebnis
+ * geht im Kopf an die Seite weiter (lib/konto-kopf.ts).
  *
  * Und die Content-Security-Policy mit einer Nonce je Anfrage
  * (lib/sicherheit.ts).
@@ -18,6 +19,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ichLesen, sichererWeiterPfad, zugangsGrund, type Database } from "@tcm/core";
 import { AKTIV_COOKIE, istAbgelaufen } from "@/lib/inaktivitaet";
+import { KONTO_KOPF, kontoSchreiben, type GeprueftesKonto } from "@/lib/konto-kopf";
 import { KEIN_ZUGANG, KIOSK, ONBOARDING, PFAD_KOPF } from "@/lib/pfad";
 import { NONCE_KOPF, inhaltsRichtlinie, neueNonce } from "@/lib/sicherheit";
 
@@ -55,12 +57,15 @@ const OEFFENTLICH = [
  * Der Pfad fuer das Layout (lib/pfad.ts): Anmeldeseiten ohne Menue. Dazu die
  * Nonce: Next.js findet sie im CSP-Kopf der Anfrage, das Layout in NONCE_KOPF.
  * Beide werden hier ueberschrieben, ein Aufrufer kann sie nicht vorgeben.
+ * Ebenso das gepruefte Konto: ohne konto wird sein Kopf geloescht.
  */
-function weiter(request: NextRequest, nonce: string) {
+function weiter(request: NextRequest, nonce: string, konto?: GeprueftesKonto) {
   const richtlinie = inhaltsRichtlinie(nonce);
   const kopf = new Headers(request.headers);
   kopf.set(PFAD_KOPF, request.nextUrl.pathname);
   kopf.set(NONCE_KOPF, nonce);
+  if (konto) kopf.set(KONTO_KOPF, kontoSchreiben(konto));
+  else kopf.delete(KONTO_KOPF);
   kopf.set("Content-Security-Policy", richtlinie);
   const response = NextResponse.next({ request: { headers: kopf } });
   response.headers.set("Content-Security-Policy", richtlinie);
@@ -102,10 +107,22 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  // Ruft den Benutzer ab und erneuert dabei das Token.
+  // Erneuert ein abgelaufenes Token, sonst liest es nur das Cookie. Danach
+  // laufen beide Fragen gleichzeitig. Massgeblich ist getUser(): Ohne user
+  // wird die Antwort von ich() verworfen, etwa nach dem Abmelden auf einem
+  // anderen Geraet, wenn das Token selbst noch gilt.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const [
+    {
+      data: { user },
+    },
+    ichAntwort,
+  ] = await Promise.all([
+    supabase.auth.getUser(),
+    session && !oeffentlich ? supabase.rpc("ich") : null,
+  ]);
 
   if (!user && !oeffentlich) {
     const ziel = request.nextUrl.clone();
@@ -119,6 +136,15 @@ export async function middleware(request: NextRequest) {
   if (!user) {
     if (request.cookies.has(AKTIV_COOKIE)) response.cookies.delete(AKTIV_COOKIE);
     return response;
+  }
+
+  // Nur beim Laden: Nach einer Aktion liest die Seite selbst neu. Ein
+  // erneuertes Token muss mit auf die neue Antwort.
+  const ich = !ichAntwort || ichAntwort.error || ichAntwort.data == null ? null : ichLesen(ichAntwort.data);
+  if (request.method === "GET") {
+    const bisher = response.cookies.getAll();
+    response = weiter(request, nonce, { id: user.id, ich: ich ?? undefined });
+    for (const c of bisher) response.cookies.set(c);
   }
 
   // Zu lange nichts getan (lib/inaktivitaet.ts): abmelden, bevor eine Seite
@@ -142,9 +168,6 @@ export async function middleware(request: NextRequest) {
   // er aus, geht es weiter wie ohne die Weichen - die Datenbank sperrt
   // ohnehin selbst.
   if (!oeffentlich) {
-    const { data, error } = await supabase.rpc("ich");
-    const ich = error || data == null ? null : ichLesen(data);
-
     // Ohne Zugang liefert die Datenbank nichts mehr, jede Seite waere leer.
     // Stattdessen abmelden und sagen, warum. Das Thekenkonto hat keine
     // Person und behaelt den Zugang.
@@ -191,6 +214,33 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
+/**
+ * Ausgelassen wird neben den Dateien nur die Vorab-Ladung eines Links. Next
+ * antwortet darauf mit dem Baum der Route, ohne eine Seite zu rendern: Es gibt
+ * nichts zu schuetzen, der Klick kommt selbst wieder hier vorbei. Das gilt,
+ * solange es kein loading.tsx gibt (docs/design/web.md).
+ *
+ * Next erkennt sie an "rsc: 1" und "next-router-prefetch: 1" zusammen. Beide
+ * kann jeder mitschicken, und in der Middleware selbst sind sie nicht mehr zu
+ * sehen. Darum laeuft sie, sobald eine der Zeilen unten zutrifft. Next liest
+ * sie beim Build, deshalb stehen hier nur feste Werte.
+ */
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg)$).*)"],
+  matcher: [
+    {
+      source: "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg)$).*)",
+      missing: [{ type: "header", key: "next-router-prefetch", value: "1" }],
+    },
+    {
+      source: "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg)$).*)",
+      missing: [{ type: "header", key: "rsc", value: "1" }],
+    },
+    // Aktionen: per fetch oder als Formular.
+    { source: "/(.*)", has: [{ type: "header", key: "next-action" }] },
+    { source: "/(.*)", has: [{ type: "header", key: "content-type" }] },
+    // Downloads (route.ts) antworten auch auf eine Vorab-Ladung ganz.
+    { source: "/admin/(.*)/(datei|export)" },
+    // Ein mitgeschicktes Konto (KONTO_KOPF) wird immer geloescht, auch vor einer Datei.
+    { source: "/(.*)", has: [{ type: "header", key: "x-tcm-konto" }] },
+  ],
 };
