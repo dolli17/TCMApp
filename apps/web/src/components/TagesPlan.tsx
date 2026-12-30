@@ -21,6 +21,8 @@ const SEITE_MS = 5 * 60_000;
 let neuesteSeite = "";
 let kanalNr = 0;
 
+const tagDerAdresse = () => new URLSearchParams(window.location.search).get("tag");
+
 async function tagHolen(tag: string) {
   const { data, error } = await createClient().rpc("tagesplan", { p_tag: tag });
   return error || !data ? translateDbError(error) : data;
@@ -52,9 +54,14 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   const [heuteHier, setHeute] = useState(heuteServer);
   const heute = heuteHier > heuteServer ? heuteHier : heuteServer;
   const adresse = useSearchParams().get("tag");
-  /** Beim Zurückblättern holt Next oft erst die ganze Seite und meldet die neue Adresse danach. So lange gilt diese. */
+  /**
+   * Beim Zurückblättern holt Next oft erst die ganze Seite, und während einer eigenen Aktion hält React sie zurück: Erst
+   * danach meldet Next die neue Adresse. So lange gilt diese, außer es geht vorher woanders hin.
+   */
   const [unterwegs, setUnterwegs] = useState<{ von: string | null; auf: string | null } | null>(null);
-  useEffect(() => setUnterwegs(null), [adresse]);
+  useEffect(() => {
+    if (unterwegs && (adresse !== unterwegs.von || tagDerAdresse() !== unterwegs.auf)) setUnterwegs(null);
+  });
   const parameter = unterwegs?.von === adresse ? unterwegs.auf : adresse;
   const ziel = parameter && /^\d{4}-\d{2}-\d{2}$/.test(parameter) ? parameter : heute;
 
@@ -76,7 +83,7 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
     if (beendet.current) return;
     // Wechselt derweil der Tag, verwirft Next die Seite.
     if (wechsel.current > vorher) return void seiteHolen();
-    if (!kam) { seiteUm.current = 0; gemeldet.current = ""; }
+    if (!kam) { seiteUm.current = geholt.current = 0; gemeldet.current = ""; }
   };
 
   const aktuell = useRef({ meine, heute, ziel, adresse });
@@ -180,10 +187,10 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
     };
     const merke = () => { selbst = Date.now(); };
     const blaettern = () => {
-      const suche = new URLSearchParams(window.location.search);
-      if (window.location.pathname !== pfad || suche.has("ansicht")) return; // Serien und Sperrungen
+      // Mit `ansicht` sind es Serien oder Sperrungen.
+      if (window.location.pathname !== pfad || window.location.search.includes("ansicht=")) return;
       wechsel.current++;
-      setUnterwegs({ von: aktuell.current.adresse, auf: suche.get("tag") });
+      setUnterwegs({ von: aktuell.current.adresse, auf: tagDerAdresse() });
     };
 
     // Ein Kanal für alle Tage. Jeder heißt anders: Sonst nähme der alte beim Abmelden den neuen mit.

@@ -187,21 +187,19 @@ test("nach der eigenen Buchung lädt der Plan nicht noch einmal, nach einer frem
     await expect(block(page, fremd)).toBeVisible();
     expect([seiten.length, tage]).toEqual([1, [tag]]);
 
-    // Next holt dafür die ganze Seite. Solange die nicht da ist, steht der bekannte Tag trotzdem schon.
-    let weiter = () => {};
-    const halt = new Promise<void>((f) => { weiter = f; });
-    await page.route((u) => u.searchParams.has("_rsc"), async (r) => { await halt; await r.fallback(); });
-    await page.goBack();
-    await gewaehlt(page, davor);
-    weiter();
-    await page.goForward();
-    await gewaehlt(page, tag);
-    // Und nach dem Zurückblättern führt der Link auf den Plan wieder auf heute.
+    // Über heute zurück zum ersten Tag. Next holt dafür die ganze Seite. Solange die fehlt, steht der bekannte Tag
+    // trotzdem schon da, und wer es sich anders überlegt, landet auf heute.
     await kachel(page, tagIn(0)).click();
     await gewaehlt(page, tagIn(0));
-    await page.goBack();
-    await gewaehlt(page, tag);
+    let weiter = () => {}, gehalten = 0;
+    const halt = new Promise<void>((f) => { weiter = f; });
+    await page.route((u) => u.searchParams.has("_rsc"), async (r) => { gehalten++; await halt; await r.fallback(); });
+    await page.evaluate(() => history.go(-2));
+    await gewaehlt(page, davor);
+    await expect.poll(() => gehalten).toBeGreaterThan(0);
     await page.getByRole("link", { name: "Belegung", exact: true }).click();
+    weiter();
+    await expect(page).toHaveURL(/\/plan$/);
     await gewaehlt(page, tagIn(0));
   } finally {
     if (fremd) await bernd("buchung_stornieren", { p_id: fremd });
