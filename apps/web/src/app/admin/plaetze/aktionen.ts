@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError, type Database } from "@tcm/core";
+import { translateDbError, VERBINDUNGSFEHLER_TEXT, type Database } from "@tcm/core";
 
 type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
 import type { Ergebnis } from "@/components/Rueckmeldung";
+import { absage } from "@/lib/absage";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -344,8 +345,10 @@ export async function sperrungenAufheben(ids: string[]): Promise<AktionsErgebnis
     if (error) {
       revalidatePath("/admin/plaetze");
       revalidatePath("/plan");
-      const meldung = translateDbError(error);
-      return { ok: false, meldung: fertig > 0 ? `${fertig} von ${ids.length} Plätzen freigegeben, dann: ${meldung}` : meldung };
+      const nein = absage(error);
+      // Ohne Antwort weiß niemand, wie viele es sind: Das sagt die neu geladene Liste.
+      if (fertig > 0 && nein.meldung !== VERBINDUNGSFEHLER_TEXT) nein.meldung = `${fertig} von ${ids.length} Plätzen freigegeben, dann: ${nein.meldung}`;
+      return nein;
     }
     fertig += 1;
   }

@@ -245,10 +245,10 @@ export async function hakenHalten(page: Page) {
     steht: () => expect.poll(anzahl, { timeout: 15_000 }).toBeGreaterThan(0),
     /** 0: Bis jetzt kam seit dem letzten `weiter` keiner. */
     anzahl,
-    /** Lässt sie laufen und wartet, bis auch der Knopf ihr Ende erfahren hat. */
+    /** Bringt sie ans Ende und wartet, bis es auch der Knopf erfahren hat. */
     weiter: () => page.evaluate(async () => {
       const alle = (window as unknown as { angehalten: Animation[] }).angehalten.splice(0);
-      alle.forEach((a) => a.play());
+      alle.forEach((a) => a.finish());
       await Promise.allSettled(alle.map((a) => a.finished));
       await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
     }),
@@ -282,6 +282,7 @@ export async function aktionenHalten(page: Page) {
       frei = true;
       for (const route of offen.splice(0)) await route.fallback();
     },
+    halten: () => { frei = false; },
   };
 }
 

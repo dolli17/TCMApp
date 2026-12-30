@@ -2307,6 +2307,13 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   /* Rund 40 px breit: lieber „Mann“ als „M…“ */
   .belegung-seite.plaetze.neu .beleg .v-titel { padding: 0 2px 0 6px; font-size: 12px; text-overflow: clip; }
 }
+@media (max-width: 1023px) {
+  /* Nur Anzeige: Hier geht kein Blatt mit dem ganzen Namen auf, also bricht er um. */
+  .belegung-seite.plaetze.neu div.beleg { padding-inline: 0; }
+  .belegung-seite.plaetze.neu div.beleg .v-titel {
+    padding: 0 1px 0 5px; font-size: 12px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; hyphens: auto;
+  }
+}
 @media (min-width: 1024px) {
   .belegung-seite.plaetze.neu .beleg { align-items: flex-start; justify-content: flex-start; text-align: left; padding: 6px 8px; gap: 1px; }
   .belegung-seite.plaetze.neu .beleg :is(.v-titel, .v-zeit) { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3015,7 +3022,7 @@ dialog.fenster.blatt-neu .tage-leiste .segment.tag > span { gap: 2px; }
 dialog.fenster.blatt-neu .platz-kreis { width: 44px; height: 44px; }
 dialog.fenster.blatt-neu label.platz-kreis:has(input:checked) > span { color: #fff; }
 dialog.fenster.blatt-neu .platz-kreis > span { line-height: 1; }
-dialog.fenster.blatt-neu .knopf-paar .knopf:not(.rand) { white-space: nowrap; padding-inline: 12px; }
+dialog.fenster.blatt-neu .knopf-paar .knopf:not(.rand) { white-space: nowrap; padding-inline: 12px; min-width: min-content; }
 dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight: 500; color: var(--blue-ink); line-height: 1; }
 
 /* Notiz der Verwaltung: Löschen unter dem gelben Kasten */
@@ -3044,6 +3051,9 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .sperr-text small { font-size: 13px; color: var(--muted); }
 .sperr-text .hinweis { margin-top: 6px; }
 .sperr-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
+.sperr-knoepfe .knopf { white-space: nowrap; }
+/* „Wirklich aufheben“ rückt beim Erscheinen über die feste Navigation. */
+.sperr-knoepfe .gefahr { scroll-margin-block-end: calc(57px + 16px + env(safe-area-inset-bottom)); }
 @media (max-width: 559px) {
   .sperr-zeile { flex-direction: column; align-items: stretch; gap: var(--space-s); overflow-wrap: anywhere; }
   .sperr-knoepfe { flex-wrap: wrap; }

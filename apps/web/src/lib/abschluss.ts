@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 import { ausloeser } from "@/components/KnopfBewegung";
 import { mitAntwort, toast, toastWeg, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
 import { stilllegen } from "@/lib/knopf-vorgang";
@@ -81,13 +81,17 @@ export const undToast = (zu: () => void) => (fehler: Meldung) => { zu(); return 
 export const gesperrt = (laeuft: boolean, meldung?: Meldung | null) =>
   (laeuft && !meldung?.danach ? { "aria-disabled": true, onClick: undefined } : {});
 
+/** Für einen Knopf, der erst nachfragt: Eine gehaltene Enter-Taste klickt immer weiter und beantwortete die Frage gleich mit. */
+export const nichtGehalten = (e: KeyboardEvent) => { if (e.repeat && e.key === "Enter") e.preventDefault(); };
+
 /**
  * Nach dem Speichern ist der neue Stand sofort da. Blatt oder Karte zeigen aber noch den alten, bis der Haken stand:
- * Sonst hieße der Knopf plötzlich anders oder rutschte weg.
+ * Sonst hieße der Knopf plötzlich anders oder rutschte weg. Mit `laeuft` auch schon ab dem Klick, wenn sich etwas von
+ * selbst ändert, etwa die Uhr im Platzplan.
  */
-export function useGehalten<T>(wert: T, meldung: Meldung | null): T {
+export function useGehalten<T>(wert: T, meldung: Meldung | null, laeuft = false): T {
   const alt = useRef(wert);
-  const halten = !!meldung?.danach;
+  const halten = laeuft || !!meldung?.danach;
   useLayoutEffect(() => { if (!halten) alt.current = wert; });
   return halten ? alt.current : wert;
 }
