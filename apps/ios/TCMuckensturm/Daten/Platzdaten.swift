@@ -49,10 +49,18 @@ struct Mitglied: Decodable, Equatable, Identifiable, Sendable {
     var name: String { "\(vorname ?? "") \(nachname ?? "")".trimmingCharacters(in: .whitespaces) }
 }
 
-/// Was sperrung_anlegen und sperrung_aendern zurueckgeben.
-private struct SperrErgebnis: Decodable {
-    let angelegt: Int?
-    let verdraengt: Int?
+/// Was das Sperren und die Serien zurueckgeben: genau eine Zeile mit beiden Zahlen. Alles andere ist fremd.
+struct SperrErgebnis: Decodable {
+    let angelegt: Int
+    let verdraengt: Int
+}
+
+extension Rpc {
+    func gesperrt(_ name: String, _ parameter: RpcParameter) async throws -> SperrErgebnis {
+        let zeilen: [SperrErgebnis] = try await liste(name, parameter)
+        guard let zeile = zeilen.first, zeilen.count == 1 else { throw Self.fremdeAntwort }
+        return zeile
+    }
 }
 
 /**
@@ -67,6 +75,12 @@ struct PlatzErgebnis: Equatable, Sendable {
     var ohneAntwort = false
     /// Was dann vielleicht doch geschehen ist, soweit der Plan es verraet.
     var vielleicht: String?
+
+    /// Der Satz der Datenbank geht unveraendert durch (endet auf einen Punkt); aus ihm liest `zahl`, wie viele im Weg liegen.
+    static func abgelehnt(_ fehler: any Error, zahl: (String) -> Int? = { _ in nil }) -> PlatzErgebnis {
+        let m = Meldung.aus(fehler)
+        return PlatzErgebnis(ok: false, meldung: m.text, kollisionen: m.ohneAntwort ? nil : zahl(m.text), ohneAntwort: m.ohneAntwort)
+    }
 }
 
 extension Buchungsart {
@@ -93,6 +107,7 @@ struct Platzdaten: Sendable {
     static let gebucht = "Platz gebucht."
     static let eingetragen = "Du bist eingetragen. Viel Spaß!"
     static let besetzt = "Mitspieler aktualisiert."
+    static let gesperrt = "Gesperrt."
 
     /// Fuehrt eine schreibende RPC aus. Glaubt nur der Datenbank und trennt ihr Nein von einer fehlenden Antwort.
     private func versuche(_ erfolg: String, _ name: String, _ p: RpcParameter, gibtKennung: Bool = false) async -> PlatzErgebnis {
@@ -214,13 +229,13 @@ struct Platzdaten: Sendable {
      */
     func sperre(platzId: String, von: Date, bis: Date, typCode: String, grund: String, verdraengen: Bool) async -> PlatzErgebnis {
         do {
-            let _: [SperrErgebnis] = try await rpc.liste(
+            _ = try await rpc.gesperrt(
                 "sperrung_anlegen",
                 sperrParameter(id: nil, platzIds: [platzId], von: von, bis: bis, typCode: typCode, grund: grund, verdraengen: verdraengen)
             )
-            return PlatzErgebnis(ok: true, meldung: "Gesperrt.")
+            return PlatzErgebnis(ok: true, meldung: Self.gesperrt)
         } catch {
-            return Self.sperrFehler(error)
+            return .abgelehnt(error, zahl: PlaetzeLogik.kollisionen)
         }
     }
 
@@ -229,19 +244,13 @@ struct Platzdaten: Sendable {
         bookingId: String, platzIds: [String], von: Date, bis: Date, typCode: String, grund: String, verdraengen: Bool
     ) async -> PlatzErgebnis {
         do {
-            let zeilen: [SperrErgebnis] = try await rpc.liste(
+            let zeile = try await rpc.gesperrt(
                 "sperrung_aendern",
                 sperrParameter(id: bookingId, platzIds: platzIds, von: von, bis: bis, typCode: typCode, grund: grund, verdraengen: verdraengen)
             )
-            return PlatzErgebnis(ok: true, meldung: PlaetzeLogik.sperreGeaendert(verdraengt: zeilen.first?.verdraengt ?? 0))
+            return PlatzErgebnis(ok: true, meldung: PlaetzeLogik.sperreGeaendert(verdraengt: zeile.verdraengt))
         } catch {
-            return Self.sperrFehler(error)
+            return .abgelehnt(error, zahl: PlaetzeLogik.kollisionen)
         }
-    }
-
-    /// Der Satz der Datenbank geht unveraendert durch (endet auf einen Punkt); aus ihm liest die App die Zahl.
-    private static func sperrFehler(_ fehler: any Error) -> PlatzErgebnis {
-        let satz = Meldung.aus(fehler).text
-        return PlatzErgebnis(ok: false, meldung: satz, kollisionen: PlaetzeLogik.kollisionen(aus: satz))
     }
 }

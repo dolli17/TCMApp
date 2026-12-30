@@ -77,7 +77,7 @@ final class VerwaltungBildschirmTests: BildschirmTestfall {
     // MARK: - Blaetter
 
     private func modell(_ a: Attrappe) async -> VerwaltungModell {
-        let m = VerwaltungModell(client: a.client())
+        let m = VerwaltungModell(a.sitzung())
         await m.laden()
         XCTAssertNil(m.fehler)
         XCTAssertEqual(m.stand?.plaetze.count, 9)

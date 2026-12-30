@@ -281,8 +281,9 @@ private struct PlaetzeInhalt: View {
             try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { m.markiert = nil }
         }
-        .task(id: m.meldung) {
-            guard m.meldung != nil else { return }
+        // Hinter einem Blatt sieht sie niemand: Die Frist laeuft erst, wenn es zu ist.
+        .task(id: m.fenster == nil ? m.meldung : nil) {
+            guard m.fenster == nil, m.meldung != nil else { return }
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { m.meldung = nil }
         }

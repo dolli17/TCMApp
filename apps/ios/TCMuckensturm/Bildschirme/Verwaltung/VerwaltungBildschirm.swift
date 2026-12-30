@@ -64,29 +64,43 @@ enum VerwaltungBlatt: Identifiable, Equatable {
 @MainActor @Observable
 final class VerwaltungModell {
     let daten: Verwaltungsdaten
+    private let sitzung: Sitzung
 
     var ansicht: VerwaltungAnsicht = .plaetze {
-        didSet { if ansicht != oldValue { meldung = nil } }
+        didSet { if ansicht != oldValue { meldungen = [] } }
     }
     var stand: VerwaltungsStand?
     var laedt = true
     var aktualisiert = false
     var fehler: String?
-    var blatt: VerwaltungBlatt?
-    /// Ergebnis der letzten Aktion, steht unter dem gelben Knopf.
-    var meldung: PlatzErgebnis?
+    var blatt: VerwaltungBlatt? {
+        didSet { if oldValue == nil, blatt != nil { meldungen = [] } }
+    }
+    /// Was seit dem letzten Oeffnen eines Blatts herauskam. Zwei sind es, wenn die Antwort erst hinter dem naechsten ankam.
+    private(set) var meldungen: [PlatzErgebnis] = []
     var meinName: MeinName?
+    /// Ein Blatt sendet, vielleicht auch nach dem Schliessen noch: eins nach dem anderen.
+    private(set) var laeuft = false
+    /// Seit `stand` hat sich vielleicht etwas geaendert. Eine Serie, die man damit oeffnete, schriebe den alten zurueck.
+    private(set) var veraltet = false
+    /// Nur das juengste Laden zaehlt: Bei einer Aktion ist vielleicht noch ein aelteres unterwegs.
+    @ObservationIgnored private var ladeNummer = 0
 
-    init(client: SupabaseClient) {
-        daten = Verwaltungsdaten(client: client)
+    init(_ sitzung: Sitzung) {
+        self.sitzung = sitzung
+        daten = Verwaltungsdaten(client: sitzung.client)
     }
 
     func laden(nachladen: Bool = false) async {
+        ladeNummer += 1
+        let nr = ladeNummer
         if nachladen { aktualisiert = true }
         do {
-            stand = try await daten.laden()
-            fehler = nil
+            let neu = try await daten.laden()
+            guard nr == ladeNummer else { return }
+            (stand, veraltet, fehler) = (neu, false, nil)
         } catch {
+            guard nr == ladeNummer else { return }
             fehler = Meldung.aus(error).text
         }
         laedt = false
@@ -97,11 +111,67 @@ final class VerwaltungModell {
         meinName = (try? await daten.ich())?.name
     }
 
-    /// Nach einer Aktion im Blatt: Meldung zeigen, Blatt zu, neu laden.
-    func erledigt(_ e: PlatzErgebnis) async {
-        blatt = nil
-        meldung = e
-        await laden()
+    /**
+     * Sendet aus einem Blatt. Klappt es, kommt erst der Haken am Knopf, dann schliesst es. Die Meldung sagt mehr als der Haken
+     * (wie viele Plaetze, wer verdraengt ist) und steht deshalb immer auf der Seite. `frage` bekommt, wie viele Buchungen im
+     * Weg liegen.
+     */
+    func sende(_ v: Vorgang, _ vielleicht: String, frage: ((Int) -> Void)? = nil, _ tun: @escaping () async -> PlatzErgebnis) {
+        guard !laeuft, let lauf = v.starte() else { return }
+        let offen = blatt
+        laeuft = true
+        sitzung.imKonto { [self] in
+            var r = await tun()
+            laeuft = false
+            if Task.isCancelled { return }
+            if let n = r.kollisionen {
+                // Weder Erfolg noch Fehler, und der Grund von davor ist ueberholt.
+                if v.gilt(lauf), v.nochOffen, let frage {
+                    v.vergiss()
+                    return frage(n)
+                }
+                r = PlatzErgebnis(ok: false, meldung: PlaetzeLogik.imWegNein(n))
+            }
+            // Auch nach einem Nein: Vielleicht kam es, weil die Liste einen alten Stand zeigt.
+            veraltet = true
+            if r.ok {
+                v.gelungen(lauf) { [self] haken in
+                    if haken.schliesst, blatt == offen { blatt = nil }
+                    melde(PlatzErgebnis(ok: true, meldung: r.meldung))
+                }
+            } else {
+                func text(imBlatt: Bool) -> String { r.ohneAntwort ? Fehlschlag.ohneAntwort(vielleicht, imBlatt: imBlatt) : r.meldung }
+                let grund = Fehlschlag(text: text(imBlatt: true), feld: ort(v), ohneAntwort: r.ohneAntwort)
+                if !v.gescheitert(lauf, grund, dahinter: true) {
+                    ErgebnisHaptik.senden(.error)
+                    melde(PlatzErgebnis(ok: false, meldung: text(imBlatt: false)))
+                }
+            }
+            await laden()
+        }
+    }
+
+    /// Wer weggerollt hat, saehe den Grund am Knopf nicht.
+    private func ort(_ v: Vorgang) -> String? { v.knopfImBild ? nil : Fehlschlag.unten }
+
+    private func melde(_ e: PlatzErgebnis) {
+        meldungen.append(e)
+        FehlerAnsage.beimWechsel(e.meldung)
+    }
+
+    /// Aendert nichts und darf beliebig oft kommen. Statt des Hakens stehen die Termine da, und der Knopf heisst danach anders.
+    /// `gilt`: Die Eingabe ist noch dieselbe.
+    func vorschau(_ v: Vorgang, _ f: SerienEingabe, gilt: @escaping () -> Bool, da: @escaping ([SerienTermin]) -> Void) {
+        guard !laeuft, let lauf = v.starte() else { return }
+        sitzung.imKonto { [self] in
+            let r = await daten.vorschau(f)
+            if Task.isCancelled { return }
+            guard gilt() else { return v.vergiss() }
+            switch r {
+            case let .success(termine): if v.umbenannt(lauf) { da(termine) }
+            case let .failure(m): v.gescheitert(lauf, Fehlschlag(text: m.text, feld: ort(v), wiederholbar: m.ohneAntwort, ohneAntwort: m.ohneAntwort))
+            }
+        }
     }
 }
 
@@ -115,7 +185,7 @@ struct VerwaltungBildschirm: View {
     var body: some View {
         NavigationStack {
             VerwaltungInhalt(modell: {
-                let m = VerwaltungModell(client: sitzung.client)
+                let m = VerwaltungModell(sitzung)
                 m.ansicht = start
                 return m
             }())
@@ -166,14 +236,15 @@ private struct VerwaltungInhalt: View {
                 if m.laedt && m.stand == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else if let s = m.stand {
-                    if let e = m.meldung {
+                    ForEach(Array(m.meldungen.enumerated()), id: \.offset) { _, e in
                         Label(e.meldung, systemImage: e.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(e.ok ? Farbe.greenInk : Farbe.redInk)
                             .padding(.bottom, 14)
                     }
                     if serien {
-                        SerienListe(serien: s.serien) { m.blatt = .serie($0) }
+                        let ruht = m.laeuft || m.veraltet
+                        SerienListe(serien: s.serien) { m.blatt = .serie($0) }.disabled(ruht)
                     } else {
                         PlatzListe(plaetze: s.plaetze, zustand: s.zustand)
                     }
@@ -193,7 +264,6 @@ private struct VerwaltungInhalt: View {
         .navigationTitle("Verwaltung")
         .toolbar(.hidden, for: .navigationBar)
         .tennisAktualisieren { await m.laden(nachladen: true) }
-        .sensoryFeedback(trigger: m.meldung?.meldung) { _, neu in neu == nil ? nil : .success }
         .sheet(item: Binding(get: { m.blatt }, set: { m.blatt = $0 })) { b in
             VerwaltungBlattInhalt(modell: m, blatt: b)
         }

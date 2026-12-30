@@ -9,37 +9,9 @@ import XCTest
 final class PlaetzeSpeichernTests: PlaetzeTestfall {
     private nonisolated static let erika = "25c31169-2299-a28e-c06a-d4d6555fdcd6"
 
-    private static func offen(_ vielleicht: String) -> String {
-        "Keine Antwort erhalten. \(vielleicht) Schließe das Blatt, lade neu und sieh zuerst nach."
-    }
     private static let speichernOffen = offen("Die Mitspieler sind vielleicht schon gespeichert.")
     private static let inzwischen = offen("Die Besetzung hat sich inzwischen geändert.")
     private static let keineVerbindung = "Keine Verbindung zum Server. Bitte prüfe die Internetverbindung und versuche es erneut."
-
-    // MARK: - Hilfen
-
-    /// Der Grund steht da und ist gelesen, der ✓ nimmt wieder etwas an.
-    private func gelesen(_ knopf: String, line: UInt = #line) async {
-        for _ in 0..<60 where !frei(knopf) {
-            await uhr.vor(100)
-            await buehne.atme(0.05)
-        }
-        XCTAssertTrue(frei(knopf), "\(knopf): \(buehne.texte())", line: line)
-    }
-
-    private var blattOffen: Bool { buehne.fenster.rootViewController?.presentedViewController != nil }
-
-    private func blattZu(line: UInt = #line) async {
-        await erreicht("Blatt zu", line: line) { !self.blattOffen }
-    }
-
-    /// Die Antwort kommt erst, wenn der Test die Gruppe verlaesst.
-    private func warteschlange(_ rpc: String, _ antwort: Attrappe.Antwort = .leer) -> DispatchGroup {
-        let gruppe = DispatchGroup()
-        gruppe.enter()
-        a.setze(rpc, .unterwegs(gruppe) { antwort })
-        return gruppe
-    }
 
     // MARK: - Mitspieler
 
@@ -647,13 +619,5 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             await sende("Fertig", "buchung_mitspieler_setzen")
             await imBild(Self.speichernOffen, "speichern\(gross ? "-gross" : "")")
         }
-    }
-
-    private func imBild(_ grund: String, _ name: String, line: UInt = #line) async {
-        await sieht(grund, line: line)
-        await buehne.atme(0.5)
-        haengeAn(buehne.bild(), name: "plaetze-\(name)")
-        XCTAssertNotNil(lage(grund), "\(name): \(String(describing: buehne.knoten().last { $0.label == grund }?.objekt.accessibilityFrame))", line: line)
-        buehne.raeumeAb()
     }
 }
