@@ -109,8 +109,7 @@ object SupabaseVerbindung {
 
     /**
      * OkHttp laesst je Server nur fuenf Anfragen zugleich hinaus, die sechste wartet eine ganze Runde. Ein Bildschirm
-     * braucht bis zu neun; 32 reicht auch, wenn jemand schnell durch die Tabs geht. Ueber HTTP/2 teilen sie sich eine
-     * Verbindung, Supabase erlaubt darauf 256.
+     * braucht bis zu neun; 32 reicht auch, wenn jemand schnell durch die Tabs geht.
      */
     private const val ANFRAGEN_ZUGLEICH = 32
 
