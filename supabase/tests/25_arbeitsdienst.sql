@@ -84,7 +84,7 @@ begin
     'arbeitseinsatz_nachtragen(uuid, uuid, numeric)', 'arbeitseinsaetze(integer)',
     'arbeitsstunden_eintragen(uuid, numeric, date, text)', 'arbeitsstunden_loeschen(uuid)',
     'arbeitsdienst_regel_speichern(uuid, integer, numeric, numeric)', 'arbeitsdienst_regel_entfernen(uuid, integer)',
-    'arbeitsdienst_uebersicht(integer)', 'arbeitsdienst_abrechnen(integer)', 'mein_arbeitsdienst(integer)',
+    'arbeitsdienst_uebersicht(integer, uuid)', 'arbeitsdienst_abrechnen(integer)', 'mein_arbeitsdienst(integer)',
     'meine_arbeitsstunden(integer)']
   loop
     return next ok(not has_function_privilege('anon', ('public.' || v_rpc)::regprocedure, 'execute'), 'anon: ' || v_rpc);

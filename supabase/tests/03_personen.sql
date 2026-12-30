@@ -94,7 +94,9 @@ begin
       -- Schlusspaket (Teil 23)
       'personen_anzahl',
       -- Ideen & Fehler (TCM-100)
-      'rueckmeldung_anlegen', 'ideen', 'idee_stimme_setzen', 'rueckmeldungen_uebersicht', 'rueckmeldung_entfernen'
+      'rueckmeldung_anlegen', 'ideen', 'idee_stimme_setzen', 'rueckmeldungen_uebersicht', 'rueckmeldung_entfernen',
+      -- Mitgliederliste und Akte in einem Aufruf
+      'anmeldungen_stand', 'forderungen_summen_je_person'
     ]) n),
     'authenticated ruft genau die RPCs für Person und Verwaltung auf (Pakete 1 bis 8)');
 

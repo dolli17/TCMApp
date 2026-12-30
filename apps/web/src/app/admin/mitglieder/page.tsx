@@ -1,9 +1,9 @@
 import Link from "next/link";
 import {
-  EINLADUNGS_STATUS_TEXT, formatCents, forderungenUebersichtLesen, istOffeneForderung, istOffenerAntrag, memberCategory, rollenMarken,
+  EINLADUNGS_STATUS_TEXT, formatCents, istOffeneForderung, istOffenerAntrag, memberCategory, rollenMarken,
   translateDbError, type MemberCategory,
 } from "@tcm/core";
-import { ladeEinladungsstatus } from "@/lib/einladungen";
+import { einladungVon, ladeAnmeldungStand } from "@/lib/einladungen";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { MitgliederKopf } from "@/components/MitgliederKopf";
 import { MitgliederExport, MitgliederTabelle, type MitgliedZeile } from "@/components/MitgliederTabelle";
@@ -125,11 +125,11 @@ export default async function MitgliederSeite({
   // personen_uebersicht filtert, sucht und sortiert in der Datenbank. Der
   // Suchbegriff geht als Parameter hinein, nicht in einen Filterausdruck.
   //
-  // Für Beitragsart, Mandat und Onboarding gibt es keine RPC über alle
-  // Personen; die Verwaltung liest dafür die Tabellen (volle Rechte, RLS).
+  // Für Beitragsart und Mandat gibt es keine RPC über alle Personen; die
+  // Verwaltung liest dafür die Tabellen (volle Rechte, RLS).
   const [
-    { data, error }, zuordnungRes, mandateRes, forderungenRes, personenRes, beitragsarten, antraegeRes, ohneMandatRes,
-    ohneMandatAnzahlRes,
+    { data, error }, zuordnungRes, mandateRes, summenRes, offeneEinladungen, beitragsarten, zuordenbar, antraegeRes,
+    ohneMandatRes, ohneMandatAnzahlRes,
   ] =
     await Promise.all([
       supabase.rpc("personen_uebersicht", { p_filter: gewaehlt, p_suche: suche || undefined, p_limit: 1000 }),
@@ -139,9 +139,11 @@ export default async function MitgliederSeite({
         .lte("gueltig_ab", heute)
         .or(`gueltig_bis.is.null,gueltig_bis.gte.${heute}`),
       supabase.from("mandate").select("person_id").eq("stand", "aktiv"),
-      supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }),
-      supabase.from("personen").select("id, onboarding_abgeschlossen_am, auth_user_id"),
+      supabase.rpc("forderungen_summen_je_person"),
+      ladeAnmeldungStand(supabase),
       ladeBeitragsarten(supabase, berlinJahr(), false),
+      // Im Fenster „Neues Mitglied“ nur, was sich einer Person zuordnen lässt.
+      ladeBeitragsarten(supabase),
       supabase.rpc("antraege_uebersicht", { p_filter: "offen" }),
       supabase.rpc("personen_uebersicht", { p_filter: "ohne_mandat", p_suche: suche || undefined, p_limit: 1000 }),
       // Die Zahl der Ansicht „Ohne Mandat“ ohne die Grenze von 1000 Zeilen
@@ -156,8 +158,6 @@ export default async function MitgliederSeite({
   // Die Namen der Beitragsarten kommen aus beitragsarten_uebersicht. Das
   // Schlüsselpfand ist kein Beitrag und steht nicht in der Spalte.
   const artNach = new Map(beitragsarten.filter((a) => a.code !== "schluesselpfand").map((a, i) => [a.id, { ...a, reihenfolge: i }]));
-  // Im Fenster „Neues Mitglied“ nur, was sich einer Person zuordnen lässt.
-  const zuordenbar = await ladeBeitragsarten(supabase);
   const beitrag = new Map<string, { code: string; name: string; reihenfolge: number }[]>();
   for (const z of zuordnungRes.data ?? []) {
     const art = artNach.get(z.beitragsart_id);
@@ -167,29 +167,25 @@ export default async function MitgliederSeite({
   // Jede Person zahlt selbst (TCM-129): es zählt ihr eigenes Mandat.
   const mitMandat = new Set((mandateRes.data ?? []).map((m) => m.person_id));
   const offen = new Map<string, number>();
-  for (const f of forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data)) {
-    if (istOffeneForderung(f)) offen.set(f.person_id, (offen.get(f.person_id) ?? 0) + f.betrag_cent);
+  for (const f of (summenRes.data ?? []).filter(istOffeneForderung)) {
+    offen.set(f.person_id, (offen.get(f.person_id) ?? 0) + f.summe_cent);
   }
-  const onboarding = new Map((personenRes.data ?? []).map((x) => [x.id, x]));
   const ohneMandat = new Set((ohneMandatRes.data ?? []).map((x) => x.id));
   const ohneMandatAnzahl = ohneMandatAnzahlRes.error ? ohneMandat.size : (ohneMandatAnzahlRes.data ?? 0);
-  const nebenFehler = ohneMandatRes.error ?? ohneMandatAnzahlRes.error ?? zuordnungRes.error ?? mandateRes.error ?? forderungenRes.error ?? personenRes.error;
-
-  // Personen mit Zugang, deren Onboarding offen ist: Stand der Einladung (O24).
-  const offeneIds = (data ?? [])
-    .filter((m) => { const o = onboarding.get(m.id); return o && o.auth_user_id && !o.onboarding_abgeschlossen_am; })
-    .map((m) => m.id);
-  const einladungen = await ladeEinladungsstatus(offeneIds);
+  const nebenFehler = !offeneEinladungen
+    || [ohneMandatRes, ohneMandatAnzahlRes, zuordnungRes, mandateRes, summenRes].some((r) => r.error);
 
   const zeilen = (data ?? []).map((m) => {
     const arten = (beitrag.get(m.id) ?? []).sort((a, b) => a.reihenfolge - b.reihenfolge);
+    // Nur Personen mit Zugang, deren Onboarding offen ist (O24).
+    const einladung = offeneEinladungen?.get(m.id);
     return {
       ...m,
       beitragsart: arten.map((f) => f.name).join(" + ") || null,
       kategorie: memberCategory(arten),
       mandat: mitMandat.has(m.id),
       offenCent: offen.get(m.id) ?? 0,
-      einladung: einladungen.get(m.id) ?? null,
+      einladung: einladung ? einladungVon(einladung) : null,
       beitragCodes: arten.map((f) => f.code),
     };
   });
@@ -369,7 +365,7 @@ export default async function MitgliederSeite({
 
       {nebenFehler && (
         <div className="hinweis fehler">
-          Beitragsart, Mandat oder offene Beträge konnten nicht vollständig geladen werden.
+          Beitragsart, Mandat, Zugang oder offene Beträge konnten nicht vollständig geladen werden.
         </div>
       )}
 

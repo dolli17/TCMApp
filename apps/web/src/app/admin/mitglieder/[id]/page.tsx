@@ -23,7 +23,7 @@ import { BeitragsartenKarte } from "@/components/BeitragsartenKarte";
 import { GefahrenzoneKarte } from "@/components/GefahrenzoneKarte";
 import { RollenKarte } from "@/components/RollenKarte";
 import { LoginKarte } from "@/components/LoginKarte";
-import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
+import { einladungVon, ladeAnmeldungStand } from "@/lib/einladungen";
 import { MitgliedschaftsKarte } from "@/components/MitgliedschaftsKarte";
 import { SchluesselKarte } from "@/components/SchluesselKarte";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
@@ -315,11 +315,11 @@ async function Zugang({ id, name, vorname, email, selbst, onboardingOffen }: {
   selbst: boolean;
   onboardingOffen: boolean;
 }) {
-  const stand = (await ladeAnmeldungStand([id])).get(id);
+  const stand = (await ladeAnmeldungStand(await createServerSupabase(), [id]))?.get(id);
   if (!stand) return <Fehlerzustand text="Der Stand des Zugangs ließ sich nicht laden." />;
 
   // Offenes Onboarding: Stand der Einladung, und erneut senden geht (O24).
-  const einladung = stand.hat_zugang && onboardingOffen ? (await ladeEinladungsstatus([id])).get(id) ?? null : null;
+  const einladung = stand.hat_zugang && onboardingOffen ? einladungVon(stand) : null;
 
   return (
     <LoginKarte

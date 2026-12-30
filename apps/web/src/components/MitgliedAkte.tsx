@@ -6,7 +6,7 @@ import {
   istOffeneForderung, kuendigungStand, personAkteLesen, personFinanzenLesen, protokollVorgang, rollenMarken, schluesselStand, stundenText,
   type Forderungsart,
 } from "@tcm/core";
-import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
+import { einladungVon, ladeAnmeldungStand } from "@/lib/einladungen";
 import { mitgliedschaftsMarke } from "@/lib/mitgliedschaft";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { NotizFeld, NotizLoeschen } from "@/components/NotizFeld";
@@ -65,19 +65,26 @@ const REITER_ARTEN: Record<Exclude<VerlaufReiter, "">, Art[]> = {
 const SPIELRECHT: Record<string, string> = { keins: "keine Teilnahme", eigener_verein: "TC Muckensturm", zweitverein: "Zweitverein" };
 
 const ZONE = "Europe/Berlin";
-const tagSchluessel = (iso: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE }).format(new Date(iso));
-const uhrzeit = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
-const datum = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso));
+// Einmal angelegt: Ein Format zu bauen kostet hundertmal so viel wie eines zu benutzen, und der Verlauf braucht Hunderte.
+const TAG_FORMAT = new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE });
+const UHRZEIT_FORMAT = new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, hour: "2-digit", minute: "2-digit" });
+const DATUM_FORMAT = new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, day: "2-digit", month: "2-digit", year: "numeric" });
+const KURZTAG_FORMAT = new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, weekday: "short", day: "numeric", month: "numeric" });
+const TITEL_FORMAT = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" });
+const TITEL_FORMAT_JAHR = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const tagSchluessel = (iso: string) => TAG_FORMAT.format(new Date(iso));
+const uhrzeit = (iso: string) => UHRZEIT_FORMAT.format(new Date(iso));
+const datum = (iso: string) => DATUM_FORMAT.format(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso));
 /** Der Tag nach einem Tag "JJJJ-MM-TT", ohne Zeitzonenfalle. */
 const naechsterTag = (tag: string) => new Date(Date.parse(`${tag}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
-const kurzTag = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, weekday: "short", day: "numeric", month: "numeric" }).format(new Date(iso));
+const kurzTag = (iso: string) => KURZTAG_FORMAT.format(new Date(iso));
 
 function tagTitel(schluessel: string, heute: string, gestern: string): string {
   if (schluessel === heute) return "Heute";
   if (schluessel === gestern) return "Gestern";
   const d = new Date(`${schluessel}T12:00:00Z`);
   const mitJahr = schluessel.slice(0, 4) !== heute.slice(0, 4);
-  return new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: mitJahr ? "numeric" : undefined }).format(d);
+  return (mitJahr ? TITEL_FORMAT_JAHR : TITEL_FORMAT).format(d);
 }
 
 /** Notizen der Verwaltung, je Notiz ein Eintrag (notizen). */
@@ -104,41 +111,63 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
 }) {
   const supabase = await createServerSupabase();
   const jetzt = new Date();
-  const jahr = Number(new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE, year: "numeric" }).format(jetzt));
+  const heuteTag = tagSchluessel(jetzt.toISOString());
+  const jahr = Number(heuteTag.slice(0, 4));
   const jahresbeginn = `${jahr}-01-01`;
 
+  const akteLesen = async () => {
+    const { data, error } = await supabase.rpc("person_akte", { p_person_id: id });
+    if (error || !data) return null;
+    const akte = personAkteLesen(data);
+    const s = akte.mitgliedschaften[0] ?? null;
+    // Ausgetreten: das Blatt „Wieder aufnehmen“ braucht die Beitragsarten.
+    const ausgetreten = Boolean(s?.ende && s.ende < heuteTag && !akte.person.geloescht_am);
+    const [zuordnungen, aufnahmeArten] = await Promise.all([
+      s ? supabase.rpc("beitragszuordnungen", { p_mitgliedschaft_id: s.id }).then((r) => r.data ?? []) : [],
+      ausgetreten ? ladeBeitragsarten(supabase) : [],
+    ]);
+    return { akte, s, zuordnungen, ausgetreten, aufnahmeArten };
+  };
+  const aenderungenLesen = async () => {
+    // Notizen stehen schon als eigene Einträge im Verlauf.
+    const { data } = await supabase.from("protokoll").select("id, tabelle, zeile_id, betrifft_id, aktion, aenderung, ereignis, kennung, gehandelt_von, gehandelt_als, geaendert_am").eq("betrifft_id", id).neq("tabelle", "notizen").neq("aktion", "gelesen").order("geaendert_am", { ascending: false }).limit(30);
+    const aenderungen = data ?? [];
+    // Namen für die Sätze des Protokolls: wer gehandelt hat, aus dem Verzeichnis.
+    const handelnde = [...new Set(aenderungen.map((a) => a.gehandelt_von).filter((x): x is string => Boolean(x)))];
+    const { data: personen } = handelnde.length
+      ? await supabase.from("personen").select("id, vorname, nachname").in("id", handelnde)
+      : { data: [] };
+    return { aenderungen, namen: new Map((personen ?? []).map((p) => [p.id, `${p.vorname} ${p.nachname}`])) };
+  };
+
   const [
-    akteRes, forderungenRes, summenRes, finanzenRes, dienstRes, dienstEintraegeRes, aenderungenRes, notizenRes, spieleRes,
+    gelesen, forderungenRes, summenRes, finanzenRes, dienstRes, dienstEintraegeRes, { aenderungen, namen }, notizenRes, spieleRes,
     getraenkeRes, anmeldungenRes, stand,
   ] = await Promise.all([
-    supabase.rpc("person_akte", { p_person_id: id }),
+    akteLesen(),
     supabase.rpc("forderungen_uebersicht", { p_filter: { person_id: id, grenze: 500 } }),
     supabase.rpc("forderungen_summen", { p_filter: { person_id: id } }),
     supabase.rpc("person_finanzen", { p_person: id }),
-    supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr }),
+    supabase.rpc("arbeitsdienst_uebersicht", { p_jahr: jahr, p_person: id }),
     // Lesefunktion statt Tabelle (arbeitsstunden_verwaltung, Teil 21, S10/W15); die jüngsten zehn.
     supabase.rpc("arbeitsstunden_verwaltung", { p_person: id }).then((r) => ({ ...r, data: (r.data ?? []).slice(0, 10) })),
-    // Notizen stehen schon als eigene Einträge im Verlauf.
-    supabase.from("protokoll").select("id, tabelle, zeile_id, betrifft_id, aktion, aenderung, ereignis, kennung, gehandelt_von, gehandelt_als, geaendert_am").eq("betrifft_id", id).neq("tabelle", "notizen").neq("aktion", "gelesen").order("geaendert_am", { ascending: false }).limit(30),
+    aenderungenLesen(),
     supabase.rpc("notizen", { p_person_id: id }),
     // Bucher und Mitspieler liest die Verwaltung über die RPC, nicht aus den Tabellen (TCM-120).
     supabase.rpc("person_belegungen", { p_person: id }),
     supabase.from("entnahmen").select("angelegt_am, menge, summe_cent, einzelpreis_cent, storniert_am, getraenke(name)").eq("person_id", id).gte("angelegt_am", jahresbeginn).order("angelegt_am", { ascending: false }).limit(200),
     supabase.from("anmeldungen").select("angemeldet_am, stand, veranstaltungen(titel, beginn)").eq("person_id", id).order("angemeldet_am", { ascending: false }).limit(30),
-    ladeAnmeldungStand([id]),
+    ladeAnmeldungStand(supabase, [id]),
   ]);
 
-  if (akteRes.error || !akteRes.data) return <div className="hinweis fehler">Diese Person gibt es nicht.</div>;
-  const akte = personAkteLesen(akteRes.data);
+  if (!gelesen) return <div className="hinweis fehler">Diese Person gibt es nicht.</div>;
+  const { akte, s, zuordnungen, ausgetreten, aufnahmeArten } = gelesen;
   const m = akte.person;
 
-  const s = akte.mitgliedschaften[0] ?? null;
   const ende = s ? kuendigungStand(s, jetzt) : null;
   // Die heute gültige Beitragsart der Mitgliedschaft
-  const { data: zuordnungen } = s ? await supabase.rpc("beitragszuordnungen", { p_mitgliedschaft_id: s.id }) : { data: [] };
-  const heuteTag = tagSchluessel(jetzt.toISOString());
+  const art = zuordnungen.find((z) => z.gueltig_ab <= heuteTag && (!z.gueltig_bis || z.gueltig_bis >= heuteTag));
   const marke = mitgliedschaftsMarke(s, heuteTag);
-  const art = (zuordnungen ?? []).find((z) => z.gueltig_ab <= heuteTag && (!z.gueltig_bis || z.gueltig_bis >= heuteTag));
   const forderungen = forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data);
   const offen = forderungen.filter(istOffeneForderung);
   // Die Summe rechnet die Datenbank (forderungen_summen, Teil 21, S4), auch über die ersten 500 Zeilen hinaus.
@@ -146,11 +175,11 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const aeltesteOffen = [...offen].sort((a, b) => a.faellig_ab.localeCompare(b.faellig_ab))[0];
   const finanzen = finanzenRes.error ? null : personFinanzenLesen(finanzenRes.data);
   const mandatAktiv = Boolean(finanzen?.mandate.some((f) => f.stand === "aktiv"));
-  const dienst = (dienstRes.data ?? []).find((d) => d.person_id === id) ?? null;
-  const zugang = stand.get(id) ?? null;
+  const dienst = dienstRes.data?.[0] ?? null;
+  const zugang = stand?.get(id) ?? null;
   const hatLogin = Boolean(zugang?.hat_zugang ?? m.auth_user_id);
   const gesperrt = Boolean(m.gesperrt_am);
-  const einladung = hatLogin && !m.onboarding_abgeschlossen_am ? (await ladeEinladungsstatus([id])).get(id) ?? null : null;
+  const einladung = hatLogin && !m.onboarding_abgeschlossen_am ? einladungVon(zugang) : null;
   const name = `${m.vorname} ${m.nachname}`;
   const kurz = `${m.vorname.charAt(0)}${m.nachname.charAt(0)}`.toUpperCase();
   const teil = (t: string) => `/admin/mitglieder/${id}?teil=${t}${herkunft.parameter ? `&${herkunft.parameter}` : ""}`;
@@ -178,13 +207,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const anmeldungen = (anmeldungenRes.data ?? []).filter((a) => a.stand !== "abgemeldet");
   const veranstaltungenJahr = anmeldungen.filter((a) => (a.veranstaltungen?.beginn ?? "") >= jahresbeginn).length;
 
-  // Namen für die Sätze des Protokolls: wer gehandelt hat, aus dem Verzeichnis.
-  const aenderungen = aenderungenRes.data ?? [];
-  const handelnde = [...new Set(aenderungen.map((a) => a.gehandelt_von).filter((x): x is string => Boolean(x)))];
-  const { data: personen } = handelnde.length
-    ? await supabase.from("personen").select("id, vorname, nachname").in("id", handelnde)
-    : { data: [] };
-  const namen = new Map((personen ?? []).map((p) => [p.id, `${p.vorname} ${p.nachname}`]));
   namen.set(id, name);
 
   const alle: Eintrag[] = [
@@ -236,19 +258,14 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
     .filter((e) => (reiter ? REITER_ARTEN[reiter].includes(e.art) : true))
     .sort((a, b) => b.wann.localeCompare(a.wann))
     .slice(0, 40);
-  const heute = tagSchluessel(jetzt.toISOString());
   const gestern = tagSchluessel(new Date(jetzt.getTime() - 864e5).toISOString());
   const tage: { titel: string; eintraege: Eintrag[] }[] = [];
   for (const e of sichtbar) {
-    const t = tagTitel(tagSchluessel(e.wann), heute, gestern);
+    const t = tagTitel(tagSchluessel(e.wann), heuteTag, gestern);
     const letzter = tage.at(-1);
     if (letzter?.titel === t) letzter.eintraege.push(e);
     else tage.push({ titel: t, eintraege: [e] });
   }
-
-  // Ausgetreten: das Blatt „Wieder aufnehmen“ braucht die Beitragsarten.
-  const ausgetreten = Boolean(s?.ende && s.ende < heuteTag && !m.geloescht_am);
-  const aufnahmeArten = ausgetreten ? await ladeBeitragsarten(supabase) : [];
 
   const reiterLink = (w: string) => {
     const p = new URLSearchParams(herkunft.parameter);

@@ -27,6 +27,13 @@ import {
 } from "@tcm/core";
 import { createServerSupabase } from "./server";
 
+/**
+ * Danach gilt der Dienst als nicht erreichbar. Eine Einladung braucht mit
+ * Kaltstart und Mailversand wenige Sekunden; ohne Grenze wartet fetch fünf
+ * Minuten. Der Dienst läuft weiter, geschehen sein kann es also trotzdem.
+ */
+const ZEITLIMIT_MS = 30_000;
+
 /** Die Basisadresse der Edge Functions, auch für den Mitgliedsantrag. */
 export function funktionsAdresse(): string | null {
   const direkt = process.env.SUPABASE_FUNCTIONS_URL;
@@ -50,7 +57,7 @@ function istObjekt(wert: unknown): wert is Record<string, unknown> {
  * Token des Aufrufers lief; die Meldung geht dann durch translateDbError wie
  * bei einem direkten Aufruf. Die festen Sätze der Function sind schon für
  * Menschen geschrieben und gehen unverändert durch. Ist die Function nicht
- * erreichbar, gilt VERBINDUNGSFEHLER_TEXT.
+ * erreichbar oder antwortet nicht rechtzeitig, gilt VERBINDUNGSFEHLER_TEXT.
  */
 export async function anmeldedienst(anfrage: AnmeldedienstAnfrage): Promise<AnmeldedienstAntwort> {
   const adresse = funktionsAdresse();
@@ -78,6 +85,7 @@ export async function anmeldedienst(anfrage: AnmeldedienstAnfrage): Promise<Anme
       },
       body: JSON.stringify(anfrage),
       cache: "no-store",
+      signal: AbortSignal.timeout(ZEITLIMIT_MS),
     });
   } catch (fehler) {
     console.error("member-login nicht erreichbar:", fehler);

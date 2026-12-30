@@ -1,44 +1,38 @@
 /**
- * Einladungsstatus für die Verwaltung (O24).
+ * Stand der Anmeldung für die Verwaltung (O24).
  *
  * Ob jemand den Link je geöffnet hat und wann die Einladung rausging, steht
- * nur in auth.users und personen. Das liest der Anmeldedienst mit der Aktion
- * `stand` (AnmeldungStand); den Stand der Einladung rechnet der Kern
- * (einladungsStatus). Gefragt wird nur nach Personen mit offenem Onboarding.
+ * nur in auth.users und personen. Das liest die RPC anmeldungen_stand (volle
+ * Rechte); den Stand der Einladung rechnet der Kern (einladungsStatus).
  *
- * Nur für Server-Komponenten (über member-login.ts).
+ * Nur für Server-Komponenten.
  */
 
-import { STAND_HOECHSTENS, einladungsStatus, type AnmeldungStand, type EinladungsStatus } from "@tcm/core";
-import { anmeldedienst } from "./supabase/member-login";
+import { einladungsStatus, type AnmeldungStand, type EinladungsStatus } from "@tcm/core";
+import type { createServerSupabase } from "./supabase/server";
 
-/** Der Stand der Anmeldung je Person, in Teilen zu höchstens STAND_HOECHSTENS. Fehlt etwas, fehlt die Person. */
-export async function ladeAnmeldungStand(personIds: string[]): Promise<Map<string, AnmeldungStand>> {
-  const ergebnis = new Map<string, AnmeldungStand>();
-  const ids = [...new Set(personIds)];
-  for (let i = 0; i < ids.length; i += STAND_HOECHSTENS) {
-    const teil = ids.slice(i, i + STAND_HOECHSTENS);
-    const antwort = await anmeldedienst({ aktion: "stand", personIds: teil });
-    if (!antwort.ok || !antwort.stand) continue;
-    for (const [id, stand] of Object.entries(antwort.stand)) ergebnis.set(id, stand);
+/**
+ * Der Stand der Anmeldung je Person. Ohne Kennungen alle offenen Einladungen:
+ * Personen mit Zugang, deren Onboarding offen ist. null, wenn die Abfrage
+ * scheitert.
+ */
+export async function ladeAnmeldungStand(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  personIds?: string[],
+): Promise<Map<string, AnmeldungStand> | null> {
+  const { data, error } = await supabase.rpc("anmeldungen_stand", { p_personen: personIds });
+  if (error) {
+    console.error("anmeldungen_stand:", error.message);
+    return null;
   }
-  return ergebnis;
+  return new Map(data.map(({ person_id, ...stand }) => [person_id, stand]));
 }
 
-/** Je Person mit offenem Onboarding: ausstehend, abgelaufen oder Onboarding offen. */
-export async function ladeEinladungsstatus(offeneIds: string[]): Promise<Map<string, EinladungsStatus>> {
-  const ergebnis = new Map<string, EinladungsStatus>();
-  if (offeneIds.length === 0) return ergebnis;
-
-  const stand = await ladeAnmeldungStand(offeneIds);
-  for (const id of offeneIds) {
-    const s = stand.get(id);
-    // Antwortet der Dienst nicht, bleibt es beim sicheren Teil: offen ist
-    // das Onboarding auf jeden Fall.
-    const status = s
-      ? einladungsStatus({ onboardingAbgeschlossen: false, angemeldetAm: s.letzte_anmeldung, gesendetAm: s.eingeladen_am })
-      : "onboarding_offen";
-    if (status) ergebnis.set(id, status);
-  }
-  return ergebnis;
+/** Wo die Einladung einer Person mit offenem Onboarding steht. Ist der Stand nicht bekannt, bleibt der sichere Teil: offen. */
+export function einladungVon(stand: AnmeldungStand | null): EinladungsStatus | null {
+  return einladungsStatus({
+    onboardingAbgeschlossen: false,
+    angemeldetAm: stand?.letzte_anmeldung ?? null,
+    gesendetAm: stand?.eingeladen_am ?? null,
+  });
 }

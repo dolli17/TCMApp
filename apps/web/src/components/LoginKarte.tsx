@@ -17,7 +17,7 @@ import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
  */
 export type LoginAktion = "einladen" | "einladung_erneut" | "passwort_zuruecksetzen" | "sperren" | "entsperren";
 
-/** Stand der Anmeldung (Aktion `stand` des Anmeldedienstes) und die Adresse der Person. */
+/** Stand der Anmeldung (anmeldungen_stand) und die Adresse der Person. */
 export interface LoginZustand extends AnmeldungStand {
   email: string | null;
 }
@@ -39,7 +39,7 @@ function zeitpunkt(wert: string | null): string {
  *
  * Seit dem Umbau entsteht zuerst die Person, der Zugang mit der Einladung.
  * Eine Person ohne Zugang lässt sich einladen, solange nichts dagegen spricht
- * (grund aus anmeldung_stand). Einen Zugang entfernen geht nicht – sperren ja,
+ * (grund aus anmeldungen_stand). Einen Zugang entfernen geht nicht – sperren ja,
  * und mit dem Konto geht beim Löschen auch der Zugang.
  */
 export function LoginKarte({

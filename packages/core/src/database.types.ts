@@ -2770,6 +2770,17 @@ export type Database = {
         Args: { p_auth_user_id: string; p_person_id: string }
         Returns: undefined
       }
+      anmeldungen_stand: {
+        Args: { p_personen?: string[] }
+        Returns: {
+          eingeladen_am: string
+          gesperrt: boolean
+          grund: string
+          hat_zugang: boolean
+          letzte_anmeldung: string
+          person_id: string
+        }[]
+      }
       antraege_uebersicht: {
         Args: { p_filter?: string }
         Returns: {
@@ -2852,7 +2863,7 @@ export type Database = {
         Returns: undefined
       }
       arbeitsdienst_uebersicht: {
-        Args: { p_jahr?: number }
+        Args: { p_jahr?: number; p_person?: string }
         Returns: {
           abgerechnet: boolean
           ausgetreten: boolean
@@ -3223,6 +3234,14 @@ export type Database = {
         Returns: {
           anzahl: number
           ohne_mandat: number
+          stand: string
+          summe_cent: number
+        }[]
+      }
+      forderungen_summen_je_person: {
+        Args: never
+        Returns: {
+          person_id: string
           stand: string
           summe_cent: number
         }[]

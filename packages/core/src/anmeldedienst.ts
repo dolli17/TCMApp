@@ -46,7 +46,7 @@ export type AnmeldedienstAnfrage =
   | { aktion: "passwort_zuruecksetzen"; personId: string }
   /** Volle Rechte. Neue Adresse in der Datenbank und in auth. */
   | { aktion: "email_aendern"; personId: string; email: string }
-  /** Volle Rechte. Stand der Anmeldung je Person, ersetzt einladung_status. */
+  /** Volle Rechte. Stand der Anmeldung je Person. Das Web liest ihn inzwischen über die RPC anmeldungen_stand. */
   | { aktion: "stand"; personIds: string[] }
   /** Volle Rechte. Konto anlegen und zum Thekengerät machen; das Passwort wählt der Vorstand. */
   | { aktion: "theke_anlegen"; email: string; passwort: string; name: string; ort: string | null }
@@ -62,7 +62,8 @@ export interface EinladenErgebnis {
 
 /**
  * Stand der Anmeldung einer Person (aus anmeldung_stand). `email` und
- * `volle_rechte` aus der RPC gehen nicht mit.
+ * `volle_rechte` aus der RPC gehen nicht mit. Dieselben Felder liefert
+ * anmeldungen_stand der Verwaltung direkt.
  */
 export interface AnmeldungStand {
   hat_zugang: boolean;

@@ -1,4 +1,7 @@
+import { cache } from "react";
 import type { createServerSupabase } from "./supabase/server";
+
+type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
 
 /** Eine Beitragsart zur Auswahl beim Anlegen, Aufnehmen und Zuordnen. */
 export interface Beitragsart {
@@ -16,6 +19,9 @@ export function berlinJahr(): number {
   return Number(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric" }).format(new Date()));
 }
 
+/** beitragsarten_uebersicht eines Jahres, je Seite einmal: Mehrere Auswahlen einer Seite teilen sich den Aufruf. */
+const uebersicht = cache(async (supabase: Supabase, jahr: number) => supabase.rpc("beitragsarten_uebersicht", { p_jahr: jahr }));
+
 /**
  * Die Beitragsarten, die eine Person beim Anlegen oder Aufnehmen bekommen
  * kann (beitragsarten_uebersicht des Jahres).
@@ -26,12 +32,12 @@ export function berlinJahr(): number {
  * gilt, rechnet die Datenbank (preis_cent).
  */
 export async function ladeBeitragsarten(
-  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  supabase: Supabase,
   jahr: number = berlinJahr(),
   /** false: alle Arten des Jahres, auch Paar-Arten und das Pfand (für Namen in Listen). "paar": nur aktive Arten für Paare. */
   nurZuordenbar: boolean | "paar" = true,
 ): Promise<Beitragsart[]> {
-  const { data, error } = await supabase.rpc("beitragsarten_uebersicht", { p_jahr: jahr });
+  const { data, error } = await uebersicht(supabase, jahr);
   if (error) {
     console.error("beitragsarten_uebersicht:", error.message);
     return [];
