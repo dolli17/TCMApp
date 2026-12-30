@@ -63,7 +63,7 @@ export default async function VeranstaltungSeite({ params, searchParams }: {
 
   return (
     <div className="verwaltung veranstaltung-detail va-detail">
-      <header className="verwaltung-kopf">
+      <VeranstaltungsAktionen liste={veranstaltungsLink(filter)} id={id} titel={e.titel} status={e.stand} loeschbar={e.stand === "entwurf" && teilnehmer.length === 0}>
         <div>
           <div className="titel-mit-zurueck">
             <ZurueckKnopf href={listeMit(e, filter, jetzt)} label="Zurück zu den Veranstaltungen" />
@@ -75,8 +75,7 @@ export default async function VeranstaltungSeite({ params, searchParams }: {
             {e.stand === "veroeffentlicht" && <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>} {unter}
           </p>
         </div>
-        <VeranstaltungsAktionen liste={veranstaltungsLink(filter)} id={id} status={e.stand} loeschbar={e.stand === "entwurf" && teilnehmer.length === 0} />
-      </header>
+      </VeranstaltungsAktionen>
 
       <nav className="va-reiter" aria-label="Ansicht">
         <Link href={detail} aria-current="page">Teilnehmer</Link>

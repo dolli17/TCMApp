@@ -1,14 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   eventTagKurz, FORDERUNGSSTAND, formatCents, stundenText, type EventRegistrationStatus, type TeilnehmerZeile,
 } from "@tcm/core";
 import {
-  teilnahmeAbmelden, teilnahmeAendern, teilnahmeBestaetigen, teilnehmerHinzufuegen,
+  teilnahmeAbmelden, teilnahmeAendern, teilnahmeBestaetigen, teilnehmerHinzufuegen, veranstaltungNeuLaden,
 } from "@/app/admin/veranstaltungen/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { mitNeuemStand } from "@/lib/finanzen";
 
 /**
  * Die Teilnehmer einer Veranstaltung mit allem, was der Vorstand korrigiert
@@ -20,9 +23,7 @@ import { Rueckmeldung } from "@/components/Rueckmeldung";
  * Korrektur die Forderung mit; steckt sie schon in einem Einzug, lehnt die
  * Datenbank ab und die Meldung sagt es.
  */
-export function TeilnehmerVerwaltung({
-  veranstaltungId, zeilen, mitglieder, begonnen, abgesagt, mitBegleitung, mitGebuehr, arbeitseinsatz, stunden,
-}: {
+export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
   veranstaltungId: string;
   /** veranstaltung_teilnehmer() */
   zeilen: TeilnehmerZeile[];
@@ -37,16 +38,25 @@ export function TeilnehmerVerwaltung({
   stunden: number | null;
 }) {
   const router = useRouter();
+  /** Mitglied nachtragen. Bis der Haken stand, bleibt die Liste darüber, wie sie war: Sonst rutschte der Knopf weg. */
+  const nachtrag = useAbschluss("Teilnehmer nachtragen");
+  const {
+    zeilen, mitglieder, begonnen, abgesagt, mitBegleitung, mitGebuehr, arbeitseinsatz, stunden,
+  } = useGehalten(neu, nachtrag.meldung);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [bearbeiten, setBearbeiten] = useState<{ id: string; begleitung: string; bemerkung: string } | null>(null);
   const [abmelden, setAbmelden] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [begleitung, setBegleitung] = useState("0");
+  const begleitungsfeld = mitBegleitung || Number(begleitung) !== 0; // sonst ließe es sich nach einem Nein nicht mehr auf 0 stellen
+  /** Wen der letzte Versuch meinte. Ist er schon eingetragen oder kein Mitglied mehr, träfe derselbe Name sonst jemand anderen, der auch so heißt. */
+  const gemeint = useRef("");
   const [bemerkung, setBemerkung] = useState("");
   const [da, setDa] = useState<Record<string, boolean>>({});
   // Eingegebene Stunden je Anmeldung; ohne Eingabe die bestätigten bzw. die des Einsatzes.
   const [stdEingabe, setStdEingabe] = useState<Record<string, string>>({});
-  const [laeuft, starte] = useTransition();
+  const [zeileLaeuft, starte] = useTransition();
+  const laeuft = zeileLaeuft || nachtrag.laeuft;
 
   const angemeldet = zeilen.filter((z) => z.stand === "angemeldet");
   const offenBestaetigt = angemeldet.filter((z) => !z.bestaetigt_am).length;
@@ -103,17 +113,25 @@ export function TeilnehmerVerwaltung({
   }
 
   function hinzufuegen() {
-    const m = waehlbar.find((x) => x.name === name.trim());
-    if (!m) {
-      setMeldung({ ok: false, text: "Bitte ein Mitglied aus der Liste wählen." });
+    const gleiche = mitglieder.filter((x) => x.name === name.trim());
+    const m = gleiche.find((x) => (gemeint.current ? x.id === gemeint.current : !schon.has(x.id)));
+    if (!m || schon.has(m.id)) {
+      const weg = !m && !!gemeint.current && gleiche.length > 0; // da ist nur noch jemand, der auch so heißt
+      if (weg) setName("");
+      nachtrag.setMeldung({ ok: false, text: weg
+        ? `${anzeigeName(name.trim())} steht nicht mehr zur Wahl. Bitte wähle das Mitglied neu aus der Liste.`
+        : gleiche.length ? `${anzeigeName(name.trim())} steht schon in der Liste.` : "Bitte ein Mitglied aus der Liste wählen." });
       return;
     }
-    tue(
-      () => teilnehmerHinzufuegen({
-        veranstaltungId, personId: m.id, begleitpersonen: Number(begleitung) || 0, bemerkung,
-      }),
-      () => { setName(""); setBegleitung("0"); setBemerkung(""); },
-    );
+    gemeint.current = m.id;
+    nachtrag.abschicken(async () => {
+      const e = await mitNeuemStand(
+        teilnehmerHinzufuegen({ veranstaltungId, personId: m.id, begleitpersonen: Number(begleitung) || 0, bemerkung }),
+        "Steht der Name in der Liste, ist die Anmeldung da. Ein zweiter Versuch meldet niemanden doppelt an.",
+        true, () => veranstaltungNeuLaden(veranstaltungId),
+      );
+      return { ...e, meldung: `${anzeigeName(m.name)}: ${e.meldung}` };
+    }, () => { setMeldung(null); setName(""); setBegleitung("0"); setBemerkung(""); });
   }
 
   function seit(z: TeilnehmerZeile): string {
@@ -148,7 +166,8 @@ export function TeilnehmerVerwaltung({
   }
 
   return (
-    <section className="va-karte teilnehmer" aria-labelledby="h-tn">
+    // Kein <section>: Beim Nachtragen soll nur das Formular ruhen (stilllegen), nicht auch Suche und Liste.
+    <div role="region" className="va-karte teilnehmer" aria-labelledby="h-tn">
       <div className="tn-kopf">
         <h2 id="h-tn">Teilnehmer</h2>
         <nav className="serien-reiter" aria-label="Teilnehmer filtern">
@@ -313,22 +332,23 @@ export function TeilnehmerVerwaltung({
         </ul>
       )}
 
-      {!abgesagt && (
+      {(!abgesagt || nachtrag.meldung) && (
         <form
           id="nachtragen"
           className="teilnehmer-hinzu kasten-felder"
           onSubmit={(e) => { e.preventDefault(); hinzufuegen(); }}
           aria-label="Teilnehmer nachtragen"
         >
+          {nachtrag.meldung && <Rueckmeldung meldung={nachtrag.meldung} />}
           <div className="formraster">
-            <label className={mitBegleitung ? undefined : "halb"}>
+            <label className={begleitungsfeld ? undefined : "halb"}>
               <span>Mitglied nachtragen</span>
-              <input list="event-mitglieder" value={name} onChange={(e) => setName(e.target.value)} placeholder=" " />
+              <input list="event-mitglieder" value={name} onChange={(e) => { if (e.target.value.trim() !== name.trim()) gemeint.current = ""; setName(e.target.value); }} placeholder=" " />
               <datalist id="event-mitglieder">
                 {waehlbar.map((m) => <option key={m.id} value={m.name} />)}
               </datalist>
             </label>
-            {mitBegleitung && (
+            {begleitungsfeld && (
               <label className="halb">
                 <span>Begleitpersonen</span>
                 <input placeholder=" " inputMode="numeric" value={begleitung} onChange={(e) => setBegleitung(e.target.value)} />
@@ -339,7 +359,9 @@ export function TeilnehmerVerwaltung({
               <input placeholder=" " value={bemerkung} onChange={(e) => setBemerkung(e.target.value)} maxLength={500} />
             </label>
           </div>
-          <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Anmelden</button>
+          <button type="submit" className="knopf haupt" disabled={laeuft}>
+            <KnopfInhalt laedt={nachtrag.laeuft} erfolg={nachtrag.meldung} ladetext="Wird angemeldet…">Anmelden</KnopfInhalt>
+          </button>
           <small className="unterzeile">
             Der Vorstand darf auch nach dem Anmeldeschluss und über die Plätze hinaus nachtragen.
           </small>
@@ -362,6 +384,6 @@ export function TeilnehmerVerwaltung({
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

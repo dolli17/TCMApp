@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { finanzenNeuLaden } from "@/app/admin/finanzen/aktionen";
 import { mitAntwort, type Ergebnis } from "@/components/Rueckmeldung";
 import { weitergegangen } from "@/instrumentation-client";
@@ -38,9 +38,21 @@ export function istAlt() {
  *
  * `nachNein`: auch wenn die Datenbank ablehnt. Bei einem Lauf nicht: Geändert hat er dann nichts, und die Vorschau
  * wartete womöglich auf denselben Lauf, an dem er gescheitert ist.
+ *
+ * `laden`: ein eigenes, wo jemand tippt. Es lädt nur, was gerade auch zu lesen ist: Sonst ersetzte die Fehlerseite das
+ * Formular samt den Eingaben. Ging jemand weiter, kennt die andere Seite es nicht (`Bewegung`): Dann gilt `neuLaden`.
  */
-export async function mitNeuemStand(aktion: Promise<Ergebnis>, pruefen: string, nachNein = true): Promise<Ergebnis> {
-  const vorher = weitergegangen, e = await mitAntwort(aktion, pruefen);
-  if (e.ok ? weitergegangen > vorher : nachNein || e.meldung.endsWith(pruefen)) void neuLaden();
+export async function mitNeuemStand(
+  aktion: Promise<Ergebnis>, pruefen: string, nachNein = true, laden: () => Promise<unknown> = neuLaden,
+): Promise<Ergebnis> {
+  const vorher = weitergegangen, e = await mitAntwort(aktion, pruefen), weg = weitergegangen > vorher;
+  if (e.ok ? weg : nachNein || e.meldung.endsWith(pruefen)) void (weg ? neuLaden : laden)().catch(() => {});
   return e;
+}
+
+/** Für Formulare, die nicht neu laden, solange jemand tippt: Steht das hier beim Weggehen auf true, kommt der neue Stand dann. */
+export function useNachladen() {
+  const noetig = useRef(false);
+  useEffect(() => () => { if (noetig.current) void neuLaden(); }, []);
+  return noetig;
 }

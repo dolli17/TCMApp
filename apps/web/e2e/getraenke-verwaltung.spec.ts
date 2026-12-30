@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, erfolgIn, erwarteKapsel } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erwarteKapsel } from "./hilfen";
 import { blatt, zeileIn } from "./verwaltung-hilfen";
 
 /**
@@ -50,7 +50,7 @@ test.describe("Getränkekarte pflegen", () => {
       await expect(neu.getByRole("button", { name: "Getränk anlegen" })).toBeDisabled();
       await neu.getByLabel("Preis").fill("1,10");
       await neu.getByRole("button", { name: "Getränk anlegen" }).click();
-      await expect(erfolgIn(neu)).toHaveText("Getränk angelegt.", { timeout: 20_000 });
+      await expect(neu.getByLabel("Name")).toHaveValue("", { timeout: 20_000 }); // angelegt, bereit für das nächste
       await page.reload();
     }
     await expect(zeile(page)).toHaveCount(1);

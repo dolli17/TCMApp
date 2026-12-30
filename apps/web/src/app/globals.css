@@ -1873,7 +1873,7 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 }
 .teilnehmer-hinzu label { margin: 0; }
 .teilnehmer-hinzu label.breit { grid-column: span 2; }
-.teilnehmer-hinzu .unterzeile { grid-column: 1 / -1; margin: 0; }
+.teilnehmer-hinzu > :is(.unterzeile, .hinweis) { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 599px) {
   .teilnehmer-hinzu label.breit { grid-column: 1 / -1; }
 }
