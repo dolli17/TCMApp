@@ -237,12 +237,13 @@ enum Platzplan {
         leadDays: Int? = nil,
         now: Date = Date()
     ) -> [FreeGap] {
+        let belegt = occupied.filter { $0.platzId == courtId }.map { Belegung.minuten($0) }
         var out: [FreeGap] = []
         var m = openingMinutes
         while m + durationMinutes <= closingMinutes {
             let frei = Belegung.canStartAt(
-                day: day, courtId: courtId, minute: m, durationMinutes: durationMinutes,
-                closingMinutes: closingMinutes, occupied: occupied, leadDays: leadDays, now: now
+                day: day, minute: m, durationMinutes: durationMinutes,
+                closingMinutes: closingMinutes, belegt: belegt, leadDays: leadDays, now: now
             )
             if frei {
                 if let letzte = out.last, m <= letzte.until - durationMinutes + slotMinutes {
@@ -261,9 +262,7 @@ enum Platzplan {
             if let grenze, Zeit.berlinTime(day: day, minutes: out[i].until - durationMinutes + slotMinutes) > grenze {
                 continue
             }
-            let naechste = occupied
-                .filter { $0.platzId == courtId && Zeit.minutesOf($0.beginn) >= out[i].until }
-                .map { Zeit.minutesOf($0.beginn) }
+            let naechste = belegt.map(\.von).filter { $0 >= out[i].until }
             out[i].until = ([closingMinutes] + naechste).min()!
         }
         return out

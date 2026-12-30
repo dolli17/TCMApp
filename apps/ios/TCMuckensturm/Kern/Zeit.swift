@@ -44,6 +44,7 @@ enum Zeit {
     /// ISO-8601 mit Zone ("2026-07-15T16:30:00Z", "...+00:00", "...123456+02:00")
     /// oder nur ein Tag ("2026-09-01", gilt als UTC-Mitternacht wie in JavaScript).
     static func datum(_ text: String) -> Date? {
+        if let zeit = datumFest(text) { return zeit }
         let t = text.trimmingCharacters(in: .whitespaces)
         let teile = t.split(maxSplits: 1, whereSeparator: { $0 == "T" || $0 == " " })
         guard let tagTeil = teile.first else { return nil }
@@ -78,6 +79,91 @@ enum Zeit {
             return nil
         }
         return mitternacht.addingTimeInterval(sekunden - Double(versatz))
+    }
+
+    /**
+     * Der schnelle Weg fuer die feste Form, die PostgREST und toISOString
+     * schreiben: JJJJ-MM-TTThh:mm[:ss[.f]](Z|±hh[[:]mm]). nil heisst nur "nicht
+     * diese Form", dann liest `datum` wie bisher - auch Tage wie den 31.02.
+     * Der Plan liest so bei jedem Neuaufbau alle Belegungen.
+     */
+    private static func datumFest(_ text: String) -> Date? {
+        var text = text
+        return text.withUTF8 { z -> Date? in
+            var i = 0
+            func zeichen(_ c: Unicode.Scalar) -> Bool {
+                guard i < z.count, z[i] == UInt8(ascii: c) else { return false }
+                i += 1
+                return true
+            }
+            func zahl(_ stellen: Int) -> Int? {
+                guard i + stellen <= z.count else { return nil }
+                var wert = 0
+                for _ in 0..<stellen {
+                    let ziffer = z[i] &- 48
+                    guard ziffer < 10 else { return nil }
+                    wert = wert * 10 + Int(ziffer)
+                    i += 1
+                }
+                return wert
+            }
+
+            // Vor 1583 rechnet Calendar julianisch.
+            guard let jahr = zahl(4), jahr >= 1583, zeichen("-"),
+                  let monat = zahl(2), (1...12).contains(monat), zeichen("-"),
+                  let tag = zahl(2), tag >= 1, tag <= monatslaenge(jahr, monat), zeichen("T"),
+                  let h = zahl(2), h < 24, zeichen(":"), let m = zahl(2), m < 60
+            else { return nil }
+
+            var s = 0.0
+            if zeichen(":") {
+                guard var ziffern = zahl(2), ziffern < 60 else { return nil }
+                var teiler = 1.0
+                if zeichen(".") {
+                    let anfang = i
+                    while let ziffer = zahl(1) {
+                        ziffern = ziffern * 10 + ziffer
+                        teiler *= 10
+                        // Bis hier sind Zaehler und Teiler als Double genau, der Bruch also derselbe wie aus Double(String).
+                        guard i - anfang <= 12 else { return nil }
+                    }
+                    guard i > anfang else { return nil }
+                }
+                s = Double(ziffern) / teiler
+            }
+
+            var versatz = 0
+            if !zeichen("Z") {
+                let minus = zeichen("-")
+                guard minus || zeichen("+"), let stunden = zahl(2) else { return nil }
+                versatz = stunden * 3600
+                if i < z.count {
+                    _ = zeichen(":")
+                    guard let minuten = zahl(2) else { return nil }
+                    versatz += minuten * 60
+                }
+                if minus { versatz = -versatz }
+            }
+            guard i == z.count else { return nil }
+
+            let mitternacht = Date(timeIntervalSince1970: Double(tageSeit1970(jahr, monat, tag) * 86_400))
+            return mitternacht.addingTimeInterval(Double(h * 3600 + m * 60) + s - Double(versatz))
+        }
+    }
+
+    private static func monatslaenge(_ jahr: Int, _ monat: Int) -> Int {
+        switch monat {
+        case 2: (jahr % 4 == 0 && jahr % 100 != 0) || jahr % 400 == 0 ? 29 : 28
+        case 4, 6, 9, 11: 30
+        default: 31
+        }
+    }
+
+    /// Gregorianisch, das Jahr beginnt dafuer im Maerz: so steht der Schalttag am Ende.
+    private static func tageSeit1970(_ jahr: Int, _ monat: Int, _ tag: Int) -> Int {
+        let j = monat > 2 ? jahr : jahr - 1
+        let tagImJahr = (153 * (monat > 2 ? monat - 3 : monat + 9) + 2) / 5 + tag - 1
+        return j * 365 + j / 4 - j / 100 + j / 400 + tagImJahr - 719_468
     }
 
     /// "2026-10-25T09:00:00.000Z" wie Date.toISOString() - so gehen Zeitpunkte an die Datenbank.

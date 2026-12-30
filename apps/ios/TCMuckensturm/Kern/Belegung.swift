@@ -39,15 +39,32 @@ enum Belegung {
         leadDays: Int? = nil,
         now: Date = Date()
     ) -> Bool {
+        canStartAt(
+            day: day, minute: minute, durationMinutes: durationMinutes, closingMinutes: closingMinutes,
+            belegt: occupied.lazy.filter { $0.platzId == courtId }.map { minuten($0) }, leadDays: leadDays, now: now
+        )
+    }
+
+    /// Beginn und Ende einer Belegung in Minuten des Tages
+    static func minuten(_ b: some BelegterSlot) -> (von: Int, bis: Int) {
+        (Zeit.minutesOf(b.beginn), Zeit.minutesOf(b.ende))
+    }
+
+    /// Dieselbe Regel, wenn die Belegungen des Platzes schon als Minuten vorliegen (freeGaps fragt je Startzeit).
+    static func canStartAt(
+        day: String,
+        minute: Int,
+        durationMinutes: Int,
+        closingMinutes: Int,
+        belegt: some Sequence<(von: Int, bis: Int)>,
+        leadDays: Int?,
+        now: Date
+    ) -> Bool {
         let beginn = Zeit.berlinTime(day: day, minutes: minute)
         if beginn < now { return false }
         if let leadDays, beginn > latestStart(leadDays: leadDays, now: now) { return false }
         if minute + durationMinutes > closingMinutes { return false }
-        return !occupied.contains { b in
-            b.platzId == courtId
-                && Zeit.minutesOf(b.beginn) < minute + durationMinutes
-                && Zeit.minutesOf(b.ende) > minute
-        }
+        return !belegt.contains { $0.von < minute + durationMinutes && $0.bis > minute }
     }
 
     /// Die naechste Startzeit im Raster ab jetzt - vor der Oeffnung die Oeffnung.
