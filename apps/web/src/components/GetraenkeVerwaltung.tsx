@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { formatCents, GETRAENKEKATEGORIE, parseAmountToCents, type Database } from "@tcm/core";
 import {
   geplantenPreisEntfernen, getraenkSpeichern, getraenkUmschalten, getraenkeSortieren,
@@ -11,10 +11,10 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
-import { mitAntwort, Rueckmeldung, useMeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, toast, toastWeg, useMeldung, type Meldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { useAbschluss } from "@/lib/abschluss";
-import { neuLaden, useNachladen } from "@/lib/finanzen";
+import { istAlt, mitNeuemStand, neuLaden, useNachladen, useStand } from "@/lib/finanzen";
 
 /**
  * Zeile von getraenke_uebersicht(). Ohne Preis (noch keiner gültig) sind
@@ -103,6 +103,8 @@ function Kartenliste({
 }: { getraenke: GetraenkZeile[]; laeuft: boolean; starte: Starter; melde: Melder }) {
   const [gewaehlt, setGewaehlt] = useState<GetraenkZeile | null>(null);
   const abschluss = useAbschluss("Getränkekarte");
+  useStand(getraenke);
+  useNachladen().current = !!gewaehlt && !!abschluss.meldung; // wer mit offenem Blatt weggeht, schließt es nicht
   function schliessen() {
     setGewaehlt(null);
     // Auch nach einem Fehler kann es gespeichert sein. Bis der neue Stand da ist, geht kein Blatt mehr auf.
@@ -148,7 +150,7 @@ function Kartenliste({
                   {!g.aktiv && <span className="statusmarke">stillgelegt</span>}
                 </span>
               }
-              onClick={() => { abschluss.setMeldung(null); setGewaehlt(g); }}
+              onClick={() => { if (istAlt()) return; abschluss.setMeldung(null); setGewaehlt(g); }}
               gesperrt={abschluss.laeuft}
             />
           </li>
@@ -178,7 +180,7 @@ function Kartenliste({
               onClick={laeuft ? undefined : () =>
                 starte(async () => {
                   melde(await getraenkUmschalten(gewaehlt.id, !gewaehlt.aktiv));
-                  setGewaehlt(null);
+                  schliessen();
                 })
               }
             />
@@ -188,6 +190,9 @@ function Kartenliste({
     </section>
   );
 }
+
+/** Der Grund als Toast, wenn das Blatt „Getränk anlegen“ schon zu war. Er geht mit dem nächsten Ergebnis. */
+let gezeigt = 0;
 
 /**
  * Ein Getränk anlegen oder umbenennen - im Blatt, mit eigener Rückmeldung.
@@ -207,8 +212,14 @@ export function GetraenkFormular({
       ? { id: vorhanden.id, name: vorhanden.name, beschreibung: vorhanden.beschreibung ?? "", art: vorhanden.kategorie, preis: "" }
       : LEER,
   );
-  const [angelegt, setAngelegt] = useMeldung();
+  const [angelegt, setAngelegt] = useState<Meldung | null>(null);
   const [legtAn, starte] = useTransition();
+  const knopf = useRef<HTMLButtonElement>(null);
+  function melde(m: Meldung) {
+    toastWeg(gezeigt);
+    if (knopf.current?.closest("dialog[open]")) setAngelegt(m); // zu ist es schon, bevor React es abbaut
+    else gezeigt = toast(m);
+  }
   const { meldung, laeuft } = aendern ?? { meldung: angelegt, laeuft: legtAn };
   const neu = form.id === null;
   // Auch nach einem Fehler kann es angelegt sein. Neu lädt die Karte erst, wenn das Blatt zu ist: Scheiterte das, wären die Eingaben weg.
@@ -217,20 +228,21 @@ export function GetraenkFormular({
   function speichern() {
     const preis = form.preis.trim() === "" ? null : inCents(form.preis);
     if (form.preis.trim() !== "" && preis === null) {
-      setAngelegt({ ok: false, text: KEIN_BETRAG.meldung });
+      melde({ ok: false, text: KEIN_BETRAG.meldung });
       return;
     }
     const senden = async () => {
-      const e = await mitAntwort(
+      const e = await mitNeuemStand(
         getraenkSpeichern({ id: form.id, name: form.name, beschreibung: form.beschreibung, art: form.art, preisCents: preis }),
         neu ? "Sieh zuerst in der Getränkekarte nach, ob es schon angelegt ist." : "Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht.",
+        false, async () => {}, // neu lädt es, wenn das Blatt zugeht
       );
       return { ...e, meldung: `${form.name.trim()}: ${e.meldung}` };
     };
     if (aendern) return aendern.abschicken(senden, aendern.onFertig);
     starte(async () => {
       const e = await senden();
-      setAngelegt({ ok: e.ok, text: e.meldung, amKnopf: e.ok });
+      melde({ ok: e.ok, text: e.meldung, amKnopf: e.ok });
       if (e.ok) setForm((jetzt) => (jetzt === form ? LEER : jetzt)); // derweil getippt: schon das nächste
     });
   }
@@ -292,12 +304,13 @@ export function GetraenkFormular({
         </p>
       )}
       <button
+        ref={knopf}
         type="button"
         className="knopf haupt block gross"
         disabled={laeuft || form.name.trim() === "" || (neu && form.preis.trim() === "")}
         onClick={speichern}
       >
-        <KnopfInhalt laedt={laeuft} erfolg={meldung} verdeckt={setAngelegt} ladetext={neu ? "Wird angelegt…" : "Wird gespeichert…"}>
+        <KnopfInhalt laedt={laeuft} erfolg={meldung} verdeckt={melde} ladetext={neu ? "Wird angelegt…" : "Wird gespeichert…"}>
           {neu ? "Getränk anlegen" : "Änderungen speichern"}
         </KnopfInhalt>
       </button>

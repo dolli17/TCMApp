@@ -38,11 +38,13 @@ async function mithoeren(page: Page) {
   });
   return (text: string) => page.evaluate((t) => (window as unknown as { gesagt: string[] }).gesagt.filter((g) => g.includes(t)).length, text);
 }
+/** Bis eine Anfrage durch ist. Auch „failed“: Next bricht eine gelesene Antwort oft noch ab. */
+const durch = (page: Page, welche: (r: Request) => boolean) => Promise.race([page.waitForEvent("requestfinished", welche), page.waitForEvent("requestfailed", welche)]);
 /** Zurück im Netz: Die Warteliste lädt nach, und die Antwort ist da. */
 async function wiederImNetz(page: Page) {
-  const antwort = page.waitForResponse((r) => !!r.request().headers()["next-action"]);
+  const antwort = durch(page, (r) => !!r.headers()["next-action"]);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await (await antwort).finished();
+  await antwort;
 }
 /** Hält die Seite hinter einem Link zurück: Sie lädt noch, wenn die Antwort kommt. */
 async function linkHalten(page: Page, dorthin: (url: URL) => boolean) {
@@ -112,7 +114,7 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
   const AENDERN_OFFEN = "Es kam keine Antwort. Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht.";
   const ABMELDEN_OFFEN = "Es kam keine Antwort. Du bist vielleicht schon abgemeldet. Lade neu und sieh zuerst nach.";
 
-  test("anmelden: erst der Haken, dann die Karte", async ({ page }) => {
+  test("anmelden, auch angekündigt auf die Warteliste: erst der Haken, dann die Karte", async ({ page }) => {
     const v = fest("Zusage", { plaetze: 10, gebuehr: 1250 }), haken = await hakenHalten(page), gesagt = await mithoeren(page);
     const { seite, karte, bemerkung, mehr, begleitung } = await oeffnen(page, v, "Verbindlich anmelden · 12,50 €");
     await mehr.click();
@@ -140,18 +142,17 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(toast(page)).toHaveCount(0);
     expect(aktion.anzahl()).toBe(1);
     expect(anmeldung(v)).toBe("angemeldet +1 vegetarisch");
-  });
+    await aktion.laufen();
 
-  test("angekündigte Warteliste: auch dafür der Haken", async ({ page }) => {
-    const v = fest("Warteliste", { plaetze: 1 }), haken = await hakenHalten(page), gesagt = await mithoeren(page);
-    eintragen(v, PERSON_ID.clara, "angemeldet");
-    const { k, karte } = await oeffnen(page, v, "Auf die Warteliste");
-    await k.click();
+    const w = fest("Warteliste", { plaetze: 1 });
+    eintragen(w, PERSON_ID.clara, "angemeldet");
+    const zweite = await oeffnen(page, w, "Auf die Warteliste");
+    await zweite.k.click();
     await haken.steht();
-    await expect(k).toBeVisible();
+    await expect(zweite.k).toBeVisible();
     await haken.weiter();
     await expect(karte).toContainText("Du stehst auf der Warteliste");
-    await expect.poll(() => gesagt(`${v.titel}: Du stehst auf der Warteliste.`)).toBe(1);
+    await expect.poll(() => gesagt(`${w.titel}: Du stehst auf der Warteliste.`)).toBe(1);
     await expect(toast(page)).toHaveCount(0);
   });
 
@@ -175,28 +176,19 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     }
   });
 
-  test("anmelden ohne Antwort: Eingaben bleiben, und steht es doch da, sagt es die Seite", async ({ page }) => {
+  test("anmelden ohne Antwort: Die Eingaben bleiben, auch wenn das Nachladen scheitert; danach gilt, was in der Datenbank steht", async ({ page }) => {
     const v = fest("Offen", { plaetze: 10 }), haken = await hakenHalten(page);
-    const { k, seite, karte, fehler, bemerkung, mehr, begleitung } = await oeffnen(page, v, "Anmelden"), aktion = await aktionenHalten(page);
+    const { k, seite, karte, fehler, bemerkung, mehr, begleitung } = await oeffnen(page, v, "Anmelden"), erste = await aktionenHalten(page);
     await mehr.click();
     await bemerkung.fill("vegetarisch");
-    // Die Anfrage kommt nie an, und auch das Nachladen scheitert.
-    await gestartet(k);
-    await k.click();
-    await aktion.verliere();
-    await expect(fehler).toHaveText(`${v.titel}: ${ANMELDEN_OFFEN}`);
-    await aktion.verliere();
-    await expect(k).toBeEnabled();
-    await expect(bemerkung).toHaveValue("vegetarisch");
-    await expect(begleitung).toHaveText("1");
-    expect(anmeldung(v)).toBe("keine");
     // Angekommen, aber die Antwort geht zwischen Datenbank und Server verloren.
     abriss.verliere("veranstaltung_anmelden");
+    await gestartet(k);
     await k.click();
-    await aktion.antworte();
+    await erste.antworte();
     await expect(fehler).toHaveText(`${v.titel}: ${ANMELDEN_OFFEN}`);
     await expect(k).toBeVisible();
-    await aktion.laufen();
+    await erste.laufen();
     await expect(karte).toContainText("Du bist angemeldet");
     await expect(toast(page)).toHaveText(`${v.titel}: Du bist angemeldet.`);
     await expect(fehler).toHaveCount(0);
@@ -204,6 +196,33 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     expect(anmeldung(v)).toBe("angemeldet +1 vegetarisch");
     // Der Entwurf für eine Änderung beginnt mit dem, was gesendet wurde.
     await knopf(seite, "Anmeldung ändern").click();
+    await expect(bemerkung).toHaveValue("vegetarisch");
+
+    // Störung: Auch das Nachladen scheitert.
+    eintragen(v, PERSON_ID.mitglied, "abgemeldet");
+    await page.reload();
+    await gestartet(k, seite.locator(".knopf").first());
+    await mehr.click();
+    await bemerkung.fill("vegetarisch");
+    abriss.verliere("502 /rpc/");
+    await gestartet(k);
+    const aktion = await aktionenHalten(page);
+    await k.click();
+    await aktion.antworte();
+    await expect(fehler).toHaveText(`${v.titel}: ${ANMELDEN_OFFEN}`);
+    await aktion.antworte();
+    await expect(k).toBeEnabled();
+    await expect(bemerkung).toHaveValue("vegetarisch");
+    await expect(begleitung).toHaveText("1");
+    // Derweil in der App geändert: Die Seite weiß davon erst nach dem Nein, und die Änderung beginnt nicht mit alten Eingaben.
+    abriss.verliere("");
+    await aktion.laufen();
+    eintragen(v, PERSON_ID.mitglied, "angemeldet", 2);
+    await k.click();
+    await expect(fehler).toHaveText(`${v.titel}: Du bist schon angemeldet.`);
+    await expect(karte).toContainText("Du + 2 Begleitpersonen");
+    await knopf(seite, "Anmeldung ändern").click();
+    await expect(begleitung).toHaveText("2");
     await expect(bemerkung).toHaveValue("vegetarisch");
   });
 
@@ -227,42 +246,24 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(fehler).toHaveCount(0);
   });
 
-  test("Störung: Scheitert auch das Nachladen, bleiben Formular und Eingaben; danach gilt, was in der Datenbank steht", async ({ page }) => {
-    const v = fest("Stoerung", { plaetze: 10 });
-    const { seite, k, karte, fehler, bemerkung, mehr, begleitung } = await oeffnen(page, v, "Anmelden"), aktion = await aktionenHalten(page);
-    await mehr.click();
-    await bemerkung.fill("vegetarisch");
-    abriss.verliere("502 /rpc/");
-    await gestartet(k);
-    await k.click();
-    await aktion.antworte();
-    await expect(fehler).toHaveText(`${v.titel}: ${ANMELDEN_OFFEN}`);
-    await aktion.antworte();
-    await expect(k).toBeEnabled();
-    await expect(bemerkung).toHaveValue("vegetarisch");
-    await expect(begleitung).toHaveText("1");
-
-    // Derweil in der App geändert: Die Seite weiß davon erst nach dem Nein, und die Änderung beginnt nicht mit alten Eingaben.
-    abriss.verliere("");
-    await aktion.laufen();
-    eintragen(v, PERSON_ID.mitglied, "angemeldet", 2);
-    await k.click();
-    await expect(fehler).toHaveText(`${v.titel}: Du bist schon angemeldet.`);
-    await expect(karte).toContainText("Du + 2 Begleitpersonen");
-    await knopf(seite, "Anmeldung ändern").click();
-    await expect(begleitung).toHaveText("2");
-    await expect(bemerkung).toHaveValue("vegetarisch");
-  });
-
-  test("ändern: Haken, dann die Karte; wer dabei nachrückt, liest es sofort", async ({ page }) => {
+  test("ändern: Ohne Antwort bleiben die Eingaben, dann Haken und Karte; wer dabei nachrückt, liest es sofort", async ({ page }) => {
     const v = fest("Aendern", { plaetze: 2 }), haken = await hakenHalten(page), gesagt = await mithoeren(page);
     eintragen(v, PERSON_ID.clara, "angemeldet", 1);
     eintragen(v, PERSON_ID.mitglied, "wartend");
-    const { seite, k: oeffner, karte, bemerkung } = await oeffnen(page, v, "Anmeldung ändern");
+    const { seite, k: oeffner, karte, fehler, bemerkung } = await oeffnen(page, v, "Anmeldung ändern");
     const k = knopf(seite, "Änderung sichern");
     await oeffner.click();
     await bemerkung.fill("komme später");
+    abriss.verliere("anmeldung_aendern");
     await gestartet(k);
+    await k.click();
+    await expect(fehler).toHaveText(`${v.titel}: ${AENDERN_OFFEN}`);
+    await expect(k).toBeEnabled(); // der neue Stand ist da
+    // Beim Zurückkehren lädt die Warteliste nach. Der Grund bleibt, bis es einen neuen gibt.
+    await wiederImNetz(page);
+    await expect(fehler).toHaveText(`${v.titel}: ${AENDERN_OFFEN}`);
+    await expect(bemerkung).toHaveValue("komme später");
+    abriss.verliere("");
     sqlLokal(`update public.veranstaltungen set ort = 'Halle' where id = '${v.id}'`, "Ort ändern");
     await k.click();
     await haken.steht();
@@ -272,6 +273,7 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(k).toHaveAttribute("data-stand", "erfolg");
     await haken.weiter();
     await expect(karte).toContainText("Bemerkung: komme später");
+    await expect(fehler).toHaveCount(0);
     await expect(k).toHaveCount(0);
     await expect.poll(() => gesagt(`${v.titel}: Geändert – du stehst weiter auf der Warteliste.`)).toBe(1);
     await expect(toast(page)).toHaveCount(0);
@@ -287,34 +289,12 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     expect(await haken.anzahl()).toBe(0);
   });
 
-  test("ändern ohne Antwort: Es wird nichts behauptet, die Eingaben bleiben", async ({ page }) => {
-    const v = fest("Aendernoffen", { plaetze: 1 });
-    eintragen(v, PERSON_ID.clara, "angemeldet");
-    eintragen(v, PERSON_ID.mitglied, "wartend");
-    const { seite, k: oeffner, fehler, bemerkung } = await oeffnen(page, v, "Anmeldung ändern");
-    const k = knopf(seite, "Änderung sichern");
-    await oeffner.click();
-    await bemerkung.fill("komme später");
-    abriss.verliere("anmeldung_aendern");
-    await gestartet(k);
-    await k.click();
-    await expect(fehler).toHaveText(`${v.titel}: ${AENDERN_OFFEN}`);
-    await expect(k).toBeEnabled(); // der neue Stand ist da
-    // Beim Zurückkehren lädt die Warteliste nach. Der Grund bleibt, bis es einen neuen gibt.
-    await wiederImNetz(page);
-    await expect(fehler).toHaveText(`${v.titel}: ${AENDERN_OFFEN}`);
-    await expect(bemerkung).toHaveValue("komme später");
-    abriss.verliere("");
-    await k.click();
-    await expect(seite.getByText("Bemerkung: komme später")).toBeVisible();
-    await expect(fehler).toHaveCount(0);
-  });
-
-  test("abmelden: Haken in der Rückfrage, dann wieder das leere Formular", async ({ page }) => {
+  test("abmelden: Haken in der Rückfrage, dann wieder das leere Formular; ein Nein und eine fehlende Antwort stehen in der Karte", async ({ page }) => {
+    test.setTimeout(90_000);
     await page.setViewportSize({ width: 390, height: 844 });
     const v = fest("Abmelden", { plaetze: 10 }), haken = await hakenHalten(page), gesagt = await mithoeren(page);
     eintragen(v, PERSON_ID.mitglied, "angemeldet", 2);
-    const { seite, k: oeffner, karte, begleitung } = await oeffnen(page, v, "Abmelden"), frage = dialog(page, "Abmelden");
+    const { seite, k: oeffner, karte, fehler, begleitung } = await oeffnen(page, v, "Abmelden"), frage = dialog(page, "Abmelden");
     const ja = knopf(frage, "Ja, abmelden"), aktion = await aktionenHalten(page);
     await oeffner.click();
     await gestartet(ja, knopf(frage, "Nein"));
@@ -331,23 +311,21 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect.poll(() => gesagt(`${v.titel}: Du bist abgemeldet.`)).toBe(1);
     await expect(toast(page)).toHaveCount(0);
     expect(aktion.anzahl()).toBe(1);
-  });
+    await aktion.laufen();
 
-  test("abmelden: Nein und fehlende Antwort stehen in der Karte, Escape beim Senden lässt nichts hängen", async ({ page }) => {
-    const v = fest("Abmeldennein", { plaetze: 10 });
     eintragen(v, PERSON_ID.mitglied, "angemeldet", 2);
-    const { seite, k: oeffner, karte, fehler, begleitung } = await oeffnen(page, v, "Abmelden"), frage = dialog(page, "Abmelden");
-    const ja = knopf(frage, "Ja, abmelden");
+    await page.reload();
+    await gestartet(oeffner, knopf(seite, "Anmeldung ändern"));
     abriss.verliere("leer veranstaltung_abmelden");
-    const aktion = await aktionenHalten(page);
+    const erste = await aktionenHalten(page);
     await oeffner.click();
     await gestartet(ja, knopf(frage, "Nein"));
     await ja.click();
-    await aktion.antworte();
+    await erste.antworte();
     await expect(frage).toHaveCount(0);
     await expect(fehler).toHaveText(`${v.titel}: ${ABMELDEN_OFFEN}`);
     await expect(karte).toBeVisible();
-    await aktion.laufen();
+    await erste.laufen();
     await expect(seite.getByRole("heading")).toHaveText("Anmelden");
     await expect(toast(page)).toHaveText(`${v.titel}: Du bist abgemeldet.`);
     await expect(fehler).toHaveCount(0);
@@ -378,22 +356,22 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(oeffner).toHaveAttribute("aria-disabled", "true");
     await expect(knopf(seite, "Anmeldung ändern")).toHaveAttribute("aria-disabled", "true");
     await zweite.antworte();
+    await zweite.laufen();
     await expect(toast(page)).toHaveText(`${v.titel}: Du bist abgemeldet.`);
     await expect(seite.getByRole("heading")).toHaveText("Anmelden");
     await expect(begleitung).toHaveText("0");
-  });
 
-  test("abmelden ohne Antwort, und derweil ist die Veranstaltung abgesagt: Behauptet wird nichts", async ({ page }) => {
-    const v = fest("Abmeldenabgesagt", { plaetze: 10 }), gesagt = await mithoeren(page);
-    eintragen(v, PERSON_ID.mitglied, "angemeldet");
-    const { seite, k: oeffner, fehler } = await oeffnen(page, v, "Abmelden"), frage = dialog(page, "Abmelden"), ja = knopf(frage, "Ja, abmelden");
-    const aktion = await aktionenHalten(page);
+    // Derweil ist die Veranstaltung abgesagt: Behauptet wird nichts.
+    eintragen(v, PERSON_ID.mitglied, "angemeldet", 2);
+    await page.reload();
+    await gestartet(oeffner, knopf(seite, "Anmeldung ändern"));
+    const dritte = await aktionenHalten(page);
     sqlLokal(`update public.veranstaltungen set stand = 'abgesagt', abgesagt_am = now() where id = '${v.id}'`, "Absagen");
     await oeffner.click();
     await gestartet(ja, knopf(frage, "Nein"));
     await ja.click();
-    await aktion.verliere();
-    await aktion.laufen();
+    await dritte.verliere();
+    await dritte.laufen();
     await expect(seite).toContainText("Diese Veranstaltung ist abgesagt.");
     await expect(fehler).toHaveText(`${v.titel}: ${ABMELDEN_OFFEN}`);
     expect(await gesagt("Du bist abgemeldet.")).toBe(0);
@@ -423,8 +401,7 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     const zweite = await aktionenHalten(page);
     await k.click();
     await zweite.unterwegs();
-    const zuFrueh = (r: Request) => liste(new URL(r.url())) && r.headers()["rsc"] === "1" && !r.headers()["next-router-prefetch"];
-    const geladen = Promise.race([page.waitForEvent("requestfinished", zuFrueh), page.waitForEvent("requestfailed", zuFrueh)]);
+    const geladen = durch(page, (r) => liste(new URL(r.url())) && r.headers()["rsc"] === "1" && !r.headers()["next-router-prefetch"]);
     await page.goBack();
     await geladen;
     await zweite.antworte();
@@ -509,18 +486,16 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await zweite.k.click();
     await expect(zweite.fehler).toHaveText(`${still.titel}: Es kam keine Antwort. Steht dort „Veröffentlicht“, hat es geklappt.`);
     // Veröffentlicht ist sie, nur ob die Nachricht hinausging, weiß niemand. Eine Null hieße etwas anderes.
-    for (const wie of ["veranstaltung_ankuendigen", "leer veranstaltung_ankuendigen"]) {
-      abriss.verliere("");
-      const w = fest("Nachricht", { stand: "entwurf" }), dritte = await oeffnen(page, w, ENTWURF);
-      abriss.verliere(wie);
-      await dritte.k.click();
-      await expect(dritte.fehler).toHaveText(`${w.titel}: ${VEROEFFENTLICHT} Ob die Mitglieder benachrichtigt sind, ist nicht sicher.`);
-      await expect(dritte.marke).toHaveText("Veröffentlicht");
-    }
+    abriss.verliere("");
+    const w = fest("Nachricht", { stand: "entwurf" }), dritte = await oeffnen(page, w, ENTWURF);
+    abriss.verliere("leer veranstaltung_ankuendigen");
+    await dritte.k.click();
+    await expect(dritte.fehler).toHaveText(`${w.titel}: ${VEROEFFENTLICHT} Ob die Mitglieder benachrichtigt sind, ist nicht sicher.`);
+    await expect(dritte.marke).toHaveText("Veröffentlicht");
     expect(await haken.anzahl()).toBe(0);
   });
 
-  test("absagen: Haken in der Rückfrage, dann steht da, was storniert ist und was von Hand zu erstatten bleibt", async ({ page }) => {
+  test("absagen: Haken in der Rückfrage, dann steht da, was storniert und was zu erstatten ist; ohne Antwort oder Zahlen wird nichts erfunden", async ({ page }) => {
     const v = fest("Absage", { gebuehr: 1250 }), haken = await hakenHalten(page);
     for (const person of [PERSON_ID.clara, PERSON_ID.mitglied, PERSON_ID.bernd]) eintragen(v, person, "angemeldet");
     sqlLokal(`update public.veranstaltungen set anmeldeschluss = now() - interval '1 hour' where id = '${v.id}'; select private.veranstaltungsgebuehren_erzeugen();`, "Gebühren erzeugen");
@@ -543,18 +518,17 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await expect(toast(page)).toHaveText(`${v.titel}: Abgesagt. 2 Gebühren sind storniert. Eine bleibt stehen, weil sie schon bezahlt oder im Einzug ist – bitte in den Finanzen erstatten.`);
     await expect(knopf(kopf, "Absagen")).toHaveCount(0);
     expect(aktion.anzahl()).toBe(1);
-  });
+    await aktion.laufen();
 
-  test("absagen ohne Antwort oder ohne Zahlen: Erfunden wird nichts, der Grund bleibt als Toast", async ({ page }) => {
-    const haken = await hakenHalten(page);
+    // Auch der Grund bleibt als Toast.
     for (const wie of ["veranstaltung_absagen", "leer veranstaltung_absagen"]) {
       abriss.verliere("");
-      const v = fest("Absageoffen"), { k, marke, frage } = await oeffnen(page, v, (kopf) => knopf(kopf, "Absagen"));
+      const w = fest("Absageoffen"), { k, marke, frage } = await oeffnen(page, w, (kopf) => knopf(kopf, "Absagen"));
       abriss.verliere(wie);
       await k.click();
       await gestartet(knopf(frage, "Ja, absagen"), knopf(frage, "Abbrechen"));
       await knopf(frage, "Ja, absagen").click();
-      await expect(toast(page)).toHaveText(`${v.titel}: Es kam keine Antwort. Steht dort „Abgesagt“, hat es geklappt. Sieh dann in den Finanzen nach, ob noch Gebühren zu erstatten sind.`);
+      await expect(toast(page)).toHaveText(`${w.titel}: Es kam keine Antwort. Steht dort „Abgesagt“, hat es geklappt. Sieh dann in den Finanzen nach, ob noch Gebühren zu erstatten sind.`);
       await expect(frage).toHaveCount(0);
       await expect(marke).toHaveText("Abgesagt");
     }
@@ -634,23 +608,6 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await expect(toast(page)).toHaveText(`${x.titel}: Es kam keine Antwort. Steht der Entwurf nicht mehr in der Liste, ist er gelöscht.`);
     await expect(page.getByText("Diesen Eintrag gibt es nicht.")).toBeVisible();
     await expect(toast(page)).toBeVisible();
-  });
-
-  test("Zurück im Browser, während der Haken steht: Die Liste dahinter ist neu", async ({ page }) => {
-    const v = fest("Wegzurueck", { stand: "entwurf" }), haken = await hakenHalten(page), frage = dialog(page, "Rückfrage");
-    await anmelden(page, NUTZER.vorstand);
-    await page.goto("/admin/veranstaltungen?reiter=entwuerfe");
-    const eintrag = page.getByRole("link", { name: new RegExp(v.titel) }), k = knopf(page, "Löschen"), ja = knopf(frage, "Ja, löschen");
-    await eintrag.click();
-    await gestartet(k, knopf(page, "Veröffentlichen"));
-    await k.click();
-    await gestartet(ja, knopf(frage, "Abbrechen"));
-    await ja.click();
-    await haken.steht();
-    await page.goBack();
-    await expect(page.getByRole("heading", { level: 1, name: "Veranstaltungen" })).toBeVisible();
-    await expect(toast(page)).toHaveText(`${v.titel}: Der Entwurf ist gelöscht.`);
-    await expect(eintrag).toHaveCount(0);
   });
 
   test("Mitglied nachtragen: Haken, dann steht es in der Liste und das Formular ist leer", async ({ page }) => {
@@ -764,7 +721,7 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     const BEGINN = `${new Date(Date.now() + 200 * 864e5).toISOString().slice(0, 10)}T18:00`;
     async function neu(page: Page, zweck: string, liste?: string) {
       const titel = testName(`Haken${zweck}`);
-      await anmelden(page, NUTZER.vorstand);
+      if (page.url() === "about:blank") await anmelden(page, NUTZER.vorstand);
       await page.goto(liste ?? "/admin/veranstaltungen/neu");
       if (liste) await page.getByRole("link", { name: "Neue Veranstaltung" }).first().click();
       const f = form(page), k = knopf(f, "Veröffentlichen"), entwurf = knopf(f, "Als Entwurf speichern");
@@ -846,8 +803,8 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
       await expect(page.locator(".hinweis.fehler")).toHaveCount(0);
     });
 
-    test("neu und keine Antwort: Alles Eingetippte bleibt, und da steht, wo zuerst nachzusehen ist", async ({ page }) => {
-      const { titel, k, entwurf, fehler, beschreibung } = await neu(page, "Verloren"), aktion = await aktionenHalten(page);
+    test("neu und keine Antwort: Alles Eingetippte bleibt, und da steht, wo nachzusehen ist. Ist nur die Nachricht ungewiss, geht es weiter", async ({ page }) => {
+      const haken = await hakenHalten(page), { titel, k, entwurf, fehler, beschreibung } = await neu(page, "Verloren"), aktion = await aktionenHalten(page);
       await gestartet(k);
       await k.click();
       await aktion.verliere(); // kam nie an
@@ -866,6 +823,20 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
       await expect(beschreibung).toHaveValue("Mit Grill und Musik.");
       await expect(form(page).getByLabel("Beginn", { exact: true })).toHaveValue("2020-07-10T18:00");
       await expect(form(page).getByLabel("Ort")).toHaveValue("Clubhaus");
+
+      const zuletzt = `${titel}zuletzt`;
+      await form(page).getByLabel("Titel").fill(zuletzt);
+      await form(page).getByLabel("Beginn", { exact: true }).fill(BEGINN);
+      await form(page).getByLabel("Mitglieder beim Veröffentlichen benachrichtigen").check();
+      abriss.verliere("veranstaltung_ankuendigen");
+      await expect(k).toBeEnabled();
+      await k.click();
+      await expect(page).toHaveURL(AKTE);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(zuletzt);
+      await expect(toast(page)).toHaveClass(/fehler/);
+      await expect(toast(page)).toHaveText(`${zuletzt}: ${VEROEFFENTLICHT} Ob die Mitglieder benachrichtigt sind, ist nicht sicher.`);
+      expect(await haken.anzahl()).toBe(0);
+      expect(anzahl(zuletzt)).toBe(1);
     });
 
     test("Entwurf veröffentlichen ohne Antwort: Der zweite Versuch holt die Nachricht nach und schickt sie nur einmal", async ({ page }) => {
@@ -891,21 +862,20 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
       expect(jeKonto(v.titel)).toBe("1");
     });
 
-    test("gespeichert, aber die Nachricht ist ungewiss: Es geht weiter, und dort bleibt es stehen", async ({ page }) => {
-      const haken = await hakenHalten(page), { titel, k } = await neu(page, "Teils");
-      abriss.verliere("veranstaltung_ankuendigen");
-      await gestartet(k);
-      await k.click();
-      await expect(page).toHaveURL(AKTE);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(titel);
-      await expect(toast(page)).toHaveClass(/fehler/);
-      await expect(toast(page)).toHaveText(`${titel}: ${VEROEFFENTLICHT} Ob die Mitglieder benachrichtigt sind, ist nicht sicher.`);
-      expect(await haken.anzahl()).toBe(0);
-      expect(anzahl(titel)).toBe(1);
-    });
+    test("beim Senden oder während des Hakens weitergehen: Es entsteht keine zweite, und niemand wird zurückgeholt", async ({ page }) => {
+      const haken = await hakenHalten(page), gesagt = await mithoeren(page), erste = await neu(page, "Weiter"), aktion = await aktionenHalten(page);
+      await gestartet(erste.k);
+      await erste.k.click();
+      await aktion.unterwegs();
+      await page.getByRole("link", { name: "Eingang" }).first().click();
+      await aktion.antworte();
+      await aktion.laufen();
+      await expect(page).toHaveURL(/\/admin(\/eingang)?$/);
+      await expect.poll(() => gesagt(benachrichtigt(erste.titel))).toBe(1);
+      await expect(page).toHaveURL(/\/admin(\/eingang)?$/);
+      expect(anzahl(erste.titel)).toBe(1);
 
-    test("während des Hakens weitergehen: Es entsteht keine zweite", async ({ page }) => {
-      const haken = await hakenHalten(page), { titel, k, entwurf } = await neu(page, "Hakenweiter");
+      const { titel, k, entwurf } = await neu(page, "Hakenweiter");
       const seite = await linkHalten(page, (url) => /\/admin(\/eingang)?$/.test(url.pathname));
       await gestartet(k);
       await k.click();
@@ -921,79 +891,106 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
       expect(anzahl(titel)).toBe(1);
     });
 
-    test("Zurück im Browser, während der Haken steht: In der Liste dahinter steht sie schon", async ({ page }) => {
+    test("anlegen und wieder löschen, zurück im Browser, während der Haken steht: Die Liste dahinter ist neu", async ({ page }) => {
       const haken = await hakenHalten(page), { titel, entwurf } = await neu(page, "Zurueck", "/admin/veranstaltungen?reiter=entwuerfe");
+      const eintrag = page.getByRole("link", { name: new RegExp(titel) }), liste = page.getByRole("heading", { level: 1, name: "Veranstaltungen" });
       await gestartet(entwurf);
       await entwurf.click();
       await haken.steht();
       await page.goBack();
-      await expect(page.getByRole("heading", { level: 1, name: "Veranstaltungen" })).toBeVisible();
+      await expect(liste).toBeVisible();
       await expect(toast(page)).toHaveText(`${titel}: Gespeichert.`);
-      await expect(page.getByRole("link", { name: new RegExp(titel) })).toBeVisible();
+      await eintrag.click();
+      const frage = dialog(page, "Rückfrage"), ja = knopf(frage, "Ja, löschen"), k = knopf(page, "Löschen");
+      await gestartet(k, knopf(page, "Veröffentlichen"));
+      await k.click();
+      await gestartet(ja, knopf(frage, "Abbrechen"));
+      await haken.weiter(); // der vorige zählt nicht mehr
+      await ja.click();
+      await haken.steht();
+      await page.goBack();
+      await expect(liste).toBeVisible();
+      await expect(toast(page)).toHaveText(`${titel}: Der Entwurf ist gelöscht.`);
+      await expect(eintrag).toHaveCount(0);
     });
 
-    test("beim Senden weitergehen: Niemand wird zur Veranstaltung zurückgeholt", async ({ page }) => {
-      const gesagt = await mithoeren(page), { titel, k } = await neu(page, "Weiter"), aktion = await aktionenHalten(page);
-      await gestartet(k);
-      await k.click();
-      await aktion.unterwegs();
-      await page.getByRole("link", { name: "Eingang" }).first().click();
-      await aktion.antworte();
-      await aktion.laufen();
-      await expect(page).toHaveURL(/\/admin(\/eingang)?$/);
-      await expect.poll(() => gesagt(benachrichtigt(titel))).toBe(1);
-      await expect(page).toHaveURL(/\/admin(\/eingang)?$/);
-      expect(anzahl(titel)).toBe(1);
-    });
   });
 });
 
 test.describe("Knopf: Haken in der Getränkekarte", () => {
   const SEITE = "/admin/einstellungen/getraenke";
   const anzahl = (name: string) => Number(sqlWert(`select count(*) from public.getraenke where name = '${name}'`, "Getränke zählen"));
+  const oeffner = (page: Page) => page.locator(".knopf.haupt", { hasText: "Getränk anlegen" }).first();
+  const zeile = (page: Page, name: string) => page.getByRole("list", { name: "Getränke" }).getByRole("button", { name: new RegExp(`^${name} `) });
+  const NACHSEHEN = "Es kam keine Antwort. Sieh zuerst in der Getränkekarte nach, ob es schon angelegt ist.";
+  const SCHADET_NICHT = "Es kam keine Antwort. Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht.";
+  /** Ein Getränk zu 1,50 €, an der Verwaltung vorbei. */
+  function getraenk(zweck: string) {
+    const name = testName(`Haken${zweck}`);
+    sqlLokal(`with g as (insert into public.getraenke (name, position) values ('${name}', 999) returning id)
+              insert into public.getraenkepreise (getraenk_id, gueltig_ab, preis_cent) select id, current_date, 150 from g`, "Getränk anlegen");
+    return name;
+  }
 
   test("anlegen: Kapsel, und das Blatt bleibt leer für das nächste offen; ohne Antwort bleiben die Eingaben", async ({ page }) => {
+    test.setTimeout(90_000);
     const name = testName("HakenLimo"), zweites = `${name}zwei`, d = dialog(page, "Getränk anlegen"), k = knopf(d, "Getränk anlegen");
     await anmelden(page, NUTZER.vorstand);
     await page.goto(SEITE);
-    const oeffner = page.locator(".knopf.haupt", { hasText: "Getränk anlegen" }).first();
-    await gestartet(oeffner);
-    await oeffner.click();
-    await d.getByLabel("Name").fill(name);
-    await d.getByLabel("Preis in €").fill("2,50");
+    async function senden() {
+      await gestartet(oeffner(page));
+      await oeffner(page).click();
+      await d.getByLabel("Name").fill(name);
+      await d.getByLabel("Preis in €").fill("2,50");
+      await gestartet(k);
+      await k.dblclick();
+    }
+    // Beim Senden geschlossen, und die Antwort fehlt: Der Grund geht mit dem nächsten Ergebnis.
+    const erste = await aktionenHalten(page);
+    await senden();
+    await erste.unterwegs();
+    await knopf(d, "Schließen").click();
+    await expect(d).toHaveCount(0);
+    await erste.verliere();
+    await expect(toast(page)).toHaveText(`${name}: ${NACHSEHEN}`);
+    await erste.laufen();
+
     const aktion = await aktionenHalten(page);
-    await gestartet(k);
-    await k.dblclick();
+    await senden();
     await aktion.antworte();
     await erwarteKapsel(k);
     await expect(d.getByLabel("Name")).toHaveValue("");
-    await expect(d.locator(".hinweis:visible")).toHaveCount(0);
+    await expect(page.locator(".hinweis:visible", { hasText: name })).toHaveCount(0);
     expect(aktion.anzahl()).toBe(1);
+    expect(anzahl(name)).toBe(1);
     await aktion.laufen();
 
-    await d.getByLabel("Name").fill(zweites);
+    await d.getByLabel("Name").fill(name);
     await d.getByLabel("Preis in €").fill("3,00");
     await d.getByLabel("Beschreibung").fill("0,5 Liter");
+    await k.click();
+    await expect(d.locator(".hinweis.fehler")).toHaveText(`${name}: Ein Getränk mit diesem Namen gibt es schon.`);
+    await d.getByLabel("Name").fill(zweites);
     abriss.verliere("getraenk_speichern");
     await k.click();
-    await expect(d.locator(".hinweis.fehler")).toHaveText(`${zweites}: Es kam keine Antwort. Sieh zuerst in der Getränkekarte nach, ob es schon angelegt ist.`);
+    await expect(d.locator(".hinweis.fehler")).toHaveText(`${zweites}: ${NACHSEHEN}`);
     await expect(d.getByLabel("Name")).toHaveValue(zweites);
+    await expect(d.getByLabel("Preis in €")).toHaveValue("3,00");
     await expect(d.getByLabel("Beschreibung")).toHaveValue("0,5 Liter");
     abriss.verliere("");
     await knopf(d, "Schließen").click();
-    await expect(page.getByRole("list", { name: "Getränke" })).toContainText(zweites); // die Karte dahinter ist jetzt neu
+    await expect(zeile(page, zweites)).toBeVisible(); // die Karte dahinter ist jetzt neu
     expect(anzahl(zweites)).toBe(1);
   });
 
-  test("ändern: Haken, dann geht das Blatt zu; ein Nein bleibt darin", async ({ page }) => {
-    const name = testName("HakenTee"), haken = await hakenHalten(page), gesagt = await mithoeren(page);
-    sqlLokal(`with g as (insert into public.getraenke (name, position) values ('${name}', 999) returning id)
-              insert into public.getraenkepreise (getraenk_id, gueltig_ab, preis_cent) select id, current_date, 150 from g`, "Getränk anlegen");
+  test("ändern: Haken, dann geht das Blatt zu; ohne Antwort bleibt es offen, und Preis und Stilllegen gehen weiter", async ({ page }) => {
+    test.setTimeout(90_000);
+    const name = getraenk("Tee"), anderes = getraenk("Kaffee"), haken = await hakenHalten(page), gesagt = await mithoeren(page);
     await anmelden(page, NUTZER.vorstand);
     await page.goto(SEITE);
-    const zeile = page.getByRole("list", { name: "Getränke" }).getByRole("button", { name: new RegExp(name) }), d = dialog(page, name), k = knopf(d, "Änderungen speichern");
-    await gestartet(zeile, page.locator(".knopf.haupt", { hasText: "Getränk anlegen" }).first());
-    await zeile.click();
+    const d = page.getByRole("dialog").filter({ hasText: "Getränk bearbeiten" }), k = knopf(d, "Änderungen speichern"), fehler = d.locator(".hinweis.fehler");
+    await gestartet(zeile(page, name), oeffner(page));
+    await zeile(page, name).click();
     await d.getByLabel("Beschreibung").fill("0,3 Liter");
     await gestartet(k);
     const aktion = await aktionenHalten(page);
@@ -1004,34 +1001,111 @@ test.describe("Knopf: Haken in der Getränkekarte", () => {
     await expect(k).toBeVisible();
     await haken.weiter();
     await expect(d).toHaveCount(0);
-    await expect(zeile).toContainText("0,3 Liter");
+    await expect(zeile(page, name)).toContainText("0,3 Liter");
     await expect.poll(() => gesagt(`${name}: Getränk gespeichert.`)).toBe(1);
     await expect(toast(page)).toHaveCount(0);
     expect(aktion.anzahl()).toBe(1);
     await aktion.laufen();
 
-    await zeile.click();
-    abriss.verliere("getraenk_speichern");
-    await d.getByLabel("Name").fill(`${name}neu`);
+    await zeile(page, name).click();
+    await d.getByLabel("Name").fill(anderes);
     await gestartet(k);
     await k.click();
-    await expect(d.locator(".hinweis.fehler")).toHaveText(`${name}neu: Es kam keine Antwort. Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht.`);
+    await expect(fehler).toHaveText(`${anderes}: Ein Getränk mit diesem Namen gibt es schon.`);
+    await expect(d.getByLabel("Name")).toHaveValue(anderes);
+    await d.getByLabel("Name").fill(`${name}neu`);
+    abriss.verliere("getraenk_speichern");
+    await k.click();
+    await expect(fehler).toHaveText(`${name}neu: ${SCHADET_NICHT}`);
     await expect(d.getByLabel("Name")).toHaveValue(`${name}neu`);
     abriss.verliere("");
-    // Geschlossen: Bis die Karte neu ist, geht kein Blatt mit dem alten Namen auf.
+    // Geschlossen: Mit dem alten Namen geht kein Blatt auf, solange die Karte lädt und auch nicht, wenn das scheitert.
     const laden = await aktionenHalten(page);
     await knopf(d, "Schließen").click();
     await laden.unterwegs();
-    await expect(zeile).toHaveAttribute("aria-disabled", "true");
+    await expect(zeile(page, name)).toHaveAttribute("aria-disabled", "true");
+    await laden.verliere();
     await laden.laufen();
-    await expect(zeile).toContainText(`${name}neu`);
-    await expect(zeile).not.toHaveAttribute("aria-disabled");
-    await zeile.click();
-    const wieder = knopf(dialog(page, `${name}neu`), "Änderungen speichern");
-    await gestartet(wieder);
-    await wieder.click();
+    await expect(zeile(page, name)).not.toHaveAttribute("aria-disabled");
+    await zeile(page, name).click();
+    await expect(zeile(page, `${name}neu`)).toBeVisible();
+    await expect(d).toHaveCount(0);
+
+    await gestartet(zeile(page, `${name}neu`), oeffner(page));
+    await zeile(page, `${name}neu`).click();
+    await d.getByLabel("Beschreibung").fill("0,4 Liter");
+    await gestartet(k);
+    abriss.verliere("getraenk_speichern");
+    await k.click();
+    await expect(fehler).toBeVisible();
+    abriss.verliere("");
+    const preis = d.getByRole("region", { name: "Preis" }), setzen = knopf(preis, "Preis setzen");
+    await preis.getByLabel("Neuer Preis in €").fill("1,80");
+    await gestartet(setzen);
+    await setzen.click();
     await haken.steht();
     await haken.weiter();
+    await expect(preis.locator(".getraenk-preis-jetzt b")).toHaveText(/^1,80\s€$/);
+    await expect(d.getByLabel("Beschreibung")).toHaveValue("0,4 Liter");
+    await knopf(d, "Stilllegen").click();
     await expect(d).toHaveCount(0);
+    await expect(page.locator(".hinweis.erfolg:visible")).toHaveText("Getränk stillgelegt.");
+    for (const da of ["0,4 Liter", "1,80", "stillgelegt"]) await expect(zeile(page, `${name}neu`)).toContainText(da);
+  });
+
+  test("zurück im Browser beim Senden oder nach einer fehlenden Antwort: Danach ist die Karte neu", async ({ page }) => {
+    test.setTimeout(90_000);
+    const name = getraenk("Weg"), zweites = testName("HakenWegzwei"), gesagt = await mithoeren(page);
+    await anmelden(page, NUTZER.vorstand);
+    // Über den Link von nebenan: Dann bleibt die App stehen, und der Browser zeigt die Karte beim Wiederkommen aus dem Speicher.
+    await page.goto("/admin/einstellungen/arbeitsdienst");
+    const link = page.getByRole("navigation", { name: "Einstellungen" }).getByRole("link", { name: "Getränke", exact: true });
+    await expect.poll(() => link.evaluate((el) => Object.keys(el).some((n) => n.startsWith("__reactProps")))).toBe(true);
+    await link.click();
+    /** Mit `aktion`: Die Antwort kommt erst unterwegs, und erst mit ihr wechselt die Seite. Vorwärts geht es, wenn der neue Stand geladen ist. */
+    const wegUndWieder = async (aktion?: Awaited<ReturnType<typeof aktionenHalten>>, meldung = "") => {
+      const geladen = durch(page, (r) => !!r.headers()["next-action"] && r.url().endsWith("arbeitsdienst"));
+      await page.goBack();
+      await expect(page).toHaveURL(/arbeitsdienst$/);
+      await aktion?.antworte();
+      await aktion?.laufen();
+      await expect(page.getByRole("heading", { level: 1, name: "Arbeitsdienst" })).toBeVisible();
+      if (meldung) await expect.poll(() => gesagt(meldung)).toBe(1);
+      await geladen;
+      await page.goForward();
+      await expect(page.getByRole("heading", { level: 1, name: "Getränke" })).toBeVisible();
+    };
+    const d = dialog(page, name), k = knopf(d, "Änderungen speichern"), a = dialog(page, "Getränk anlegen"), anlegen = knopf(a, "Getränk anlegen");
+    await gestartet(zeile(page, name), oeffner(page));
+    await zeile(page, name).click();
+    await d.getByLabel("Beschreibung").fill("0,3 Liter");
+    await gestartet(k);
+    const erste = await aktionenHalten(page);
+    await k.click();
+    await erste.unterwegs();
+    await wegUndWieder(erste, `${name}: Getränk gespeichert.`);
+    await expect(zeile(page, name)).toContainText("0,3 Liter");
+
+    await gestartet(oeffner(page));
+    await oeffner(page).click();
+    await a.getByLabel("Name").fill(zweites);
+    await a.getByLabel("Preis in €").fill("2,50");
+    await gestartet(anlegen);
+    const zweite = await aktionenHalten(page);
+    await anlegen.click();
+    await zweite.unterwegs();
+    await wegUndWieder(zweite, `${zweites}: Getränk angelegt.`);
+    await expect(zeile(page, zweites)).toBeVisible();
+    expect(anzahl(zweites)).toBe(1);
+
+    await zeile(page, name).click();
+    await d.getByLabel("Name").fill(`${name}neu`);
+    await gestartet(k);
+    abriss.verliere("getraenk_speichern");
+    await k.click();
+    await expect(d.locator(".hinweis.fehler")).toBeVisible();
+    abriss.verliere("");
+    await wegUndWieder();
+    await expect(zeile(page, `${name}neu`)).toBeVisible();
   });
 });
