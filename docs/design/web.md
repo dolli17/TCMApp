@@ -70,6 +70,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Karte / Gruppe | `.karte`, `.liste-gruppe`, `.gruppe` | Inhalt auf weißer Fläche mit Rand |
 | Listenzeile | `Listenzeile` in `.liste-gruppe`, `Gruppenkopf` | Liste von Dingen, die ganze Zeile ist das Ziel |
 | Tabelle | `<table>` in `.verwaltung-rahmen.neu` | viele Zeilen mit Spalten; Kopf 12 `muted`, Zeilen 14 |
+| Tabelle mit sehr vielen Zeilen | `.fz-tabelle` in `ForderungsTabelle` | ab einigen Hundert Zeilen ohne Seiten. Jede Zeile ist ein Raster mit festen Anteilen und `content-visibility: auto`: Der Browser berechnet nur, was im Bild ist, Strg+F und Vorlesen finden alle. Auf `<tr>` ohne Raster wirkt das nicht. Zeile als `memo` mit gleichbleibenden Rückrufen, Rollen ausdrücklich angeben |
 | Detail rechts | `<aside>` neben der Tabelle, Vorbild `ForderungsTabelle` (`.fz-detail`) | Klick auf eine Zeile zeigt Stand und Aktionen, ohne die Seite zu verlassen |
 | Reiter | `.segtoggle.plan-segmente` aus Links mit `aria-current` (graue Schiene, weiße Kapsel), Vorbild `VereinSegmente`, `KontoReiter` | Bereiche einer Seite, z. B. Verein und Konto |
 | Ansichten / Filter | `.ansichten` (Kapseln mit Zahl, gewählt in `ink`), `.filter-menue`, `.suchfeld` | Vorbild Mitgliederliste |
