@@ -18,9 +18,8 @@
 -- Regeln, Signaturen, Ergebnisse und Rechte bleiben gleich. Neu ist nur, dass
 -- bei Gleichstand die id die Reihenfolge festlegt; vorher war sie zufällig.
 -- Der Trigger lastschrift_posten_einziehbar prüft weiter jeden Posten einzeln
--- unter Sperre. Was selbst "for update" sperrt, ruft weiter
--- private.forderung_stand auf: "for update" auf die View sperrte auch
--- Lastschriften.
+-- unter Sperre. Was selbst "for update" sperrt, liest weiter die Tabelle und
+-- ruft private.forderung_stand auf; auf die View geht "for update" nicht.
 --
 -- Abwärtskompatibel: nur create or replace mit gleicher Signatur und eine
 -- neue View ohne Rechte für die Clients.

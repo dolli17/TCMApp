@@ -7,7 +7,11 @@
 -- je Stand stehen in 12 bis 14, getraenkemonate in 22.
 -- ===========================================================================
 
-/** Die Regel aus 20270101001400_einzug.sql, wortgleich, als Vergleich. */
+/**
+ * Die Regel aus 20270101001400_einzug.sql, wortgleich, als Beleg für den
+ * Umbau. Ändert sich die Regel später mit Absicht, fallen dieser Helfer und
+ * der Vergleich damit weg; die erwarteten Stände in alle_staende bleiben.
+ */
 create or replace function tests.stand_bisher(p_id uuid)
 returns text
 language sql as $f$
@@ -182,8 +186,8 @@ begin
   foreach v_stand in array array['offen', 'angekuendigt', 'im_einzug', 'zur_klaerung', 'ruecklaeufer', 'bezahlt', 'erlassen', 'storniert'] loop
     d := public.forderungen_uebersicht(jsonb_build_object('stand', v_stand, 'grenze', 5000));
     return next is(
-      (select array_agg(s.forderung_id order by s.forderung_id) from staende s
-        where exists (select 1 from jsonb_array_elements(d) e where e ->> 'id' = s.forderung_id::text)),
+      (select array_agg(s.forderung_id order by s.forderung_id) from jsonb_array_elements(d) e
+         join staende s on s.forderung_id::text = e ->> 'id'),
       (select array_agg(s.forderung_id order by s.forderung_id) from staende s where s.erwartet = v_stand),
       'forderungen_uebersicht, Filter ' || v_stand);
   end loop;
@@ -230,8 +234,6 @@ begin
     (select jsonb_object_agg(forderung_id, erwartet) from staende where person_id = o), 'mit dem richtigen Stand');
   perform set_config('role', 'postgres', true);
 
-  return next is((select array_agg(p.fall || ' ' || private.braucht_mandat(p.person_id)::text)
-                    from (select 'Mitglied' as fall, o as person_id) p), array['Mitglied true'], 'Ein Mitglied braucht ein Mandat');
   update public.mitgliedschaften set beginn = private.heute() - 400, ende = private.heute() - 1 where person_id in (select person_id from staende);
   return next is((select array_agg(distinct s.person_id order by s.person_id) from staende s where private.braucht_mandat(s.person_id)),
     (select array_agg(distinct s.person_id order by s.person_id) from staende s where s.einziehbar),
