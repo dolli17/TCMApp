@@ -57,8 +57,9 @@ test.describe("Buchungsregeln im Plan", () => {
     // (T9). Darum zählt hier der Zeitpunkt, nicht das Datum: auf der letzten
     // Kachel darf kein freier Beginn hinter der Grenze liegen - egal, ob das
     // alle Zeiten, keine oder die bis zur jetzigen Uhrzeit sind.
-    await page.locator(".datums-kacheln a").last().click();
-    await page.waitForURL((u) => u.searchParams.has("tag"));
+    const letzte = page.locator(".datums-kacheln a").last();
+    await letzte.click();
+    await expect(letzte).toHaveAttribute("aria-current", "date"); // die Adresse wechselt schon vor dem Plan
     const tag = new URL(page.url()).searchParams.get("tag")!;
     const grenze = Date.now() + vorlauf * 86_400_000;
 

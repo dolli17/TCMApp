@@ -232,11 +232,9 @@ test.describe("Platzbuchung", () => {
   /** Auf einen kuenftigen Tag wechseln und die Navigation abwarten. */
   async function tageWeiter(page: Page, anzahl: number) {
     await page.goto("/plan");
-    for (let i = 0; i < anzahl; i++) {
-      const vorher = page.url();
-      await naechsterTag(page);
-      await page.waitForURL((u) => u.toString() !== vorher);
-    }
+    for (let i = 0; i < anzahl; i++) await naechsterTag(page);
+    // Die Adresse wechselt sofort, der Plan erst, wenn der Tag da ist.
+    await expect(page.locator(".datums-kacheln [aria-current=date]")).toHaveAttribute("href", `/plan?tag=${tagIn(anzahl)}`);
   }
 
   test("Klick auf eine freie Stunde öffnet ein Fenster, Escape schließt es", async ({ page }) => {

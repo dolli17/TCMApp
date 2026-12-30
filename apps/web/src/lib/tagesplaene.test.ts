@@ -95,6 +95,24 @@ test("Eine ältere Antwort überschreibt keine neuere, auch nicht die der Seite"
   expect(fragen).toHaveLength(4);
 });
 
+test("Eine Seite, die liegen blieb, gilt nicht als frisch; eine, die erst nach der Antwort losging, schon", async () => {
+  const { plaene, fragen } = aufbau();
+  void plaene.hole(MORGEN);
+  await fragen[0]!.antworte([b("m")]);
+  const los = Date.now() + 1;
+  vi.advanceTimersByTime(1000);
+  plaene.vomServer(MORGEN, [b("m"), b("eigene")], "2026-12-30T10:00:01.000Z", los);
+  void plaene.hole(MORGEN);
+  expect(fragen).toHaveLength(1);
+
+  void plaene.hole(MORGEN, 0);
+  await fragen[1]!.antworte([b("m"), b("eigene"), b("fremde")]);
+  vi.advanceTimersByTime(5 * 60_000);
+  plaene.vomServer(MORGEN, [b("m"), b("eigene")], "2026-12-30T10:00:01.500Z", los);
+  void plaene.hole(MORGEN);
+  expect(fragen).toHaveLength(3);
+});
+
 test("Nach einer neuen Seite gilt kein anderer Tag mehr, und eine alte zählt nicht noch einmal", async () => {
   const { plaene, fragen, ids } = aufbau();
   void plaene.hole(MORGEN);

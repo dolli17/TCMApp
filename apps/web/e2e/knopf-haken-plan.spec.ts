@@ -1,4 +1,4 @@
-import { expect, test, type Cookie, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Cookie, type Locator, type Page, type Request } from "@playwright/test";
 import {
   ABRISS_URL, aktionenHalten, anmelden, freieStunde, hakenHalten, mitspielerWaehlen, NUTZER, PERSON_ID, platzId, serverMitAbriss, tagIn, waehleUndBuche,
 } from "./hilfen";
@@ -139,8 +139,9 @@ async function sperrenOeffnen(page: Page, grund: string, platz: string, ...weite
 async function live(page: Page) {
   const warten: (() => void)[] = [];
   let frei = false, abonniert = false, laedt = 0;
-  page.on("request", (r) => { if (r.headers().rsc) laedt++; });
-  for (const fertig of ["requestfinished", "requestfailed"] as const) page.on(fertig as "requestfinished", (r) => { if (r.headers().rsc) laedt--; });
+  const plan = (r: Request) => r.headers().rsc || r.url().endsWith("/rpc/tagesplan");
+  page.on("request", (r) => { if (plan(r)) laedt++; });
+  for (const fertig of ["requestfinished", "requestfailed"] as const) page.on(fertig as "requestfinished", (r) => { if (plan(r)) laedt--; });
   await page.routeWebSocket(/realtime/, (ws) => {
     ws.connectToServer().onMessage((m) => {
       abonniert ||= String(m).includes("Subscribed to PostgreSQL");
@@ -152,7 +153,7 @@ async function live(page: Page) {
     los: () => { frei = true; warten.splice(0).forEach((sende) => sende()); },
     halt: async () => {
       frei = false;
-      await page.waitForTimeout(1100); // DROSSEL_MS in PlanAbo
+      await page.waitForTimeout(1100); // DROSSEL_MS in TagesPlan
       await expect.poll(() => laedt).toBe(0);
     },
   };
@@ -411,7 +412,7 @@ test("Weiterklicken: Jede Meldung nennt ihre Buchung, keine landet im falschen B
   };
   const andererTag = async () => {
     await page.getByRole("link", { name: /[Nn]ächster Tag/ }).click();
-    await aktion.laufen(); // Erst dann wechselt der Tag, wie immer schon.
+    await aktion.laufen();
     await expect(page).toHaveURL(new RegExp(`tag=${TAG_DANACH}`));
     await expect(b).toHaveCount(0);
   };

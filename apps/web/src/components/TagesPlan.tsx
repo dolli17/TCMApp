@@ -3,12 +3,12 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { berlinDay, translateDbError } from "@tcm/core";
+import { finanzenNeuLaden } from "@/app/admin/finanzen/aktionen";
 import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { meldungZeigen } from "@/components/Rueckmeldung";
 import { TagImBlick } from "@/components/TagImBlick";
-import { onRouterTransitionStart } from "@/instrumentation-client";
-import { neuLaden } from "@/lib/finanzen";
+import { onRouterTransitionStart, weitergegangen } from "@/instrumentation-client";
 import { createClient } from "@/lib/supabase/client";
 import { andereEigene, ereignisAus, FRISCH_MS, Tagesplaene, verschiebe, type Ereignis } from "@/lib/tagesplaene";
 
@@ -46,37 +46,49 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   /** Zwischen der Datumsleiste und dem Plan */
   children?: ReactNode;
 }) {
-  const { datum, jetzt, verwaltung } = plan;
+  const { datum, jetzt, verwaltung } = plan, pfad = verwaltung ? "/admin/plaetze" : "/plan";
   const [, zeichne] = useReducer((n: number) => n + 1, 0);
   // Um Mitternacht springt nichts von selbst um, erst beim nächsten Klick, beim Zurückkommen oder mit der neuen Seite.
   const [heuteHier, setHeute] = useState(heuteServer);
   const heute = heuteHier > heuteServer ? heuteHier : heuteServer;
-  const parameter = useSearchParams().get("tag");
+  const adresse = useSearchParams().get("tag");
+  /** Beim Zurückblättern holt Next oft erst die ganze Seite und meldet die neue Adresse danach. So lange gilt diese. */
+  const [geblaettert, setGeblaettert] = useState<{ von: string | null; auf: string | null } | null>(null);
+  const parameter = geblaettert?.von === adresse ? geblaettert.auf : adresse;
   const ziel = parameter && /^\d{4}-\d{2}-\d{2}$/.test(parameter) ? parameter : heute;
 
   /** Next zeigt beim Zurückblättern die alte Seite noch einmal. */
   const [alteSeite] = useState(() => jetzt <= neuesteSeite);
   const seiteUm = useRef(alteSeite ? 0 : Date.now());
-  const seiteHolen = (hoechstens = 0) => {
+  /** Seit wann eine neue Seite unterwegs ist: selbst geholt, oder als Antwort auf eine eigene Aktion. */
+  const geholt = useRef(0);
+  const vorgang = useRef(0);
+  const beendet = useRef(false);
+  const gemeldet = useRef("");
+  const seiteHolen = async (hoechstens = 0) => {
     if (Date.now() - seiteUm.current < hoechstens) return;
     seiteUm.current = Date.now();
-    void neuLaden();
+    geholt.current ||= Date.now();
+    const vorher = weitergegangen, kam = await finanzenNeuLaden().catch(() => false);
+    if (beendet.current) return;
+    // Wechselt derweil der Tag, verwirft Next die Seite.
+    if (weitergegangen > vorher) return void seiteHolen();
+    if (!kam) { seiteUm.current = 0; gemeldet.current = ""; }
   };
 
-  const aktuell = useRef({ meine, heute, ziel });
-  const gemeldet = useRef("");
+  const aktuell = useRef({ meine, heute, ziel, adresse });
   const [plaene] = useState(() => new Tagesplaene(async (tag) => {
     const antwort = await tagHolen(tag), { meine: m, heute: h } = aktuell.current;
     // Je Abweichung einmal: Bleibt sie danach bestehen, hilft auch die nächste Seite nicht.
     if (typeof antwort !== "string" && m && tag >= h && andereEigene(tag, antwort, m)) {
       const was = JSON.stringify([tag, antwort.filter((b) => b.ist_eigene || b.bin_dabei).map((b) => b.belegung_id), m]);
-      if (gemeldet.current !== was) seiteHolen();
+      if (gemeldet.current !== was) void seiteHolen();
       gemeldet.current = was;
     }
     return antwort;
   }, zeichne, ziel));
   // Beim Zeichnen und nicht danach: Mit dem Ende einer eigenen Aktion muss auch der neue Plan dastehen.
-  plaene.vomServer(datum, plan.belegungen, jetzt);
+  plaene.vomServer(datum, plan.belegungen, jetzt, Math.min(geholt.current || Infinity, vorgang.current || Infinity));
 
   const zuletzt = useRef(datum);
   const da = (tag: string) => plaene.tag(tag).belegungen || plaene.tag(tag).fehler;
@@ -85,7 +97,7 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   const schonDa = useRef(false);
 
   useLayoutEffect(() => {
-    aktuell.current = { meine, heute, ziel };
+    aktuell.current = { meine, heute, ziel, adresse };
     zuletzt.current = tag;
   });
 
@@ -94,13 +106,14 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       neuesteSeite = jetzt;
       seiteUm.current = Date.now();
     }
+    geholt.current = 0;
   }, [jetzt]);
 
   useLayoutEffect(() => {
     plaene.waehle(ziel);
     if (alteSeite && !schonDa.current) plaene.veraltet();
     void plaene.hole(ziel);
-    seiteHolen(SEITE_MS);
+    void seiteHolen(SEITE_MS);
   }, [ziel]);
   // Eine neue Seite kann offenlassen, ob sie das Neueste ist (vomServer).
   useEffect(() => { void plaene.hole(ziel); }, [jetzt]);
@@ -118,29 +131,24 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   }, [tag, ziel, !fehler]);
   useEffect(() => { schonDa.current = true; }, []);
 
-  /** Seit wann eine eigene Aktion läuft, und welcher Tag da gewählt war. */
-  const vorgang = useRef<{ seit: number; ziel: string } | null>(null);
   const abarbeiten = useRef(() => {});
+  /** Wechselt jemand derweil den Tag, holt der Belegungsplan die Seite selbst neu (erledige). */
   function beiVorgang(laeuft: boolean) {
-    const war = vorgang.current;
-    vorgang.current = laeuft ? { seit: Date.now(), ziel } : null;
-    if (laeuft || !war) return;
-    // Wer währenddessen den Tag wechselt, bekommt die Seite dazu womöglich mit dem Stand von vor der Aktion.
-    if (war.ziel !== ziel) seiteHolen();
-    abarbeiten.current();
+    vorgang.current = laeuft ? Date.now() : 0;
+    if (!laeuft) abarbeiten.current();
   }
 
   useEffect(() => {
     const supabase = createClient();
     let offen: Ereignis[] = [], uhr: ReturnType<typeof setTimeout> | undefined;
-    let geladen = 0, gezeigt = 0, selbst = 0, verborgen = 0, verbunden = false, beendet = false;
-    const seit = Date.now();
+    let geladen = 0, gezeigt = 0, selbst = 0, verborgen = 0;
+    beendet.current = false;
 
     // Nach der eigenen Aktion kommt der Plan ohnehin neu. Erst danach zeigt sich, ob ein Ereignis noch etwas ändert.
     abarbeiten.current = () => {
       clearTimeout(uhr);
       if (!offen.length) return;
-      const rest = Math.max(geladen + DROSSEL_MS, vorgang.current ? vorgang.current.seit + FRISCH_MS : 0) - Date.now();
+      const rest = Math.max(geladen + DROSSEL_MS, vorgang.current ? vorgang.current + FRISCH_MS : 0) - Date.now();
       if (rest > 0) return void (uhr = setTimeout(abarbeiten.current, rest));
       const betroffen = plaene.melde(offen);
       offen = [];
@@ -160,13 +168,16 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       setHeute(berlinDay(new Date()));
       plaene.veraltet();
       void plaene.hole(aktuell.current.ziel);
-      seiteHolen(SEITE_MS);
+      void seiteHolen(SEITE_MS);
     };
     const sichtbar = () => {
       if (document.visibilityState === "hidden") verborgen = Date.now();
       else if (Date.now() - verborgen > FRISCH_MS) verpasst();
     };
     const merke = () => { selbst = Date.now(); };
+    const blaettern = () => {
+      if (window.location.pathname === pfad) setGeblaettert({ von: aktuell.current.adresse, auf: new URLSearchParams(window.location.search).get("tag") });
+    };
 
     // Ein Kanal für alle Tage. Jeder heißt anders: Sonst nähme der alte beim Abmelden den neuen mit.
     const kanal = supabase
@@ -174,30 +185,30 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       .on("postgres_changes", { event: "*", schema: "public", table: "belegungen" }, (e) => {
         offen.push(ereignisAus(e));
         abarbeiten.current();
+      })
+      // Erst ab hier kommt etwas an, beim Öffnen und nach jeder Unterbrechung. „SUBSCRIBED“ meldet der Kanal schon vorher.
+      .on("system", {}, (e: { extension: string; status: string }) => {
+        if (e.extension === "postgres_changes" && e.status === "ok") verpasst();
       });
     // Erst mit der Anmeldung beitreten: Sonst gilt der Kanal als anonym, und die Ereignisse kommen ohne Kennung und Zeit.
     void supabase.realtime.setAuth().catch(() => {}).then(() => {
-      if (beendet) return;
-      kanal.subscribe((stand) => {
-        if (stand !== "SUBSCRIBED") return;
-        if (verbunden || Date.now() - seit > FRISCH_MS) verpasst();
-        verbunden = true;
-      });
+      if (!beendet.current) kanal.subscribe();
     });
     document.addEventListener("visibilitychange", sichtbar);
+    window.addEventListener("popstate", blaettern);
     window.addEventListener("pointerdown", merke, true);
     window.addEventListener("keydown", merke, true);
     return () => {
-      beendet = true;
+      beendet.current = true;
       clearTimeout(uhr);
       void supabase.removeChannel(kanal);
       document.removeEventListener("visibilitychange", sichtbar);
+      window.removeEventListener("popstate", blaettern);
       window.removeEventListener("pointerdown", merke, true);
       window.removeEventListener("keydown", merke, true);
     };
   }, []);
 
-  const pfad = verwaltung ? "/admin/plaetze" : "/plan";
   /** Ein echter Link: Ohne JavaScript, im neuen Reiter und beim Neuladen kommt der Tag vom Server. */
   const link = (t: string) => ({
     href: t === heute ? pfad : `${pfad}?tag=${t}`,
@@ -205,6 +216,7 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       setHeute(berlinDay(new Date()));
+      setGeblaettert(null);
       if (t === ziel) return void plaene.hole(t, 0);
       onRouterTransitionStart(); // Next meldet nur eigene Wechsel
       window.history.pushState(null, "", e.currentTarget.href);
@@ -214,7 +226,7 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
 
   return (
     <>
-      {verwaltung ? <LeisteVerwaltung tag={tag} heute={heute} link={link} /> : <Leiste tag={tag} heute={heute} letzter={letzter} link={link} />}
+      {verwaltung ? <LeisteVerwaltung tag={tag} ziel={ziel} heute={heute} link={link} /> : <Leiste tag={tag} ziel={ziel} heute={heute} letzter={letzter} link={link} />}
       {children}
       {fehler && <Fehlerzustand kompakt={!!belegungen} titel="Die Belegung ließ sich nicht laden." text={fehler} nachladen={nachladen} />}
       {belegungen && (
@@ -237,7 +249,7 @@ const LANG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "2-digit",
 const LANG_VERWALTUNG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /** Board Plätze: Kacheln von heute bis zum letzten buchbaren Tag, dieselbe Zahl, gegen die buchung_anlegen prüft. */
-function Leiste({ tag, heute, letzter, link }: { tag: string; heute: string; letzter: string; link: Link }) {
+function Leiste({ tag, ziel, heute, letzter, link }: { tag: string; /** Davon gehen die Pfeile aus: Der zweite von zwei schnellen Klicks zählt auch. */ ziel: string; heute: string; letzter: string; link: Link }) {
   const tage: string[] = [];
   for (let t = heute; t <= letzter; t = verschiebe(t, 1)) tage.push(t);
   // Ein Tag außerhalb (über die Adresse erreicht) kommt dazu, damit die Auswahl sichtbar bleibt.
@@ -245,8 +257,8 @@ function Leiste({ tag, heute, letzter, link }: { tag: string; heute: string; let
   return (
     <div className="plan-leiste">
       <div className="tag-wahl">
-        {tag > heute
-          ? <a className="tag-pfeil" {...link(verschiebe(tag, -1))} aria-label="Vorheriger Tag"><Pfeil links /></a>
+        {ziel > heute
+          ? <a className="tag-pfeil" {...link(verschiebe(ziel, -1))} aria-label="Vorheriger Tag"><Pfeil links /></a>
           : <span className="tag-pfeil" aria-hidden="true"><Pfeil links /></span>}
         <nav className="datums-kacheln" aria-label="Tag wählen">
           {tage.map((t) => (
@@ -260,8 +272,8 @@ function Leiste({ tag, heute, letzter, link }: { tag: string; heute: string; let
           ))}
         </nav>
         <TagImBlick datum={tag} />
-        {tag < letzter
-          ? <a className="tag-pfeil" {...link(verschiebe(tag, 1))} aria-label="Nächster Tag"><Pfeil /></a>
+        {ziel < letzter
+          ? <a className="tag-pfeil" {...link(verschiebe(ziel, 1))} aria-label="Nächster Tag"><Pfeil /></a>
           : <span className="tag-pfeil" aria-hidden="true"><Pfeil /></span>}
       </div>
       <div className="plan-gross plan-legende"><Legende /></div>
@@ -270,13 +282,13 @@ function Leiste({ tag, heute, letzter, link }: { tag: string; heute: string; let
 }
 
 /** Board VwBelegung: ein Tag mit Pfeilen, beliebig weit vor und zurück */
-function LeisteVerwaltung({ tag, heute, link }: { tag: string; heute: string; link: Link }) {
+function LeisteVerwaltung({ tag, ziel, heute, link }: { tag: string; ziel: string; heute: string; link: Link }) {
   return (
     <div className="belegung-leiste">
       <div className="tag-schieber">
-        <a {...link(verschiebe(tag, -1))} aria-label="Vorheriger Tag"><Pfeil links verwaltung /></a>
+        <a {...link(verschiebe(ziel, -1))} aria-label="Vorheriger Tag"><Pfeil links verwaltung /></a>
         <b>{LANG_VERWALTUNG.format(new Date(tag))}</b>
-        <a {...link(verschiebe(tag, 1))} aria-label="Nächster Tag"><Pfeil verwaltung /></a>
+        <a {...link(verschiebe(ziel, 1))} aria-label="Nächster Tag"><Pfeil verwaltung /></a>
       </div>
       {tag !== heute && <a className="knopf leise klein heute-knopf" {...link(heute)}>Heute</a>}
       <div className="plan-legende"><Legende verwaltung /></div>

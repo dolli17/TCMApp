@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { freieStunde, gebuchtFertig, mitspielerWaehlen, NUTZER, anmelden, oeffneFreieStunde, PASSWORT, PERSON_ID, platzId, tagIn } from "./hilfen";
+import { freieStunde, gebuchtFertig, mitspielerWaehlen, NUTZER, anmelden, PASSWORT, PERSON_ID, platzId, tagIn, waehleUndBuche } from "./hilfen";
 import { sqlLokal } from "./lokale-db";
 
 /**
@@ -35,6 +35,10 @@ const oeffne = async (page: Page, tag: string) => {
   await page.goto(`/plan?tag=${tag}`);
   await expect(page.locator(".plan-raster .raster")).toBeVisible();
 };
+/** Vor dem Öffnen rufen, danach darauf warten: Erst dann kommen Änderungen von anderen an, und der Plan ist abgeglichen. */
+const hoertZu = (page: Page) => new Promise<void>((fertig) => page.on("websocket", (ws) => ws.on("framereceived", ({ payload }) => {
+  if (String(payload).includes("Subscribed to PostgreSQL")) setTimeout(fertig, 500);
+})));
 /** Fragen des Browsers nach einem Tagesplan, erst ab hier. */
 function fragen(page: Page) {
   const tage: string[] = [];
@@ -49,11 +53,12 @@ test("was derweil an einem anderen Tag geschah, steht nach dem Zurückwechseln d
   let neu = "";
   try {
     await anmelden(page, NUTZER.mitglied);
+    const bereit = hoertZu(page);
     await oeffne(page, erster);
     await expect(block(page, verlegt)).toBeVisible();
+    await bereit;
     await kachel(page, zweiter).click();
     await gewaehlt(page, zweiter);
-    await page.waitForTimeout(1500); // Realtime hört zu, die Nachbartage sind da
 
     neu = await bernd("buchung_anlegen", buchung(erster, "14:00", PERSON_ID.vorstand));
     await page.waitForTimeout(1500);
@@ -81,11 +86,11 @@ test("am Telefon: heute, übermorgen und zurück auf heute zeigt, was inzwischen
   const id = randomUUID();
   try {
     await anmelden(page, NUTZER.mitglied);
+    const bereit = hoertZu(page);
     await page.goto("/plan");
-    await page.waitForTimeout(1500);
+    await bereit;
     await kachel(page, tagIn(2)).click();
     await gewaehlt(page, tagIn(2));
-    await page.waitForTimeout(1500);
     // An den Regeln vorbei: Zu jeder Uhrzeit, auch wenn die Stunde schon vorbei ist.
     sqlLokal(`insert into public.belegungen (id, platz_id, zeit, sorte, belegungsart_id, person_id)
       select '${id}', '${platzId(7)}', tstzrange('${beginn(tagIn(0), "13:00")}', '${beginn(tagIn(0), "14:00")}'), 'buchung', a.id, '${PERSON_ID.vorstand}'
@@ -103,8 +108,10 @@ test("ein bekannter Tag steht ohne Netz da, eine späte Antwort landet nie an ei
   const [erster, nachbar, fern] = [tagIn(2), tagIn(3), tagIn(5)];
   await anmelden(page, NUTZER.mitglied);
   const tage = fragen(page);
+  const bereit = hoertZu(page);
   await oeffne(page, erster);
-  await expect.poll(() => [...tage].sort()).toEqual([tagIn(1), nachbar]);
+  await bereit;
+  await expect.poll(() => [...tage].sort()).toEqual([tagIn(1), erster, nachbar]);
 
   // Ab hier bleibt jede Antwort aus, bis der Test sie schickt.
   const offen = new Map<string, Route>();
@@ -131,6 +138,14 @@ test("ein bekannter Tag steht ohne Netz da, eine späte Antwort landet nie an ei
   await page.goForward();
   await gewaehlt(page, erster);
 
+  // Zwei schnelle Klicks auf den Pfeil sind zwei Tage, auch wenn der erste noch lädt.
+  await page.goBack();
+  await gewaehlt(page, fern);
+  await page.getByRole("link", { name: "Nächster Tag" }).dblclick();
+  await expect(page).toHaveURL(new RegExp(`tag=${tagIn(7)}$`));
+  await kachel(page, erster).click();
+  await gewaehlt(page, erster);
+
   // Scheitert das Auffrischen, steht es da, und der Plan bleibt.
   await page.unroute("**/rpc/tagesplan");
   await page.route("**/rpc/tagesplan", (r) => r.abort());
@@ -146,16 +161,21 @@ test("ein bekannter Tag steht ohne Netz da, eine späte Antwort landet nie an ei
   await gewaehlt(page, erster);
 });
 
-test("nach der eigenen Buchung lädt der Plan nicht noch einmal, nach einer fremden nur der Tag", async ({ page }) => {
-  const tag = tagIn(4), bernd = await als(NUTZER.bernd);
+test("nach der eigenen Buchung lädt der Plan nicht noch einmal, nach einer fremden nur der Tag, und zurück geht es sofort", async ({ page }) => {
+  const davor = tagIn(3), tag = tagIn(4), bernd = await als(NUTZER.bernd);
   let fremd = "";
   await anmelden(page, NUTZER.mitglied);
-  const fenster = await oeffneFreieStunde(page, tag, "Platz 7", "13:00");
+  const bereit = hoertZu(page);
+  await oeffne(page, davor);
+  await bereit;
+  await kachel(page, tag).click();
+  await gewaehlt(page, tag);
+  const fenster = await waehleUndBuche(page, freieStunde(page, "Platz 7", "13:00"));
   await mitspielerWaehlen(fenster, "Clara Cross");
   const tage = fragen(page), seiten: string[] = [];
   page.on("request", (r) => { if (r.headers()["next-action"] || r.headers()["rsc"] && !r.headers()["next-router-prefetch"]) seiten.push(r.url()); });
   try {
-    await page.waitForTimeout(1500);
+    await page.waitForLoadState("networkidle");
     tage.length = 0;
     await fenster.getByRole("button", { name: /buchen/i }).click();
     await gebuchtFertig(page);
@@ -165,6 +185,16 @@ test("nach der eigenen Buchung lädt der Plan nicht noch einmal, nach einer frem
     fremd = await bernd("buchung_anlegen", buchung(tag, "14:00", PERSON_ID.vorstand));
     await expect(block(page, fremd)).toBeVisible();
     expect([seiten.length, tage]).toEqual([1, [tag]]);
+
+    // Next holt dafür die ganze Seite. Solange die nicht da ist, steht der bekannte Tag trotzdem schon.
+    let weiter = () => {};
+    const halt = new Promise<void>((f) => { weiter = f; });
+    await page.route((u) => u.searchParams.has("_rsc"), async (r) => { await halt; await r.fallback(); });
+    await page.goBack();
+    await gewaehlt(page, davor);
+    weiter();
+    await page.goForward();
+    await gewaehlt(page, tag);
   } finally {
     if (fremd) await bernd("buchung_stornieren", { p_id: fremd });
     const anna = await als(NUTZER.mitglied);
@@ -178,18 +208,22 @@ test("nach der eigenen Buchung lädt der Plan nicht noch einmal, nach einer frem
 test("reißt Realtime ab, gilt danach kein gemerkter Tag mehr", async ({ page }) => {
   const tag = tagIn(3), bernd = await als(NUTZER.bernd);
   let trenne = () => {};
-  let stumm = false;
+  let stumm = false, bereit = false;
   await page.routeWebSocket(/\/realtime\//, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => { if (!stumm) server.send(m); });
-    server.onMessage((m) => { if (!stumm) ws.send(m); });
+    server.onMessage((m) => {
+      if (stumm) return;
+      ws.send(m);
+      bereit ||= String(m).includes("Subscribed to PostgreSQL");
+    });
     trenne = () => { void server.close(); void ws.close({ code: 1012 }); };
   });
   let id = "";
   try {
     await anmelden(page, NUTZER.mitglied);
     await oeffne(page, tag);
-    await page.waitForTimeout(1500);
+    await expect.poll(() => bereit).toBe(true);
     stumm = true;
     id = await bernd("buchung_anlegen", buchung(tag, "13:00"));
     await page.waitForTimeout(1500);

@@ -54,9 +54,9 @@ interface Tag {
   gefragt: number;
   beantwortet: number;
   gueltigAb: number;
-  /** Wann zuletzt gefragt wurde, und wann zuletzt von hier aus statt mit der Seite. */
+  /** Wann zuletzt gefragt wurde, und wann zuletzt eine Antwort von hier aus statt mit der Seite kam. */
   um: number;
-  vonHier: number;
+  antwortUm: number;
   unterwegs?: Promise<void>;
 }
 
@@ -79,7 +79,7 @@ export class Tagesplaene {
 
   tag(tag: string): Readonly<Tag> {
     let t = this.tage.get(tag);
-    if (!t) this.tage.set(tag, (t = { gefragt: 0, beantwortet: 0, gueltigAb: 1, um: 0, vonHier: 0 }));
+    if (!t) this.tage.set(tag, (t = { gefragt: 0, beantwortet: 0, gueltigAb: 1, um: 0, antwortUm: 0 }));
     return t;
   }
 
@@ -92,14 +92,16 @@ export class Tagesplaene {
   /**
    * Der Plan, der mit der Seite kam. `stand` ist die Zeit des Servers: Zeigt Next beim Zurückblättern eine alte Seite
    * noch einmal, zählt sie nicht. Eine neue kommt nach jeder eigenen Aktion, danach gilt kein anderer Tag mehr.
+   * `seit`: wann sie frühestens losging, nach der Uhr hier. Infinity, wenn das niemand weiß.
    */
-  vomServer(tag: string, belegungen: Belegung[], stand: string) {
+  vomServer(tag: string, belegungen: Belegung[], stand: string, seit = Infinity) {
     if (stand <= this.server) return;
     this.server = stand;
     this.veraltet();
     const t = this.tag(tag) as Tag;
-    // Kurz vorher auch von hier gefragt: Welche Antwort die neuere ist, weiß niemand. Dann entscheidet eine dritte.
-    const unklar = Date.now() - t.vonHier < FRISCH_MS;
+    // Kam seither auch von hier eine Antwort, oder kommt sie noch: Welche die neuere ist, weiß niemand. Dann entscheidet
+    // eine dritte. Eine Seite kann auch lange liegen bleiben, bis Next sie zeigt.
+    const unklar = t.gefragt > t.beantwortet || t.antwortUm > (seit < Infinity ? seit : Date.now() - FRISCH_MS);
     t.beantwortet = ++t.gefragt;
     t.gueltigAb = t.gefragt + (unklar ? 1 : 0);
     t.um = Date.now();
@@ -129,8 +131,9 @@ export class Tagesplaene {
     const t = this.tag(tag) as Tag;
     if (t.gefragt >= t.gueltigAb && Date.now() - t.um < hoechstens) return t.unterwegs ?? Promise.resolve();
     const nr = ++t.gefragt;
-    t.um = t.vonHier = Date.now();
+    t.um = Date.now();
     return (t.unterwegs = this.frage(tag).then((antwort) => {
+      t.antwortUm = Date.now();
       if (typeof antwort !== "string") {
         // Eine ältere Antwort, die später kommt, zeigt nicht wieder den alten Stand.
         if (nr <= t.beantwortet) return;
