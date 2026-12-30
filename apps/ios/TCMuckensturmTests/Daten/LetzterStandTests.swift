@@ -278,6 +278,20 @@ final class LetzterStandStartTests: XCTestCase {
         XCTAssertNil(s.letzterStand)
     }
 
+    /// Faellt nur das Netz aus, bleibt er; verweigert die Datenbank einen Abschnitt daraus, geht er weg.
+    func testVerweigerterAbschnittLoeschtIhn() async {
+        let s = gestartet()
+        await warte { !s.vorlaeufig }
+        func mit(_ termine: Abschnitt<[MeineBuchung]>) -> HomeInhalt {
+            HomeInhalt(name: nil, termine: termine, frei: .fehler(""), offen: .wert([]), events: .wert([]), ich: testIch())
+        }
+        s.standMerken(mit(.fehler("Keine Verbindung", ohneAntwort: true)), s.beleg())
+        XCTAssertEqual(ablage.lesen()?.vorname, "Lucas")
+        s.standMerken(mit(.fehler("Dafür fehlt dir die Berechtigung.")), s.beleg())
+        XCTAssertFalse(ablage.da)
+        XCTAssertNil(s.letzterStand)
+    }
+
     /// Eine Antwort fuer das vorige Konto wird nicht unter dem neuen abgelegt.
     func testBelegGiltNurFuerSeinKonto() async throws {
         let s = gestartet()
@@ -331,14 +345,14 @@ final class LetzterStandStartTests: XCTestCase {
 
     /// Laesst sich das Token nicht erneuern, fragte supabase-swift ohne Anmeldung, und es hiesse "keine Berechtigung".
     func testOhneTokenGehtNichtsHinaus() async {
-        a.setze("/auth/v1/token", .netzfehler(.notConnectedToInternet))
-        let rpc = Rpc(client: a.client(.abgelaufen))
-        do {
-            _ = try await Startdaten(rpc).meineBuchungen()
-            XCTFail("Ohne Token keine Termine")
-        } catch {
-            XCTAssertEqual(Meldung.aus(error).text, DbFehler.verbindungsfehlerText)
-            XCTAssertTrue(Meldung.aus(error).ohneAntwort)
+        for ausfall in [Attrappe.Antwort.netzfehler(.notConnectedToInternet), .authFehler("unexpected_failure", "Oops", status: 500)] {
+            a.setze("/auth/v1/token", ausfall)
+            do {
+                _ = try await Startdaten(Rpc(client: a.client(.abgelaufen))).meineBuchungen()
+                XCTFail("Ohne Token keine Termine")
+            } catch {
+                XCTAssertTrue(Meldung.aus(error).ohneAntwort)
+            }
         }
         XCTAssertEqual(a.rpcs, [])
     }

@@ -121,6 +121,25 @@ final class LetzterStandBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(a.aufrufe("ich").count, 1)
     }
 
+    /// Kaltstart ueber eine Mitteilung an die Verwaltung: Solange die Rechte nicht feststehen, ist der Bildschirm nicht leer.
+    func testMitteilungAnDieVerwaltung() async {
+        tor.enter()
+        a.setze("ich", .sobald(tor, Beispiel.text("ich-admin")!))
+        PushZentrale.shared.offenesZiel = .tab(.verwaltung)
+        addTeardownBlock { @MainActor in PushZentrale.shared.offenesZiel = nil }
+        _ = start()
+        await erwarte("Hallo, Lucas")
+        tor.leave()
+        await erwarte("Verwaltung")
+        let offen = await buehne.warte { self.tableiste?.selectedIndex == 4 }
+        XCTAssertTrue(offen, "\(buehne.texte())")
+    }
+
+    private var tableiste: UITabBarController? {
+        func suche(_ c: UIViewController?) -> UITabBarController? { (c as? UITabBarController) ?? c?.children.lazy.compactMap(suche).first }
+        return suche(buehne.fenster.rootViewController)
+    }
+
     /// Was frisch geladen ist, liegt beim naechsten Start bereit - fuer dieses Konto.
     func testFrischesWirdGemerkt() async {
         _ = start()

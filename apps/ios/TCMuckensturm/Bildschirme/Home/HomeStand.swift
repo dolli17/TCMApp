@@ -2,7 +2,7 @@
  * Was Home aus einem frueheren Laden zeigt
  *
  * Beim Start der letzte Stand (Daten/LetzterStand.swift), spaeter das, was bei fehlendem Netz stehen bleibt. Wie
- * HomeInhalt in HomeLogik.kt der Android-App; die Regeln stehen in docs/native/app-api.md, "Letzter Stand".
+ * HomeInhalt in HomeLogik.kt der Android-App; die Regeln stehen in apps/ios/README.md, "Letzter Stand".
  */
 
 import Foundation
@@ -17,6 +17,9 @@ extension HomeInhalt {
     var vollstaendig: Bool {
         veraltet == nil && ich != nil && termine.wert != nil && offen.wert != nil && events.wert != nil
     }
+
+    /// Die Datenbank verweigert etwas, das der letzte Stand noch zeigen wuerde.
+    var verweigert: Bool { termine.verweigert || offen.verweigert || events.verweigert }
 
     /// Was beim Start sofort dasteht. Vergangenes faellt weg; was dann offen ist, wartet auf die frische Antwort.
     static func aus(_ stand: LetzterStand, jetzt: Date) -> HomeInhalt {
@@ -73,5 +76,9 @@ extension HomeInhalt {
 private extension Abschnitt {
     var ohneAntwort: Bool {
         if case .fehler(_, true) = self { true } else { false }
+    }
+
+    var verweigert: Bool {
+        if case .fehler(_, false) = self { true } else { false }
     }
 }

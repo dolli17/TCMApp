@@ -5,7 +5,7 @@
  * Backup, geschuetzt wie der Schnappschuss der Widgets. Die Sitzung zeigt sie erst, wenn die gespeicherte Anmeldung zum
  * selben Konto gehoert, und loescht sie mit jedem Abmelden (App/Sitzung.swift).
  *
- * Darin steht nur, was der Start auch alt zeigen darf (docs/native/app-api.md, "Letzter Stand"): der eigene Name, ob
+ * Darin steht nur, was der Start auch alt zeigen darf (apps/ios/README.md, "Letzter Stand"): der eigene Name, ob
  * man Mitglied ist, die eigenen Termine, offene Spiele und Veranstaltungen. Keine Rollen, denn Rechte koennen
  * inzwischen entzogen sein, und kein Tagesplan, denn "Jetzt frei" waere falsch.
  */

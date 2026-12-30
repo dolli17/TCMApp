@@ -57,6 +57,15 @@ Baut aktuell die Prod-Bundle-ID gegen Dev (`Konfiguration/TestFlight.xcconfig`),
 - **Push (APNs):** Erlaubnis wird erst beim Einschalten des Schalters im Konto/Onboarding abgefragt. Anmeldung über `push_geraet_anmelden(..., p_anbieter: 'apns')`, Abmeldung zwingend über `Sitzung.abmelden()` (`push_geraet_abmelden`). Im Simulator testbar über `xcrun simctl push booted de.tcmuckensturm.app.lokal nachricht.json`.
 - **Widgets (`TCMWidgets`):** *Meine nächsten Spiele*, *Plätze jetzt*, *Nächste Veranstaltung*. Die App schreibt nach dem Laden einen datensparsamen `WidgetSchnappschuss` in die App Group (keine Bankdaten, keine Namen Fremder); das Widget aktualisiert sich per Timeline (`WidgetZeitplan`) über die geteilte Schlüsselbund-Sitzung.
 
+## Letzter Stand
+
+Beim Start steht Home sofort mit dem letzten bekannten Stand da, das Neue kommt still nach (`Daten/LetzterStand.swift`, `Bildschirme/Home/HomeStand.swift`, dieselben Regeln wie Android):
+
+- **Gespeichert** wird je Konto in einer Datei ohne Backup, geschützt wie der `WidgetSchnappschuss`: eigener Name, `mitglied`, eigene Termine, offene Spiele (ohne Mitspieler), Veranstaltungen. Keine Rollen, kein Tagesplan. Gilt höchstens 7 Tage.
+- **Erst mit der frischen Antwort:** „Jetzt frei“, die Verwaltung und die Entscheidung über Sperre und Onboarding.
+- **Gelöscht** wird an denselben Stellen wie der Schnappschuss (`Sitzung.standVergessen()`), dazu bei Sperre, offenem Onboarding, Theke, fremder Kennung und wenn die Datenbank einen gespeicherten Abschnitt verweigert.
+- **Ohne Antwort** bleibt der Stand stehen, darüber steht der Fehler mit dem Zeitpunkt. Ohne Stand bleibt das Logo höchstens 5 Sekunden.
+
 ## Aufbau
 
 ```

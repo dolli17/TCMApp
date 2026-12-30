@@ -194,15 +194,10 @@ final class DatenschichtTests: XCTestCase {
     func testAbgelaufeneSitzungOhneErneuerung() async {
         a.setze("/auth/v1/token", .authFehler("validation_failed", "Refresh token is not valid", status: 400))
         let client = a.client(.abgelaufen)
-        // Die Datenbank weist den Aufruf dann als anonym ab (42501).
-        a.setze("meine_buchungen") { anfrage in
-            anfrage.kopf["Authorization"] == "Bearer \(Beispiel.sitzung(abgelaufen: true).accessToken)"
-                ? .json("[]") : .fehler("42501", "permission denied for function meine_buchungen", status: 401)
-        }
         let text = await meldung { try await Startdaten(client: client).meineBuchungen() }
         XCTAssertEqual(text, "Dafür fehlt dir die Berechtigung.")
-        // supabase-swift schickt die Abfrage ohne Sitzung mit dem oeffentlichen Schluessel - nie mit dem alten Token.
-        XCTAssertFalse(a.aufrufe("meine_buchungen").isEmpty)
+        // supabase-swift fragte sonst mit dem oeffentlichen Schluessel.
+        XCTAssertEqual(a.rpcs, [])
     }
 
     // MARK: - Kontodaten

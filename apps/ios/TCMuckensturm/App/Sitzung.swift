@@ -246,8 +246,12 @@ final class Sitzung {
     /// Merkt sich, was fuer `beleg` geladen ist - ausser inzwischen wurde abgemeldet, gesperrt oder das Konto gewechselt.
     /// Wie das Loeschen auf dem Hauptthread: Ein laufendes Schreiben kann nichts Geloeschtes wieder anlegen.
     func standMerken(_ neu: HomeInhalt, _ beleg: Beleg) {
-        guard let standAblage, neu.vollstaendig, let ich = neu.ich, let nutzer = beleg.nutzer, beleg.vergessen == vergessen,
-              client.auth.currentSession?.user.id == nutzer, !sperre.offen,
+        guard let standAblage, let nutzer = beleg.nutzer, beleg.vergessen == vergessen,
+              client.auth.currentSession?.user.id == nutzer, !sperre.offen
+        else { return }
+        // Was die Datenbank jetzt verweigert, zeigt auch der naechste Start nicht mehr.
+        if neu.verweigert { return standVergessen() }
+        guard neu.vollstaendig, let ich = neu.ich,
               let stand = LetzterStand(
                   nutzer: nutzer, ich: ich, termine: neu.termine.wert ?? [], offen: neu.offen.wert ?? [], events: neu.events.wert ?? [],
                   geladen: neu.geladen
