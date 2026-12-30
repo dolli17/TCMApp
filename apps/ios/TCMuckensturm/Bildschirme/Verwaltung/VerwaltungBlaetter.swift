@@ -281,7 +281,7 @@ private struct SerieAnlegenBlatt: View {
                 switch aktion {
                 case .pruefen:
                     let eingabe = form
-                    modell.vorschau(vorgang, eingabe) { if eingabe == form { vorschau = $0 } }
+                    modell.vorschau(vorgang, eingabe, gilt: { eingabe == form }) { vorschau = $0 }
                 case .leer: break
                 case .nachfragen: nachfragen = true
                 case .anlegen: anlegen(verdraengen: false)

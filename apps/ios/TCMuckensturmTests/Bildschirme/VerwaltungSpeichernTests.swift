@@ -174,6 +174,33 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         }
     }
 
+    /// Kommt die Antwort hinter dem naechsten Blatt an, steht sie noch da, wenn es zugeht, auch neben dessen Erfolg.
+    func testMeldungWartetHinterDemNaechstenBlatt() async {
+        let gruppe = warteschlange("serie_aendern", Self.ohneNetz)
+        await Self.aendern.vorbereiten(self)
+        await sende(Self.aendern)
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await erreicht("Blatt zu") { !self.blattOffen || self.buehne.tippeImDialog("Verwerfen") }
+        await blattZu()
+        XCTAssertTrue(buehne.tippe("Serie anlegen"))
+        await erreicht("Blatt") { self.blattOffen }
+        await buehne.atme(0.6)
+        gruppe.leave()
+        await sieht(Self.aendern.offenDahinter)
+        a.setze("serie_vorschau", Self.termine(frei: 1))
+        a.setze("serie_anlegen", json: Self.anlegen.gut)
+        await schreibe("Bambini", "Titel")
+        await sende("Vorschau", "serie_vorschau")
+        await gelesen("Anlegen")
+        await sende(Self.anlegen)
+        await haken()
+        await sieht(Self.anlegen.erfolg)
+        XCTAssertTrue(buehne.enthaelt(Self.aendern.offenDahinter))
+        // Gesehen: Das naechste Blatt raeumt beide weg.
+        XCTAssertTrue(buehne.tippe("Serie anlegen"))
+        await erreicht("weggeräumt") { !self.buehne.enthaelt(Self.aendern.offenDahinter) && !self.buehne.enthaelt(Self.anlegen.erfolg) }
+    }
+
     /// Der Grund steht ganz im Bild. Ist er mit dem Knopf in der groessten Schrift hoeher als das Blatt, beginnt er dort,
     /// und der Rest laesst sich heranrollen.
     func testGrundImBild() async {
@@ -258,6 +285,30 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         XCTAssertFalse(buehne.enthaelt("Erst die Vorschau"))
         XCTAssertEqual(haptik, [.error])
         await gelesen("Anlegen")
+    }
+
+    /// Der offene Waehler schreibt auch noch, waehrend die Vorschau laedt. Dann gilt sie nicht mehr, egal was sie ergab.
+    func testVorschauZuAlterEingabe() async {
+        for antwort in [Attrappe.Antwort.fehler("P0001", "Das geht nicht mehr."), Self.termine(frei: 2)] {
+            let gruppe = warteschlange("serie_vorschau", antwort)
+            await oeffne("Serie anlegen", .serien)
+            await schreibe("Bambini", "Titel")
+            await rolleZu("Bis")
+            XCTAssertTrue(buehne.tippe("Bis"))
+            await erreicht("Wähler") { self.buehne.hatWaehler }
+            await sende("Vorschau", "serie_vorschau")
+            let bis = Zeit.berlinTime(day: "2030-05-14", minutes: 720)
+            buehne.stelleWaehler(auf: bis)
+            await sieht("14.05.2030")
+            gruppe.leave()
+            await erreicht("frei") { self.frei("Vorschau") }
+            await bisZumGrund()
+            XCTAssertTrue(frei("Vorschau"), "\(buehne.texte())")
+            XCTAssertTrue(buehne.enthaelt("Erst die Vorschau"))
+            XCTAssertFalse(buehne.enthaelt("Das geht nicht mehr."))
+            XCTAssertEqual(haptik, [])
+            buehne.raeumeAb()
+        }
     }
 
     /// Kam die Serie doch an, liegt sie in der neuen Vorschau im Weg. Eine zweite entsteht nicht durch noch einmal Tippen.

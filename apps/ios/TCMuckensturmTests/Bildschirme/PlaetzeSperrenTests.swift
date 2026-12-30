@@ -172,7 +172,7 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         await oeffne(Self.sperren)
         await sende("Sperren", "sperrung_anlegen")
         await sieht("Das geht nicht.")
-        await buehne.atme(0.5)
+        await sieht("Platz 5, 10:00 bis 11:00 Uhr, gesperrt")
         a.setze("sperrung_anlegen", Self.ohneNetz)
         await sende("Sperren", "sperrung_anlegen")
         await sieht(Self.sperren.offen)
@@ -236,11 +236,15 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         await aendere([drei, vier], von: 600)
         for (plaetze, von) in [([drei], 600), ([drei, Self.platz5], 600), ([drei, vier], 780)] {
             await aendere(plaetze, von: von)
-            XCTAssertEqual(v.fehler?.text, Self.aendern.offen)
+            XCTAssertEqual(
+                v.fehler?.text,
+                "Nicht gesendet: Deine vorige Änderung ist vielleicht schon gespeichert. Schließe das Blatt, lade neu und sieh zuerst nach."
+            )
             XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 1, "\(plaetze.count) Plätze, \(von)")
         }
         // Dieselbe noch einmal ist harmlos, und wer das Blatt neu oeffnet, hat nachgesehen.
         await aendere([vier, drei], von: 600)
+        XCTAssertEqual(v.fehler?.text, Self.aendern.offen)
         XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 2)
         m.oeffne(sperre)
         await aendere([drei], von: 780)
@@ -381,6 +385,53 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
                 buehne.raeumeAb()
             }
         }
+    }
+
+    /// Wer gleich das naechste Blatt oeffnet, saehe die Meldung dahinter nicht. Ihre Frist laeuft erst, wenn es zu ist.
+    func testMeldungWartetHinterDemNaechstenBlatt() async {
+        let gruppe = warteschlange("sperrung_aendern", Self.ohneNetz)
+        await oeffne(Self.aendern, plan: Self.plan(Self.sperrung(["titel": "Regen"])))
+        await sende(Self.aendern.knopf, Self.aendern.rpc)
+        await zurueck()
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await blattZu()
+        XCTAssertTrue(buehne.tippe("Platz 5, 10:00 bis 11:00 Uhr, gesperrt", genau: false))
+        await erreicht("Blatt") { self.blattOffen }
+        gruppe.leave()
+        let meldung = Self.aendern.offen.replacingOccurrences(of: "Schließe das Blatt, lade", with: "Lade")
+        await sieht(meldung)
+        // Laenger als die Frist von vier Sekunden.
+        await buehne.atme(5)
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await blattZu()
+        XCTAssertTrue(buehne.enthaelt(meldung))
+        await erreicht("Frist") { !self.buehne.enthaelt(meldung) }
+    }
+
+    /// Die gewaehlte Stunde ist jetzt belegt. Warum nicht gesperrt wurde, sagt mehr als "nicht mehr frei".
+    func testNeuerPlanErsetztDenGrundNicht() async {
+        let gruppe = warteschlange("sperrung_anlegen", Self.imWeg(1))
+        a.setze("ich", json: Beispiel.text("ich-admin")!)
+        a.setze("tagesplan", Self.plan())
+        zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen)))
+        zeige()
+        await sieht("Platz 5, frei von 08:00")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Platz 5, frei von 08:00", genau: false))
+        await erreicht("Auswahl") { self.buehne.tippe("Platz 5 um 08:00 Uhr buchen") }
+        await erreicht("Blatt") { self.blattOffen }
+        await buehne.atme(0.6)
+        await rolleZu("Stattdessen sperren")
+        XCTAssertTrue(buehne.tippe("Stattdessen sperren", genau: false))
+        await sende("Sperren", "sperrung_anlegen")
+        await zurueck()
+        XCTAssertTrue(buehne.tippe("Abbrechen"))
+        await blattZu()
+        let beginn = Zeit.berlinTime(day: Self.morgen, minutes: 480)
+        a.setze("tagesplan", Self.plan(Self.buchung("ff", ["beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600)])))
+        gruppe.leave()
+        await erreicht("Auswahl weg") { !self.buehne.enthaelt("Platz 5 um ") }
+        XCTAssertTrue(buehne.enthaelt("Nicht gespeichert: 1 Buchung liegt im Weg."), "\(buehne.texte())")
     }
 
     /// Der Grund des letzten Versuchs steht nicht mehr da, wenn man die Unterseite verlaesst und neu oeffnet.

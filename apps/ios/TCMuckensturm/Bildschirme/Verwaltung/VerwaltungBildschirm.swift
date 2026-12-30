@@ -67,15 +67,17 @@ final class VerwaltungModell {
     private let sitzung: Sitzung
 
     var ansicht: VerwaltungAnsicht = .plaetze {
-        didSet { if ansicht != oldValue { meldung = nil } }
+        didSet { if ansicht != oldValue { meldungen = [] } }
     }
     var stand: VerwaltungsStand?
     var laedt = true
     var aktualisiert = false
     var fehler: String?
-    var blatt: VerwaltungBlatt?
-    /// Ergebnis der letzten Aktion, steht unter dem gelben Knopf.
-    var meldung: PlatzErgebnis?
+    var blatt: VerwaltungBlatt? {
+        didSet { if oldValue == nil, blatt != nil { meldungen = [] } }
+    }
+    /// Was seit dem letzten Oeffnen eines Blatts herauskam. Zwei sind es, wenn die Antwort erst hinter dem naechsten ankam.
+    private(set) var meldungen: [PlatzErgebnis] = []
     var meinName: MeinName?
     /// Ein Blatt sendet, vielleicht auch nach dem Schliessen noch: eins nach dem anderen.
     private(set) var laeuft = false
@@ -117,7 +119,7 @@ final class VerwaltungModell {
     func sende(_ v: Vorgang, _ vielleicht: String, frage: ((Int) -> Void)? = nil, _ tun: @escaping () async -> PlatzErgebnis) {
         guard !laeuft, let lauf = v.starte() else { return }
         let offen = blatt
-        (laeuft, meldung) = (true, nil)
+        laeuft = true
         sitzung.imKonto { [self] in
             var r = await tun()
             laeuft = false
@@ -153,16 +155,18 @@ final class VerwaltungModell {
     private func ort(_ v: Vorgang) -> String? { v.knopfImBild ? nil : Fehlschlag.unten }
 
     private func melde(_ e: PlatzErgebnis) {
-        meldung = e
+        meldungen.append(e)
         FehlerAnsage.beimWechsel(e.meldung)
     }
 
     /// Aendert nichts und darf beliebig oft kommen. Statt des Hakens stehen die Termine da, und der Knopf heisst danach anders.
-    func vorschau(_ v: Vorgang, _ f: SerienEingabe, da: @escaping ([SerienTermin]) -> Void) {
+    /// `gilt`: Die Eingabe ist noch dieselbe.
+    func vorschau(_ v: Vorgang, _ f: SerienEingabe, gilt: @escaping () -> Bool, da: @escaping ([SerienTermin]) -> Void) {
         guard !laeuft, let lauf = v.starte() else { return }
         sitzung.imKonto { [self] in
             let r = await daten.vorschau(f)
             if Task.isCancelled { return }
+            guard gilt() else { return v.vergiss() }
             switch r {
             case let .success(termine): if v.umbenannt(lauf) { da(termine) }
             case let .failure(m): v.gescheitert(lauf, Fehlschlag(text: m.text, feld: ort(v), wiederholbar: m.ohneAntwort, ohneAntwort: m.ohneAntwort))
@@ -232,7 +236,7 @@ private struct VerwaltungInhalt: View {
                 if m.laedt && m.stand == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else if let s = m.stand {
-                    if let e = m.meldung {
+                    ForEach(Array(m.meldungen.enumerated()), id: \.offset) { _, e in
                         Label(e.meldung, systemImage: e.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(e.ok ? Farbe.greenInk : Farbe.redInk)

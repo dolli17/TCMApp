@@ -177,7 +177,7 @@ final class PlaetzeModell {
         ladeFehler = nil
         if let a = auswahl, fenster == nil, !laeuft, !verfuegbar(a.courtId, a.minute) {
             auswahl = nil
-            meldung = ToastMeldung(ok: false, text: Self.nichtFrei)
+            if meldung?.ok != false { meldung = ToastMeldung(ok: false, text: Self.nichtFrei) }
         }
     }
 
@@ -591,7 +591,9 @@ final class PlaetzeModell {
     ) {
         let was: [AnyHashable] = [id, Set(platzIds), von, bis]
         sende(v, ziel: .buchung(id), "Die Änderung ist vielleicht schon gespeichert.", imKopf: true, frage: frage) { [self] in
-            guard offeneSperrung?.first != was.first || offeneSperrung == was else { return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true) }
+            guard offeneSperrung?.first != was.first || offeneSperrung == was else {
+                return PlatzErgebnis(ok: false, meldung: Fehlschlag.erstNeuLaden("Nicht gesendet: Deine vorige Änderung ist vielleicht schon gespeichert."))
+            }
             let r = await daten.aendereSperre(
                 bookingId: id, platzIds: platzIds, von: Zeit.berlinTime(day: tag, minutes: von),
                 bis: Zeit.berlinTime(day: tag, minutes: bis), typCode: typ, grund: grund, verdraengen: verdraengen
