@@ -293,7 +293,7 @@ body .kasten-felder .mandat-formular .formraster.formraster > .schalter > span {
 .verwaltung-rahmen.neu .einzug-fuss > .sperrgrund { grid-column: 1 / -1; justify-self: end; margin: 0; font-size: 13px; color: var(--muted); }
 .verwaltung-rahmen.neu .einzug-fuss > :is(.rueckfrage, [role="group"]) { grid-column: 1 / -1; }
 /* Ein Fehler bleibt stehen, bis man ihn antippt: Über der Leiste verdeckte er die neue Zahl und den Knopf. */
-body .toast-ort:has(~ * .einzug-fuss) { bottom: 136px; }
+body[data-leiste="einzug"] .toast-ort { bottom: 136px; }
 
 /* Korrekturen Antrag: PLZ | Ort ohne die Zeilen der alten Gruppe */
 body .auth-karte .kasten-felder .formraster > .plz-ort { display: grid; padding: 0; }

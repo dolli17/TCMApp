@@ -451,12 +451,14 @@ Die Dateien laden in dieser Reihenfolge (`app/layout.tsx`): `globals.css`,
 Klasse ihrer Seite (`.neu`, `.verwaltung-rahmen.neu`, `.kasten-felder` …), nie
 global auf Elemente.
 
-**`:has()` am Rahmen steht immer am Ende des Selektors.** Nicht
-`body:has(.leiste) .toast-ort`, sondern `body .toast-ort:has(~ * .leiste)`. Die
-erste Form berechnet bei jeder Änderung im Inhalt das Aussehen der ganzen Seite
-neu, in der Kasse 14.000 Elemente je Häkchen, die zweite nur das eine Element.
-Das gilt für `body`, `main`, `.huelle`, `.inhalt` und die Wurzel einer Seite
-(`.neu`); `apps/web/src/lib/css-has.test.ts` prüft es.
+**`:has()` am Rahmen steht immer am Ende des Selektors**, also
+`.inhalt:has(.leiste)`, nicht `body:has(.leiste) .toast-ort`. Folgt noch etwas,
+berechnet jede Änderung im Inhalt das Aussehen der ganzen Seite neu, in der Kasse
+14.000 Elemente je Häkchen. Rahmen sind `body`, `main`, `.huelle`, `.inhalt` und
+die Wurzel einer Seite (`.neu`). Was darunter liegt, liest eine Variable, die der
+Rahmen setzt (`--kopf-lage`). Leisten am unteren Rand melden sich mit
+`LeisteUnten` als `body[data-leiste]`. `:has(~ …)` gar nicht verwenden: Chromium
+übersieht damit Änderungen. `apps/web/src/lib/css-has.test.ts` prüft beides.
 
 ## 7. Fertig heißt (zusätzlich zu `AGENTS.md`)
 

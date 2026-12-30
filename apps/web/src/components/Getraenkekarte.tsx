@@ -10,7 +10,7 @@ import {
 import { getraenkBuchen, getraenkStornieren, getraenkeAktualisieren } from "@/app/verein/getraenke/aktionen";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { LeisteUnten, meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 import { haeufigGewaehlt, kartenAbschnitte, korbEintragen } from "@/lib/verein";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -403,6 +403,7 @@ export function Getraenkekarte({
       {/* Die Leiste zum Eintragen - am Telefon ueber der schwebenden Leiste */}
       {stueck > 0 && (
         <div className="eintragen-leiste nur-einspaltig" role="region" aria-label="Gewählte Getränke">
+          <LeisteUnten art="eintragen" />
           <div aria-live="polite" aria-atomic="true">
             <b className="tnum">{formatCents(betrag)}</b>
             <small className="offen">{auswahl}</small>

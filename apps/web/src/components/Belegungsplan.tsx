@@ -15,7 +15,7 @@ import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
 import { gebuchtAus, type Gebucht } from "@/components/GebuchtAnsicht";
 import { amRechner, useAmRechner } from "@/lib/breite";
 import { buchungsWunsch } from "@/lib/freiePlaetze";
-import { mitAntwort, toast, toastWeg, type Meldung } from "@/components/Rueckmeldung";
+import { LeisteUnten, mitAntwort, toast, toastWeg, type Meldung } from "@/components/Rueckmeldung";
 import { weitergegangen } from "@/instrumentation-client";
 import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
 import { neuLaden } from "@/lib/finanzen";
@@ -1118,6 +1118,7 @@ function BuchenLeiste({ platz, von, bis, freiBis, knopf, laeuft, onBuchen, onVer
       aria-label="Auswahl"
       onKeyDown={(e) => { if (e.key === "Escape") onVerwerfen(); }}
     >
+      <LeisteUnten art="buchen" />
       <div className="text">
         <b className="tnum">{platz} · {alsUhrzeit(von)} – {alsUhrzeit(bis)}</b>
         <small className="tnum">frei bis {alsUhrzeit(freiBis)}</small>

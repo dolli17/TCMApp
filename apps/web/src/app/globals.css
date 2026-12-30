@@ -279,7 +279,7 @@ body :is(
   bottom: calc(26px + 64px + 14px + env(safe-area-inset-bottom));
   display: flex; justify-content: center; pointer-events: none;
 }
-body .toast-ort:has(~ * .eintragen-leiste) {
+body[data-leiste="eintragen"] .toast-ort {
   bottom: calc(26px + 64px + 14px + 68px + 10px + env(safe-area-inset-bottom));
 }
 .hinweis.toast {
@@ -1352,7 +1352,7 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 /* Ab Tablet gibt es keine schwebende Leiste: unten im Inhalt, rechts der Seitenleiste */
 @media (min-width: 768px) {
   .toast-ort { left: calc(264px + 24px); right: 24px; bottom: 24px; }
-  body .toast-ort:has(~ * .eintragen-leiste) { bottom: calc(24px + 68px + 12px); }
+  body[data-leiste="eintragen"] .toast-ort { bottom: calc(24px + 68px + 12px); }
 }
 
 /* ---------------------------------------------------------------------------

@@ -257,7 +257,7 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .inhalt { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 @media (max-width: 767px) {
   .toast-ort { bottom: calc(57px + 14px + env(safe-area-inset-bottom)); }
-  body .toast-ort:has(~ * .eintragen-leiste) { bottom: calc(57px + 14px + 68px + 10px + env(safe-area-inset-bottom)); }
+  body[data-leiste="eintragen"] .toast-ort { bottom: calc(57px + 14px + 68px + 10px + env(safe-area-inset-bottom)); }
 }
 
 /* --- 2 Navigation am Schreibtisch: Seitenleiste wie in iPadOS --------------- */
@@ -502,13 +502,13 @@ button.beleg:hover, button.beleg:focus-visible { outline: 2px solid var(--blue);
 @media (prefers-reduced-motion: reduce) { .buchen-leiste { animation: none; } }
 /* Platz für die Leiste, damit sie die letzte Stunde nicht verdeckt */
 body .inhalt:has(.buchen-leiste) { padding-bottom: calc(84px + 80px + env(safe-area-inset-bottom)); }
-body .toast-ort:has(~ * .buchen-leiste) { bottom: calc(57px + 14px + 80px + env(safe-area-inset-bottom)); }
+body[data-leiste="buchen"] .toast-ort { bottom: calc(57px + 14px + 80px + env(safe-area-inset-bottom)); }
 @media (min-width: 768px) {
   .buchen-leiste {
     bottom: 24px; left: auto; right: 24px; width: min(480px, calc(100vw - 264px - 48px));
   }
   body .inhalt:has(.buchen-leiste) { padding-bottom: 120px; }
-  body .toast-ort:has(~ * .buchen-leiste) { bottom: 112px; }
+  body[data-leiste="buchen"] .toast-ort { bottom: 112px; }
 }
 
 /* --- Meine & offene Spiele: Gruppen statt Karten -------------------------- */

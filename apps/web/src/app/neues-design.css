@@ -76,17 +76,17 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
   --glocken-groesse: calc(var(--size-zeile) + var(--space-xs));
   --glocken-platz: calc(var(--glocken-groesse) + var(--space-m));
 }
-.inhalt:has(> * > .neu) { position: relative; min-width: 0; max-width: none; }
-.inhalt .seitenkopf:has(~ * > .neu) {
-  position: absolute; top: var(--space-gruppen-rand); right: var(--space-rand); margin: 0; z-index: 2;
+.inhalt:has(> :where(main) > .neu) { position: relative; min-width: 0; max-width: none; --kopf-lage: absolute; }
+.inhalt .seitenkopf {
+  position: var(--kopf-lage, static); top: var(--space-gruppen-rand); right: var(--space-rand); margin: 0; z-index: 2;
 }
 @media (min-width: 768px) {
-  .inhalt:has(> * > .neu) {
+  .inhalt:has(> :where(main) > .neu) {
     --glocken-platz: calc(var(--glocken-groesse) + var(--space-gruppen-rand));
     --seitenrand: clamp(var(--space-rand), 4vw, 56px);
     padding: 40px var(--seitenrand) 56px;
   }
-  .inhalt .seitenkopf:has(~ * > .neu) { top: 40px; right: var(--seitenrand); }
+  .inhalt .seitenkopf { top: 40px; right: var(--seitenrand); }
 }
 
 /* .inhalt h1.pagetitle aus ios-stil.css ist spezifischer, daher hier ebenso */
@@ -949,7 +949,7 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
   .plaetze.neu .plan-leiste { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
   .plaetze.neu .plan-leiste .tag-wahl { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
   .plaetze.neu .plan-leiste .datums-kacheln { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .plaetze.neu .plan-leiste .plan-legende { flex: 0 1 auto; }
+  .plaetze.neu .plan-leiste .plan-legende { display: var(--plan-legende, block); flex: 0 1 auto; }
   .plaetze.neu .datums-kacheln a { width: 56px; height: 64px; border-radius: 18px; }
   .plaetze.neu .tag-wahl .tag-pfeil {
     flex: none; display: grid !important; place-items: center; width: 44px; height: 44px; border-radius: 50%;
@@ -1116,16 +1116,16 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
   .mitglieder-plaetze.neu .plaetze-kopf .plan-anstehend { align-self: flex-start; }
 }
 @media (min-width: 768px) {
-  .inhalt:has(> * > .mitglieder-plaetze > * > .plan-raster) {
+  .inhalt:has(> main > .mitglieder-plaetze > .plan-buehne > .plan-raster) {
     height: 100dvh;
   }
   /* Bei einer Auswahl bleibt der Platz für die feste Buchungsleiste reserviert. */
-  .inhalt:has(> * > .mitglieder-plaetze > * > .plan-raster):not(:has(.buchen-leiste)) {
+  .inhalt:has(> main > .mitglieder-plaetze > .plan-buehne > .plan-raster):not(:has(.buchen-leiste)) {
     padding-bottom: calc(2 * var(--space-m));
   }
-  .inhalt > main:has(> .mitglieder-plaetze > * > .plan-raster),
-  .mitglieder-plaetze.neu:has(> * > .plan-raster) { height: 100%; }
-  .mitglieder-plaetze.neu:has(> * > .plan-raster) { gap: var(--space-s); }
+  .inhalt > main:has(> .mitglieder-plaetze > .plan-buehne > .plan-raster),
+  .mitglieder-plaetze.neu:has(> .plan-buehne > .plan-raster) { height: 100%; }
+  .mitglieder-plaetze.neu:has(> .plan-buehne > .plan-raster) { gap: var(--space-s); }
   .mitglieder-plaetze.neu .plan-buehne {
     flex: 1 0 calc(5 * var(--size-zeile)); min-height: 0;
   }
@@ -1157,7 +1157,8 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
 }
 
 /* Freie Zeiten nutzen dieselbe Buchungsleiste wie das Raster. */
-.mitglieder-plaetze.neu .raster[hidden], .mitglieder-plaetze.neu .plan-leiste:has(~ * .zeit-liste) .plan-legende { display: none; }
+.mitglieder-plaetze.neu .raster[hidden] { display: none; }
+.mitglieder-plaetze.neu:has(.zeit-liste) { --plan-legende: none; }
 .mitglieder-plaetze.neu .zeiten-filter,
 .mitglieder-plaetze.neu .freie-zeit button {
   display: inline-flex; align-items: center; gap: var(--space-s); align-self: flex-start;
@@ -1917,7 +1918,7 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 
 /* --- Einstellungen (Board VwBuchen) ------------------------------------------ */
 @media (min-width: 1024px) {
-  .inhalt:has(> * > .neu > .einstellungen-rahmen) { padding: 0; }
+  .inhalt:has(> main > .neu > .einstellungen-rahmen) { padding: 0; }
 }
 .verwaltung-rahmen.neu:has(.einstellungen-rahmen) { max-width: none; }
 .einstellungen-rahmen {

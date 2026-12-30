@@ -12,7 +12,7 @@ import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { LeisteUnten, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 import { mitNeuemStand } from "@/lib/finanzen";
 import { weitergegangen } from "@/instrumentation-client";
@@ -289,6 +289,7 @@ export function EinzugVorbereiten({
       </section>
 
       <section className="naechster-schritt quer einzug-fuss" aria-label="Ankündigen">
+        <LeisteUnten art="einzug" />
         <div>
           <b className="titel" role="status" aria-atomic="true">{zusammenfassung()}</b>
           {bereit && <p>Danach kannst du die Bankdatei sofort erzeugen.</p>}

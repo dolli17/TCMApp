@@ -44,18 +44,20 @@ function selektoren(css: string): string[] {
   return alle;
 }
 
+/** Dazu `:has(~ …)`: Damit übersieht Chromium Änderungen. */
 const breiteAnker = (css: string) => selektoren(css)
-  .filter((s) => teile(s, /[\s>+~]/).slice(0, -1).some((g) => g.includes(":has(") && BREIT.test(ohneKlammern(g))));
+  .filter((s) => /:has\(\s*~/.test(s) || teile(s, /[\s>+~]/).slice(0, -1).some((g) => g.includes(":has(") && BREIT.test(ohneKlammern(g))));
 
 describe("CSS: kein :has() am Seitenrahmen, das auf etwas darunter zielt", () => {
   it("erkennt breite Anker und lässt schmale durch", () => {
     expect(breiteAnker(`
       body:has(.leiste) .toast-ort, .inhalt:not(:has(.x)) > .kopf { top: 0 }
       @media (min-width: 1px) { .plaetze.neu:has(.liste) .legende { top: 0 } }
-      .inhalt:has(> * > .neu), body .toast-ort:has(~ * .leiste) { top: 0 }
+      .inhalt:has(> main > .neu), .zurueck:has(+ .liste) { top: 0 }
+      .toast-ort:has(~ .huelle .leiste) { top: 0 }
       .inhalt:has(.y) { top: 0; & .kopf { top: 0 } }
       .seitenleiste:has(.menue) ~ .inhalt .glocke { top: 0 }
-    `)).toEqual(["body:has(.leiste) .toast-ort", ".inhalt:not(:has(.x)) > .kopf", ".plaetze.neu:has(.liste) .legende", ".inhalt:has(.y) .kopf"]);
+    `)).toEqual(["body:has(.leiste) .toast-ort", ".inhalt:not(:has(.x)) > .kopf", ".plaetze.neu:has(.liste) .legende", ".toast-ort:has(~ .huelle .leiste)", ".inhalt:has(.y) .kopf"]);
   });
 
   it("in keiner CSS-Datei der App", () => {

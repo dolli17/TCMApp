@@ -1,7 +1,7 @@
 "use client";
 
 import { VERBINDUNGSFEHLER_TEXT } from "@tcm/core";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 
 export interface Meldung {
   ok: boolean;
@@ -60,6 +60,18 @@ export const toastWeg = (nummer: number) => hoerer.forEach((h) => h(nummer));
  */
 export function meldungZeigen(meldung: Meldung, aktion?: ToastAktion) {
   toast(meldung, aktion);
+}
+
+/**
+ * Gehört in jede Leiste am unteren Rand: Solange sie da ist, liegt der Toast darüber. Ein Attribut statt
+ * `body:has(.leiste)`, denn das berechnet bei jeder Änderung die ganze Seite neu (docs/design/web.md, Abschnitt 6).
+ */
+export function LeisteUnten({ art }: { art: "buchen" | "eintragen" | "einzug" }) {
+  useLayoutEffect(() => {
+    document.body.dataset.leiste = art;
+    return () => { delete document.body.dataset.leiste; };
+  }, [art]);
+  return null;
 }
 
 /**
