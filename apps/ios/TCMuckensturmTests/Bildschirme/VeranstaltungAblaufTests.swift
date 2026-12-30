@@ -125,10 +125,11 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
             XCTAssertEqual(z.meldung, .erfolg(satz))
             XCTAssertEqual(Array(angesagt.dropFirst(gesagt)), [satz])
         }
-        XCTAssertEqual(haptik, [.success, .success, .success, .success])
+        XCTAssertEqual(haptik, [.warning, .warning, .success, .success])
     }
 
-    /// Ohne verlorene Antwort davor bleibt ein Nein ein Nein, auch wenn dasselbe inzwischen dasteht.
+    /// Ohne verlorene Antwort davor bleibt ein Nein ein Nein, auch wenn dasselbe inzwischen dasteht. Hat die Veranstaltung
+    /// gerade begonnen, bleibt „Abmelden“ mit seinem Grund trotzdem, bis neu geladen ist.
     func testNeinBleibtEinNein() async {
         for (art, vorher, danach) in [
             (.neu, [:], Self.dabei()), (.aendern, Self.dabei(mit: 1), Self.dabei()), (.ab, Self.dabei(), Self.dabei("abgemeldet")),
@@ -136,7 +137,9 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
             let z = await geladen(Self.sommerfest, vorher)
             let v = art == .ab ? z.abmelden : Vorgang()
             wirkt(Self.rpc(art), danach, antwort: .fehler("22023", "Das geht nicht mehr."))
-            await sende(z, v, Anmeldung(art))
+            z.sende(v, Anmeldung(art), s, jetzt: .distantPast)
+            await fertig(z, v)
+            XCTAssertEqual(z.jetzt == .distantPast, art == .ab)
             XCTAssertEqual(v.fehler?.text, "Das geht nicht mehr.")
             XCTAssertFalse(v.wiederholen)
             XCTAssertTrue(z.karte)
@@ -147,17 +150,12 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
 
     // MARK: - Keine Antwort
 
-    /// Auch eine Seite, die nicht von der Datenbank ist, und ein unbekannter Wert sind keine.
-    private static var ohneAntwort: [(Anmeldung.Art, Attrappe.Antwort)] {
-        [
-            (.neu, gekappt), (.neu, html), (.neu, .json("\"offen\"")), (.aendern, gekappt), (.aendern, html),
-            (.ab, gekappt), (.ab, html), (.ab, .json("null")), (.ab, .json("")),
-        ]
-    }
+    /// Was alles keine Antwort ist, prueft DatenschichtTests.
+    private static let ohneAntwort: [(Anmeldung.Art, Attrappe.Antwort)] = [(.neu, gekappt), (.aendern, html), (.ab, gekappt)]
 
     func testOhneAntwortSiehtNach() async {
         for (art, antwort) in Self.ohneAntwort {
-            let fall = "\(art) \(antwort)"
+            let fall = "\(art)"
             let z = await geladen(Self.dienst, art == .neu ? [:] : Self.dabei("angemeldet", mit: 0, "ab 10"), blatt: art != .ab)
             wirkt(Self.rpc(art), art == .ab ? Self.dabei("abgemeldet") : Self.dabei(), antwort: antwort)
             let geladen = a.aufrufe(Self.liste).count
@@ -173,7 +171,7 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
     /// Steht dort nichts davon, ist nichts bestaetigt. Abmelden laedt nicht zum Wiederholen ein.
     func testOhneAntwortBleibtOffen() async {
         for (art, antwort) in Self.ohneAntwort {
-            let fall = "\(art) \(antwort)"
+            let fall = "\(art)"
             let z = await geladen(Self.dienst, art == .neu ? [:] : Self.dabei("angemeldet", mit: 0, "ab 10"))
             let v = art == .ab ? z.abmelden : Vorgang()
             a.setze(Self.rpc(art), antwort)
@@ -248,6 +246,42 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(angesagt, [Self.anmeldenOffen, "Du bist angemeldet."])
     }
 
+    /// Beim Abmelden zeigt sich das schon, waehrend der Knopf noch rot ist: Ueber „Anmelden“ steht dann kein Grund mehr.
+    func testAbmeldenGleichDanachAngekommen() async {
+        let z = await geladen(Self.sommerfest, Self.dabei(), blatt: false)
+        a.setze("veranstaltung_abmelden", Self.gekappt)
+        z.sende(z.abmelden, Anmeldung(.ab), s)
+        let rot = await warte(hoechstens: 20) { z.abmelden.phase == .gescheitert }
+        XCTAssertTrue(rot)
+        a.setze(Self.liste, json: steht(Self.dabei("abgemeldet")))
+        await z.laden(s, nachladen: true)
+        await fertig(z, z.abmelden)
+        XCTAssertNil(z.abmelden.fehler)
+        XCTAssertEqual(z.meldung, .erfolg("Du bist abgemeldet."))
+    }
+
+    /// Wer beim Nachsehen selbst neu laedt, ueberholt es. Dann entscheidet, was die Seite schon weiss.
+    func testNeuGeladenWaehrendDesNachsehens() async {
+        let z = await geladen(Self.sommerfest, Self.dabei(), blatt: false)
+        let (gruppe, alt) = (DispatchGroup(), steht(Self.dabei()))
+        gruppe.enter()
+        a.setze("veranstaltung_abmelden") { [a] _ in
+            a.setze(Self.liste, .sobald(gruppe, alt))
+            return Self.gekappt
+        }
+        let bisher = a.aufrufe(Self.liste).count
+        z.sende(z.abmelden, Anmeldung(.ab), s)
+        let siehtNach = await warte(hoechstens: 20) { self.a.aufrufe(Self.liste).count > bisher }
+        XCTAssertTrue(siehtNach)
+        a.setze(Self.liste, json: steht(Self.dabei("abgemeldet")))
+        await z.laden(s, nachladen: true)
+        gruppe.leave()
+        await fertig(z, z.abmelden)
+        XCTAssertNil(z.abmelden.fehler)
+        XCTAssertEqual(stand(z), "abgemeldet")
+        XCTAssertEqual(haptik, [.success])
+    }
+
     // MARK: - Drumherum
 
     /// Zweimal getippt geht es einmal hinaus. Wer das Blatt solange schliesst, liest das Ergebnis auf der Seite, und bis
@@ -291,6 +325,10 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertNil(e.personen)
         XCTAssertNil(e.meineGebuehrCent)
         XCTAssertFalse(Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0))
+        a.setze("veranstaltung_anmelden", Self.angemeldet)
+        await sende(z, Vorgang(), Anmeldung(.neu, begleitpersonen: 1))
+        XCTAssertEqual(z.gezeigt?.event.meineGebuehrCent, 2500)
+        XCTAssertNil(z.gezeigt?.event.personen)
     }
 
     /// Zurueck in der App nachgerueckt: Die Karte zeigt es schon, vorgelesen wird es einmal.
@@ -305,26 +343,30 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(haptik, [])
     }
 
-    /// Die Antwort kommt erst nach dem Abmelden vom Konto: Neu geladen wuerde sonst mit dem naechsten Zugang.
-    func testKontowechsel() async {
-        for art in [Anmeldung.Art.neu, .aendern, .ab] {
+    /// Die Antwort kommt erst nach dem Abmelden vom Konto oder auf einer anderen Seite: Neu geladen wuerde sonst mit dem
+    /// naechsten Zugang, und „Du bist abgemeldet.“ klaenge nach der falschen Veranstaltung.
+    func testAndersWoSagtNiemandEtwas() async {
+        for (art, konto) in [(Anmeldung.Art.neu, true), (.ab, true), (.neu, false), (.ab, false)] {
+            let fall = "\(art) \(konto)"
             s = a.sitzung()
             s.starten()
             let drin = await warte(hoechstens: 20) { self.s.ziel == .tabs }
-            XCTAssertTrue(drin)
-            let z = await geladen(Self.sommerfest, art == .neu ? [:] : Self.dabei(mit: 1), blatt: art != .ab)
-            let gruppe = DispatchGroup()
+            XCTAssertTrue(drin, fall)
+            let z = await geladen(Self.sommerfest, art == .neu ? [:] : Self.dabei(), blatt: art == .neu)
+            let (gruppe, bisher) = (DispatchGroup(), a.aufrufe(Self.rpc(art)).count)
             gruppe.enter()
             a.setze(Self.rpc(art), .sobald(gruppe, art == .ab ? "" : "\"angemeldet\"", status: art == .ab ? 204 : 200))
             z.sende(art == .ab ? z.abmelden : Vorgang(), Anmeldung(art), s)
-            let hinaus = await warte(hoechstens: 20) { !self.a.aufrufe(Self.rpc(art)).isEmpty }
-            XCTAssertTrue(hinaus)
-            await s.abmelden(uebergang: false)
+            let hinaus = await warte(hoechstens: 20) { self.a.aufrufe(Self.rpc(art)).count > bisher }
+            XCTAssertTrue(hinaus, fall)
+            // Mit der Seite verwirft die `VorgangSeite` den Vorgang.
+            if konto { await s.abmelden(uebergang: false) } else { z.abmelden.vergiss() }
             let geladen = a.aufrufe(Self.liste).count
             gruppe.leave()
-            try? await Task.sleep(for: .milliseconds(300))
-            XCTAssertEqual(a.aufrufe(Self.liste).count, geladen, "\(art)")
-            XCTAssertNil(z.meldung, "\(art)")
+            try? await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(a.aufrufe(Self.liste).count, geladen, fall)
+            XCTAssertFalse(z.ungewiss, fall)
+            XCTAssertNil(z.meldung, fall)
         }
         XCTAssertEqual(angesagt, [])
         XCTAssertEqual(haptik, [])
@@ -388,11 +430,14 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
     }
 
     /// Der Grund steht am Knopf. Zeigt sich im wieder offenen Blatt, dass die Anmeldung ankam, aendert es von da an sie:
-    /// Getipptes bleibt, und was man nicht angefasst hat, zeigt, was jetzt gilt. ✕ geht auch waehrend des Sendens.
+    /// Eigene Eingaben bleiben, auch die null von davor, und was man nicht angefasst hat, zeigt, was jetzt gilt. ✕ geht auch
+    /// waehrend des Sendens.
     func testOhneAntwortImBlatt() async {
         await seite()
         await blatt()
         XCTAssertTrue(buehne.tippe("Eine Begleitperson mehr"))
+        let getippt = await buehne.tippeText("ohne Nüsse", feld: "Bemerkung (freiwillig)")
+        XCTAssertTrue(getippt)
         a.setze("veranstaltung_anmelden", Self.gekappt)
         await sende(Self.zuZweit, "veranstaltung_anmelden")
         await bisZumGrund()
@@ -401,13 +446,15 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
 
         let gruppe = DispatchGroup()
         gruppe.enter()
-        a.setze(Self.liste, .sobald(gruppe, steht(Self.dabei(mit: 1))))
+        a.setze(Self.liste, .sobald(gruppe, steht(Self.dabei(mit: 1, "ohne Nüsse"))))
         XCTAssertTrue(buehne.tippe("Schließen"))
         await erreicht("Rückfrage") { self.buehne.tippeImDialog("Verwerfen") }
         await geschlossen()
         await blatt()
-        let getippt = await buehne.tippeText("vegetarisch", feld: "Bemerkung (freiwillig)")
-        XCTAssertTrue(getippt)
+        XCTAssertFalse(buehne.enthaelt("ohne Nüsse"), "\(buehne.texte())")
+        XCTAssertTrue(buehne.tippe("Eine Begleitperson mehr"))
+        await buehne.atme()
+        XCTAssertTrue(buehne.tippe("Eine Begleitperson weniger"))
         gruppe.leave()
         await erreicht("Änderung speichern") { self.frei("Änderung speichern") }
 
@@ -415,8 +462,8 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         antwort.enter()
         a.setze("anmeldung_aendern", .sobald(antwort, #"{"code":"22023","message":"Zu spät.","details":null,"hint":null}"#, status: 400))
         await sende("Änderung speichern", "anmeldung_aendern")
-        XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_begleitpersonen"] as? Int, 1)
-        XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_bemerkung"] as? String, "vegetarisch")
+        XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_begleitpersonen"] as? Int, 0)
+        XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_bemerkung"] as? String, "ohne Nüsse")
         XCTAssertTrue(buehne.tippe("Schließen"))
         await geschlossen()
         XCTAssertFalse(frei("Abmelden"), "\(buehne.texte())")

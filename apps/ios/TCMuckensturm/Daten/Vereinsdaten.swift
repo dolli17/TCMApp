@@ -96,7 +96,8 @@ struct VeranstaltungDetail: Equatable, Sendable {
         var e = event
         e.meinStand = stand
         (e.meineBegleitpersonen, e.meineBemerkung) = (a.begleitpersonen, a.bemerkung)
-        (e.plaetze, e.personen, e.warteliste, e.meineGebuehrCent) = (nil, nil, nil, nil)
+        e.meineGebuehrCent = stand == "angemeldet" ? Veranstaltungen.eventGebuehrCents(e.gebuehrCent, begleitpersonen: a.begleitpersonen) : nil
+        (e.plaetze, e.personen, e.warteliste) = (nil, nil, nil)
         return VeranstaltungDetail(event: e, wartePlatz: nil)
     }
 }

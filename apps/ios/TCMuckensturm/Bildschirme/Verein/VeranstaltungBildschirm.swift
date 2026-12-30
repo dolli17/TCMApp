@@ -30,8 +30,7 @@ struct VeranstaltungBildschirm: View {
     init(id: String) { _z = State(initialValue: VeranstaltungZustand(id: id)) }
 
     var body: some View {
-        let jetzt = Date()
-        let gezeigt = z.gezeigt
+        let (jetzt, gezeigt) = (z.jetzt, z.gezeigt)
         VStack(spacing: 0) {
             // Wie im Entwurf: rund zurueck, rechts rund Kalender und Teilen.
             ZurueckKopf {
@@ -103,7 +102,7 @@ struct VeranstaltungBildschirm: View {
         .navigationBarBackButtonHidden(true)
         .navigationTitle(gezeigt?.event.titel ?? "")
         .sheet(isPresented: $z.karte, onDismiss: { z.karteZu(sitzung) }) {
-            if let e = z.gezeigt?.event { AnmeldeKarte(e: e, ungewiss: z.ungewiss) { z.sende($0, $1, sitzung) } }
+            if let e = z.gezeigt?.event { AnmeldeKarte(e: e, ungewiss: z.ungewiss) { z.sende($0, $1, sitzung, jetzt: jetzt) } }
         }
         .sheet(isPresented: $kalender) {
             if let e = z.gezeigt?.event {
@@ -164,7 +163,9 @@ struct VeranstaltungBildschirm: View {
                     .confirmationDialog(
                         VereinLogik.abmeldenFrage(e, now: jetzt), isPresented: $abmeldeFrage, titleVisibility: .visible
                     ) {
-                        Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) { z.sende(z.abmelden, Anmeldung(.ab), sitzung) }
+                        Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) {
+                            z.sende(z.abmelden, Anmeldung(.ab), sitzung, jetzt: jetzt)
+                        }
                         Button("Abbrechen", role: .cancel) {}
                     }
                 }
@@ -414,10 +415,10 @@ private struct Eckdaten: View {
                     "hourglass", "Anmeldeschluss \(VereinLogik.tagLang(Veranstaltungen.eventSchluss(e)))",
                     zusatz: !abgesagt && (e.gebuehrCent ?? 0) != 0 && e.meinStand == "angemeldet" ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
                 )
-                // Fehlt nach einer eigenen Aenderung, bis neu geladen ist.
-                if !abgesagt, e.personen != nil {
+                if !abgesagt {
                     trenner
-                    zeile("square.grid.2x2", VereinLogik.platzText(e))
+                    // Nach einer eigenen Aenderung fehlt die Zahl, bis neu geladen ist.
+                    zeile("square.grid.2x2", e.personen == nil ? "…" : VereinLogik.platzText(e))
                 }
             }
         }
@@ -470,6 +471,8 @@ struct AnmeldeKarte: View {
 
     @State private var begleitung = 0
     @State private var bemerkung = ""
+    /// Was man in diesem Blatt selbst eingegeben hat, auch wenn es wieder ist wie davor.
+    @State private var angefasst = (begleitung: false, bemerkung: false)
     @State private var vorgang = Vorgang()
     @State private var verwerfen = false
 
@@ -608,14 +611,13 @@ struct AnmeldeKarte: View {
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(geaendert && !vorgang.gesperrt)
         .onAppear { (begleitung, bemerkung) = (bisher.begleitpersonen, bisher.bemerkung) }
-        // Ein Versuch von davor kam an. Wer hier noch nichts getan hat, ist fertig, sonst aendert die Karte von da an diese
-        // Anmeldung. Was man nicht angefasst hat, zeigt, was jetzt gilt. Nach einem Versuch von hier bleibt alles stehen.
+        // Ein Versuch von davor kam an: Von da an aendert die Karte diese Anmeldung, und was man nicht angefasst hat, zeigt,
+        // was jetzt gilt. Bleibt nichts zu aendern, ist man fertig.
         .onChange(of: bisher) { alt, neu in
-            guard vorgang.phase == .ruhe, vorgang.fehler == nil else { return }
-            let unberuehrt = (begleitung == alt.begleitpersonen, Anmeldung(.neu, bemerkung: bemerkung).bemerkung == alt.bemerkung)
-            if alt.art == .neu, unberuehrt == (true, true) { return schliessen() }
-            if unberuehrt.0 { begleitung = neu.begleitpersonen }
-            if unberuehrt.1 { bemerkung = neu.bemerkung }
+            let text = angefasst.bemerkung ? bemerkung : neu.bemerkung
+            let jetzt = Anmeldung(neu.art, begleitpersonen: angefasst.begleitung ? begleitung : neu.begleitpersonen, bemerkung: text)
+            if alt.art == .neu, jetzt == neu, vorgang.phase == .ruhe, vorgang.fehler == nil { return schliessen() }
+            (begleitung, bemerkung) = (jetzt.begleitpersonen, text)
         }
     }
 
@@ -626,13 +628,13 @@ struct AnmeldeKarte: View {
 
     /// Nur, was man selbst eingibt, erledigt den Grund am Knopf.
     private func waehle(_ neu: Int) {
-        begleitung = neu
+        (begleitung, angefasst.begleitung) = (neu, true)
         vorgang.eingabeGeaendert()
     }
 
     private func schreibe(_ neu: String) {
         guard neu != bemerkung else { return }
-        bemerkung = neu
+        (bemerkung, angefasst.bemerkung) = (neu, true)
         vorgang.eingabeGeaendert()
     }
 

@@ -27,12 +27,16 @@ final class VeranstaltungZustand {
     private var fest: VeranstaltungDetail?
     /// Was ohne Antwort blieb, mit dem angekuendigten Stand: Es gilt vielleicht schon oder kommt noch an.
     private var offen: [Anmeldung: String] = [:]
+    /// Was die Seite beim Tippen fuer jetzt hielt.
+    private var getippt = Date()
     @ObservationIgnored private var anfrage = 0
 
     init(id: String) { self.id = id }
 
     var gezeigt: VeranstaltungDetail? { fest ?? detail }
     var gesperrt: Bool { fest != nil }
+    /// Beginnt die Veranstaltung gerade, bleibt der Knopf noch, solange er sendet oder einen Grund zeigt.
+    var jetzt: Date { gesperrt || abmelden.phase != .ruhe || abmelden.fehler != nil ? getippt : Date() }
     /// Ein Versuch blieb ohne Antwort. Dann gilt vielleicht schon er, auch wenn die Eingabe wieder zurueck ist.
     var ungewiss: Bool { !offen.isEmpty }
 
@@ -44,9 +48,10 @@ final class VeranstaltungZustand {
         karte = true
     }
 
-    /// Ging etwas ohne Antwort hinaus, ist es inzwischen vielleicht angekommen.
+    /// Ging etwas ohne Antwort hinaus, ist es inzwischen vielleicht angekommen. Steht der Grund schon auf der Seite, hat
+    /// gerade erst jemand nachgesehen.
     func karteZu(_ sitzung: Sitzung) {
-        if !gesperrt, ungewiss { ladeNeu(sitzung, sichtbar: false) }
+        if !gesperrt, ungewiss, meldung == nil { ladeNeu(sitzung, sichtbar: false) }
     }
 
     /// Auf der Warteliste ist man inzwischen vielleicht nachgerueckt.
@@ -61,42 +66,45 @@ final class VeranstaltungZustand {
      * Kommt keine Antwort, zaehlt, was in der Datenbank steht; nach einem Nein nur, wenn genau das davor schon ohne Antwort
      * hinausging. Kommt es anders als angekuendigt, geht es sofort und ohne Haken weiter.
      */
-    func sende(_ v: Vorgang, _ a: Anmeldung, _ sitzung: Sitzung) {
+    func sende(_ v: Vorgang, _ a: Anmeldung, _ sitzung: Sitzung, jetzt: Date = Date()) {
         guard !gesperrt, let vorher = detail, let lauf = v.starte() else { return }
-        (fest, meldung) = (vorher, nil)
+        (fest, meldung, getippt) = (vorher, nil, jetzt)
+        let seite = abmelden.lauf
         let (daten, erwartet) = (Vereinsdaten(sitzung.rpc), VereinLogik.erwartet(a, vorher.event))
         // Steht genau das schon da, beweist Nachsehen nichts: Ein frueherer Versuch kann noch ankommen.
         let (schon, nochmal) = (a.steht(vorher.event), offen[a] != nil)
         sitzung.imKonto { [self] in
             var r = await daten.sende(id, a)
-            if Task.isCancelled { return }
-            var da: MitgliedEvent?
-            if case let .failure(nein) = r {
+            var nachgesehen = false
+            if case let .failure(nein) = r, !Task.isCancelled {
                 if nein.ohneAntwort, !schon { offen[a] = erwartet }
                 // Auch nach einem Nein zu etwas anderem: Kam der Versuch davor an, aendert die Karte von da an diese Anmeldung.
-                if nein.ohneAntwort || ungewiss { da = await laden(sitzung, nachsehen: true) }
-                if Task.isCancelled { return }
-                if let da, nein.ohneAntwort || nochmal, !schon, a.steht(da) { r = .success(da.meinStand ?? erwartet) }
+                if nein.ohneAntwort || ungewiss { await laden(sitzung, nachsehen: true) }
+                // Beim Absenden stand es noch nicht da, also ist es seitdem geladen.
+                if nein.ohneAntwort || nochmal, !schon, let e = detail?.event, a.steht(e) {
+                    (nachgesehen, r) = (true, .success(e.meinStand ?? erwartet))
+                }
             }
+            // Mit der Seite verwirft auch „Abmelden“ seinen Versuch. Auf der naechsten waere nicht klar, wovon die Rede ist.
+            if Task.isCancelled || abmelden.lauf != seite { return }
             switch r {
             case let .success(stand):
-                offen = [:]
-                if da == nil { detail = detail?.nach(a, stand: stand) }
+                if !nachgesehen { detail = detail?.nach(a, stand: stand) }
                 let weiter = { [self] (haken: Haken) in
-                    fest = nil
+                    (fest, offen) = (nil, [:])
                     if haken.schliesst { karte = false }
                     // Die Seite bleibt, und man kann sich wieder an- und noch einmal abmelden.
                     if a.art == .ab { v.vergiss() }
                     if let text = haken.leiste(VereinLogik.ergebnisSatz(a, stand: stand, erwartet: erwartet)) { melde(.erfolg(text)) }
                 }
-                if stand != erwartet, v.gilt(lauf) {
+                if stand != erwartet {
                     v.ohneErgebnis(lauf)
-                    ErgebnisHaptik.senden(.success)
+                    ErgebnisHaptik.senden(stand == "wartend" ? .warning : .success)
                     weiter(Haken(gesehen: false, schliesst: true))
                 } else {
                     v.gelungen(lauf, dann: weiter)
                 }
-                if da == nil { await laden(sitzung) }
+                if !nachgesehen { await laden(sitzung) }
             case let .failure(nein):
                 fest = nil
                 // Kam ein frueherer Versuch an, geht es jetzt um eine Aenderung.
@@ -122,10 +130,8 @@ final class VeranstaltungZustand {
         sitzung.imKonto { [self] in await laden(sitzung, nachladen: sichtbar) }
     }
 
-    /// Was jetzt in der Datenbank steht. nil: Es laesst sich nicht laden, also ist nichts bewiesen. `nachsehen`: Darauf
-    /// wartet ein Knopf, und der zeigt dann auch den Grund.
-    @discardableResult
-    func laden(_ sitzung: Sitzung, nachladen: Bool = false, nachsehen: Bool = false) async -> MitgliedEvent? {
+    /// `nachsehen`: Darauf wartet ein Knopf, und der zeigt dann auch den Grund.
+    func laden(_ sitzung: Sitzung, nachladen: Bool = false, nachsehen: Bool = false) async {
         // Eine spaete Antwort darf keine neuere Zusage oder Abmeldung ueberschreiben.
         anfrage += 1
         let (nummer, konto, grund, alteMeldung) = (anfrage, sitzung.kontoRunde, abmelden.fehler, meldung)
@@ -135,7 +141,7 @@ final class VeranstaltungZustand {
             let (id, daten) = (id, Vereinsdaten(sitzung.rpc))
             let neu = nachsehen
                 ? try await mitFrist(.seconds(5)) { try await daten.veranstaltung(id) } : try await daten.veranstaltung(id)
-            guard nummer == anfrage, konto == sitzung.kontoRunde else { return neu?.event }
+            guard nummer == anfrage, konto == sitzung.kontoRunde else { return }
             // Waehrend etwas unterwegs ist, sagt es gleich der Knopf.
             if !gesperrt {
                 let spaet = neu.flatMap { angekommen($0.event) }
@@ -147,15 +153,17 @@ final class VeranstaltungZustand {
                 } else if meldung == alteMeldung, meldung?.ok == false {
                     meldung = nil
                 }
-                // Der Grund am Knopf hat sich damit beantwortet, ausser er kam erst unterwegs.
-                if let grund, abmelden.fehler == grund { abmelden.eingabeGeaendert() }
+                // Der Grund am Knopf hat sich damit beantwortet, ausser er kam erst unterwegs und man ist noch dabei.
+                if neu.map({ VereinLogik.dabei($0.event) }) != true {
+                    abmelden.vergiss()
+                } else if let grund, abmelden.fehler == grund {
+                    abmelden.eingabeGeaendert()
+                }
             }
             nachgerueckt = detail?.event.meinStand == "wartend" && neu?.event.meinStand == "angemeldet"
             (detail, fehler) = (neu, nil)
-            return neu?.event
         } catch {
             if nummer == anfrage, !nachsehen { fehler = Meldung.aus(error).text }
-            return nil
         }
     }
 

@@ -748,14 +748,11 @@ struct FlussLayout: Layout {
 
 /// Grosser runder Knopf, 54 Punkt hoch: blau (haupt), hellblau (zweit), nur Text, rot.
 struct GrossKnopf: View {
-    @Environment(\.accessibilityReduceMotion) private var ruhig
     enum Stil { case haupt, zweit, text, rot }
     let titel: String
     var stil: Stil = .haupt
     var laeuft = false
     var gesperrt = false
-    /// Nach der Aktion: der Knopf wird zur Bestaetigung (Haken und Text, Animationen).
-    var erledigt: Erledigt?
     /// Laedt mit Balken und meldet Fehler am Knopf (KnopfVorgang), statt des Ladekreises von `laeuft`.
     var vorgang: Vorgang?
     let aktion: () -> Void
@@ -773,27 +770,17 @@ struct GrossKnopf: View {
 
     private var schlicht: some View {
         Button(action: aktion) {
-            ZStack {
-                if let erledigt {
-                    ErledigtInhalt(erledigt: erledigt)
-                } else {
-                    HStack(spacing: 8) {
-                        if laeuft { ProgressView().tint(vorne) }
-                        Text(titel).font(.system(size: 17, weight: .bold))
-                    }
-                    // Gesperrt grau mit grauer Schrift, damit der Text lesbar bleibt.
-                    .foregroundStyle(gesperrt && !laeuft ? Farbe.muted : vorne)
-                    .transition(.opacity)
-                }
+            HStack(spacing: 8) {
+                if laeuft { ProgressView().tint(vorne) }
+                Text(titel).font(.system(size: 17, weight: .bold))
             }
+            // Gesperrt grau mit grauer Schrift, damit der Text lesbar bleibt.
+            .foregroundStyle(gesperrt && !laeuft ? Farbe.muted : vorne)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(erledigt?.hinten ?? (gesperrt && !laeuft ? Farbe.chip : hinten), in: Capsule())
-            .animation(ruhig ? nil : .easeOut(duration: 0.25), value: erledigt)
-            .nachgeben(bei: erledigt)
+            .background(gesperrt && !laeuft ? Farbe.chip : hinten, in: Capsule())
         }
         .buttonStyle(.eintauchend(auf: stil == .text ? nil : hinten, haptik: stil != .text, gesperrtBlass: false))
-        .disabled(gesperrt || laeuft || erledigt != nil)
-        .sensoryFeedback(.success, trigger: erledigt) { _, neu in neu?.stil == .gruen || neu?.stil == .gelb }
+        .disabled(gesperrt || laeuft)
     }
 
     private var vorne: Color {
