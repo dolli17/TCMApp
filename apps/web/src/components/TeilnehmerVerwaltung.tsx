@@ -343,7 +343,7 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
           <div className="formraster">
             <label className={begleitungsfeld ? undefined : "halb"}>
               <span>Mitglied nachtragen</span>
-              <input list="event-mitglieder" value={name} onChange={(e) => { gemeint.current = ""; setName(e.target.value); }} placeholder=" " />
+              <input list="event-mitglieder" value={name} onChange={(e) => { if (e.target.value.trim() !== name.trim()) gemeint.current = ""; setName(e.target.value); }} placeholder=" " />
               <datalist id="event-mitglieder">
                 {waehlbar.map((m) => <option key={m.id} value={m.name} />)}
               </datalist>

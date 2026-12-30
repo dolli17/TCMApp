@@ -84,7 +84,7 @@ export function EventAnmeldung(neu: {
   }, [e.mein_stand]);
 
   // Abgemeldet, hier oder derweil in der App: Die nächste Anmeldung beginnt leer. Nach einem Nein beim Anmelden bleibt alles.
-  useLayoutEffect(() => { if (!dabei) { setBegleitung(0); setBemerkung(""); } }, [dabei]);
+  useLayoutEffect(() => { if (!dabei) { setBegleitung(0); setBemerkung(""); setBearbeiten(false); setAbmeldenFrage(false); } }, [dabei]);
   // Es kam keine Antwort, aber der neue Stand zeigt sie: Dann steht statt der Frage da, was daraus wurde.
   useEffect(() => {
     if (e.stand === "abgesagt" || !meldung?.text.endsWith(dabei ? ANMELDEN_OFFEN : ABMELDEN_OFFEN)) return;

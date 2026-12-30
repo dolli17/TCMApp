@@ -289,6 +289,19 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(karte).toContainText("Du bist angemeldet");
     await expect(karte).toContainText("Bemerkung: komme früher");
     expect(await haken.anzahl()).toBe(0);
+
+    // Beim Ändern in der App erst abgemeldet, dann neu angemeldet: Das Formular geht nicht mit den alten Eingaben wieder auf.
+    eintragen(v, PERSON_ID.mitglied, "wartend");
+    await page.reload();
+    await gestartet(oeffner);
+    await oeffner.click();
+    eintragen(v, PERSON_ID.mitglied, "abgemeldet");
+    await wiederImNetz(page);
+    await expect(seite.getByRole("heading")).toHaveText("Anmelden");
+    eintragen(v, PERSON_ID.mitglied, "wartend", 1);
+    await knopf(seite, "Anmelden").click();
+    await expect(karte).toContainText("Du + 1 Begleitperson");
+    await expect(k).toHaveCount(0);
   });
 
   test("abmelden: Haken in der Rückfrage, dann wieder das leere Formular; ein Nein und eine fehlende Antwort stehen in der Karte", async ({ page }) => {
@@ -705,6 +718,8 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await expect(da).toHaveCount(1);
     abriss.verliere("");
     await expect(k).toBeEnabled();
+    await feld.press("End");
+    await feld.press("Space"); // immer noch derselbe Name
     await k.click();
     await expect(fehler).toHaveText(`Test ${nach} steht schon in der Liste.`);
     await expect(da).toHaveCount(1);
@@ -1134,6 +1149,17 @@ test.describe("Knopf: Haken in der Getränkekarte", () => {
     await wegUndWieder(zweite, `${zweites}: Getränk angelegt.`);
     await expect(zeile(page, zweites)).toBeVisible();
     expect(anzahl(zweites)).toBe(1);
+
+    // Auch ein Nein geht unterwegs nicht verloren.
+    await gestartet(oeffner(page));
+    await oeffner(page).click();
+    await a.getByLabel("Name").fill(zweites);
+    await a.getByLabel("Preis in €").fill("2,50");
+    await gestartet(anlegen);
+    const dritte = await aktionenHalten(page);
+    await anlegen.click();
+    await dritte.unterwegs();
+    await wegUndWieder(dritte, `${zweites}: Ein Getränk mit diesem Namen gibt es schon.`);
 
     await zeile(page, name).click();
     await d.getByLabel("Name").fill(`${name}neu`);

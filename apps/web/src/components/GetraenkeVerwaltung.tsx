@@ -13,6 +13,7 @@ import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckmeldung, toast, toastWeg, useMeldung, type Meldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { weitergegangen } from "@/instrumentation-client";
 import { useAbschluss } from "@/lib/abschluss";
 import { istAlt, mitNeuemStand, neuLaden, useNachladen, useStand } from "@/lib/finanzen";
 
@@ -109,6 +110,7 @@ function Kartenliste({
     setGewaehlt(null);
     // Auch nach einem Fehler kann es gespeichert sein. Bis der neue Stand da ist, geht kein Blatt mehr auf.
     if (abschluss.laeuft || abschluss.meldung) abschluss.starte(neuLaden);
+    abschluss.setMeldung(null); // gelesen: Auf der nächsten Seite käme der Grund sonst noch einmal
   }
 
   function verschieben(index: number, richtung: -1 | 1) {
@@ -150,7 +152,7 @@ function Kartenliste({
                   {!g.aktiv && <span className="statusmarke">stillgelegt</span>}
                 </span>
               }
-              onClick={() => { if (istAlt()) return; abschluss.setMeldung(null); setGewaehlt(g); }}
+              onClick={() => { if (!istAlt()) setGewaehlt(g); }}
               gesperrt={abschluss.laeuft}
             />
           </li>
@@ -191,7 +193,7 @@ function Kartenliste({
   );
 }
 
-/** Der Grund als Toast, wenn das Blatt „Getränk anlegen“ schon zu war. Er geht mit dem nächsten Ergebnis. */
+/** Das Ergebnis als Toast, wenn das Blatt „Getränk anlegen“ schon zu war oder jemand weiterging. Er geht mit dem nächsten. */
 let gezeigt = 0;
 
 /**
@@ -215,9 +217,9 @@ export function GetraenkFormular({
   const [angelegt, setAngelegt] = useState<Meldung | null>(null);
   const [legtAn, starte] = useTransition();
   const knopf = useRef<HTMLButtonElement>(null);
-  function melde(m: Meldung) {
+  function melde(m: Meldung, weg = false) {
     toastWeg(gezeigt);
-    if (knopf.current?.closest("dialog[open]")) setAngelegt(m); // zu ist es schon, bevor React es abbaut
+    if (!weg && knopf.current?.closest("dialog[open]")) setAngelegt(m); // zu ist es schon, bevor React es abbaut
     else gezeigt = toast(m);
   }
   const { meldung, laeuft } = aendern ?? { meldung: angelegt, laeuft: legtAn };
@@ -240,9 +242,10 @@ export function GetraenkFormular({
       return { ...e, meldung: `${form.name.trim()}: ${e.meldung}` };
     };
     if (aendern) return aendern.abschicken(senden, aendern.onFertig);
+    const vorher = weitergegangen;
     starte(async () => {
       const e = await senden();
-      melde({ ok: e.ok, text: e.meldung, amKnopf: e.ok });
+      melde({ ok: e.ok, text: e.meldung, amKnopf: e.ok }, weitergegangen > vorher);
       if (e.ok) setForm((jetzt) => (jetzt === form ? LEER : jetzt)); // derweil getippt: schon das nächste
     });
   }
