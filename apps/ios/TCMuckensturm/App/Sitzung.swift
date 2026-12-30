@@ -12,6 +12,9 @@
  * offen ist, liegt "Passwort festlegen" ueber der Weiche (PasswortAblauf).
  * Der Link meldet schon an; ohne neues Passwort fuehrt er trotzdem nicht in
  * die App (LinkSperre, TCM-115).
+ *
+ * Beim Start steht zuerst der letzte Stand des Kontos da (Daten/LetzterStand.swift). Die frische Antwort von ich()
+ * entscheidet danach genauso wie ohne ihn.
  */
 
 import Foundation
@@ -31,7 +34,7 @@ final class Sitzung {
      * es, die App zu beenden oder neu zu installieren, um hineinzukommen.
      */
     @ObservationIgnored private let sperre: LinkSperre
-    /// Die letzte Antwort von ich(); nil vor dem ersten Laden.
+    /// Die letzte Antwort von ich(), beim Start zuerst die gemerkte ohne Rollen; nil vor dem ersten Laden.
     private(set) var ich: Ich?
     private(set) var ziel: StartZiel = .laden
     /// Der offene Link aus der E-Mail; nil, solange keiner offen ist.
@@ -68,20 +71,38 @@ final class Sitzung {
     /// Was gerade in `imKonto` laeuft.
     @ObservationIgnored private var vorgaenge: [UUID: Task<Void, Never>] = [:]
 
+    /// Wo der letzte Stand liegt; nil: Diese Sitzung merkt sich nichts.
+    @ObservationIgnored private let standAblage: StandAblage?
+    /// Womit eine neue Startseite beginnt, bis die frische Antwort da ist.
+    @ObservationIgnored private(set) var letzterStand: LetzterStand?
+    /// Zaehlt mit, wie oft der letzte Stand geloescht wurde: Was davor geladen wurde, legt ihn nicht wieder an.
+    @ObservationIgnored private var vergessen = 0
+    /// Die Tabs stehen schon da, ohne dass ich() geantwortet hat: Die erste Antwort entscheidet noch ueber den Bildschirm.
+    @ObservationIgnored private(set) var vorlaeufig = false
+    /// Die Frage an ich(), mit deren Antwort die Weiche entscheidet; nil, sobald sie entschieden hat.
+    @ObservationIgnored private var startFrage: Task<Ich?, Never>?
+
     /// Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx).
     static let frist = Duration.seconds(15)
     @ObservationIgnored private let frist: Duration
+    /// Und so lange vor dem Logo, wenn das Netz haengt: Die Tabs laden dann selbst weiter.
+    static let startFrist = Duration.seconds(5)
+    @ObservationIgnored private let startFrist: Duration
     /// Abmelden beim Server: kuerzer, weil ein neuer Link darauf wartet. Lokal ist man da schon abgemeldet.
     static let abmeldeFrist = Duration.seconds(5)
 
     /// - Parameter client: nur fuer Tests - ein Client, der nicht ins Netz geht (TCMuckensturmTests/Hilfen).
     /// - Parameter ablage: wo dieser Client seine Sitzung ablegt; daneben steht die Sperre des Passwort-Links.
-    /// - Parameter frist: nur fuer Tests.
+    /// - Parameter standAblage: fuer den letzten Stand; ohne merkt sich die Sitzung nichts (Tests).
+    /// - Parameter frist, startFrist: nur fuer Tests.
     init(
-        umgebung: Umgebung, client: SupabaseClient? = nil, ablage: (any AuthLocalStorage)? = nil, frist: Duration = Sitzung.frist
+        umgebung: Umgebung, client: SupabaseClient? = nil, ablage: (any AuthLocalStorage)? = nil, standAblage: StandAblage? = nil,
+        frist: Duration = Sitzung.frist, startFrist: Duration = Sitzung.startFrist
     ) {
         self.umgebung = umgebung
+        self.standAblage = standAblage
         self.frist = frist
+        self.startFrist = startFrist
         self.sperre = LinkSperre(ablage: ablage ?? SupabaseVerbindung.ablage(fuer: umgebung))
         self.client = client ?? SupabaseVerbindung.client(fuer: umgebung)
     }
@@ -92,12 +113,19 @@ final class Sitzung {
     /// Startet die Beobachtung. Das erste Ereignis meldet die gespeicherte Sitzung.
     func starten() {
         guard beobachter == nil else { return }
+        letztenStandZeigen()
+        Task { [weak self, startFrist] in
+            try? await Task.sleep(for: startFrist)
+            self?.nichtLaengerWarten()
+        }
         let auth = client.auth
         beobachter = Task { [weak self] in
             for await (ereignis, sitzung) in auth.authStateChanges {
                 guard let self else { return }
                 switch ereignis {
                 case .initialSession, .signedIn:
+                    // Die Frage vom Start gilt nur der gespeicherten Sitzung.
+                    if ereignis == .signedIn { self.startFrage = nil }
                     await self.entscheiden(angemeldet: sitzung != nil)
                 case .signedOut:
                     self.abgemeldet()
@@ -113,7 +141,12 @@ final class Sitzung {
     private func abgemeldet() {
         // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
         WidgetBruecke.vergessen(umgebung: umgebung)
+        standVergessen()
         beendeVorgaenge()
+        // Haengt das Netz, wartete der Beobachter sonst noch auf sie, und das naechste Konto auf ihn.
+        startFrage?.cancel()
+        startFrage = nil
+        vorlaeufig = false
         ich = nil
         runde += 1
         // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
@@ -138,27 +171,97 @@ final class Sitzung {
         let meine = runde
         guard angemeldet else {
             anmeldungLaeuft = false
+            // Ist der Schluesselbund nur gerade nicht lesbar (vor dem ersten Entsperren), bleibt der Stand liegen.
+            if (try? sperre.steht()) != nil { standVergessen() }
             ziel = .anmelden
             return
         }
         // Neustart, bevor das Passwort stand: wieder danach fragen (TCM-115).
         if sperre.offen && passwort == nil { festlegen(fuer: client.auth.currentUser) }
-        let ich = await ladeIch()
+        let frage = startFrage ?? Task { await ladeIch() }
+        startFrage = frage
+        let ich = await frage.value
         guard meine == runde else { return }
+        startFrage = nil
+        anmeldungLaeuft = false
+        // Die Tabs stehen schon; was fehlt, sagt die Startseite. Die naechste Antwort entscheidet (`ladeIch`).
+        if ich == nil, vorlaeufig { return }
+        await weiche(ich)?.value
+    }
+
+    /// Waehlt den Bildschirm. Gibt das Abmelden zurueck, wenn es keinen Zugang gibt.
+    @discardableResult
+    private func weiche(_ ich: Ich?) -> Task<Void, Never>? {
+        vorlaeufig = false
         let neu = StartLogik.ziel(angemeldet: true, ich: ich)
         ziel = neu
-        anmeldungLaeuft = false
-        if case .keinZugang = neu {
-            // Sonst laege "Passwort festlegen" ueber dem Hinweis.
-            festlegenSchliessen()
-            // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
-            let konto = client.auth.currentSession?.user.id
-            await nacheinander { [self] in
-                // Meldete inzwischen ein Link ein anderes Konto an, gilt "Kein Zugang" nicht ihm.
-                guard client.auth.currentSession?.user.id == konto else { return }
-                await abmeldenJetzt(uebergang: false)
-            }.value
+        guard case .keinZugang = neu else { return nil }
+        // Sonst laege "Passwort festlegen" ueber dem Hinweis.
+        festlegenSchliessen()
+        // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
+        let konto = client.auth.currentSession?.user.id
+        return nacheinander { [self] in
+            // Meldete inzwischen ein Link ein anderes Konto an, gilt "Kein Zugang" nicht ihm.
+            guard client.auth.currentSession?.user.id == konto else { return }
+            await abmeldenJetzt(uebergang: false)
         }
+    }
+
+    // MARK: - Der letzte Stand
+
+    /// Nur, wenn die gespeicherte Anmeldung zu ihm gehoert und kein Passwort-Link offen ist (TCM-115).
+    private func letztenStandZeigen() {
+        guard ziel == .laden, let standAblage, !sperre.offen, let stand = standAblage.lesen() else { return }
+        // Der Schluesselbund war eben lesbar: Hier fehlt die Anmeldung wirklich, oder es ist eine andere.
+        guard client.auth.currentSession?.user.id == stand.nutzer else { return standVergessen() }
+        letzterStand = stand
+        ich = stand.ich
+        vorlaeufig = true
+        ziel = .tabs
+        startFrage = Task { await ladeIch() }
+    }
+
+    /// Haengt das Netz, geht es angemeldet auch ohne Antwort in die Tabs, wie wenn ich() ausfaellt. Kommt sie noch, entscheidet sie.
+    private func nichtLaengerWarten() {
+        guard ziel == .laden, client.auth.currentSession != nil else { return }
+        vorlaeufig = true
+        ziel = .tabs
+    }
+
+    private func standVergessen() {
+        vergessen += 1
+        letzterStand = nil
+        standAblage?.loeschen()
+    }
+
+    /// Fuer wen eine Seite gerade laedt.
+    struct Beleg {
+        fileprivate let nutzer: UUID?
+        fileprivate let vergessen: Int
+    }
+
+    /// Vor dem Laden holen.
+    func beleg() -> Beleg { Beleg(nutzer: client.auth.currentSession?.user.id, vergessen: vergessen) }
+
+    /// Merkt sich, was fuer `beleg` geladen ist - ausser inzwischen wurde abgemeldet, gesperrt oder das Konto gewechselt.
+    /// Wie das Loeschen auf dem Hauptthread: Ein laufendes Schreiben kann nichts Geloeschtes wieder anlegen.
+    func standMerken(_ neu: HomeInhalt, _ beleg: Beleg) {
+        guard let standAblage, neu.vollstaendig, let ich = neu.ich, let nutzer = beleg.nutzer, beleg.vergessen == vergessen,
+              client.auth.currentSession?.user.id == nutzer, !sperre.offen,
+              let stand = LetzterStand(
+                  nutzer: nutzer, ich: ich, termine: neu.termine.wert ?? [], offen: neu.offen.wert ?? [], events: neu.events.wert ?? [],
+                  geladen: neu.geladen
+              )
+        else { return }
+        letzterStand = stand
+        standAblage.schreiben(stand)
+    }
+
+    /// Fuer das erste Laden der Startseite: die Antwort, mit der die Weiche entscheidet, statt ein zweites Mal zu fragen.
+    func ichVomStart() async -> Ich? {
+        if let startFrage { return await startFrage.value }
+        if let ich, !vorlaeufig { return ich }
+        return await ladeIch()
     }
 
     private func festlegen(fuer nutzer: User?) {
@@ -175,12 +278,18 @@ final class Sitzung {
     @discardableResult
     func ladeIch() async -> Ich? {
         do {
-            // Erneuert eine abgelaufene Sitzung, bevor gefragt wird.
-            let nutzer = try await client.auth.session.user.id
-            let ich = try await Startdaten(rpc).ich()
+            let (nutzer, ich) = try await laengstens(frist) { [client, rpc] in
+                // Erneuert eine abgelaufene Sitzung, bevor gefragt wird.
+                let nutzer = try await client.auth.session.user.id
+                return (nutzer, try await Startdaten(rpc).ich())
+            }
             // Inzwischen abgemeldet oder ein anderes Konto: diese Antwort gilt nicht mehr.
             guard client.auth.currentSession?.user.id == nutzer else { return nil }
+            // Wer beim naechsten Start nicht ohne Weiteres in die Tabs kaeme (gesperrt, Onboarding offen), dessen Stand geht weg.
+            if !LetzterStand.merkbar(ich) { standVergessen() }
             self.ich = ich
+            // Die erste Antwort fiel aus, diese holt die Entscheidung nach.
+            if vorlaeufig, startFrage == nil { weiche(ich) }
             return ich
         } catch {
             return nil
@@ -445,6 +554,7 @@ final class Sitzung {
             // Vor dem Einloesen: danach ist man angemeldet, auch wenn die App jetzt endet.
             try sperre.setzen()
             WidgetBruecke.vergessen(umgebung: umgebung)
+            standVergessen()
             let aufgabe = Task<User, any Error> { try await mitFrist(frist) {
                 switch link {
                 case let .token(tokenHash, typ):

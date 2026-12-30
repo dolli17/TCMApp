@@ -8,11 +8,14 @@
 
 import Foundation
 
-/// Ergebnis eines Abschnitts, der fuer sich laedt: ein Wert oder ein Fehlertext.
+/// Ergebnis eines Abschnitts, der fuer sich laedt: ein Wert, ein Fehlertext oder noch keines von beiden.
 /// Schlaegt einer fehl, steht dort der Fehler, und der Rest bleibt gefuellt.
 enum Abschnitt<T> {
     case wert(T)
-    case fehler(String)
+    /// `ohneAntwort`: Das Netz oder der Server fiel aus. Sonst hat die Datenbank abgelehnt.
+    case fehler(String, ohneAntwort: Bool = false)
+    /// Der Rest steht schon da, dieser Abschnitt wartet auf die frische Antwort.
+    case laedt
 
     var wert: T? {
         if case let .wert(w) = self { return w }
@@ -20,7 +23,7 @@ enum Abschnitt<T> {
     }
 
     var fehler: String? {
-        if case let .fehler(f) = self { return f }
+        if case let .fehler(f, _) = self { return f }
         return nil
     }
 
@@ -28,7 +31,8 @@ enum Abschnitt<T> {
         do {
             return .wert(try await laden())
         } catch {
-            return .fehler(Meldung.aus(error).text)
+            let meldung = Meldung.aus(error)
+            return .fehler(meldung.text, ohneAntwort: meldung.ohneAntwort)
         }
     }
 }
@@ -39,7 +43,8 @@ extension Abschnitt: Equatable where T: Equatable {
     static func == (a: Abschnitt<T>, b: Abschnitt<T>) -> Bool {
         switch (a, b) {
         case let (.wert(x), .wert(y)): x == y
-        case let (.fehler(x), .fehler(y)): x == y
+        case let (.fehler(x, _), .fehler(y, _)): x == y
+        case (.laedt, .laedt): true
         default: false
         }
     }
@@ -50,8 +55,16 @@ extension Abschnitt {
     func map<U>(_ f: (T) -> U) -> Abschnitt<U> {
         switch self {
         case let .wert(w): .wert(f(w))
-        case let .fehler(t): .fehler(t)
+        case let .fehler(t, ohneAntwort): .fehler(t, ohneAntwort: ohneAntwort)
+        case .laedt: .laedt
         }
+    }
+}
+
+extension Abschnitt where T == Void {
+    /// Derselbe Ausfall fuer einen Abschnitt, der daraus entstuende.
+    func alsFehler<U>() -> Abschnitt<U>? {
+        if case let .fehler(t, ohneAntwort) = self { .fehler(t, ohneAntwort: ohneAntwort) } else { nil }
     }
 }
 
@@ -73,21 +86,32 @@ struct FreiDaten: Sendable {
 }
 
 struct HomeInhalt: Sendable {
-    let name: MeinName?
+    var name: MeinName?
     let termine: Abschnitt<[MeineBuchung]>
     let frei: Abschnitt<FreiDaten>
     let offen: Abschnitt<[OffenesSpiel]>
     let events: Abschnitt<[MitgliedEvent]>
     /// Ob die angemeldete Person Mitglied ist (ich().mitglied); ohne Antwort von ich() true.
     var mitglied = true
+    /// Die Antwort von ich(), aus der `mitglied` stammt; nil, wenn sie diesmal ausblieb.
+    var ich: Ich?
+    var geladen = Date()
+    /// Gesetzt, wenn etwas aus einem frueheren Laden stehen blieb, weil diesmal keine Antwort kam.
+    var veraltet: Veraltet?
+
+    /// `seit`: von wann das Aelteste ist, `fehler`: woran das Laden scheiterte.
+    struct Veraltet: Equatable, Sendable {
+        let seit: Date
+        let fehler: String
+    }
 
     /**
      * Ohne Mitgliedschaft (ausgetreten, Thekenkonto): nichts
      * gefragt, denn die Datenbank lehnt diese Abschnitte ab (TCM-97, wie
      * apps/web/src/app/page.tsx). `frei` hat keinen Wert, Home zeigt es nicht.
      */
-    static func ohneMitgliedschaft(name: MeinName?) -> HomeInhalt {
-        HomeInhalt(name: name, termine: .wert([]), frei: .fehler(""), offen: .wert([]), events: .wert([]), mitglied: false)
+    static func ohneMitgliedschaft(name: MeinName?, ich: Ich? = nil) -> HomeInhalt {
+        HomeInhalt(name: name, termine: .wert([]), frei: .fehler(""), offen: .wert([]), events: .wert([]), mitglied: false, ich: ich)
     }
 }
 
@@ -194,6 +218,16 @@ enum HomeLogik {
             guard let ende = Zeit.datum(t.ende) else { return false }
             let seit = jetzt.timeIntervalSince(ende)
             return seit >= 0 && seit < 90 * 60
+        }
+    }
+
+    /// Hinter dem Fehler, wenn noch der fruehere Stand dasteht: "Du siehst den Stand von heute, 14:05 Uhr."
+    static func standText(seit: Date, jetzt: Date) -> String {
+        let uhr = "\(Zeit.minutesToTime(Zeit.localMinutes(seit))) Uhr"
+        return switch Zeit.tageZwischen(seit, jetzt) {
+        case 0: "Du siehst den Stand von heute, \(uhr)."
+        case 1: "Du siehst den Stand von gestern, \(uhr)."
+        default: "Du siehst den Stand vom \(Zeit.tagMonat(seit)), \(uhr)."
         }
     }
 

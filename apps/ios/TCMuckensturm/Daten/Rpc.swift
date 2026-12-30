@@ -20,11 +20,25 @@ struct Rpc: Sendable {
 
     private func antwort(_ name: String, _ parameter: RpcParameter) async throws -> PostgrestResponse<Void> {
         do {
+            try await sitzungAbwarten()
             return try await client.rpc(name, params: parameter).execute()
         } catch {
             throw Meldung.aus(error)
         }
     }
+
+    /// Beim Start stehen die Seiten schon da, waehrend das Token noch erneuert wird. Gelingt das nicht, fragte
+    /// supabase-swift ohne Anmeldung, und die Datenbank meldete eine fehlende Berechtigung. Dann geht nichts hinaus.
+    private func sitzungAbwarten() async throws {
+        do {
+            _ = try await laengstens(Self.frist) { try await client.auth.session }
+        } catch AuthError.sessionMissing {
+            throw PostgrestError(code: "42501", message: "permission denied")
+        }
+    }
+
+    /// Laenger wartet niemand vor einem Ladekreis.
+    static let frist = Duration.seconds(15)
 
     private func dekodiert<T: Decodable>(_ daten: Data) throws -> T {
         do {

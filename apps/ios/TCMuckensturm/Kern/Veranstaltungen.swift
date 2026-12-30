@@ -13,7 +13,7 @@
 import Foundation
 
 /// Eine Zeile aus veranstaltungen_fuer_mich(). Optional ist, was nicht offensichtlich Pflicht ist (app-api.md).
-struct MitgliedEvent: Decodable, Equatable, Identifiable, Sendable {
+struct MitgliedEvent: Codable, Equatable, Identifiable, Sendable {
     let id: String
     /// Enum veranstaltungsart: fest, termin, arbeitseinsatz
     var art: String?

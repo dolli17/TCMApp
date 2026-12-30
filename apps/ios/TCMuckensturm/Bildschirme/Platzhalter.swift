@@ -37,7 +37,13 @@ struct HauptTabs: View {
             }
         }
         .environment(verwaltung)
-        .task { await verwaltung.pruefen(sitzung.client) }
+        // Der letzte Stand kennt keine Rollen: Die Verwaltung kommt erst mit der frischen Antwort.
+        .onChange(of: sitzung.ich, initial: true) { _, ich in
+            guard let ich else { return }
+            let vorher = verwaltung.sichtbar
+            verwaltung.uebernehmen(ich)
+            if vorher, !verwaltung.sichtbar, tab == .verwaltung { tab = .home }
+        }
         .tint(Farbe.blue)
         // Home fuehrt auf Bildschirme, die es nativ noch nicht gibt: bis dahin der passende Tab.
         .environment(\.zuTab) { tab = $0 }
@@ -54,7 +60,7 @@ struct HauptTabs: View {
             if let i = argumente.firstIndex(of: "-TCMTab"), i + 1 < argumente.count {
                 let ziel: [String: HauptTab] = ["plaetze": .plaetze, "verein": .verein, "konto": .konto, "verwaltung": .verwaltung]
                 // Die Verwaltung erst, wenn ich() die Rechte bestaetigt hat.
-                if ziel[argumente[i + 1]] == .verwaltung { await verwaltung.pruefen(sitzung.client) }
+                if ziel[argumente[i + 1]] == .verwaltung { _ = await sitzung.ichVomStart() }
                 tab = ziel[argumente[i + 1]] ?? tab
             }
             // `-TCMPlaetze spiele|offen` oeffnet die Spiele, mit `offen` die offenen Spiele oben.

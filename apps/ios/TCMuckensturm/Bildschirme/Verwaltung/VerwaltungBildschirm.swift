@@ -28,10 +28,9 @@ final class VerwaltungZugang {
     /// nil, solange es nicht feststeht - dann bleibt der Web-Hinweis weg.
     var admin: Bool?
 
-    func pruefen(_ client: SupabaseClient) async {
-        let ich = try? await Verwaltungsdaten(client: client).ich()
+    func uebernehmen(_ ich: Ich) {
         sichtbar = VerwaltungLogik.sichtbar(ich)
-        admin = ich.map { $0.volleRechte }
+        admin = ich.volleRechte
     }
 }
 

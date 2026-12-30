@@ -43,7 +43,7 @@ struct Meldung: Error, Equatable, LocalizedError {
 // MARK: - Modelle
 
 /// Eine Zeile aus meine_buchungen.
-struct MeineBuchung: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
+struct MeineBuchung: Codable, Equatable, Identifiable, Sendable, Zeitraum {
     let belegungId: String
     let beginn: String
     let ende: String
@@ -71,7 +71,7 @@ struct MeineBuchung: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
 }
 
 /// Eine Zeile aus offene_spiele.
-struct OffenesSpiel: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
+struct OffenesSpiel: Codable, Equatable, Identifiable, Sendable, Zeitraum {
     let belegungId: String
     let beginn: String
     let ende: String

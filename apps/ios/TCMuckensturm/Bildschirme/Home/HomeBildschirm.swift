@@ -14,6 +14,10 @@
  * Alle Abschnitte laden parallel und jeder fuer sich: schlaegt einer fehl,
  * steht dort der Fehler, und der Rest bleibt gefuellt.
  *
+ * Beim Start steht zuerst der letzte Stand da (HomeStand.swift), nur "Jetzt
+ * frei" wartet auf die frische Antwort. Bleibt sie aus, bleibt der Rest
+ * stehen, und oben steht der Fehler mit dem Zeitpunkt des Stands.
+ *
  * Wer kein Mitglied ist (TCM-97), sieht wie im Web statt Termin,
  * Schnellaktionen, Jetzt frei und Offene Spiele den Weg zum Antrag; die
  * RPCs dazu ruft Home dann gar nicht auf.
@@ -24,34 +28,43 @@ import SwiftUI
 struct HomeBildschirm: View {
     @Environment(Sitzung.self) private var sitzung
     @State private var inhalt: HomeInhalt?
-    @State private var laedt = true
+    /// Zaehlen mit, welches Laden zuletzt begann und welches zuletzt fertig war: Ein aelteres, das danach kommt, verfaellt.
+    @State private var begonnen = 0
+    @State private var fertig = 0
     @State private var aktualisiert = false
     @State private var jetzt = Date()
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.kontoRunde) private var runde
 
+    /// Bis zur ersten frischen Antwort der letzte Stand.
+    private var gezeigt: HomeInhalt? { inhalt ?? sitzung.letzterStand.map { .aus($0, jetzt: jetzt) } }
+
     var body: some View {
+        let gezeigt = gezeigt
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     // Eigener Kopf wie im Entwurf: klein das Datum, gross der Gruss, rechts die Glocke.
-                    SeitenKopf(kicker: HomeLogik.kopfDatum(Date()), titel: HomeLogik.titel(vorname: inhalt?.name?.vorname)) {
+                    SeitenKopf(kicker: HomeLogik.kopfDatum(Date()), titel: HomeLogik.titel(vorname: gezeigt?.name?.vorname)) {
                         Glocke()
                     }
-                    if laedt && inhalt == nil {
-                        HomeLaedt()
-                    } else if let d = inhalt {
+                    if let d = gezeigt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-                        if d.mitglied {
-                            let fehler = [d.termine.fehler, d.frei.fehler, d.offen.fehler, d.events.fehler].compactMap { $0 }
-                            let gemeinsam = fehler.count > 1
-                            let nachSpiel = HomeLogik.nachSpiel(d.termine.wert ?? [], jetzt: jetzt)
-                            if gemeinsam {
-                                VStack(spacing: 8) {
-                                    Vereinsbild(motiv: .regen, format: 3.65).clipShape(RoundedRectangle(cornerRadius: 20))
-                                    FehlerZeile(text: Set(fehler).sorted().joined(separator: " "), erneut: erneut)
-                                }
+                        let fehler = [d.termine.fehler, d.frei.fehler, d.offen.fehler, d.events.fehler].compactMap { $0 }.filter { !$0.isEmpty }
+                        let gemeinsam = fehler.count > 1 || d.veraltet != nil
+                        if let v = d.veraltet {
+                            FehlerZeile(
+                                text: Set(fehler + [v.fehler]).sorted().joined(separator: " ") + " " + HomeLogik.standText(seit: v.seit, jetzt: jetzt),
+                                erneut: erneut
+                            )
+                        } else if gemeinsam {
+                            VStack(spacing: 8) {
+                                Vereinsbild(motiv: .regen, format: 3.65).clipShape(RoundedRectangle(cornerRadius: 20))
+                                FehlerZeile(text: Set(fehler).sorted().joined(separator: " "), erneut: erneut)
                             }
+                        }
+                        if d.mitglied {
+                            let nachSpiel = HomeLogik.nachSpiel(d.termine.wert ?? [], jetzt: jetzt)
                             if !gemeinsam || d.termine.fehler == nil {
                                 AlsNaechstes(termine: d.termine, ich: d.name, erneut: erneut, jetzt: jetzt, nachSpiel: nachSpiel)
                             }
@@ -65,11 +78,11 @@ struct HomeBildschirm: View {
                         } else {
                             NurFuerMitglieder(text: NurMitglieder.home)
                         }
-                        if d.events.fehler == nil || (d.termine.fehler == nil && d.frei.fehler == nil && d.offen.fehler == nil) {
+                        if !gemeinsam || d.events.fehler == nil {
                             DemnaechstImVerein(events: d.events, erneut: erneut)
                         }
                     } else {
-                        Text("Die Startseite konnte nicht geladen werden.").foregroundStyle(Farbe.muted)
+                        HomeLaedt()
                     }
                 }
                 .padding(.horizontal, Entwurf.rand)
@@ -78,7 +91,7 @@ struct HomeBildschirm: View {
             }
             .tint(Farbe.blue)
             .tennisAktualisieren { await laden(.nachladen) }
-            .navigationTitle(HomeLogik.titel(vorname: inhalt?.name?.vorname))
+            .navigationTitle(HomeLogik.titel(vorname: gezeigt?.name?.vorname))
             .entwurfSeite()
             .zurueckWischen()
         }
@@ -87,7 +100,8 @@ struct HomeBildschirm: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 guard !Task.isCancelled else { return }
-                if Zeit.berlinDay(jetzt) != Zeit.berlinDay(Date()) { await laden(.still) }
+                // Ist das Netz zurueck, kommt das Neue von selbst.
+                if Zeit.berlinDay(jetzt) != Zeit.berlinDay(Date()) || inhalt?.ohneAntwort == true { await laden(.still) }
                 jetzt = Date()
             }
         }
@@ -99,42 +113,71 @@ struct HomeBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        // Erst ich(): davon haengt ab, was man fragen darf. Beim ersten Mal hat die Weiche es gerade geladen.
-        let vorhanden = sitzung.ich
-        let ich = art == .erstes && vorhanden != nil ? vorhanden : await sitzung.ladeIch() ?? vorhanden
-        let neu = await Self.lade(Startdaten(sitzung.rpc), ich: ich)
-        // Inzwischen abgemeldet: Die Termine kaemen sonst zurueck ins Widget.
-        guard runde == sitzung.kontoRunde else { return }
+        begonnen += 1
+        let meins = begonnen
+        let beleg = sitzung.beleg()
+        let neu = await Self.lade(Startdaten(sitzung.rpc), bekannt: sitzung.ich) { [sitzung] in
+            // Beim ersten Mal fragt die Weiche gerade selbst.
+            art == .erstes ? await sitzung.ichVomStart() : await sitzung.ladeIch()
+        }
+        // Inzwischen abgemeldet: Die Termine kaemen sonst zurueck ins Widget. Abgebrochen (anderer Tab): Das ist kein Ausfall.
+        guard runde == sitzung.kontoRunde, !Task.isCancelled, meins > fertig else { return }
+        fertig = meins
+        let vorher = gezeigt
         jetzt = Date()
-        withAnimation(ruhig || art != .nachladen ? nil : .easeOut(duration: 0.18)) { inhalt = neu }
+        withAnimation(ruhig || art != .nachladen ? nil : .easeOut(duration: 0.18)) { inhalt = neu.ueber(vorher) }
         // Die Widgets zeigen dasselbe (TCMWidgets/Gemeinsam).
         WidgetBruecke.ablegen(neu, umgebung: sitzung.umgebung)
-        laedt = false
+        sitzung.standMerken(neu, beleg)
         aktualisiert = false
     }
 
-    nonisolated static func lade(_ d: Startdaten, ich: Ich?) async -> HomeInhalt {
-        if let ich, !ich.mitglied { return .ohneMitgliedschaft(name: ich.name) }
+    /// Fragt alles zugleich. Ob man Mitglied ist, sagt zuerst `bekannt`; antwortet ich() anders, gilt das.
+    nonisolated static func lade(_ d: Startdaten, bekannt: Ich?, ich fragen: @escaping @Sendable () async -> Ich?) async -> HomeInhalt {
+        let vermutet = bekannt?.mitglied ?? true
+        let (ich, vorab) = await gleichzeitig(fragen, { vermutet ? await teile(d) : nil })
+        let name = (ich ?? bekannt)?.name
+        if ich?.mitglied ?? vermutet {
+            var inhalt = if let vorab { vorab } else { await teile(d) }
+            (inhalt.name, inhalt.ich) = (name, ich)
+            return inhalt
+        }
+        guard ich == nil else { return .ohneMitgliedschaft(name: name, ich: ich) }
+        // Mehr fragt Home hier nicht: Die leeren Listen saehen sonst aus wie frisch geladen.
+        let text = DbFehler.verbindungsfehlerText
+        return HomeInhalt(
+            name: name, termine: .fehler(text, ohneAntwort: true), frei: .fehler(""), offen: .fehler(text, ohneAntwort: true),
+            events: .fehler(text, ohneAntwort: true), mitglied: false
+        )
+    }
+
+    /// Was nur Mitglieder fragen duerfen.
+    private nonisolated static func teile(_ d: Startdaten) async -> HomeInhalt {
+        func frage<T: Sendable>(_ laden: @escaping @Sendable () async throws -> T) -> @Sendable () async -> Abschnitt<T> {
+            { await Abschnitt.von { try await laengstens(Rpc.frist, laden) } }
+        }
         let heute = Zeit.berlinDay(Date())
         let (meine, p, t, e, a, offen, events) = await gleichzeitig(
-            { await Abschnitt.von { try await d.meineBuchungen() } },
-            { await Abschnitt.von { try await d.plaetze() } },
-            { await Abschnitt.von { try await d.tagesplan(heute) } },
-            { await Abschnitt.von { try await d.buchungsregeln() } },
-            { await Abschnitt.von { try await d.buchungsarten() } },
-            { await Abschnitt.von { try await d.offeneSpiele() } },
-            { await Abschnitt.von { try await d.veranstaltungen() } }
+            frage { try await d.meineBuchungen() },
+            frage { try await d.plaetze() },
+            frage { try await d.tagesplan(heute) },
+            frage { try await d.buchungsregeln() },
+            frage { try await d.buchungsarten() },
+            frage { try await d.offeneSpiele() },
+            frage { try await d.veranstaltungen() }
         )
         // "Jetzt frei" braucht vier Quellen; fehlt eine, fehlt der Abschnitt.
         let frei: Abschnitt<FreiDaten>
         if let p = p.wert, let t = t.wert, case let .wert(e) = e, let a = a.wert {
             frei = .wert(FreiDaten(heute: heute, plaetze: p, belegung: t, einstellungen: e, dauer: a.first?.dauerMinuten ?? 60))
         } else {
-            frei = .fehler(p.fehler ?? t.fehler ?? e.fehler ?? a.fehler ?? "Konnte nicht geladen werden.")
+            // Der erste Ausfall; die Werte daneben braucht er nicht.
+            frei = [p.map { _ in }, t.map { _ in }, e.map { _ in }, a.map { _ in }].first { $0.fehler != nil }?.alsFehler()
+                ?? .fehler("Konnte nicht geladen werden.")
         }
 
         return HomeInhalt(
-            name: ich?.name,
+            name: nil,
             termine: meine,
             frei: frei,
             offen: offen,
@@ -196,6 +239,21 @@ private struct HomeLaedt: View {
     }
 }
 
+/// Der Rest der Startseite steht schon, nur dieser Abschnitt wartet noch.
+private struct LaedtFlaeche: View {
+    let hoehe: CGFloat
+    let radius: CGFloat
+
+    var body: some View {
+        // Der Text laesst sie mit der Schriftgroesse wachsen wie das, was hier gleich steht.
+        Text(" ").font(.subheadline)
+            .frame(maxWidth: .infinity, minHeight: hoehe)
+            .background(Farbe.chip, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .accessibilityElement()
+            .accessibilityLabel("Wird geladen")
+    }
+}
+
 /// Runder Avatar mit Initialen; der eigene mit gelbem Ring ("deins").
 private struct KleinerAvatar: View {
     let initialen: String
@@ -233,6 +291,8 @@ private struct AlsNaechstes: View {
             ) { zuPlaetze(.spiele(offeneZuerst: false)) }
             if let f = termine.fehler {
                 FehlerZeile(text: f, erneut: erneut)
+            } else if termine == .laedt {
+                LaedtFlaeche(hoehe: 150, radius: 24)
             } else if let t = kommende.first {
                 karte(t, jetzt: jetzt)
                 if let weitere = HomeLogik.weitereTermine(kommende.count - 1) {
@@ -442,8 +502,11 @@ private struct JetztFrei: View {
             ) { zuPlaetze(.belegung) }
             if let f = frei.fehler {
                 FehlerZeile(text: f, erneut: erneut)
+            } else if case .laedt = frei {
+                LaedtFlaeche(hoehe: 44, radius: 22)
             } else if karten.isEmpty {
-                GrauFlaeche { Text("Gerade ist kein Platz frei.").font(.subheadline).foregroundStyle(Farbe.ink2) }
+                // So hoch wie die Kapseln: Darunter springt nichts, wenn die Antwort kommt.
+                GrauFlaeche { Text("Gerade ist kein Platz frei.").font(.subheadline).foregroundStyle(Farbe.ink2).padding(.vertical, -3) }
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 10) {
@@ -493,6 +556,8 @@ private struct OffeneSpiele: View {
             }
             if let f = offen.fehler {
                 FehlerZeile(text: f, erneut: erneut)
+            } else if offen == .laedt {
+                LaedtFlaeche(hoehe: 56, radius: 12)
             } else if liste.isEmpty {
                 GrauFlaeche { Text("Gerade sucht niemand Mitspieler.").font(.subheadline).foregroundStyle(Farbe.ink2) }
             }

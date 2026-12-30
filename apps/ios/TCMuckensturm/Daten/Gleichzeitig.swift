@@ -13,6 +13,8 @@
  * abgebrochen, werden es alle, wie bei `async let`.
  */
 
+import Foundation
+
 /// Startet alle Aufrufe sofort und liefert ihre Ergebnisse in derselben Reihenfolge.
 func gleichzeitig<each T: Sendable>(
     _ arbeit: repeat @escaping @Sendable () async -> each T
@@ -23,4 +25,31 @@ func gleichzeitig<each T: Sendable>(
     } onCancel: {
         for aufgabe in repeat each aufgaben { aufgabe.cancel() }
     }
+}
+
+/**
+ * Wie `mitFrist`, kehrt aber auch zurueck, wenn sich die Arbeit nicht abbrechen laesst: supabase-swift erneuert die Sitzung
+ * in einer eigenen Aufgabe, und wer darauf wartet, haengt bei haengendem Netz Minuten daran. Nur fuer Aufrufe, bei denen
+ * es nicht schadet, wenn sie danach noch ankommen.
+ */
+func laengstens<T: Sendable>(_ frist: Duration, _ arbeit: @escaping @Sendable () async throws -> T) async throws -> T {
+    let (antwort, ende) = AsyncThrowingStream<T, any Error>.makeStream()
+    let aufgabe = Task {
+        do {
+            ende.yield(try await arbeit())
+            ende.finish()
+        } catch {
+            ende.finish(throwing: error)
+        }
+    }
+    let uhr = Task {
+        try await Task.sleep(for: frist)
+        ende.finish(throwing: URLError(.timedOut))
+    }
+    defer {
+        aufgabe.cancel()
+        uhr.cancel()
+    }
+    for try await wert in antwort { return wert }
+    throw URLError(.cancelled)
 }

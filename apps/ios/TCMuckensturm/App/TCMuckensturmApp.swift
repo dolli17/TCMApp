@@ -19,7 +19,7 @@ struct TCMuckensturmApp: App {
         // Beim Ziehen zum Aktualisieren dreht sich ein Tennisball (tennisAktualisieren) statt des Kreisels.
         UIRefreshControl.appearance().tintColor = .clear
         do {
-            _sitzung = State(initialValue: Sitzung(umgebung: try Umgebung.ausBundle()))
+            _sitzung = State(initialValue: Sitzung(umgebung: try Umgebung.ausBundle(), standAblage: StandAblage()))
             konfigurationsFehler = nil
         } catch {
             _sitzung = State(initialValue: nil)
@@ -46,7 +46,8 @@ struct TCMuckensturmApp: App {
             } else if let sitzung {
                 StartAnsicht()
                     .environment(sitzung)
-                    .task { sitzung.starten() }
+                    // Nicht erst in `task`: So steht der letzte Stand schon im ersten Bild.
+                    .onAppear { sitzung.starten() }
                     // Universal Links und das eigene Schema (Passwortlink), sonst ein Widget (WidgetLink)
                     .onOpenURL { Self.oeffnen($0, sitzung: sitzung) }
                     #if DEBUG
@@ -95,7 +96,11 @@ struct StartAnsicht: View {
             }
         }
         // Die Anmeldung gleitet im Takt der Abmeldeblende ein.
-        .animation(ruhig ? nil : .smooth(duration: sitzung.ziel == .anmelden ? 0.55 : 0.2), value: sitzung.ziel)
+        // Der letzte Stand steht ohne Uebergang da.
+        .animation(
+            ruhig || (sitzung.vorlaeufig && sitzung.ziel == .tabs) ? nil : .smooth(duration: sitzung.ziel == .anmelden ? 0.55 : 0.2),
+            value: sitzung.ziel
+        )
         // Beim Abmelden: Weiss ueber allem, bis die Anmeldung kommt.
         .overlay {
             if sitzung.abmeldenBlende {

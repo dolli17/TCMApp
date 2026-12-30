@@ -221,8 +221,8 @@ final class Attrappe: @unchecked Sendable {
     ])
 
     @MainActor
-    func sitzung(_ anmeldung: Anmeldung = .gueltig) -> Sitzung {
-        Sitzung(umgebung: Self.umgebung, client: client(anmeldung), ablage: speicher)
+    func sitzung(_ anmeldung: Anmeldung = .gueltig, standAblage: StandAblage? = nil, startFrist: Duration = Sitzung.startFrist) -> Sitzung {
+        Sitzung(umgebung: Self.umgebung, client: client(anmeldung), ablage: speicher, standAblage: standAblage, startFrist: startFrist)
     }
 
     // MARK: - Verzeichnis
