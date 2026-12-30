@@ -381,6 +381,13 @@ final class TabsKontowechselTests: BildschirmTestfall {
 
     // MARK: - Beim selben Konto
 
+    /// Auf langsamen Rechnern haelt SwiftUI ausgeblendete Tabs fest, statt sie abzubauen: Im Baum stehen sie dann noch.
+    private var tabsZuSehen: Bool {
+        func suche(_ c: UIViewController?) -> UITabBarController? { (c as? UITabBarController) ?? c?.children.lazy.compactMap(suche).first }
+        guard let tabs = suche(buehne.fenster.rootViewController)?.viewIfLoaded, tabs.window != nil else { return false }
+        return sequence(first: tabs, next: \.superview).allSatisfy { !$0.isHidden && $0.alpha > 0 }
+    }
+
     /// Tab gewechselt und die Rueckfrage zu einem Link wieder geschlossen: Beide Getraenke gehen hinaus, jedes einmal.
     func testEintragenLaeuftWeiter() async {
         await zweiGetraenke()
@@ -389,7 +396,7 @@ final class TabsKontowechselTests: BildschirmTestfall {
         await erreicht("Start") { self.buehne.enthaelt("Hallo, Noah") }
         s.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=abc123&type=invite")!)
         guard case .rueckfrage = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
-        await erreicht("Rueckfrage liegt darueber") { !self.buehne.enthaelt("Hallo, Noah") }
+        await erreicht("Rueckfrage liegt darueber") { self.buehne.enthaelt(PasswortTexte.setzenTitel) && !self.tabsZuSehen }
         s.passwortSchliessen()
         antwort.leave()
         await erreicht("Beide sind eingetragen") { self.aufrufe(Self.noah, "entnahme_buchen") == 2 }
