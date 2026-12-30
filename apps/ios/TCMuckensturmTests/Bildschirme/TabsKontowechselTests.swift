@@ -289,8 +289,7 @@ final class TabsKontowechselTests: BildschirmTestfall {
         await titel("Bambini")
         a.setze("serie_vorschau") { _ in .json(Beispiel.veraendert("serie_vorschau") { $0.map { $0.merging(["belegung_id": NSNull()]) { $1 } } }) }
         XCTAssertTrue(buehne.tippe("Vorschau"))
-        await erreicht("Anlegen") { self.buehne.enthaelt("nichts im Weg") }
-        await buehne.atme(0.6)
+        await erreicht("Anlegen") { self.buehne.knoten().contains { $0.label == "Anlegen" && !$0.merkmale.contains(.notEnabled) } }
         await bleibtBeiNoah("serie_anlegen", await tippe("Anlegen", haelt: "serie_anlegen", Self.gesperrt))
     }
 

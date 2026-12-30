@@ -212,26 +212,38 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         XCTAssertFalse(verdraengen(Self.sperren).contains(true))
     }
 
-    /// Beim ersten Versuch kam vielleicht schon eine Sperrung auf Platz 4 dazu. Ohne ihn naehme die Datenbank sie nicht wieder weg.
-    func testEinPlatzWenigerNachOhneAntwort() async {
+    /// Beim ersten Versuch kam vielleicht schon eine Sperrung auf Platz 4 dazu. Bei anderen Plaetzen oder zu einer anderen Zeit
+    /// naehme die Datenbank sie nicht wieder weg und saehe sie auch nicht im Weg.
+    func testAndereAenderungNachOhneAntwort() async throws {
+        let (m, v) = (PlaetzeModell(a.sitzung(), zustand), Vorgang())
+        a.setze("tagesplan", Self.plan())
+        a.setze("ich", json: Beispiel.text("ich-admin")!)
+        m.datum = Self.morgen
+        await m.laden()
+        let sperre = try XCTUnwrap(m.belegung.first { $0.titel == "Linien erneuern" })
+        let (drei, vier) = (m.plaetze[2].id, m.plaetze[3].id)
+        func aendere(_ plaetze: [String], von: Int) async {
+            v.vergiss()
+            m.sperreAendern(
+                v, sperre.belegungId, platzIds: plaetze, tag: Self.morgen, von: von, bis: von + 60, typ: "platzpflege", grund: "",
+                verdraengen: false
+            ) { _ in true }
+            await erreicht("fertig") { !v.gesperrt && !m.laeuft }
+        }
+        m.oeffne(sperre)
         a.setze("sperrung_aendern", Self.ohneNetz)
-        await oeffne(Self.aendern)
-        XCTAssertTrue(buehne.tippe("Platz 4"))
-        await sende("Änderungen speichern", "sperrung_aendern")
-        await sieht(Self.aendern.offen)
-        await gelesen("Änderungen speichern")
-        for platz in ["Platz 4", "Platz 5"] { XCTAssertTrue(buehne.tippe(platz)) }
-        await erreicht("Grund weg") { !self.buehne.enthaelt(Self.aendern.offen) }
-        XCTAssertTrue(buehne.tippe("Änderungen speichern"))
-        await sieht(Self.aendern.offen)
-        await gelesen("Änderungen speichern")
-        XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 1)
-        // Mit ihm ist es dieselbe Sperrung und eine mehr.
-        XCTAssertTrue(buehne.tippe("Platz 4"))
-        a.setze("sperrung_aendern", Self.gesperrt())
-        await sende("Änderungen speichern", "sperrung_aendern")
-        await blattZu()
-        XCTAssertEqual(haptik, [.error, .error, .success])
+        await aendere([drei, vier], von: 600)
+        for (plaetze, von) in [([drei], 600), ([drei, Self.platz5], 600), ([drei, vier], 780)] {
+            await aendere(plaetze, von: von)
+            XCTAssertEqual(v.fehler?.text, Self.aendern.offen)
+            XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 1, "\(plaetze.count) Plätze, \(von)")
+        }
+        // Dieselbe noch einmal ist harmlos, und wer das Blatt neu oeffnet, hat nachgesehen.
+        await aendere([vier, drei], von: 600)
+        XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 2)
+        m.oeffne(sperre)
+        await aendere([drei], von: 780)
+        XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 3)
     }
 
     // MARK: - Nein

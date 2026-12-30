@@ -117,9 +117,9 @@ final class PlaetzeModell {
     @ObservationIgnored private var nachladenWartet = false
     /// Was ohne Antwort blieb, je Inhalt, und woran man sie im Plan erkennt.
     @ObservationIgnored private var unbeantwortet: [[AnyHashable]: ([TagesBelegung]) -> Bool] = [:]
-    /// Seit das Blatt offen ist, ging eine Sperrung fuer mehrere Plaetze ohne Antwort hinaus. Vielleicht gibt es dort schon je eine
-    /// eigene: Ein zweiter Versuch ohne einen davon liesse sie stehen.
-    @ObservationIgnored private var vielleichtGesperrt: Set<String> = []
+    /// Eine Sperrung auf mehreren Plaetzen, geaendert ohne Antwort: Plaetze und Zeit. Vielleicht gibt es dort schon je eine eigene,
+    /// und eine andere Aenderung liesse sie stehen. Gilt, bis das Blatt neu aufgeht.
+    @ObservationIgnored private var offeneSperrung: [AnyHashable]?
 
     init(_ sitzung: Sitzung, _ zustand: PlaetzeZustand = PlaetzeZustand()) {
         (self.sitzung, self.zustand) = (sitzung, zustand)
@@ -311,7 +311,7 @@ final class PlaetzeModell {
 
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.platzId) else { return }
-        vielleichtGesperrt = []
+        offeneSperrung = nil
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
     }
 
@@ -589,14 +589,15 @@ final class PlaetzeModell {
         _ v: Vorgang, _ id: String, platzIds: [String], tag: String, von: Int, bis: Int, typ: String, grund: String, verdraengen: Bool,
         frage: @escaping (Int) -> Bool
     ) {
+        let was: [AnyHashable] = [Set(platzIds), von, bis]
         sende(v, ziel: .buchung(id), "Die Änderung ist vielleicht schon gespeichert.", imKopf: true, frage: frage) { [self] in
-            guard vielleichtGesperrt.isSubset(of: platzIds) else { return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true) }
+            guard offeneSperrung ?? was == was else { return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true) }
             let r = await daten.aendereSperre(
                 bookingId: id, platzIds: platzIds, von: Zeit.berlinTime(day: tag, minutes: von),
                 bis: Zeit.berlinTime(day: tag, minutes: bis), typCode: typ, grund: grund, verdraengen: verdraengen
             )
             if r.ok { platzIds.forEach { raeumeAuswahl($0, tag: tag, von: von, dauer: bis - von) } }
-            if r.ohneAntwort, platzIds.count > 1 { vielleichtGesperrt.formUnion(platzIds) }
+            if r.ohneAntwort, platzIds.count > 1 { offeneSperrung = was }
             return r
         }
     }

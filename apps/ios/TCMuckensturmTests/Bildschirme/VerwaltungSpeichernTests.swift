@@ -338,14 +338,27 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         await bisZumGrund()
         await waehleEnde(alt)
         await gelesen("Änderung speichern")
-        a.setze("serien_uebersicht", Self.serien(ende: fremd))
+        // Das Nachsehen klappt, das Neuladen danach dauert.
+        let laedt = DispatchGroup()
+        laedt.enter()
+        a.setze("serien_uebersicht") { [a] _ in
+            a.setze("serien_uebersicht") { _ in
+                laedt.wait()
+                return Self.serien(ende: fremd)
+            }
+            return Self.serien(ende: fremd)
+        }
         XCTAssertTrue(buehne.tippe("Änderung speichern"))
         await bisZumGrund()
         await sieht(inzwischen)
         XCTAssertEqual(enden, [neu])
-        // "Bitte öffne sie noch einmal": Dort steht dann das neue.
+        // "Bitte öffne sie noch einmal": Das geht erst, wenn dort das neue steht.
         XCTAssertTrue(buehne.tippe("Schließen"))
         await blattZu()
+        func offen() -> Bool { buehne.knoten().contains { $0.label.contains("Jugendtraining, ") && !$0.merkmale.contains(.notEnabled) } }
+        XCTAssertFalse(offen(), "\(buehne.texte())")
+        laedt.leave()
+        await erreicht("neuer Stand") { offen() }
         XCTAssertTrue(buehne.tippe("Jugendtraining", genau: false))
         await sieht(VerwaltungLogik.isoZuDeutsch(fremd))
         buehne.raeumeAb()

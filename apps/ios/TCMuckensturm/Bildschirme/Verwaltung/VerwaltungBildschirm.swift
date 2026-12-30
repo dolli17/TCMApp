@@ -79,7 +79,7 @@ final class VerwaltungModell {
     var meinName: MeinName?
     /// Ein Blatt sendet, vielleicht auch nach dem Schliessen noch: eins nach dem anderen.
     private(set) var laeuft = false
-    /// Seit `stand` hat sich etwas geaendert, vielleicht auch nur ohne Antwort. Eine Serie, die man damit oeffnete, schriebe den alten zurueck.
+    /// Seit `stand` hat sich vielleicht etwas geaendert. Eine Serie, die man damit oeffnete, schriebe den alten zurueck.
     private(set) var veraltet = false
     /// Nur das juengste Laden zaehlt: Bei einer Aktion ist vielleicht noch ein aelteres unterwegs.
     @ObservationIgnored private var ladeNummer = 0
@@ -130,7 +130,8 @@ final class VerwaltungModell {
                 }
                 r = PlatzErgebnis(ok: false, meldung: PlaetzeLogik.imWegNein(n))
             }
-            if r.ok || r.ohneAntwort { veraltet = true }
+            // Auch nach einem Nein: Vielleicht kam es, weil die Liste einen alten Stand zeigt.
+            veraltet = true
             if r.ok {
                 v.gelungen(lauf) { [self] haken in
                     if haken.schliesst, blatt == offen { blatt = nil }
@@ -138,17 +139,18 @@ final class VerwaltungModell {
                 }
             } else {
                 func text(imBlatt: Bool) -> String { r.ohneAntwort ? Fehlschlag.ohneAntwort(vielleicht, imBlatt: imBlatt) : r.meldung }
-                // Wer weggerollt hat, saehe ihn am Knopf nicht.
-                let grund = Fehlschlag(text: text(imBlatt: true), feld: v.knopfImBild ? nil : Fehlschlag.unten, ohneAntwort: r.ohneAntwort)
+                let grund = Fehlschlag(text: text(imBlatt: true), feld: ort(v), ohneAntwort: r.ohneAntwort)
                 if !v.gescheitert(lauf, grund, dahinter: true) {
                     ErgebnisHaptik.senden(.error)
                     melde(PlatzErgebnis(ok: false, meldung: text(imBlatt: false)))
                 }
             }
-            // Auch nach einem Nein: Vielleicht zeigt die Liste noch einen alten Stand.
             await laden()
         }
     }
+
+    /// Wer weggerollt hat, saehe den Grund am Knopf nicht.
+    private func ort(_ v: Vorgang) -> String? { v.knopfImBild ? nil : Fehlschlag.unten }
 
     private func melde(_ e: PlatzErgebnis) {
         meldung = e
@@ -163,7 +165,7 @@ final class VerwaltungModell {
             if Task.isCancelled { return }
             switch r {
             case let .success(termine): if v.umbenannt(lauf) { da(termine) }
-            case let .failure(m): v.gescheitert(lauf, Fehlschlag(text: m.text, wiederholbar: m.ohneAntwort, ohneAntwort: m.ohneAntwort))
+            case let .failure(m): v.gescheitert(lauf, Fehlschlag(text: m.text, feld: ort(v), wiederholbar: m.ohneAntwort, ohneAntwort: m.ohneAntwort))
             }
         }
     }
