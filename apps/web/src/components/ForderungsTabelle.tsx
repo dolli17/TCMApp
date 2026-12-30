@@ -85,9 +85,10 @@ export function ForderungsTabelle({
     () => [...new Set([String(jahr), ...forderungen.map(jahrVon)])].sort().reverse(),
     [forderungen, jahr],
   );
-  // Das Suchfeld wartet nicht auf die Liste. Mit einer Auswahl doch: Sonst ließe sich kurz noch bezahlen, was die Suche schon ausschließt.
+  // Das Suchfeld wartet nicht auf die Liste. Mit einer Auswahl doch: Sonst ließe sich kurz noch bezahlen, was die Suche schon
+  // ausschließt. Ebenso mit offenem Detail: Beim Schließen ginge der Fokus sonst an eine Zeile, die gleich wegfällt.
   const spaeter = useDeferredValue(suche);
-  const gesucht = markiert.size > 0 ? suche : spaeter;
+  const gesucht = markiert.size > 0 || gewaehlt ? suche : spaeter;
   const sortiert = useMemo(
     () => [...forderungen].sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab)),
     [forderungen],
