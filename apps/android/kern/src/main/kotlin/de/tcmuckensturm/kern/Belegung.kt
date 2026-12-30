@@ -42,9 +42,7 @@ object Belegung {
         leadDays: Int? = null,
         now: Instant = Instant.now(),
     ): Boolean {
-        val beginn = Zeit.berlinTime(day, minute)
-        if (beginn < now) return false
-        if (leadDays != null && beginn > latestStart(leadDays, now)) return false
+        if (!zeitBuchbar(Zeit.berlinTime(day, minute), leadDays, now)) return false
         if (minute + durationMinutes > closingMinutes) return false
         return occupied.none { b ->
             b.platzId == courtId &&
@@ -52,6 +50,10 @@ object Belegung {
                 Zeit.minutesOf(b.ende) > minute
         }
     }
+
+    /** Nicht vorbei und nicht hinter dem Vorlauf? */
+    internal fun zeitBuchbar(beginn: Instant, leadDays: Int?, now: Instant): Boolean =
+        beginn >= now && (leadDays == null || beginn <= latestStart(leadDays, now))
 
     /** Die naechste Startzeit im Raster ab jetzt - vor der Oeffnung die Oeffnung. */
     fun nextSlotMinute(openingMinutes: Int, slotMinutes: Int, now: Instant = Instant.now()): Int {

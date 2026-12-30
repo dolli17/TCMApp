@@ -64,6 +64,7 @@ object Zeit {
      * null, wenn der Text kein Zeitpunkt ist.
      */
     fun datum(text: String): Instant? {
+        datumPostgrest(text)?.let { return it }
         val t = text.trim().replace(' ', 'T')
         return runCatching {
             if (t.length == 10) {
@@ -78,6 +79,27 @@ object Zeit {
                 }
                 ortszeit.toInstant(versatz)
             }
+        }.getOrNull()
+    }
+
+    /**
+     * Die Schreibweise von PostgREST, "2026-07-15T16:30:00+00:00", ohne den langsamen DateTimeFormatter: Ein Tagesplan
+     * liest Hunderte davon. null bei allem anderen, auch bei Unsinn wie dem 30. Februar; dann entscheidet `lesen`.
+     */
+    private fun datumPostgrest(t: String): Instant? {
+        if (t.length != 25 || t[4] != '-' || t[7] != '-' || t[10] != 'T' || t[13] != ':' || t[16] != ':' || !t.endsWith("+00:00")) {
+            return null
+        }
+        fun zahl(von: Int, bis: Int): Int {
+            var wert = 0
+            for (i in von until bis) {
+                require(t[i] in '0'..'9')
+                wert = wert * 10 + (t[i] - '0')
+            }
+            return wert
+        }
+        return runCatching {
+            LocalDateTime.of(zahl(0, 4), zahl(5, 7), zahl(8, 10), zahl(11, 13), zahl(14, 16), zahl(17, 19)).toInstant(ZoneOffset.UTC)
         }.getOrNull()
     }
 
@@ -115,9 +137,13 @@ object Zeit {
      * Europe/Berlin. Wie in booking.ts wird der Versatz zweimal bestimmt;
      * in der doppelten Stunde gewinnt die erste.
      */
-    fun berlinTime(day: String, minutes: Int): Instant {
-        val mitternacht = runCatching { LocalDate.parse(day) }.getOrDefault(LocalDate.EPOCH)
-            .atStartOfDay(ZoneOffset.UTC).toInstant()
+    fun berlinTime(day: String, minutes: Int): Instant = berlinTime(utcMitternacht(day), minutes)
+
+    /** Der Tag fuer berlinTime, einmal gelesen fuer viele Minuten. */
+    internal fun utcMitternacht(day: String): Instant =
+        runCatching { LocalDate.parse(day) }.getOrDefault(LocalDate.EPOCH).atStartOfDay(ZoneOffset.UTC).toInstant()
+
+    internal fun berlinTime(mitternacht: Instant, minutes: Int): Instant {
         val naiv = mitternacht.plusSeconds(minutes * 60L)
         val ersterVersuch = naiv.minusSeconds(berlinOffsetMinutes(naiv) * 60)
         return naiv.minusSeconds(berlinOffsetMinutes(ersterVersuch) * 60)

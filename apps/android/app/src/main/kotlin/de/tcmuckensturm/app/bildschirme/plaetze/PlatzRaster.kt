@@ -46,7 +46,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.bildschirme.schluckeTipps
 import androidx.compose.ui.Alignment
@@ -254,10 +257,10 @@ private fun Tag(m: PlaetzeModell, jetzt: Instant, jetztMin: Int?, spalte: Dp, ho
 private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite: Dp) {
     val f = TcmTheme.farben
     val oeffnung = m.oeffnung
-    val luecken = Platzplan.freeGaps(
-        m.datum, platz.id, oeffnung, m.schluss, m.raster, m.dauer, m.belegung, m.vorlauf, jetzt,
-    )
-    val hier = m.belegung.filter { it.platzId == platz.id }
+    val hier = remember(m.belegung, platz.id) { m.belegung.filter { it.platzId == platz.id } }
+    val luecken = remember(m.datum, platz.id, oeffnung, m.schluss, m.raster, m.dauer, hier, m.vorlauf, jetzt) {
+        Platzplan.freeGaps(m.datum, platz.id, oeffnung, m.schluss, m.raster, m.dauer, hier, m.vorlauf, jetzt)
+    }
     val innen = breite - RasterMass.rand * 2
     val zelle = f.surf
     val linie = f.line2.mal(0.7f)
@@ -314,33 +317,40 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
                 ) { m.oeffne(b) }
             }
         }
-        val auswahl = updateTransition(m.auswahl?.takeIf { it.platzId == platz.id }, label = "Platzwahl")
-        val a = auswahl.targetState
-        if (a != null) {
-            val deckung = auswahl.animateFloat(transitionSpec = { tween(if (still) 0 else 180) }, label = "Auswahl") {
-                if (it == a) 1f else 0f
-            }
-            // Ausgewaehlt ist hellblau mit blauer Linie - Gelb bleibt dem eigenen Spiel.
-            val ecke = RoundedCornerShape(RasterMass.ecke)
-            Box(
-                Modifier
-                    .offset(x = RasterMass.rand, y = RasterMass.px(a.minute - oeffnung) + RasterMass.rand)
-                    .size(innen, RasterMass.px(m.dauer) - RasterMass.rand * 2)
-                    .graphicsLayer { alpha = deckung.value }
-                    .background(f.blueSoft, ecke)
-                    .border(2.dp, f.blue, ecke)
-                    .clearAndSetSemantics {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    Zeit.minutesToTime(a.minute),
-                    style = TcmSchrift.display(Schrift.gewichtFett, with(LocalDensity.current) { 10.5.dp.toSp() })
-                        .copy(fontFeatureSettings = "tnum"),
-                    color = f.blueInk,
-                    maxLines = 1,
-                )
-            }
-        }
+        AuswahlFlaeche(m, platz.id, innen)
+    }
+}
+
+/** Die ausgewaehlte Zeit. Nur sie liest `m.auswahl`, und nur auf ihrem Platz: Ein Tipp rechnet sonst alle Spalten neu. */
+@Composable
+private fun AuswahlFlaeche(m: PlaetzeModell, platzId: String, breite: Dp) {
+    val f = TcmTheme.farben
+    val still = ruhig()
+    val hier by remember(m, platzId) { derivedStateOf { m.auswahl?.takeIf { it.platzId == platzId } } }
+    val auswahl = updateTransition(hier, label = "Platzwahl")
+    val a = auswahl.targetState ?: return
+    val deckung = auswahl.animateFloat(transitionSpec = { tween(if (still) 0 else 180) }, label = "Auswahl") {
+        if (it == a) 1f else 0f
+    }
+    // Ausgewaehlt ist hellblau mit blauer Linie - Gelb bleibt dem eigenen Spiel.
+    val ecke = RoundedCornerShape(RasterMass.ecke)
+    Box(
+        Modifier
+            .offset(x = RasterMass.rand, y = RasterMass.px(a.minute - m.oeffnung) + RasterMass.rand)
+            .size(breite, RasterMass.px(m.dauer) - RasterMass.rand * 2)
+            .graphicsLayer { alpha = deckung.value }
+            .background(f.blueSoft, ecke)
+            .border(2.dp, f.blue, ecke)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            Zeit.minutesToTime(a.minute),
+            style = TcmSchrift.display(Schrift.gewichtFett, with(LocalDensity.current) { 10.5.dp.toSp() })
+                .copy(fontFeatureSettings = "tnum"),
+            color = f.blueInk,
+            maxLines = 1,
+        )
     }
 }
 

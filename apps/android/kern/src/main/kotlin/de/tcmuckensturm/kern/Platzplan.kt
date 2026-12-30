@@ -254,10 +254,17 @@ object Platzplan {
         leadDays: Int? = null,
         now: Instant = Instant.now(),
     ): List<FreeGap> {
+        // Beginn und Ende stehen als Text in der Belegung: einmal lesen, nicht je Startzeit. Vorbei liest gar nicht.
+        val belegt by lazy(LazyThreadSafetyMode.NONE) {
+            occupied.filter { it.platzId == courtId }.map { Spanne(Zeit.minutesOf(it.beginn), Zeit.minutesOf(it.ende)) }
+        }
+        val tag = Zeit.utcMitternacht(day)
         val out = mutableListOf<FreeGap>()
         var m = openingMinutes
         while (m + durationMinutes <= closingMinutes) {
-            val frei = Belegung.canStartAt(day, courtId, m, durationMinutes, closingMinutes, occupied, leadDays, now)
+            // Dieselbe Regel wie canStartAt
+            val frei = Belegung.zeitBuchbar(Zeit.berlinTime(tag, m), leadDays, now) &&
+                belegt.none { it.von < m + durationMinutes && it.bis > m }
             if (frei) {
                 val letzte = out.lastOrNull()
                 if (letzte != null && m <= letzte.until - durationMinutes + slotMinutes) {
@@ -273,13 +280,13 @@ object Platzplan {
         // ueber den Vorlauf hinaus: dahinter laesst sich nichts antippen.
         val grenze = leadDays?.let { Belegung.latestStart(it, now) }
         return out.map { l ->
-            if (grenze != null && Zeit.berlinTime(day, l.until - durationMinutes + slotMinutes) > grenze) return@map l
-            val naechste = occupied
-                .filter { it.platzId == courtId && Zeit.minutesOf(it.beginn) >= l.until }
-                .map { Zeit.minutesOf(it.beginn) }
-            l.copy(until = (naechste + closingMinutes).min())
+            if (grenze != null && Zeit.berlinTime(tag, l.until - durationMinutes + slotMinutes) > grenze) return@map l
+            l.copy(until = minOf(closingMinutes, belegt.filter { it.von >= l.until }.minOfOrNull { it.von } ?: closingMinutes))
         }
     }
+
+    /** Beginn und Ende einer Belegung in Minuten des Tages. */
+    private class Spanne(val von: Int, val bis: Int)
 
     /** Die Startzeit fuer eine angetippte Minute: aufs Raster abgerundet, mit Platz fuer die volle Dauer. */
     fun startInGap(gap: FreeGap, minute: Int, slotMinutes: Int, durationMinutes: Int): Int {
