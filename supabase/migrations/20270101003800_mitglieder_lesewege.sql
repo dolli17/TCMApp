@@ -76,9 +76,11 @@ grant execute on function public.anmeldungen_stand(uuid[]) to authenticated;
  * forderungen_summen der Aufrufer (istOffeneForderung im Kern).
  * Den Stand rechnet private.forderung_stand. Fast alle Forderungen sind
  * längst bezahlt; für sie wird er gar nicht erst gefragt.
+ * jsonb wie forderungen_uebersicht: Tabellen kürzt die API ohne Fehler auf
+ * 1000 Zeilen, und dann fehlten Beträge.
  */
 create function public.forderungen_summen_je_person()
-returns table (person_id uuid, stand text, summe_cent bigint)
+returns jsonb
 language plpgsql
 stable
 security definer
@@ -87,19 +89,22 @@ as $$
 begin
   perform private.pruefe_volle_rechte();
 
-  return query
-    select x.person_id, x.stand, sum(x.betrag_cent)::bigint
+  return (
+    select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb)
     from (
-      select f.person_id, f.betrag_cent, private.forderung_stand(f.id) as stand
-      from public.forderungen f
-      left join (
-        select z.forderung_id, sum(z.betrag_cent) as gezahlt
-        from public.zahlungen z
-        group by z.forderung_id) g on g.forderung_id = f.id
-      where f.storniert_am is null
-        and coalesce(g.gezahlt, 0) <> f.betrag_cent
-    ) x
-    group by x.person_id, x.stand;
+      select x.person_id, x.stand, sum(x.betrag_cent)::bigint as summe_cent
+      from (
+        select f.person_id, f.betrag_cent, private.forderung_stand(f.id) as stand
+        from public.forderungen f
+        left join (
+          select z.forderung_id, sum(z.betrag_cent) as gezahlt
+          from public.zahlungen z
+          group by z.forderung_id) g on g.forderung_id = f.id
+        where f.storniert_am is null
+          and coalesce(g.gezahlt, 0) <> f.betrag_cent
+      ) x
+      group by x.person_id, x.stand
+    ) s);
 end;
 $$;
 

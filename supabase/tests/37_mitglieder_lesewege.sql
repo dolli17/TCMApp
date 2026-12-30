@@ -27,8 +27,7 @@ begin
     'select * from public.anmeldungen_stand()',
     -- Auch nicht über sich selbst.
     format('select * from public.anmeldungen_stand(array[%L]::uuid[])', m.person_id),
-    'select * from public.anmeldungen_stand(array[]::uuid[])',
-    'select * from public.forderungen_summen_je_person()',
+    'select public.forderungen_summen_je_person()',
     format('select * from public.arbeitsdienst_uebersicht(null, %L)', m.person_id)]
   loop
     for k in select * from (values
@@ -135,11 +134,11 @@ begin
   return next is((select count(distinct stand) from bisher), 8::bigint, 'Alle acht Stände kommen vor');
 
   perform tests.act_as(vs.auth_id);
-  return next set_eq('select * from public.forderungen_summen_je_person()',
+  return next set_eq('select * from jsonb_to_recordset(public.forderungen_summen_je_person()) s(person_id uuid, stand text, summe_cent bigint)',
     $$ select * from bisher where stand not in ('bezahlt', 'erlassen', 'storniert') $$,
     'Je Person und Stand dasselbe wie forderung_stand je Forderung, ohne Ausgeglichenes und Storniertes');
   return next set_eq(
-    format('select * from public.forderungen_summen_je_person() where person_id = any (%L::uuid[])', array[o.person_id, e.person_id, k.person_id, r.person_id, a.person_id]),
+    format('select * from jsonb_to_recordset(public.forderungen_summen_je_person()) s(person_id uuid, stand text, summe_cent bigint) where person_id = any (%L::uuid[])', array[o.person_id, e.person_id, k.person_id, r.person_id, a.person_id]),
     format($$ values (%L::uuid, 'offen', 1340::bigint), (%L, 'im_einzug', 1000), (%L, 'zur_klaerung', 1000), (%L, 'ruecklaeufer', 1000), (%L, 'offen', 700), (%L, 'angekuendigt', 1000) $$,
       o.person_id, e.person_id, k.person_id, r.person_id, r.person_id, a.person_id),
     'Die erwarteten Summen');

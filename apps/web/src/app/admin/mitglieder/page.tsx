@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  EINLADUNGS_STATUS_TEXT, formatCents, istOffeneForderung, istOffenerAntrag, memberCategory, rollenMarken,
+  EINLADUNGS_STATUS_TEXT, formatCents, istOffenerAntrag, memberCategory, offenJePersonLesen, rollenMarken,
   translateDbError, type MemberCategory,
 } from "@tcm/core";
 import { einladungVon, ladeAnmeldungStand } from "@/lib/einladungen";
@@ -166,10 +166,7 @@ export default async function MitgliederSeite({
   }
   // Jede Person zahlt selbst (TCM-129): es zählt ihr eigenes Mandat.
   const mitMandat = new Set((mandateRes.data ?? []).map((m) => m.person_id));
-  const offen = new Map<string, number>();
-  for (const f of (summenRes.data ?? []).filter(istOffeneForderung)) {
-    offen.set(f.person_id, (offen.get(f.person_id) ?? 0) + f.summe_cent);
-  }
+  const offen = offenJePersonLesen(summenRes.data ?? []);
   const ohneMandat = new Set((ohneMandatRes.data ?? []).map((x) => x.id));
   const ohneMandatAnzahl = ohneMandatAnzahlRes.error ? ohneMandat.size : (ohneMandatAnzahlRes.data ?? 0);
   const nebenFehler = !offeneEinladungen

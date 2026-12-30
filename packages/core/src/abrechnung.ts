@@ -71,6 +71,14 @@ export function istOffeneForderung(f: { stand: string }): boolean {
   return OFFENE_STAENDE.has(f.stand);
 }
 
+/** Der offene Betrag je Person aus forderungen_summen_je_person(). Wer nichts offen hat, fehlt. */
+export function offenJePersonLesen(json: unknown): Map<string, number> {
+  const offen = new Map<string, number>();
+  const zeilen = objektListe(json, (o) => ({ person: text(o.person_id), stand: text(o.stand), cent: zahl(o.summe_cent) }));
+  for (const z of zeilen.filter(istOffeneForderung)) offen.set(z.person, (offen.get(z.person) ?? 0) + z.cent);
+  return offen;
+}
+
 /** Staende, in denen eine Lastschrift zurueckkam und noch nichts erledigt ist. */
 const ZURUECK_STAENDE: ReadonlySet<string> = new Set(["ruecklaeufer", "zur_klaerung"]);
 

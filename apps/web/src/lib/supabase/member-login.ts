@@ -28,11 +28,24 @@ import {
 import { createServerSupabase } from "./server";
 
 /**
- * Danach gilt der Dienst als nicht erreichbar. Eine Einladung braucht mit
- * Kaltstart und Mailversand wenige Sekunden; ohne Grenze wartet fetch fünf
- * Minuten. Der Dienst läuft weiter, geschehen sein kann es also trotzdem.
+ * So lange wartet das Web auf den Dienst. Eine Einladung braucht mit Kaltstart
+ * und Mailversand wenige Sekunden; ohne Grenze wartet fetch fünf Minuten.
  */
 const ZEITLIMIT_MS = 30_000;
+
+/**
+ * Keine brauchbare Antwort. Nach Ablauf der Zeit kann der Dienst schon
+ * gehandelt haben: Dann `teilweise`, und der Satz rät erst zum Nachsehen.
+ */
+function ohneAntwort(fehler?: unknown): AnmeldedienstAntwort {
+  return fehler instanceof Error && fehler.name === "TimeoutError"
+    ? {
+        ok: false,
+        teilweise: true,
+        meldung: "Es kam keine Antwort. Es kann trotzdem geklappt haben: Lade die Seite neu und sieh nach, bevor du es noch einmal versuchst.",
+      }
+    : { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
+}
 
 /** Die Basisadresse der Edge Functions, auch für den Mitgliedsantrag. */
 export function funktionsAdresse(): string | null {
@@ -56,8 +69,7 @@ function istObjekt(wert: unknown): wert is Record<string, unknown> {
  * Trägt die Antwort einen `code`, kam der Fehler aus einer RPC, die mit dem
  * Token des Aufrufers lief; die Meldung geht dann durch translateDbError wie
  * bei einem direkten Aufruf. Die festen Sätze der Function sind schon für
- * Menschen geschrieben und gehen unverändert durch. Ist die Function nicht
- * erreichbar oder antwortet nicht rechtzeitig, gilt VERBINDUNGSFEHLER_TEXT.
+ * Menschen geschrieben und gehen unverändert durch. Ohne Antwort: ohneAntwort.
  */
 export async function anmeldedienst(anfrage: AnmeldedienstAnfrage): Promise<AnmeldedienstAntwort> {
   const adresse = funktionsAdresse();
@@ -89,17 +101,17 @@ export async function anmeldedienst(anfrage: AnmeldedienstAnfrage): Promise<Anme
     });
   } catch (fehler) {
     console.error("member-login nicht erreichbar:", fehler);
-    return { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
+    return ohneAntwort(fehler);
   }
 
   let roh: unknown;
   try {
     roh = await antwort.json();
-  } catch {
+  } catch (fehler) {
     console.error(`member-login: keine JSON-Antwort (${antwort.status}).`);
-    return { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
+    return ohneAntwort(fehler);
   }
-  if (!istObjekt(roh)) return { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
+  if (!istObjekt(roh)) return ohneAntwort();
 
   const ergebnis = roh as Partial<AnmeldedienstAntwort>;
   const ok = ergebnis.ok === true;

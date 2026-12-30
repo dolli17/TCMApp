@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   abrechnungsAnteile, abrechnungKurz, eigeneMandatZeile, MANDAT_FEHLT, mandatZeile, forderungZeileLesen, istOffeneForderung, mandatVorschauLesen,
-  meinBeitragLesen, meineForderungenLesen, meineLastschriftenLesen, meinMandatLesen, ruecklastschriftText,
+  meinBeitragLesen, meineForderungenLesen, meineLastschriftenLesen, meinMandatLesen, offenJePersonLesen, ruecklastschriftText,
 } from "./abrechnung";
 import { FORDERUNGSSTAND } from "./forderungen";
 
@@ -70,6 +70,14 @@ describe("istOffeneForderung", () => {
   it("ein unbekannter Stand ist nicht offen", () => {
     expect(istOffeneForderung({ stand: "" })).toBe(false);
   });
+});
+
+it("offenJePersonLesen zählt je Person die offenen Stände zusammen", () => {
+  const zeile = (person_id: string, stand: string, summe_cent: number) => ({ person_id, stand, summe_cent });
+  expect(offenJePersonLesen([
+    zeile("a", "offen", 700), zeile("a", "ruecklaeufer", 1000), zeile("a", "bezahlt", 5000), zeile("b", "bezahlt", 100),
+  ])).toEqual(new Map([["a", 1700]]));
+  expect(offenJePersonLesen([])).toEqual(new Map());
 });
 
 describe("abrechnungKurz", () => {

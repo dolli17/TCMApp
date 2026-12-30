@@ -3238,14 +3238,7 @@ export type Database = {
           summe_cent: number
         }[]
       }
-      forderungen_summen_je_person: {
-        Args: never
-        Returns: {
-          person_id: string
-          stand: string
-          summe_cent: number
-        }[]
-      }
+      forderungen_summen_je_person: { Args: never; Returns: Json }
       forderungen_uebersicht: { Args: { p_filter?: Json }; Returns: Json }
       getraenk_aktiv_setzen: {
         Args: { p_aktiv: boolean; p_id: string }
