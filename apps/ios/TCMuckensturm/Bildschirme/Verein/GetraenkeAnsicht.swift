@@ -82,14 +82,21 @@ struct GetraenkeAnsicht: View {
         .tennisAktualisieren { await z.laden(sitzung, vonHand: true) }
         .navigationDestination(isPresented: $zuletzt) { ZuletztSeite(z: z) }
         .safeAreaInset(edge: .bottom) {
-            unten(summe)
-                .padding(.horizontal, Tokens.Abstand.m)
-                .padding(.bottom, 8)
-                .vorgangSchwebt(z.eintragen)
-                .vorgangSchwebt(z.zurueck)
-                .animation(ruhig ? nil : .easeOut(duration: 0.22), value: z.meldung)
-                .animation(ruhig ? nil : .easeOut(duration: 0.22), value: z.angebot?.id)
-                .animation(ruhig ? nil : .easeOut(duration: 0.22), value: summe.stueck > 0)
+            // Noch groesser deckte sie die Karte ganz zu. Der Grund am Knopf hat dieselbe Grenze.
+            let leiste = unten(summe).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(.horizontal, Tokens.Abstand.m).padding(.bottom, 8)
+            // Mehrere lange Gruende in grosser Schrift: Dann rollt sie, und die Knoepfe ganz unten sind zuerst zu sehen.
+            ZweiDrittel {
+                ViewThatFits(in: .vertical) {
+                    leiste
+                    ScrollView { leiste.padding(.top, 8) }.defaultScrollAnchor(.bottom).scrollBounceBehavior(.basedOnSize)
+                }
+            }
+            .vorgangSchwebt(z.eintragen)
+            .vorgangSchwebt(z.zurueck)
+            .animation(ruhig ? nil : .easeOut(duration: 0.22), value: z.meldung)
+            .animation(ruhig ? nil : .easeOut(duration: 0.22), value: z.angebot?.id)
+            .animation(ruhig ? nil : .easeOut(duration: 0.22), value: summe.stueck > 0)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: getippt)
         // Auch zurueck auf den Reiter oder Tab: still nachladen, ohne Ladekreis.
@@ -390,6 +397,17 @@ private struct ZuletztSeite: View {
 }
 
 // MARK: - Eintragen-Leiste
+
+/// So hoch, wie der Inhalt sein will, hoechstens aber zwei Drittel der Seite.
+private struct ZweiDrittel: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: proposal.height.map { $0 * 2 / 3 }))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
 
 /// Unten ueber dem Inhalt: was im Korb liegt und "Eintragen". Mit grosser Schrift zweizeilig.
 private struct Korbleiste: View {
