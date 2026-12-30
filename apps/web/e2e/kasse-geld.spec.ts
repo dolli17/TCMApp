@@ -346,7 +346,7 @@ test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
     // Bis zur Bankdatei lässt sich eine Lastschrift verwerfen; ihre Forderungen sind dann wieder offen.
     await page.getByRole("button", { name: `${EINZUG_PERSON}: Lastschrift verwerfen` }).click();
     await blatt(page).getByRole("button", { name: "Lastschrift verwerfen" }).click();
-    await expect(erfolg(page)).toHaveText("Die Lastschrift ist verworfen. Ihre Forderungen sind wieder offen.", {
+    await expect(erfolg(page)).toHaveText(/^Vera Vorstand, .+: Die Lastschrift ist verworfen\. Ihre Forderungen sind wieder offen\.$/, {
       timeout: 20_000,
     });
 
