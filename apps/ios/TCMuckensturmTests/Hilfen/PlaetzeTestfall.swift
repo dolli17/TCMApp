@@ -166,10 +166,15 @@ class PlaetzeTestfall: BildschirmTestfall {
 
     /// Der Grund steht fest unten und ganz im Bild. Danach ist die Buehne leer.
     func imBild(_ grund: String, _ name: String, line: UInt = #line) async {
+        await steht(grund, name, line: line)
+        buehne.raeumeAb()
+    }
+
+    /// Wie `imBild`, die Seite bleibt offen.
+    func steht(_ grund: String, _ name: String, line: UInt = #line) async {
         await sieht(grund, line: line)
         await buehne.atme(0.5)
         haengeAn(buehne.bild(), name: "plaetze-\(name)")
         XCTAssertNotNil(lage(grund), "\(name): \(String(describing: buehne.knoten().last { $0.label == grund }?.objekt.accessibilityFrame))", line: line)
-        buehne.raeumeAb()
     }
 }

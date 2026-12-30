@@ -28,10 +28,8 @@ final class TabsKontowechselTests: BildschirmTestfall {
         try await super.tearDown()
     }
 
-    /// Noah ist angemeldet und steht in den Tabs, wo `ziel` hinfuehrt.
-    private func noah(
-        _ ziel: PushZiel, sieht text: String, platzrechte: Bool = false, umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line
-    ) async {
+    /// Noah ist angemeldet, noch ohne Oberflaeche.
+    private func angemeldet(platzrechte: Bool = false, umgebung: Umgebung = Attrappe.umgebung) {
         a.setze("ich") { anfrage in
             .json(Beispiel.objekt(platzrechte && anfrage.kopf["Authorization"] == Self.noah ? "ich-admin" : "ich") {
                 if anfrage.kopf["Authorization"] == Self.clara { $0["person"] = ["id": UUID().uuidString, "vorname": "Clara", "nachname": "Stein"] }
@@ -41,6 +39,13 @@ final class TabsKontowechselTests: BildschirmTestfall {
         a.setze("meine_buchungen") { .json($0.kopf["Authorization"] == Self.clara ? "[]" : Beispiel.text("meine_buchungen")!) }
         s = Sitzung(umgebung: umgebung, client: a.client(), ablage: a.speicher)
         s.starten()
+    }
+
+    /// Noah steht in den Tabs, wo `ziel` hinfuehrt.
+    private func noah(
+        _ ziel: PushZiel, sieht text: String, platzrechte: Bool = false, umgebung: Umgebung = Attrappe.umgebung, line: UInt = #line
+    ) async {
+        angemeldet(platzrechte: platzrechte, umgebung: umgebung)
         PushZentrale.shared.offenesZiel = ziel
         buehne.zeige(StartAnsicht().environment(s))
         await erreicht(text, line: line) { self.buehne.enthaelt(text) }
@@ -244,25 +249,12 @@ final class TabsKontowechselTests: BildschirmTestfall {
         await bleibtBeiNoah("sperrung_anlegen", await tippe("Sperren", haelt: "sperrung_anlegen", Self.gesperrt))
     }
 
-    func testSperrungAendern() async {
-        a.setze("tagesplan", PlaetzeTestfall.plan())
-        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Linien erneuern", platzrechte: true)
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe("Linien erneuern", genau: false))
-        for knopf in ["Bearbeiten", "Änderungen speichern"] {
-            await erreicht(knopf) { self.buehne.enthaelt(knopf) }
-            await buehne.atme(0.6)
-            if knopf == "Bearbeiten" { XCTAssertTrue(buehne.tippe(knopf)) }
-        }
-        await bleibtBeiNoah("sperrung_aendern", await tippe("Änderungen speichern", haelt: "sperrung_aendern", Self.gesperrt))
-    }
-
     // MARK: - Verwaltung
 
-    private func verwaltung(_ oeffnet: String, serien: Bool = true) async {
+    private func verwaltung(_ oeffnet: String) async {
         await noah(.tab(.verwaltung), sieht: "Platz 9", platzrechte: true)
         await buehne.atme(0.3)
-        if serien { XCTAssertTrue(buehne.tippe("Serien")) }
+        XCTAssertTrue(buehne.tippe("Serien"))
         await erreicht(oeffnet) { self.buehne.enthaelt(oeffnet) }
         await buehne.atme(0.3)
         XCTAssertTrue(buehne.tippe(oeffnet, genau: false))
@@ -276,33 +268,52 @@ final class TabsKontowechselTests: BildschirmTestfall {
         await buehne.atme(0.3)
     }
 
-    func testPlaetzeSperren() async {
-        await verwaltung("Plätze sperren", serien: false)
-        XCTAssertTrue(buehne.tippe("Plätze 3"))
-        await buehne.atme(0.3)
-        await bleibtBeiNoah("sperrung_anlegen", await tippe("Platz 3 sperren", haelt: "sperrung_anlegen", Self.gesperrt))
-    }
-
-    func testSerieAnlegen() async {
-        a.setze("serie_vorschau", json: "[]")
-        await verwaltung("Serie anlegen")
-        await titel("Bambini")
-        a.setze("serie_vorschau") { _ in .json(Beispiel.veraendert("serie_vorschau") { $0.map { $0.merging(["belegung_id": NSNull()]) { $1 } } }) }
-        XCTAssertTrue(buehne.tippe("Vorschau"))
-        await erreicht("Anlegen") { self.buehne.knoten().contains { $0.label == "Anlegen" && !$0.merkmale.contains(.notEnabled) } }
-        await bleibtBeiNoah("serie_anlegen", await tippe("Anlegen", haelt: "serie_anlegen", Self.gesperrt))
-    }
-
-    func testSerieAendern() async {
-        await verwaltung("Jugendtraining")
-        await titel(" Süd")
-        await bleibtBeiNoah("serie_aendern", await tippe("Änderung speichern", haelt: "serie_aendern", Self.gesperrt))
-    }
-
-    func testSerieBeenden() async {
-        await verwaltung("Jugendtraining")
-        await rolleZu("Serie beenden")
-        await bleibtBeiNoah("serie_beenden", await tippe("Serie beenden", dialog: "Serie beenden", haelt: "serie_beenden", "8"))
+    /// Alles andere, was Vorstand und Platzwart hier senden, direkt am Modell.
+    func testSperrungenUndSerien() async {
+        let (tag, platz, bis) = (Beispiel.tag(1), PlaetzeTestfall.platz5, VerwaltungLogik.isoZuDeutsch(Beispiel.tag(30)))
+        let ab = VerwaltungLogik.isoZuDeutsch(tag)
+        let serie = SerienEingabe(
+            courtId: platz, bookingTypeCode: "training", weekday: 2, startTime: "18:30", endTime: "20:00", validFrom: ab, validTo: bis, title: "Bambini"
+        )
+        let wege: [(String, String, (PlaetzeModell, VerwaltungModell, Vorgang) -> Void)] = [
+            ("sperrung_aendern", Self.gesperrt, { p, _, v in
+                p.sperreAendern(v, "b9", platzIds: [platz], tag: tag, von: 600, bis: 660, typ: "platzpflege", grund: "", verdraengen: false) { _ in true }
+            }),
+            ("sperrung_anlegen", Self.gesperrt, { _, m, v in
+                m.sende(v, "") {
+                    await m.daten.sperre(platzIds: [platz], tag: ab, von: "10:00", bis: "11:00", artCode: "platzpflege", grund: "", verdraengen: false)
+                }
+            }),
+            ("serie_vorschau", "[]", { _, m, v in m.vorschau(v, serie, gilt: { true }) { _ in XCTFail("Noahs Vorschau") } }),
+            ("serie_anlegen", Self.gesperrt, { _, m, v in m.sende(v, "") { await m.daten.legeSerieAn(serie, verdraengen: false) } }),
+            ("serie_aendern", Self.gesperrt, { _, m, v in
+                m.sende(v, "") { await m.daten.aendereSerie(id: "s1", startTime: "18:30", endTime: "20:00", titel: "Süd", validTo: "", verdraengen: false) }
+            }),
+            ("serie_beenden", "8", { _, m, v in m.sende(v, "") { await m.daten.beendeSerie("s1") } }),
+        ]
+        hoereMit()
+        for (rpc, json, sende) in wege {
+            a = Attrappe()
+            angemeldet(platzrechte: true)
+            await erreicht("Noah ist da") { self.s.ziel == .tabs && self.s.ich != nil }
+            let (plaetze, verwaltung, v) = (PlaetzeModell(s), VerwaltungModell(s), Vorgang())
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze(rpc, .sobald(antwort, json))
+            sende(plaetze, verwaltung, v)
+            await erreicht("\(rpc) unterwegs") { self.aufrufe(Self.noah, rpc) == 1 }
+            await claraKommt()
+            antwort.leave()
+            await buehne.atme(0.3)
+            XCTAssertNil(plaetze.meldung, rpc)
+            XCTAssertEqual(verwaltung.meldungen, [], rpc)
+            XCTAssertNil(v.fehler, rpc)
+            XCTAssertFalse(v.bestaetigt, rpc)
+            XCTAssertEqual(aufrufe(Self.noah, rpc), 1, rpc)
+            XCTAssertEqual(Set(a.anfragen.filter { $0.kopf["Authorization"] == Self.clara }.compactMap(\.rpc)), ["ich"], rpc)
+        }
+        XCTAssertEqual(angesagt.filter { $0 != "Wird geladen" }, [])
+        XCTAssertEqual(haptik, [])
     }
 
     /// Vor dem Verdraengen sieht die App nach, ob das Ende noch stimmt. Danach ginge die Aenderung sonst mit Claras Zugang hinaus.
