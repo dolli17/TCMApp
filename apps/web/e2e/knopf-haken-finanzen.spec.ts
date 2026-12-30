@@ -628,7 +628,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       for (const ruht of [csv, bezahlt, knopf(leiste, "Erlassen …"), knopf(leiste, "Exportieren")]) await expect(ruht).toBeDisabled();
       await seite.weiter(3);
       await expect(csv).toBeEnabled();
-      expect(await marke.innerText()).toBe("Bezahlt"); // nicht gewartet: frei erst mit den neuen Zeilen
+      expect(await marke.textContent()).toBe("Bezahlt"); // nicht gewartet: frei erst mit den neuen Zeilen. innerText ist außerhalb des Bilds leer
       await expect(leiste).toContainText("1 ist nicht mehr offen");
       await expect(bezahlt).toBeDisabled();
 

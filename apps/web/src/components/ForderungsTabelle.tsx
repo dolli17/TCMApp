@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, VERBINDUNGSFEHLER_TEXT, ZAHLUNGSWEG,
   beschriftung, formatCents, formatCentsZahl, isoDateLabel,
@@ -87,8 +87,14 @@ export function ForderungsTabelle({
   );
   // Das Suchfeld wartet nicht auf die Liste. Mit einer Auswahl doch: Sonst ließe sich kurz noch bezahlen, was die Suche schon
   // ausschließt. Ebenso mit offenem Detail: Beim Schließen ginge der Fokus sonst an eine Zeile, die gleich wegfällt.
-  const spaeter = useDeferredValue(suche);
-  const gesucht = markiert.size > 0 || gewaehlt ? suche : spaeter;
+  const [spaeter, setSpaeter] = useState("");
+  const sofort = markiert.size > 0 || gewaehlt !== null;
+  const gesucht = sofort ? suche : spaeter;
+  function suchen(wort: string) {
+    setSuche(wort);
+    if (sofort) setSpaeter(wort);
+    else startTransition(() => setSpaeter(wort));
+  }
   const sortiert = useMemo(
     () => [...forderungen].sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab)),
     [forderungen],
@@ -150,7 +156,7 @@ export function ForderungsTabelle({
         <div className="fz-leiste">
           <label className="fz-suche">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-            <input ref={suchfeld} value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Person oder Zweck" aria-label="Person oder Zweck suchen" />
+            <input ref={suchfeld} value={suche} onChange={(e) => suchen(e.target.value)} placeholder="Person oder Zweck" aria-label="Person oder Zweck suchen" />
           </label>
           <label className="fz-wahl">
             <span>Art:</span>
