@@ -31,6 +31,7 @@ final class TageswechselTests: XCTestCase {
 
     private let a = Attrappe()
     private let server = Server()
+    private var s: Sitzung!
     private var m: PlaetzeModell!
     private var vergangen: TimeInterval = 0
     private var gelesen = 0
@@ -39,7 +40,8 @@ final class TageswechselTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         a.setze("tagesplan") { [server] in server.plan($0.text("p_tag") ?? "") }
-        m = PlaetzeModell(a.sitzung(), uhr: { [unowned self] in Date() + vergangen })
+        s = a.sitzung()
+        m = PlaetzeModell(s, uhr: { [unowned self] in Date() + vergangen })
     }
 
     // MARK: - Hilfen
@@ -223,6 +225,10 @@ final class TageswechselTests: XCTestCase {
         await ruhe()
         steht(0)
         XCTAssertFalse(m.darfPlaetze)
+        XCTAssertTrue(neu().contains("plan+1"), "Auch das Vorladen wartet nicht darauf.")
+        server[0] = [Self.buchung("neu", 0)]
+        await melde(.neu, "neu", 0)
+        XCTAssertEqual(m.belegung.count, 1, "und der Kanal auch nicht")
         a.setze("verzeichnis", .fehler("P0001", "Kaputt."))
         await m.laden()
         steht(0)
@@ -234,6 +240,7 @@ final class TageswechselTests: XCTestCase {
         XCTAssertNil(m.ladeFehler)
         XCTAssertTrue(m.darfPlaetze)
         XCTAssertEqual(Set(neu()), ["verzeichnis", "ich", "plan+1"], "Nur, was fehlt.")
+        XCTAssertTrue(m.vollstaendig)
     }
 
     func testRechteUndRegelnKommenFrischWieder() async {
@@ -276,6 +283,18 @@ final class TageswechselTests: XCTestCase {
     }
 
     // MARK: - Realtime
+
+    /// Die Sitzung endet, waehrend der Plan laedt, und im Kanal liegt noch eine Meldung. Vorher wartete sie endlos auf ihn.
+    func testMeldungNachDemAbbruch() async {
+        await erscheine()
+        a.setze("tagesplan", .haengt)
+        tippe(4)
+        await ruhe()
+        s.beendeVorgaenge()
+        a.setze("tagesplan") { [server] in server.plan($0.text("p_tag") ?? "") }
+        await melde(.neu, "x", 4)
+        steht(4)
+    }
 
     func testMeldungLaedtNurWasBetroffenIst() async {
         server[0] = [Self.buchung("eigen", 0, ["ist_eigene": true]), Self.buchung("fremd", 0)]
@@ -334,11 +353,6 @@ final class TageswechselTests: XCTestCase {
         await melde(.neu, "web", 0)
         XCTAssertEqual(neu(), ["plan+0", "mein_kontingent"])
         XCTAssertEqual(m.kontingent, Kontingent(belegt: 3, erlaubt: 3))
-        // An einem Tag, den hier niemand haelt, ist gerade eine eigene weggefallen.
-        a.setze("mein_kontingent", json: #"[{"belegt":2,"erlaubt":3}]"#)
-        await melde(.weg, "irgendwo", 6)
-        XCTAssertEqual(neu(), ["mein_kontingent"])
-        XCTAssertEqual(m.kontingent.belegt, 2)
     }
 
     /// Der letzte freie Platz im Doppel an einem anderen Tag: Der gehaltene Plan nennt die Buchung noch fremd.
@@ -350,6 +364,12 @@ final class TageswechselTests: XCTestCase {
         await melde(.geaendert, "doppel", 1)
         XCTAssertEqual(neu(), ["mein_kontingent"])
         XCTAssertEqual(m.kontingent.belegt, 3)
+        a.setze("mein_kontingent", json: #"[{"belegt":2,"erlaubt":3}]"#)
+        await melde(.weg, "doppel", 1)
+        XCTAssertEqual(neu(), ["mein_kontingent"], "Auch beim Absagen weiss der ueberholte Plan nicht, wer dabei war.")
+        XCTAssertEqual(m.kontingent.belegt, 2)
+        a.setze("mein_kontingent", json: #"[{"belegt":3,"erlaubt":3}]"#)
+        await m.laden()
         // Ein eigenes Spiel ist vorbei. Das meldet niemand.
         a.setze("mein_kontingent", json: #"[{"belegt":2,"erlaubt":3}]"#)
         vergangen = 20
@@ -394,6 +414,11 @@ final class TageswechselTests: XCTestCase {
     // MARK: - Eigene Vorgaenge
 
     private nonisolated static let kennung = "b0000000-0000-4000-8000-0000000000ff"
+
+    /// Morgen, wie `buche` sie anlegt.
+    private nonisolated static var meine: [String: Any] {
+        buchung(kennung, 1, ["ist_eigene": true, "art_schluessel": "einzel", "spieler_ids": [String](), "gaeste": ["Gast"]])
+    }
 
     private func buche(_ tag: Int) async -> Vorgang {
         let v = Vorgang()
@@ -476,6 +501,31 @@ final class TageswechselTests: XCTestCase {
         }
     }
 
+    /// Der erste Versuch hatte keinen Vergleich, und nichts kam an. Der zweite hat einen und darf sich damit beweisen.
+    func testZweiterVersuchVergleichtNeu() async {
+        await erscheine()
+        tippe(1)
+        a.setze("buchung_anlegen", .netzfehler(.timedOut))
+        _ = await buche(1)
+        XCTAssertNotEqual(m.meldung?.ok, true)
+        m.meldung = nil
+        a.setze("buchung_anlegen") { [server] _ in
+            server[1] = [Self.meine]
+            return .netzfehler(.timedOut)
+        }
+        _ = await buche(1)
+        XCTAssertTrue(m.meldung?.ok == true || m.gebucht != nil)
+    }
+
+    /// Ein Nein kann daran liegen, dass das Platzrecht gerade weg ist.
+    func testNachEinemNeinSindDieRechteNeu() async {
+        await erscheine()
+        a.setze("buchung_anlegen", .fehler("42501", "Das darfst du nicht."))
+        _ = neu()
+        _ = await buche(0)
+        XCTAssertTrue(neu().contains("ich"))
+    }
+
     /// Vorgeladen, bevor jemand beitrat, und beim Wechsel noch unterwegs: Zeigen darf man das, vergleichen nicht.
     func testAuchDasLaufendeVorladenBeweistNichts() async {
         let doppel: [String: Any] = ["ist_eigene": true, "art_schluessel": "doppel", "frei": 2]
@@ -516,7 +566,7 @@ final class TageswechselTests: XCTestCase {
         await ruhe()
         XCTAssertEqual(neu(), ["plan+1"], "Hinter dem Blatt laedt der gehaltene Plan neu.")
         a.setze("buchung_anlegen") { [server] _ in
-            server[1] = [Self.buchung(Self.kennung, 1, ["ist_eigene": true, "art_schluessel": "einzel", "spieler_ids": [String](), "gaeste": ["Gast"]])]
+            server[1] = [Self.meine]
             return .netzfehler(.timedOut)
         }
         _ = await buche(1)

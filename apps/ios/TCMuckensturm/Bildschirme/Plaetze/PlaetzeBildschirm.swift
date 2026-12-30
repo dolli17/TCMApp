@@ -269,9 +269,9 @@ private struct PlaetzeInhalt: View {
             }
             #endif
         }
-        .onChange(of: m.ladeFehler) { _, fehler in
-            // Nicht schon, weil ein neuer Tag den alten Fehler wegnimmt.
-            if fehler == nil, m.planGilt { zustand.wunschEinloesen(m) }
+        // Nach einem Fehler erst, wenn auch Spielformen und Rechte da sind.
+        .onChange(of: m.vollstaendig) { _, neu in
+            if neu { zustand.wunschEinloesen(m) }
         }
         .task { await m.beobachte() }
         // Nicht am Ende von beobachte: Bis dahin kann der Tab schon wieder da sein.

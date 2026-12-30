@@ -121,7 +121,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
     }
 
     /// Dieselbe Buchung als Karte aus „Deine Termine“, also aus der anderen Ansicht des Tabs.
-    private func oeffneAusTerminen(line: UInt = #line) async throws {
+    private func oeffneAusTerminen(tipps: Int = 1, line: UInt = #line) async throws {
         a.setze("meine_buchungen", json: Beispiel.veraendert("meine_buchungen") { zeilen in
             [zeilen[0].merging(Self.buchung().filter { ["belegung_id", "beginn", "ende"].contains($0.key) }) { $1 }]
         })
@@ -131,8 +131,21 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await erreicht("Termin", line: line) { termin() != nil }
         await buehne.atme(0.5)
         let ort = try XCTUnwrap(termin(), line: line)
-        try Finger(auf: CGPoint(x: ort.midX, y: ort.midY), in: buehne.fenster).hoch()
+        for i in 1...tipps {
+            if i > 1 { await buehne.atme(0.3) }
+            try Finger(auf: CGPoint(x: ort.midX, y: ort.midY), in: buehne.fenster).hoch()
+        }
         await erreicht("Karte", line: line) { self.buehne.knoten().contains { $0.label == "Bearbeiten" } }
+    }
+
+    /// Noch einmal getippt, bevor der Plan da ist: Nur der letzte Tipp zaehlt, und der erste meldet keinen Fehler.
+    func testZweimalGetipptOeffnetEinmal() async throws {
+        a.setze("tagesplan", .spaeter(Beispiel.veraendert("tagesplan") { $0 + [Self.buchung()] }, nach: 1))
+        zeige()
+        try await oeffneAusTerminen(tipps: 2)
+        await buehne.atme(0.5)
+        XCTAssertFalse(buehne.enthaelt("Das Spiel konnte nicht geöffnet werden."))
+        XCTAssertEqual(haptik, [])
     }
 
     /// Die erste Karte wartet noch auf ihre Antwort, da oeffnet man die Buchung aus „Deine Termine“: Bearbeiten geht erst

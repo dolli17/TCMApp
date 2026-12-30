@@ -63,6 +63,7 @@ struct SpieleBildschirm: View {
     @State private var meldung: ToastMeldung?
     /// Fuer die Karte eines eigenen Spiels: dasselbe Modell wie der Belegungsplan, auf den Tag des Spiels geladen.
     @State private var karte: PlaetzeModell?
+    @State private var oeffnet: Task<Void, Never>?
     @State private var jetzt = Date()
 
     private var daten: Platzdaten { Platzdaten(sitzung.rpc) }
@@ -205,11 +206,11 @@ struct SpieleBildschirm: View {
         if zustand.spiel == t.belegungId { zustand.spiel = nil }
         let m = karte ?? PlaetzeModell(sitzung, zustand)
         karte = m
-        Task {
-            let tag = Zeit.berlinDay(beginn)
-            await m.frisch(tag)
-            // Inzwischen wurde ein anderes Spiel angetippt.
-            guard m.datum == tag else { return }
+        oeffnet?.cancel()
+        oeffnet = Task {
+            await m.frisch(Zeit.berlinDay(beginn))
+            // Inzwischen wurde noch einmal getippt.
+            guard !Task.isCancelled else { return }
             if m.planGilt, let b = m.belegung.first(where: { $0.belegungId == t.belegungId }) {
                 m.oeffne(b)
             } else {

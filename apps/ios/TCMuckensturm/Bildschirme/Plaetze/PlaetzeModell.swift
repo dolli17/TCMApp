@@ -123,7 +123,11 @@ final class PlaetzeModell {
     /// So lange gelten Plaetze, Regeln, Arten, Verzeichnis, die eigenen Rechte und das Kontingent.
     private static let stammdatenFrisch: TimeInterval = 5 * 60
 
+    /// Alles Noetige gilt und ist da, auch Spielformen und Rechte.
+    var vollstaendig = false
+
     @ObservationIgnored private let uhr: () -> Date
+    @ObservationIgnored private let runde: Int
     /// Die letzte Antwort je Tag, auch wenn sie nicht mehr gilt.
     @ObservationIgnored private var gehalten: [String: [TagesBelegung]] = [:]
     @ObservationIgnored private var plaene: [String: Abruf] = [:]
@@ -145,7 +149,7 @@ final class PlaetzeModell {
 
     /// `uhr`: wie alt gehaltene Daten sind; nur Tests stellen sie.
     init(_ sitzung: Sitzung, _ zustand: PlaetzeZustand = PlaetzeZustand(), uhr: @escaping () -> Date = { Date() }) {
-        (self.sitzung, self.zustand, self.uhr) = (sitzung, zustand, uhr)
+        (self.sitzung, self.zustand, self.uhr, runde) = (sitzung, zustand, uhr, sitzung.kontoRunde)
         let daten = Platzdaten(sitzung.rpc)
         self.daten = daten
         grundlage = [
@@ -181,7 +185,7 @@ final class PlaetzeModell {
     private func abruf<T: Equatable & Sendable>(
         _ ziel: ReferenceWritableKeyPath<PlaetzeModell, T>, _ frage: @escaping @Sendable () async throws -> T
     ) -> Abruf {
-        Abruf(sitzung, uhr: uhr) { [weak self] in
+        Abruf(sitzung, runde: runde, uhr: uhr) { [weak self] in
             let neu = try await frage()
             return { self?.setze(ziel, neu) }
         } fertig: { [weak self] in self?.zeige() }
@@ -190,7 +194,7 @@ final class PlaetzeModell {
     private func plan(_ tag: String) -> Abruf {
         if let da = plaene[tag] { return da }
         let start = daten.start
-        let neu = Abruf(sitzung, uhr: uhr) { [weak self] in
+        let neu = Abruf(sitzung, runde: runde, uhr: uhr) { [weak self] in
             let plan = try await start.tagesplan(tag)
             return { self?.gehalten[tag] = plan }
         } fertig: { [weak self] in
@@ -217,6 +221,7 @@ final class PlaetzeModell {
         let fehler = ([plan(datum)] + grundlage).compactMap(\.fehler).first
         setze(\.ladeFehler, fehler ?? weitere.compactMap(\.fehler).first)
         setze(\.laedt, geladenFuer != datum && fehler == nil)
+        setze(\.vollstaendig, geladenFuer == datum && planGilt && ladeFehler == nil && weitere.allSatisfy(\.da))
         if geladenFuer == datum, let a = auswahl, fenster == nil, !laeuft, !verfuegbar(a.courtId, a.minute) {
             auswahl = nil
             if meldung?.ok != false { meldung = ToastMeldung(ok: false, text: Self.nichtFrei) }
@@ -261,9 +266,13 @@ final class PlaetzeModell {
 
     /// Beim Erscheinen und nach jedem Tageswechsel. Danach liegen auch die Tage daneben bereit.
     func tagLaden() async {
-        await holen()
-        guard !Task.isCancelled, ladeFehler == nil, let i = tage.firstIndex(of: datum) else { return }
-        for n in [i + 1, i - 1] where tage.indices.contains(n) { plan(tage[n]).holen() }
+        let alles = fragen()
+        let noetig = [plan(datum)] + grundlage
+        for abruf in noetig { await abruf.abwarten() }
+        if !Task.isCancelled, noetig.allSatisfy(\.gilt), let i = tage.firstIndex(of: datum) {
+            for n in [i + 1, i - 1] where tage.indices.contains(n) { plan(tage[n]).holen() }
+        }
+        for aufgabe in alles { await aufgabe.value }
     }
 
     /// Herunterziehen laedt nach, ohne den Plan gegen einen Ladekreis zu tauschen.
@@ -294,6 +303,7 @@ final class PlaetzeModell {
     }
 
     func melde(_ meldung: Planmeldung) {
+        guard runde == sitzung.kontoRunde else { return }
         meldungen.append(meldung)
         guard !gleichtAb else { return }
         gleichtAb = true
@@ -321,16 +331,18 @@ final class PlaetzeModell {
             if Task.isCancelled || meldungen.isEmpty { return }
             let (tag, neu) = (datum, meldungen)
             meldungen = []
-            let (vorher, zaehlt) = (gehalten.values.joined(), neu.filter { zaehltVielleicht($0, tag) })
+            let vorher = plaene.filter(\.value.gilt).keys.flatMap { gehalten[$0] ?? [] }
+            let zaehlt = neu.filter { zaehltVielleicht($0, tag) }
             for (t, plan) in plaene {
                 let stand = plan.laeuft ? nil : gehalten[t]
                 if neu.contains(where: { $0.aendert(t, stand) }) { plan.veraltet() }
             }
             if !plan(tag).gilt {
                 letztesNachladen = Date()
-                await holen()
+                fragen()
+                await plan(tag).abwarten()
             }
-            // Wem eine Buchung gehoert, sagt nur der frische Plan, bei einer abgesagten der letzte mit ihr. Steht sie dort
+            // Wem eine Buchung gehoert, sagt nur der frische Plan, bei einer abgesagten der letzte gueltige mit ihr. Steht sie dort
             // nicht, ist es vielleicht die eigene.
             let nachher = plan(tag).gilt ? gehalten[tag] ?? [] : []
             let fremd = { (m: Planmeldung) in
@@ -340,7 +352,8 @@ final class PlaetzeModell {
             if !zaehlt.allSatisfy(fremd) {
                 letztesNachladen = Date()
                 meinKontingent.veraltet()
-                await holen()
+                fragen()
+                await meinKontingent.abwarten()
             }
         }
     }
@@ -348,7 +361,7 @@ final class PlaetzeModell {
     /// Ob die Meldung das Kontingent aendern kann. Nicht, wenn der gezeigte Plan sie schon kennt und es mit ihm kam.
     private func zaehltVielleicht(_ m: Planmeldung, _ tag: String) -> Bool {
         guard kontingent.erlaubt > 0, !m.sperrung else { return false }
-        guard let stand = gehalten[tag] else { return true }
+        guard planGilt, let stand = gehalten[tag] else { return true }
         let erledigt = !m.aendert(tag, stand) && (m.liegtAn(tag) == true || stand.contains { $0.belegungId == m.id })
         return !erledigt || !meinKontingent.soFrischWie(plan(tag))
     }
@@ -373,6 +386,8 @@ final class PlaetzeModell {
         waehleTag(t)
         plan(t).veraltet()
         await holen()
+        // Ein eigener Vorgang von eben laedt vielleicht noch einmal neu.
+        if !planGilt { await holen() }
     }
 
     // MARK: - Blatt oeffnen
@@ -461,10 +476,11 @@ final class PlaetzeModell {
         bestaetige()
     }
 
-    /// Hinter dem Blatt laedt ein gehaltener Plan neu, damit er bis zum Senden zum Vergleich taugt.
+    /// Hinter dem Blatt laedt ein gehaltener oder aelterer Plan neu, damit er bis zum Senden zum Vergleich taugt.
     private func bestaetige() {
-        guard !bestaetigt else { return }
-        if planGilt { plan(datum).veraltet() }
+        let plan = plan(datum)
+        plan.altern(Self.planFrisch)
+        if plan.gefragt <= beiWahl { plan.veraltet() }
         fragen()
     }
 
@@ -537,22 +553,24 @@ final class PlaetzeModell {
             ErgebnisHaptik.senden(.error)
             meldung = ToastMeldung(ok: false, text: text(imBlatt: false), gespuert: true)
         }
-        await nachladen()
+        // Ein Nein kann an Rechten oder Regeln liegen, die sich gerade geaendert haben.
+        if r.ohneAntwort { await nachladen() } else { await laden() }
     }
 
     /**
      * Ohne Antwort zaehlt, was im neuen Plan steht. Nach einem Nein nur, wenn davor derselbe Versuch ohne Antwort blieb:
      * Vielleicht heisst es nur Nein, weil der schon ankam. `steht` bekommt jeden Eintrag und ob er seit dem ersten
-     * Versuch neu ist.
+     * Versuch neu ist. Braucht es das (`nurNeu`), beweist ein Versuch ohne Vergleich nichts.
      */
     private func versuche(
-        _ was: [AnyHashable], tag: String, erfolg: String, _ senden: () async -> PlatzErgebnis,
+        _ was: [AnyHashable], tag: String, erfolg: String, nurNeu: Bool = false, _ senden: () async -> PlatzErgebnis,
         steht: @escaping (TagesBelegung, _ neu: Bool) -> Bool
     ) async -> PlatzErgebnis {
         let davor = bestaetigt && geladenFuer == tag ? Set(belegung.map(\.belegungId)) : nil
         let nochOffen = unbeantwortet[was]
         let erkannt = nochOffen ?? { plan in plan.contains { steht($0, davor?.contains($0.belegungId) == false) } }
         var r = await senden()
+        if nurNeu, nochOffen == nil, davor == nil { return r }
         if !r.ok, r.ohneAntwort || nochOffen != nil {
             let plan = await siehNach(tag)
             // Ein Nein nach einem Versuch ohne Antwort, und der Plan laedt nicht: Auch das bleibt offen.
@@ -581,7 +599,7 @@ final class PlaetzeModell {
         let was: [AnyHashable] = [courtId, beginn, ende, typ, Set(mitglieder), gaeste.sorted(), suche]
         sitzung.imKonto { [self] in
             let r = await mitLauf {
-                await versuche(was, tag: tag, erfolg: Platzdaten.gebucht) {
+                await versuche(was, tag: tag, erfolg: Platzdaten.gebucht, nurNeu: true) {
                     await daten.bucheplatz(
                         courtId: courtId, beginn: beginn, typ: typ, mitspieler: mitglieder, gaeste: gaeste,
                         sucheMitspieler: suche != nil, filter: suche ?? .offen
@@ -728,7 +746,7 @@ final class PlaetzeModell {
         let (beginn, ende) = (Zeit.berlinTime(day: tag, minutes: von), Zeit.berlinTime(day: tag, minutes: bis))
         let (ziel, titel) = (Markierung.stelle(courtId: courtId, beginn: beginn), Platzplan.nichtLeer(grund))
         sende(v, ziel: ziel, "Der Platz ist vielleicht schon gesperrt.", imKopf: true, frage: frage) { [self] in
-            let r = await versuche(["sperren", courtId, beginn, ende, typ, titel], tag: tag, erfolg: Platzdaten.gesperrt) {
+            let r = await versuche(["sperren", courtId, beginn, ende, typ, titel], tag: tag, erfolg: Platzdaten.gesperrt, nurNeu: true) {
                 await daten.sperre(platzId: courtId, von: beginn, bis: ende, typCode: typ, grund: grund, verdraengen: verdraengen)
             } steht: { b, neu in
                 neu && ziel.trifft(b) && Zeit.datum(b.ende) == ende && b.sorte == "sperrung" && b.serieId == nil && b.artSchluessel == typ

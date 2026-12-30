@@ -31,8 +31,10 @@ final class Abruf {
     private var gefragtUm: Date?
     private var unterwegs: Task<Void, Never>?
 
-    init(_ sitzung: Sitzung, uhr: @escaping () -> Date, frage: @escaping () async throws -> () -> Void, fertig: @escaping () -> Void) {
-        (self.sitzung, self.uhr, self.frage, self.fertig, runde) = (sitzung, uhr, frage, fertig, sitzung.kontoRunde)
+    init(
+        _ sitzung: Sitzung, runde: Int, uhr: @escaping () -> Date, frage: @escaping () async throws -> () -> Void, fertig: @escaping () -> Void
+    ) {
+        (self.sitzung, self.runde, self.uhr, self.frage, self.fertig) = (sitzung, runde, uhr, frage, fertig)
     }
 
     /// Es gibt eine Antwort, vielleicht eine alte.
@@ -67,6 +69,8 @@ final class Abruf {
         let nr = gefragt
         gefragtUm = uhr()
         let aufgabe = sitzung.imKonto { [self] in
+            // Auch nach einem Abbruch: Sonst wartete jemand auf etwas, das nie mehr kommt.
+            defer { if nr == gefragt { unterwegs = nil } }
             var grund: String?
             do {
                 let uebernimm = try await frage()
@@ -79,7 +83,7 @@ final class Abruf {
                 grund = Meldung.aus(error).text
             }
             if Task.isCancelled { return }
-            if nr == gefragt { (fehler, unterwegs) = (grund, nil) }
+            if nr == gefragt { fehler = grund }
             fertig()
         }
         unterwegs = aufgabe
