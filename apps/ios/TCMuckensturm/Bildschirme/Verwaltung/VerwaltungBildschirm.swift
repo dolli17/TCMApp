@@ -238,7 +238,7 @@ private struct VerwaltungInhalt: View {
                     }
                     if serien {
                         let ruht = m.laeuft || m.veraltet
-                        SerienListe(serien: s.serien) { m.blatt = .serie($0) }.disabled(ruht).opacity(ruht ? 0.5 : 1)
+                        SerienListe(serien: s.serien) { m.blatt = .serie($0) }.disabled(ruht)
                     } else {
                         PlatzListe(plaetze: s.plaetze, zustand: s.zustand)
                     }
