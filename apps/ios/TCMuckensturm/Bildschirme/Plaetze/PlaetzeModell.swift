@@ -117,7 +117,7 @@ final class PlaetzeModell {
     @ObservationIgnored private var nachladenWartet = false
     /// Was ohne Antwort blieb, je Inhalt, und woran man sie im Plan erkennt.
     @ObservationIgnored private var unbeantwortet: [[AnyHashable]: ([TagesBelegung]) -> Bool] = [:]
-    /// Eine Sperrung auf mehreren Plaetzen, geaendert ohne Antwort: Plaetze und Zeit. Vielleicht gibt es dort schon je eine eigene,
+    /// Eine Sperrung auf mehreren Plaetzen, geaendert ohne Antwort: Kennung, Plaetze und Zeit. Vielleicht gibt es dort schon je eine eigene,
     /// und eine andere Aenderung liesse sie stehen. Gilt, bis das Blatt neu aufgeht.
     @ObservationIgnored private var offeneSperrung: [AnyHashable]?
 
@@ -589,9 +589,9 @@ final class PlaetzeModell {
         _ v: Vorgang, _ id: String, platzIds: [String], tag: String, von: Int, bis: Int, typ: String, grund: String, verdraengen: Bool,
         frage: @escaping (Int) -> Bool
     ) {
-        let was: [AnyHashable] = [Set(platzIds), von, bis]
+        let was: [AnyHashable] = [id, Set(platzIds), von, bis]
         sende(v, ziel: .buchung(id), "Die Änderung ist vielleicht schon gespeichert.", imKopf: true, frage: frage) { [self] in
-            guard offeneSperrung ?? was == was else { return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true) }
+            guard offeneSperrung?.first != was.first || offeneSperrung == was else { return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true) }
             let r = await daten.aendereSperre(
                 bookingId: id, platzIds: platzIds, von: Zeit.berlinTime(day: tag, minutes: von),
                 bis: Zeit.berlinTime(day: tag, minutes: bis), typCode: typ, grund: grund, verdraengen: verdraengen

@@ -222,12 +222,13 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         await m.laden()
         let sperre = try XCTUnwrap(m.belegung.first { $0.titel == "Linien erneuern" })
         let (drei, vier) = (m.plaetze[2].id, m.plaetze[3].id)
-        func aendere(_ plaetze: [String], von: Int) async {
+        func aendere(_ plaetze: [String], von: Int, _ id: String? = nil, dabei: () -> Void = {}) async {
             v.vergiss()
             m.sperreAendern(
-                v, sperre.belegungId, platzIds: plaetze, tag: Self.morgen, von: von, bis: von + 60, typ: "platzpflege", grund: "",
+                v, id ?? sperre.belegungId, platzIds: plaetze, tag: Self.morgen, von: von, bis: von + 60, typ: "platzpflege", grund: "",
                 verdraengen: false
             ) { _ in true }
+            dabei()
             await erreicht("fertig") { !v.gesperrt && !m.laeuft }
         }
         m.oeffne(sperre)
@@ -244,6 +245,11 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         m.oeffne(sperre)
         await aendere([drei], von: 780)
         XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 3)
+        // Blatt zu und ein anderes auf, bevor die Antwort ausbleibt: Die andere Sperrung geht das nichts an.
+        let andere = try XCTUnwrap(m.belegung.first { $0.belegungId != sperre.belegungId && m.oeffnebar($0) })
+        await aendere([drei, vier], von: 600) { m.oeffne(andere) }
+        await aendere([drei], von: 780, andere.belegungId)
+        XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 5)
     }
 
     // MARK: - Nein
