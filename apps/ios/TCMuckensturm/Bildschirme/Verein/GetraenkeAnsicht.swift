@@ -41,8 +41,8 @@ struct GetraenkeAnsicht: View {
                 if z.laedt {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else {
-                    if let entnahmen = z.entnahmen {
-                        Button { zuletzt = true } label: { Monatszeile(buchungen: entnahmen, jetzt: z.jetzt) }
+                    if let entnahmen = z.entnahmen, let summe = z.summe {
+                        Button { zuletzt = true } label: { Monatszeile(buchungen: entnahmen, betrag: summe, jetzt: z.jetzt) }
                             .disabled(z.laeuft)
                             .buttonStyle(.plain)
                             .padding(.bottom, 20)
@@ -245,10 +245,11 @@ struct GetraenkeAnsicht: View {
 /// Der laufende Monat ist eine Zusammenfassung. Die Hauptaktion bleibt unten am Korb.
 private struct Monatszeile: View {
     let buchungen: [EigenesGetraenk]
+    let betrag: Int
     let jetzt: Date
 
     var body: some View {
-        let summe = Geld.formatCents(Startseite.sumOpenDrinks(buchungen))
+        let summe = Geld.formatCents(betrag)
         let aktive = buchungen.filter { $0.storniertAm == nil }.count
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -308,11 +309,11 @@ private struct ZuletztSeite: View {
                     } else if z.entnahmen == nil {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                     }
-                    if let entnahmen = z.entnahmen {
+                    if let summe = z.summe {
                         HStack(alignment: .lastTextBaseline) {
                             Text("Bisher").font(.body.weight(.semibold)).foregroundStyle(Farbe.blueInk)
                             Spacer()
-                            Text(Geld.formatCents(Startseite.sumOpenDrinks(entnahmen)))
+                            Text(Geld.formatCents(summe))
                                 .font(.system(size: 36, weight: .heavy))
                                 .tracking(-0.8)
                                 .monospacedDigit()
@@ -323,7 +324,9 @@ private struct ZuletztSeite: View {
                         .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .accessibilityElement(children: .combine)
                         .padding(.top, 22)
-                        .padding(.bottom, 26)
+                    }
+                    if let entnahmen = z.entnahmen {
+                        Color.clear.frame(height: 26)
                         if entnahmen.isEmpty {
                             GrauFlaeche {
                                 Text("Noch nichts entnommen.").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)

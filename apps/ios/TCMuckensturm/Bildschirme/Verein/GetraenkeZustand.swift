@@ -81,7 +81,7 @@ final class GetraenkeZustand {
     @ObservationIgnored private var anfrage = 0
     @ObservationIgnored private var karteVon = 0
     @ObservationIgnored private var runde = 0
-    @ObservationIgnored private var unterwegs = 0
+    @ObservationIgnored private(set) var unterwegs = 0
     /// So lange wartet ein Knopf hoechstens auf das Nachsehen.
     @ObservationIgnored private let frist: Duration
     @ObservationIgnored private let uhr: () -> Date
@@ -101,6 +101,9 @@ final class GetraenkeZustand {
 
     /// Die Entnahmen des laufenden Monats; nil, solange sie fehlen. Unter einem anderen Monat stehen sie nie.
     var entnahmen: [EigenesGetraenk]? { liste.flatMap { $0.monat == VereinLogik.monat(jetzt) ? $0.entnahmen : nil } }
+
+    /// Ihre Summe; nil auch, solange offen ist, ob eine davon schon zurueckgenommen ist.
+    var summe: Int? { entnahmen.flatMap { $0.contains { ungewiss.contains($0.id) } ? nil : Startseite.sumOpenDrinks($0) } }
 
     /// Die Entnahmen sind nach dem letzten Versuch geladen.
     var frisch: Bool { entnahmen != nil && liste.map { $0.von >= gueltigAb } == true }
@@ -174,8 +177,8 @@ final class GetraenkeZustand {
                 eintragen.gescheitert(lauf, self.grund(ergebnisse.isEmpty ? "" : bericht.text, sofort: !neue.isEmpty))
             } else {
                 eintragen.vergiss()
-                // Neben einem Grund, der noch offen ist, gibt es kein zweites "Rückgängig".
-                if zurueck.fehler == nil {
+                // Neben einem Grund, der noch offen ist, gibt es kein zweites "Rückgängig", ohne Stornofenster gar keins.
+                if zurueck.fehler == nil, karte.lazy.compactMap(\.stornoMinuten).first != 0 {
                     rueckgaengig = Rueckgaengig(entnahmen: neue)
                     ErgebnisHaptik.senden(.success)
                 } else {
@@ -272,9 +275,10 @@ final class GetraenkeZustand {
         if Task.isCancelled { return nein }
         gueltigAb = anfrage + 1
         if let m = nein {
-            if m.ohneAntwort { ungewiss.insert(id) }
-            if ungewiss.contains(id) {
+            if m.ohneAntwort || ungewiss.contains(id) {
                 try? await mitFrist(frist) { try await self.ladeListe(sitzung) }
+                // Erst jetzt offen: Waehrend des Nachsehens bleibt die Summe stehen.
+                if (liste?.von ?? 0) < gueltigAb || liste?.entnahmen.contains(where: { $0.id == id }) != true { ungewiss.insert(id) }
                 nein = erledigt.contains(id) ? nil
                     : ungewiss.contains(id) ? Meldung(text: m.text, ohneAntwort: true)
                     : m.ohneAntwort ? Meldung(text: "Keine Antwort erhalten.") : m

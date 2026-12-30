@@ -14,8 +14,7 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
 
     private lazy var theke = Theke(a)
     private lazy var s = a.sitzung()
-    /// Was das Modell fuer jetzt haelt.
-    private var jetzt = Date()
+    private var jetzt: Date { get { theke.jetzt } set { theke.jetzt = newValue } }
 
     // MARK: - Hilfen
 
@@ -38,12 +37,12 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
     /// Danach ist auch neu geladen oder gescheitert, und jeder Grund steht da und ist gelesen.
     private func fertig(_ z: GetraenkeZustand, gelesen: Bool = true, line: UInt = #line) async {
         XCTAssertTrue(z.laeuft, "nichts unterwegs", line: line)
-        let da = await warte(hoechstens: 20) { !z.laeuft && (z.frisch || z.fehler != nil) }
+        let da = await warte(hoechstens: 20) { !z.laeuft && z.unterwegs == 0 }
         XCTAssertTrue(da, "keine Antwort", line: line)
         if gelesen { for ms in [220, 320, 400] { await uhr.vor(ms) } }
     }
 
-    private func summe(_ z: GetraenkeZustand) -> Int? { z.entnahmen.map(Startseite.sumOpenDrinks) }
+    private func summe(_ z: GetraenkeZustand) -> Int? { z.summe }
 
     private func gesendet(_ rpc: String) -> [String] { a.aufrufe(rpc).compactMap { $0.text("p_getraenk") ?? $0.text("p_id") } }
 
@@ -69,6 +68,13 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(summe(z), 0)
         XCTAssertEqual(Set(theke.zurueckgenommen), Set(theke.gebucht))
         XCTAssertEqual(haptik, [.success, .success])
+
+        // Nimmt nur der Vorstand etwas zurueck, steht die Bestaetigung ohne „Rückgängig“ da.
+        a.setze("getraenkekarte", json: Beispiel.veraendert("getraenkekarte") { $0.map { $0.merging(["storno_minuten": 0]) { $1 } } })
+        z.korb = [Theke.still: 1]
+        await trageEin(z)
+        XCTAssertNil(z.rueckgaengig)
+        XCTAssertEqual(z.meldung?.text, "Eingetragen: 1× Wasser still.")
     }
 
     /// Abgelehntes bleibt im Korb, Gebuchtes nicht. Ist etwas gebucht, steht der Grund sofort da.
@@ -349,6 +355,7 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
             XCTAssertEqual(z.meldung?.text, zeile == nil ? grund ?? "Zurückgenommen." : nil, name)
             XCTAssertEqual(z.markiert, grund == nil ? .eine(id) : nil, name)
             XCTAssertFalse(z.zeile.knopfZu, name)
+            XCTAssertEqual(z.summe == nil, name == "keine Liste", name)
             if grund == nil { XCTAssertNotNil(z.entnahmen?.first { $0.id == id }?.storniertAm, name) }
             // Die naechste Liste beantwortet es.
             a.setze("meine_entnahmen") { [theke] _ in theke.liste }

@@ -11,6 +11,13 @@ final class Theke: @unchecked Sendable {
     private let a: Attrappe
     private let schloss = NSLock()
     private var zeilen: [[String: Any]] = []
+    private var uhr = Date()
+
+    /// Die Uhr der Datenbank. Sie steht, bis ein Test sie stellt, und das Modell liest dieselbe.
+    var jetzt: Date {
+        get { schloss.withLock { uhr } }
+        set { schloss.withLock { uhr = newValue } }
+    }
 
     init(_ a: Attrappe) {
         self.a = a
@@ -32,7 +39,7 @@ final class Theke: @unchecked Sendable {
         buche(anfrage.text("p_getraenk")!, menge: anfrage.werte["p_menge"] as! Int)
     }
 
-    /// Wie lange sich eine Entnahme zuruecknehmen laesst, haengt am Getraenk.
+    /// Wasser still laesst sich hier kuerzer zuruecknehmen, damit die Fristen einer Buchung verschieden sind.
     @discardableResult
     func buche(_ getraenk: String, menge: Int = 1) -> String {
         let (name, preis) = [Self.still: ("Wasser still", 150), Self.spritzig: ("Wasser spritzig", 150), Self.schorle: ("Apfelschorle", 180)][getraenk]!
@@ -40,7 +47,7 @@ final class Theke: @unchecked Sendable {
         schloss.withLock {
             zeilen.insert([
                 "id": id, "getraenk_name": name, "menge": menge, "einzelpreis_cent": preis, "summe_cent": preis * menge, "quelle": "app",
-                "angelegt_am": Zeit.iso(Date()), "storniert_am": NSNull(), "stornierbar_bis": Zeit.iso(Date() + (getraenk == Self.still ? 600 : 900)),
+                "angelegt_am": Zeit.iso(uhr), "storniert_am": NSNull(), "stornierbar_bis": Zeit.iso(uhr + (getraenk == Self.still ? 600 : 900)),
             ], at: 0)
         }
         return id
@@ -51,7 +58,7 @@ final class Theke: @unchecked Sendable {
     func nimmZurueck(_ id: String) {
         schloss.withLock {
             guard let i = zeilen.firstIndex(where: { $0["id"] as? String == id }) else { return }
-            (zeilen[i]["storniert_am"], zeilen[i]["stornierbar_bis"]) = (Zeit.iso(Date()), NSNull())
+            (zeilen[i]["storniert_am"], zeilen[i]["stornierbar_bis"]) = (Zeit.iso(uhr), NSNull())
         }
     }
 }
