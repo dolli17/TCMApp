@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
-import { ABRISS_URL, aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, serverMitAbriss, testName } from "./hilfen";
+import { ABRISS_URL, aktionenHalten, anmelden, erwarteKapsel, hakenHalten, NUTZER, PERSON_ID, serverMitAbriss, testName } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
- * Der Haken vor dem Wechsel bei Veranstaltungen (docs/design/bewegung.md, Abschnitt 3).
+ * Der Haken vor dem Wechsel bei Veranstaltungen und in der Getränkekarte (docs/design/bewegung.md, Abschnitt 3).
  * Der Baustein selbst steht in knopf-haken.spec.ts. Hier geht es um Zusage oder Warteliste, um Rundnachrichten, die nur
  * einmal hinausdürfen, und um lange Formulare, deren Eingaben nie verloren gehen.
  */
@@ -92,7 +92,9 @@ test.afterEach(() => sqlLokal(
    delete from public.veranstaltungen where id in (select id from weg);
    delete from public.mitgliedschaften where person_id in (select id from public.personen where nachname like 'ZZTestHaken%');
    delete from public.personen where nachname like 'ZZTestHaken%';
-   commit;`, "Veranstaltungen wegräumen"));
+   delete from public.getraenkepreise where getraenk_id in (select id from public.getraenke where name like 'ZZTestHaken%');
+   delete from public.getraenke where name like 'ZZTestHaken%';
+   commit;`, "Veranstaltungen und Getränke wegräumen"));
 
 test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
   async function oeffnen(page: Page, v: { id: string; titel: string }, knopfName: string) {
@@ -943,5 +945,93 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
       await expect(page).toHaveURL(/\/admin(\/eingang)?$/);
       expect(anzahl(titel)).toBe(1);
     });
+  });
+});
+
+test.describe("Knopf: Haken in der Getränkekarte", () => {
+  const SEITE = "/admin/einstellungen/getraenke";
+  const anzahl = (name: string) => Number(sqlWert(`select count(*) from public.getraenke where name = '${name}'`, "Getränke zählen"));
+
+  test("anlegen: Kapsel, und das Blatt bleibt leer für das nächste offen; ohne Antwort bleiben die Eingaben", async ({ page }) => {
+    const name = testName("HakenLimo"), zweites = `${name}zwei`, d = dialog(page, "Getränk anlegen"), k = knopf(d, "Getränk anlegen");
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto(SEITE);
+    const oeffner = page.locator(".knopf.haupt", { hasText: "Getränk anlegen" }).first();
+    await gestartet(oeffner);
+    await oeffner.click();
+    await d.getByLabel("Name").fill(name);
+    await d.getByLabel("Preis in €").fill("2,50");
+    const aktion = await aktionenHalten(page);
+    await gestartet(k);
+    await k.dblclick();
+    await aktion.antworte();
+    await erwarteKapsel(k);
+    await expect(d.getByLabel("Name")).toHaveValue("");
+    await expect(d.locator(".hinweis:visible")).toHaveCount(0);
+    expect(aktion.anzahl()).toBe(1);
+    await aktion.laufen();
+
+    await d.getByLabel("Name").fill(zweites);
+    await d.getByLabel("Preis in €").fill("3,00");
+    await d.getByLabel("Beschreibung").fill("0,5 Liter");
+    abriss.verliere("getraenk_speichern");
+    await k.click();
+    await expect(d.locator(".hinweis.fehler")).toHaveText(`${zweites}: Es kam keine Antwort. Sieh zuerst in der Getränkekarte nach, ob es schon angelegt ist.`);
+    await expect(d.getByLabel("Name")).toHaveValue(zweites);
+    await expect(d.getByLabel("Beschreibung")).toHaveValue("0,5 Liter");
+    abriss.verliere("");
+    await knopf(d, "Schließen").click();
+    await expect(page.getByRole("list", { name: "Getränke" })).toContainText(zweites); // die Karte dahinter ist jetzt neu
+    expect(anzahl(zweites)).toBe(1);
+  });
+
+  test("ändern: Haken, dann geht das Blatt zu; ein Nein bleibt darin", async ({ page }) => {
+    const name = testName("HakenTee"), haken = await hakenHalten(page), gesagt = await mithoeren(page);
+    sqlLokal(`with g as (insert into public.getraenke (name, position) values ('${name}', 999) returning id)
+              insert into public.getraenkepreise (getraenk_id, gueltig_ab, preis_cent) select id, current_date, 150 from g`, "Getränk anlegen");
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto(SEITE);
+    const zeile = page.getByRole("list", { name: "Getränke" }).getByRole("button", { name: new RegExp(name) }), d = dialog(page, name), k = knopf(d, "Änderungen speichern");
+    await gestartet(zeile, page.locator(".knopf.haupt", { hasText: "Getränk anlegen" }).first());
+    await zeile.click();
+    await d.getByLabel("Beschreibung").fill("0,3 Liter");
+    await gestartet(k);
+    const aktion = await aktionenHalten(page);
+    await k.dblclick();
+    await aktion.antworte();
+    await haken.steht();
+    await expect(d).toBeVisible();
+    await expect(k).toBeVisible();
+    await haken.weiter();
+    await expect(d).toHaveCount(0);
+    await expect(zeile).toContainText("0,3 Liter");
+    await expect.poll(() => gesagt(`${name}: Getränk gespeichert.`)).toBe(1);
+    await expect(toast(page)).toHaveCount(0);
+    expect(aktion.anzahl()).toBe(1);
+    await aktion.laufen();
+
+    await zeile.click();
+    abriss.verliere("getraenk_speichern");
+    await d.getByLabel("Name").fill(`${name}neu`);
+    await gestartet(k);
+    await k.click();
+    await expect(d.locator(".hinweis.fehler")).toHaveText(`${name}neu: Es kam keine Antwort. Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht.`);
+    await expect(d.getByLabel("Name")).toHaveValue(`${name}neu`);
+    abriss.verliere("");
+    // Geschlossen: Bis die Karte neu ist, geht kein Blatt mit dem alten Namen auf.
+    const laden = await aktionenHalten(page);
+    await knopf(d, "Schließen").click();
+    await laden.unterwegs();
+    await expect(zeile).toHaveAttribute("aria-disabled", "true");
+    await laden.laufen();
+    await expect(zeile).toContainText(`${name}neu`);
+    await expect(zeile).not.toHaveAttribute("aria-disabled");
+    await zeile.click();
+    const wieder = knopf(dialog(page, `${name}neu`), "Änderungen speichern");
+    await gestartet(wieder);
+    await wieder.click();
+    await haken.steht();
+    await haken.weiter();
+    await expect(d).toHaveCount(0);
   });
 });

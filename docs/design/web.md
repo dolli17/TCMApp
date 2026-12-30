@@ -172,7 +172,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 
 - **Die Kapsel mit Text nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
   `Meldung` (`useMeldung`, an `erfolg`) `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei
-  Stammdaten, Notfallkontakt, Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
+  Stammdaten, Notfallkontakt, Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis, Thekengerät und „Getränk anlegen“
+  (das Blatt bleibt leer für das nächste offen).
 - **Gesehen ist der Erfolg erst, wenn der Haken steht** und die Mitte des Knopfs dabei frei liegt. Sonst sagt es die
   Meldung, ein einziges Mal. `KnopfInhalt` prüft das, wenn das Ergebnis kommt (nach Enter im Feld steht der Knopf oft
   unter der festen Navigation) und noch einmal beim fertigen Haken (gedreht, weggescrollt, etwas liegt darüber): Der
@@ -242,12 +243,12 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Aktionen laden deshalb nicht neu: Knöpfe oder Seite wechselten sonst vor dem Haken. Geht jemand selbst weg, lädt der
     neue Stand dann (`useNachladen`), sonst fehlte die Veranstaltung in der Liste. Bis die nächste Seite da ist, bleiben
     die Knöpfe gesperrt, auch wenn es eine andere ist: Sonst entstünde eine zweite Veranstaltung.
-  - Noch mit Toast: Lastschrift-Einzug. Noch ohne Haken: ein Getränk anlegen oder ändern.
+  - Noch mit Toast: Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
-  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag, Veranstaltung). Der Satz
-  kommt dann auch, wenn die Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen, bei Anträgen und
-  Veranstaltungen auch bei einer Absage von unterwegs (502).
+  prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag, Veranstaltung, Getränk). Der
+  Satz kommt dann auch, wenn die Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen, bei Anträgen,
+  Veranstaltungen und Getränken auch bei einer Absage von unterwegs (502).
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`). Steht das Formular in der
