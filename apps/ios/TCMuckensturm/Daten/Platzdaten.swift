@@ -116,9 +116,10 @@ struct Planmeldung: Equatable, Sendable {
     }
 
     /// Ob `plan` fuer diesen Tag nicht mehr stimmt; im Zweifel ja. Bei einer Aenderung zaehlt auch die Kennung: Eine verlegte
-    /// Buchung nennt nur ihren neuen Tag. Was schon drin steht oder schon fehlt, ist erledigt.
-    func aendert(_ tag: String, _ plan: [TagesBelegung]) -> Bool {
+    /// Buchung nennt nur ihren neuen Tag. Was schon drin steht oder schon fehlt, ist erledigt. nil: Der Plan laedt noch.
+    func aendert(_ tag: String, _ plan: [TagesBelegung]?) -> Bool {
         guard let id else { return true }
+        guard let plan else { return art != .neu || liegtAn(tag) != false }
         let drin = plan.contains { $0.belegungId == id }
         if art == .weg { return drin }
         return drin ? art == .geaendert : liegtAn(tag) != false

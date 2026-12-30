@@ -341,6 +341,23 @@ final class TageswechselTests: XCTestCase {
         XCTAssertEqual(m.kontingent.belegt, 2)
     }
 
+    /// Der letzte freie Platz im Doppel an einem anderen Tag: Der gehaltene Plan nennt die Buchung noch fremd.
+    func testBeigetretenZaehltAuchAnderswo() async {
+        server[1] = [Self.buchung("doppel", 1)]
+        await erscheine()
+        _ = neu()
+        a.setze("mein_kontingent", json: #"[{"belegt":3,"erlaubt":3}]"#)
+        await melde(.geaendert, "doppel", 1)
+        XCTAssertEqual(neu(), ["mein_kontingent"])
+        XCTAssertEqual(m.kontingent.belegt, 3)
+        // Ein eigenes Spiel ist vorbei. Das meldet niemand.
+        a.setze("mein_kontingent", json: #"[{"belegt":2,"erlaubt":3}]"#)
+        vergangen = 20
+        tippe(1)
+        await ruhe()
+        XCTAssertEqual(m.kontingent.belegt, 2)
+    }
+
     /// Eine Serienanlage: hoechstens ein Laden je Sekunde, und keines fuer andere Tage.
     func testSerieLaedtHoechstensEinmalJeSekunde() async {
         await erscheine()
@@ -457,6 +474,36 @@ final class TageswechselTests: XCTestCase {
             m.schliesseFenster()
             await ruhe()
         }
+    }
+
+    /// Vorgeladen, bevor jemand beitrat, und beim Wechsel noch unterwegs: Zeigen darf man das, vergleichen nicht.
+    func testAuchDasLaufendeVorladenBeweistNichts() async {
+        let doppel: [String: Any] = ["ist_eigene": true, "art_schluessel": "doppel", "frei": 2]
+        let antwort = DispatchGroup()
+        antwort.enter()
+        let alt = String(decoding: try! JSONSerialization.data(withJSONObject: [Self.buchung("doppel", 5, doppel)]), as: UTF8.self)
+        a.setze("tagesplan") { [server] in
+            let tag = $0.text("p_tag")!
+            return tag == Beispiel.tag(5) ? .sobald(antwort, alt) : server.plan(tag)
+        }
+        await erscheine()
+        tippe(4)
+        await warte { a.aufrufe("tagesplan").contains { $0.text("p_tag") == Beispiel.tag(5) } }
+        tippe(5)
+        antwort.leave()
+        await ruhe()
+        a.setze("tagesplan") { [server] in server.plan($0.text("p_tag") ?? "") }
+        server[5] = [Self.buchung("doppel", 5, doppel.merging(["frei": 1, "spieler": ["Erika"], "spieler_ids": ["e1"]]) { $1 })]
+        let b = m.belegung[0]
+        XCTAssertEqual(b.spielerIds?.isEmpty ?? true, true)
+        m.oeffne(b)
+        let v = Vorgang()
+        m.bearbeitungSpeichern(
+            v, b, alt: Kartenstand(b), neu: Kartenstand(besetzung: Besetzung([], ["Gast", "Gast"]), suche: nil)
+        ) { _ in }
+        await warte { v.fehler != nil }
+        XCTAssertEqual(v.fehler?.text.contains("inzwischen geändert"), true, "\(String(describing: v.fehler))")
+        XCTAssertEqual(a.aufrufe("buchung_mitspieler_setzen").count, 0)
     }
 
     /// Und umgekehrt: Der gehaltene Plan zeigt sie noch nicht, der frische beweist sie.

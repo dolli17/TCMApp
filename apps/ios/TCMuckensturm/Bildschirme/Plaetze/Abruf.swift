@@ -24,7 +24,8 @@ final class Abruf {
     private(set) var fehler: String?
     /// Die Nummer der Frage, deren Antwort gerade gehalten wird.
     private(set) var beantwortet = 0
-    private var gefragt = 0
+    /// Die Nummer der letzten Frage.
+    private(set) var gefragt = 0
     /// Antworten auf Fragen davor reichen nicht mehr.
     private var gueltigAb = 1
     private var gefragtUm: Date?
@@ -51,9 +52,9 @@ final class Abruf {
     /// Ein Fehler von vorhin steht dem nicht im Weg.
     func neuerVersuch() { fehler = nil }
 
-    /// Zuletzt nicht frueher gefragt als `anderer`.
-    func nichtVor(_ anderer: Abruf) -> Bool {
-        guard let gefragtUm else { return false }
+    /// Gilt und wurde zuletzt nicht frueher gefragt als `anderer`.
+    func soFrischWie(_ anderer: Abruf) -> Bool {
+        guard gilt, let gefragtUm else { return false }
         return anderer.gefragtUm.map { gefragtUm >= $0 } ?? true
     }
 

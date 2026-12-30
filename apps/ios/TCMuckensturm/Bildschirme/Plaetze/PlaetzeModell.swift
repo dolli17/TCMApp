@@ -132,7 +132,7 @@ final class PlaetzeModell {
     /// Was sonst fuer jeden Tag gleich ist, dazu das Kontingent. Darauf wartet der Plan nicht.
     @ObservationIgnored private var weitere: [Abruf] = []
     @ObservationIgnored private var meinKontingent: Abruf!
-    /// Die wievielte Antwort es fuer den gezeigten Tag schon gab, als man ihn waehlte.
+    /// Die letzte Frage nach dem gezeigten Tag, bevor man ihn waehlte.
     @ObservationIgnored private var beiWahl = 0
     @ObservationIgnored private var meldungen: [Planmeldung] = []
     @ObservationIgnored private var gleichtAb = false
@@ -204,8 +204,8 @@ final class PlaetzeModell {
     /// Seit dem gezeigten Plan hat sich nichts geaendert, soweit man weiss.
     var planGilt: Bool { plan(datum).gilt }
 
-    /// Er kam ausserdem, seit der Tag gewaehlt ist. Ein gehaltener taugt nicht als Vergleich: Was darin fehlt, ist nicht
-    /// unbedingt neu.
+    /// Er wurde ausserdem gelesen, seit der Tag gewaehlt ist. Ein gehaltener oder vorgeladener taugt nicht als Vergleich:
+    /// Was darin fehlt, ist nicht unbedingt neu.
     private var bestaetigt: Bool { planGilt && plan(datum).beantwortet > beiWahl }
 
     /// Zeigt, was fuer den gewaehlten Tag da ist, und woran es sonst fehlt.
@@ -313,27 +313,31 @@ final class PlaetzeModell {
         while !meldungen.isEmpty {
             try? await Task.sleep(for: .seconds(PlaetzeLogik.drosselWartezeit(jetzt: Date(), letzte: letztesNachladen)))
             // Nach dem eigenen Vorgang laedt der Plan ohnehin, und was unterwegs ist, enthaelt die Aenderung vielleicht schon.
-            while !Task.isCancelled, laeuft || plan(datum).laeuft {
-                if laeuft { try? await Task.sleep(for: .milliseconds(50)) } else { await plan(datum).abwarten() }
+            while !Task.isCancelled, laeuft || plan(datum).laeuft || meinKontingent.laeuft {
+                if laeuft { try? await Task.sleep(for: .milliseconds(50)) }
+                await plan(datum).abwarten()
+                await meinKontingent.abwarten()
             }
             if Task.isCancelled || meldungen.isEmpty { return }
             let (tag, neu) = (datum, meldungen)
             meldungen = []
             let (vorher, zaehlt) = (gehalten.values.joined(), neu.filter { zaehltVielleicht($0, tag) })
-            for (t, plan) in plaene where plan.laeuft || gehalten[t].map({ stand in neu.contains { $0.aendert(t, stand) } }) != false {
-                plan.veraltet()
+            for (t, plan) in plaene {
+                let stand = plan.laeuft ? nil : gehalten[t]
+                if neu.contains(where: { $0.aendert(t, stand) }) { plan.veraltet() }
             }
             if !plan(tag).gilt {
                 letztesNachladen = Date()
                 await holen()
             }
-            // Wem eine Buchung gehoert, sagt nur ein Plan, in dem sie steht. Sonst ist es vielleicht die eigene.
-            let bekannt = Array(vorher) + gehalten.values.joined()
-            let eigene = zaehlt.contains { m in
-                let hier = bekannt.filter { $0.belegungId == m.id }
-                return hier.isEmpty || hier.contains { $0.istEigene == true || $0.binDabei == true }
+            // Wem eine Buchung gehoert, sagt nur der frische Plan, bei einer abgesagten der letzte mit ihr. Steht sie dort
+            // nicht, ist es vielleicht die eigene.
+            let nachher = plan(tag).gilt ? gehalten[tag] ?? [] : []
+            let fremd = { (m: Planmeldung) in
+                let b = m.art == .weg ? vorher.first { $0.belegungId == m.id } : nachher.first { $0.belegungId == m.id }
+                return b.map { $0.istEigene != true && $0.binDabei != true } ?? false
             }
-            if eigene {
+            if !zaehlt.allSatisfy(fremd) {
                 letztesNachladen = Date()
                 meinKontingent.veraltet()
                 await holen()
@@ -346,7 +350,7 @@ final class PlaetzeModell {
         guard kontingent.erlaubt > 0, !m.sperrung else { return false }
         guard let stand = gehalten[tag] else { return true }
         let erledigt = !m.aendert(tag, stand) && (m.liegtAn(tag) == true || stand.contains { $0.belegungId == m.id })
-        return !erledigt || !meinKontingent.nichtVor(plan(tag))
+        return !erledigt || !meinKontingent.soFrischWie(plan(tag))
     }
 
     // MARK: - Tag
@@ -357,7 +361,9 @@ final class PlaetzeModell {
         auswahl = nil
         let plan = plan(t)
         plan.altern(Self.planFrisch)
-        beiWahl = plan.beantwortet
+        beiWahl = plan.gefragt
+        // Mit dem Ende eines Spiels wird das Kontingent frei, ohne dass es jemand meldet.
+        if PlaetzeLogik.kontingentAus(kontingent) { meinKontingent.altern(Self.planFrisch) }
         ([plan] + grundlage + weitere).forEach { $0.neuerVersuch() }
         zeige()
     }
