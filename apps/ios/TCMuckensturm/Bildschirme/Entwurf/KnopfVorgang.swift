@@ -23,6 +23,8 @@ struct Fehlschlag: Equatable {
     var ohneAntwort = false
     /// Der Grund kommt ohne den roten Kreis davor: Ein Teil hat geklappt, oder der Knopf tut danach etwas anderes.
     var sofort = false
+    /// Der naechste Tipp taete etwas anderes als der letzte: Er zaehlt erst, wenn der Grund zu lesen war.
+    var erstLesen = false
 
     /// Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. `imBlatt`: Dafuer muss es erst zu.
     static func ohneAntwort(_ vielleicht: String, imBlatt: Bool = true) -> String {
@@ -259,6 +261,12 @@ final class Vorgang {
         if gilt(lauf) { ruhe() }
     }
 
+    /// Seitdem ist mehr bekannt: Der Grund, der noch dasteht, sagt es jetzt anders oder geht.
+    func berichtige(_ neu: Fehlschlag?) {
+        guard let neu else { return vergiss() }
+        if fehler != nil { fehler = neu }
+    }
+
     /// false: Niemand ist mehr da, der Grund steht dann auf der Seite dahinter. `dahinter`: Dort ist Platz fuer ihn,
     /// also gilt das schon, waehrend die Seite geht.
     @discardableResult
@@ -276,7 +284,7 @@ final class Vorgang {
             return true
         }
         fehlerfeld = neu.feld
-        ungelesen = neu.ohneAntwort && !neu.wiederholbar && (neu.feld == nil || neu.feld == Fehlschlag.unten)
+        ungelesen = (neu.erstLesen || neu.ohneAntwort && !neu.wiederholbar) && (neu.feld == nil || neu.feld == Fehlschlag.unten)
         klapptAuf = fehler == nil || fehler?.feld != nil
         if zieht, !verdeckt, dahinter {
             fehler = neu
@@ -466,6 +474,9 @@ struct VorgangKnopf: View {
     var klein = false
     /// Neben einem Knopf ohne Vorgang: Schrift und Hoehe wie bei dem.
     var wieNebenan: (schrift: Font, hoehe: CGFloat)?
+    var innen: EdgeInsets?
+    /// Statt des Titels, wo mehr als ein Wort im Knopf steht.
+    var inhalt: AnyView?
     let vorgang: Vorgang
     let aktion: () -> Void
 
@@ -476,7 +487,9 @@ struct VorgangKnopf: View {
                 vorne: gesperrt ? Farbe.muted : vorne, hinten: gesperrt ? Farbe.chip : hinten,
                 getoent: getoent, federt: federt, klein: klein,
                 schrift: wieNebenan?.schrift ?? (klein ? .system(size: 16, weight: .bold) : .headline.weight(.bold)),
-                hoehe: wieNebenan?.hoehe ?? (klein ? 42 : 54), vorgang: vorgang
+                hoehe: wieNebenan?.hoehe ?? (klein ? 42 : 54),
+                innen: innen ?? (klein ? EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18) : EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)),
+                inhalt: inhalt, vorgang: vorgang
             )
             .id(vorgang.bild)
             .transition(.identity)
@@ -499,6 +512,8 @@ private struct VorgangBild: View {
     let klein: Bool
     let schrift: Font
     let hoehe: CGFloat
+    let innen: EdgeInsets
+    let inhalt: AnyView?
     let vorgang: Vorgang
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @ScaledMetric(relativeTo: .headline) private var haken: CGFloat = 24
@@ -511,13 +526,19 @@ private struct VorgangBild: View {
     var body: some View {
         ZStack {
             // Nur die Einladung zum Wiederholen richtet sich nach der Breite. Umbrechen darf allein der eigene Name.
-            ViewThatFits(in: .horizontal) {
-                if wiederholen {
-                    HStack(spacing: 8) { Image(systemName: "arrow.clockwise").accessibilityHidden(true); Text("Erneut versuchen") }
-                    Text("Erneut versuchen")
-                    Text("Noch einmal")
+            Group {
+                if let inhalt {
+                    inhalt.opacity(kreis ? 0 : 1)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        if wiederholen {
+                            HStack(spacing: 8) { Image(systemName: "arrow.clockwise").accessibilityHidden(true); Text("Erneut versuchen") }
+                            Text("Erneut versuchen")
+                            Text("Noch einmal")
+                        }
+                        Text(titel).multilineTextAlignment(.center)
+                    }
                 }
-                Text(titel).multilineTextAlignment(.center)
             }
             .id(wiederholen ? nil : titel)
             .transition(.asymmetric(
@@ -544,8 +565,7 @@ private struct VorgangBild: View {
                 .animation(ruhig ? Self.blende : nil, value: gruen)
         }
         .font(schrift)
-        .padding(.horizontal, klein ? 18 : 16)
-        .padding(.vertical, klein ? 0 : 8)
+        .padding(innen)
         .frame(maxWidth: klein ? nil : .infinity, minHeight: hoehe)
         .background {
             ZStack {

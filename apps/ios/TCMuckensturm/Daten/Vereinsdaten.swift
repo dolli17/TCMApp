@@ -8,7 +8,7 @@
  * veranstaltungen_fuer_mich (meine_forderung_*).
  *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
- * geben ein `Ergebnis` zurueck, dessen Meldung als Toast oder Hinweis erscheint.
+ * geben ihn zurueck, samt der Auskunft, ob ueberhaupt eine Antwort kam.
  */
 
 import Foundation
@@ -139,14 +139,6 @@ struct Vereinsdaten: Sendable {
 
     var start: Startdaten { Startdaten(rpc) }
 
-    private func schreiben(_ aufruf: () async throws -> String) async -> Ergebnis {
-        do {
-            return .erfolg(try await aufruf())
-        } catch {
-            return .fehler(Meldung.aus(error).text)
-        }
-    }
-
     // MARK: Getraenke
 
     func getraenkekarte() async throws -> [Getraenk] {
@@ -159,22 +151,19 @@ struct Vereinsdaten: Sendable {
     }
 
     /// Ein Artikel mit Menge (1 bis 50) - je Artikel ein Aufruf, es gibt keinen Sammelauftrag.
-    /// Nur eine bestätigte Entnahme hat eine ID. nil lässt offen, ob die Buchung ankam.
-    func bucheGetraenk(_ itemId: String, menge: Int) async -> (ergebnis: Ergebnis, id: String?)? {
+    /// Gebucht ist nur, was die Datenbank mit der Kennung der Entnahme bestaetigt.
+    func bucheGetraenk(_ itemId: String, menge: Int) async -> Result<String, Meldung> {
         do {
-            let id: String = try await rpc.wert("entnahme_buchen", ["p_getraenk": .string(itemId), "p_menge": .integer(menge)])
-            return (.erfolg("Gebucht."), id)
+            let id: UUID = try await rpc.wert("entnahme_buchen", ["p_getraenk": .string(itemId), "p_menge": .integer(menge)])
+            return .success(id.uuidString.lowercased())
         } catch {
-            let meldung = Meldung.aus(error)
-            return meldung.ohneAntwort ? nil : (.fehler(meldung.text), nil)
+            return .failure(Meldung.aus(error))
         }
     }
 
-    func storniereGetraenk(_ entnahmeId: String) async -> Ergebnis {
-        await schreiben {
-            try await rpc.ausfuehren("entnahme_stornieren", ["p_id": .string(entnahmeId), "p_grund": .string("Fehlbuchung")])
-            return "Zurückgenommen."
-        }
+    /// nil: zurueckgenommen.
+    func storniereGetraenk(_ entnahmeId: String) async -> Meldung? {
+        await rpc.versuche("entnahme_stornieren", ["p_id": .string(entnahmeId), "p_grund": .string("Fehlbuchung")], nur204: true)
     }
 
     // MARK: Arbeitsdienst

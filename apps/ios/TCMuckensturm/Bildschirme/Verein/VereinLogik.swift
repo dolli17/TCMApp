@@ -51,6 +51,37 @@ enum VereinLogik {
         return "\(menge > 1 ? "\(menge)× " : "")\(g.getraenkName ?? "")"
     }
 
+    /// "Nicht eingetragen: 2× Bier, 1× Cola. Warum."
+    static func nichtEingetragen(_ posten: [String], _ grund: String) -> String {
+        "Nicht eingetragen: \(posten.joined(separator: ", ")). \(grund)"
+    }
+
+    /// Ein neuer Preis, oder ein Artikel fehlt jetzt. Der Betrag kann dabei gleich bleiben.
+    static func karteGeaendert(_ vorher: Int, _ jetzt: Int) -> String {
+        "Die Getränkekarte hat sich geändert"
+            + (jetzt == vorher ? "." : ": jetzt \(Geld.formatCents(jetzt)) statt \(Geld.formatCents(vorher)).")
+    }
+
+    /// Ohne Antwort, ob `posten` "eingetragen" oder "zurückgenommen" ist. Neu eingetragen, kostete er vielleicht doppelt.
+    static func entnahmeOffen(_ posten: [String], _ was: String) -> String {
+        "Keine Antwort erhalten. \(posten.joined(separator: ", ")) \(posten.count == 1 ? "ist" : "sind") vielleicht schon \(was). "
+            + "Prüfe zuerst deine Entnahmen im laufenden Monat."
+    }
+
+    static let zuruecknehmenOffen = Fehlschlag.ohneAntwort("Die Entnahme ist vielleicht schon zurückgenommen.", imBlatt: false)
+
+    /// "Rückgängig" brach ab. `offen` ist vielleicht trotzdem zurueckgenommen, `noch` sicher nicht.
+    static func rueckgaengigBericht(offen: [String], noch: [String], fertig: [String]) -> String {
+        [
+            offen.isEmpty ? nil : entnahmeOffen(offen, "zurückgenommen"),
+            noch.isEmpty ? nil : "Nicht zurückgenommen: \(noch.joined(separator: ", ")).",
+            fertig.isEmpty ? nil : "Zurückgenommen: \(fertig.joined(separator: ", ")).",
+        ].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// Der Monat in Berlin: "2026-12"
+    static func monat(_ jetzt: Date) -> String { String(Zeit.berlinDay(jetzt).prefix(7)) }
+
     /// Kicker der Monatskarte: "Oktober · läuft noch"
     static func monatKicker(_ jetzt: Date) -> String {
         "\(Zeit.monatLang(jetzt)) · läuft noch"
