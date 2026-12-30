@@ -48,16 +48,15 @@ final class VeranstaltungZustand {
         karte = true
     }
 
-    /// Ging etwas ohne Antwort hinaus, ist es inzwischen vielleicht angekommen. Steht der Grund schon auf der Seite, hat
-    /// gerade erst jemand nachgesehen.
+    /// Ging etwas ohne Antwort hinaus, ist es inzwischen vielleicht angekommen.
     func karteZu(_ sitzung: Sitzung) {
-        if !gesperrt, ungewiss, meldung == nil { ladeNeu(sitzung, sichtbar: false) }
+        if !gesperrt, ungewiss { ladeNeu(sitzung, vonHand: false) }
     }
 
     /// Auf der Warteliste ist man inzwischen vielleicht nachgerueckt.
     func wiederDa(_ sitzung: Sitzung) {
         guard let e = detail?.event, e.meinStand == "wartend", e.stand != "abgesagt", !aktualisiert, !gesperrt, !karte else { return }
-        ladeNeu(sitzung)
+        ladeNeu(sitzung, vonHand: false)
     }
 
     // MARK: - Senden
@@ -126,15 +125,16 @@ final class VeranstaltungZustand {
 
     // MARK: - Laden
 
-    func ladeNeu(_ sitzung: Sitzung, sichtbar: Bool = true) {
-        sitzung.imKonto { [self] in await laden(sitzung, nachladen: sichtbar) }
+    func ladeNeu(_ sitzung: Sitzung, vonHand: Bool = true) {
+        sitzung.imKonto { [self] in await laden(sitzung, nachladen: vonHand) }
     }
 
-    /// `nachsehen`: Darauf wartet ein Knopf, und der zeigt dann auch den Grund.
+    /// `nachladen`: von Hand. Nur dann ist gelesen, was nicht ging. `nachsehen`: Darauf wartet ein Knopf, und der zeigt dann
+    /// auch den Grund.
     func laden(_ sitzung: Sitzung, nachladen: Bool = false, nachsehen: Bool = false) async {
         // Eine spaete Antwort darf keine neuere Zusage oder Abmeldung ueberschreiben.
         anfrage += 1
-        let (nummer, konto, grund, alteMeldung) = (anfrage, sitzung.kontoRunde, abmelden.fehler, meldung)
+        let (nummer, konto, seite, grund, alteMeldung) = (anfrage, sitzung.kontoRunde, abmelden.lauf, abmelden.fehler, meldung)
         if nachladen { aktualisiert = true }
         defer { if nummer == anfrage { (laedt, aktualisiert) = (false, false) } }
         do {
@@ -149,14 +149,14 @@ final class VeranstaltungZustand {
                 if let alt = detail?.event, VereinLogik.standSatz(alt) != satz {
                     // Nachgerueckt, abgesagt oder jetzt erst angekommen: Was davor gemeldet war, gilt nicht mehr.
                     meldung = spaet.map { .erfolg($0) }
-                    if let satz { FehlerAnsage.beimWechsel(satz) }
-                } else if meldung == alteMeldung, meldung?.ok == false {
+                    if let satz, abmelden.lauf == seite { FehlerAnsage.beimWechsel(satz) }
+                } else if nachladen, meldung == alteMeldung, meldung?.ok == false {
                     meldung = nil
                 }
-                // Der Grund am Knopf hat sich damit beantwortet, ausser er kam erst unterwegs und man ist noch dabei.
+                // Ohne „Abmelden“ gibt es auch dessen Grund nicht mehr. Sonst bleibt er, wenn er erst unterwegs kam.
                 if neu.map({ VereinLogik.dabei($0.event) }) != true {
                     abmelden.vergiss()
-                } else if let grund, abmelden.fehler == grund {
+                } else if nachladen, let grund, abmelden.fehler == grund {
                     abmelden.eingabeGeaendert()
                 }
             }

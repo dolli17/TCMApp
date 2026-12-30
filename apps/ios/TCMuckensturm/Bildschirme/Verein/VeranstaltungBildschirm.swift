@@ -69,7 +69,10 @@ struct VeranstaltungBildschirm: View {
                 }
             }
             // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
-            VorgangSeite(vorgang: z.abmelden, fuss: gezeigt.flatMap { hatFuss($0.event, jetzt: jetzt) ? fuss($0.event, jetzt: jetzt) : nil }) {
+            VorgangSeite(
+                vorgang: z.abmelden, fussBleibt: true,
+                fuss: gezeigt.flatMap { hatFuss($0.event, jetzt: jetzt) ? fuss($0.event, jetzt: jetzt) : nil }
+            ) {
                 VStack(alignment: .leading, spacing: 0) {
                     // Etwa aus einem geteilten Link.
                     let keinMitglied = sitzung.ich?.mitglied == false
@@ -152,6 +155,8 @@ struct VeranstaltungBildschirm: View {
                     .disabled(z.gesperrt)
                 }
                 if Veranstaltungen.eventAbmeldbar(e, now: jetzt) {
+                    // Steht der Grund schon laenger da, ist der Anmeldeschluss inzwischen vielleicht vorbei.
+                    let gefragt = abmeldeFrage ? Date() : jetzt
                     VorgangKnopf(
                         titel: "Abmelden", vorne: Farbe.redInk, hinten: Farbe.red.opacity(0.1), getoent: true,
                         gesperrt: z.gesperrt && !z.abmelden.gesperrt, federt: false,
@@ -161,9 +166,9 @@ struct VeranstaltungBildschirm: View {
                     .dynamicTypeSize(.large)
                     // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
                     .confirmationDialog(
-                        VereinLogik.abmeldenFrage(e, now: jetzt), isPresented: $abmeldeFrage, titleVisibility: .visible
+                        VereinLogik.abmeldenFrage(e, now: gefragt), isPresented: $abmeldeFrage, titleVisibility: .visible
                     ) {
-                        Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) {
+                        Button(Veranstaltungen.eventAbmeldenKnopf(e, now: gefragt), role: .destructive) {
                             z.sende(z.abmelden, Anmeldung(.ab), sitzung, jetzt: jetzt)
                         }
                         Button("Abbrechen", role: .cancel) {}

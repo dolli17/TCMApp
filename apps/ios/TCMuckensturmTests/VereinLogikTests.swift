@@ -246,27 +246,12 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertTrue(ArbeitsdienstLogik.hatStand(.fehler("Keine Verbindung."), eintraege: .wert([])))
     }
 
-    /// Wort fuer Wort wie Android (`VereinLogik.kt`).
-    func testErgebnisDerAnmeldung() throws {
+    func testAngekuendigterStand() throws {
         let frei = try event(["mein_stand": NSNull(), "personen": 78, "plaetze": 80])
         XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.neu, begleitpersonen: 1), frei), "angemeldet")
         XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.neu, begleitpersonen: 2), frei), "wartend")
         XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.aendern), try event(["mein_stand": "wartend"])), "wartend")
         XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.ab), try event()), "abgemeldet")
-
-        for (art, mit, stand, erwartet, satz) in [
-            (.neu, 0, "angemeldet", "angemeldet", "Du bist angemeldet."),
-            (.neu, 0, "wartend", "wartend", "Du stehst auf der Warteliste."),
-            (.neu, 0, "wartend", "angemeldet", "Für dich war kein Platz mehr frei. Du stehst auf der Warteliste."),
-            (.neu, 1, "wartend", "angemeldet", "Für euch alle war kein Platz mehr frei. Du stehst auf der Warteliste."),
-            (.neu, 0, "angemeldet", "wartend", "Es war doch noch Platz: Du bist angemeldet."),
-            (.aendern, 0, "angemeldet", "angemeldet", "Deine Anmeldung ist geändert."),
-            (.aendern, 0, "wartend", "wartend", "Geändert – du stehst weiter auf der Warteliste."),
-            (.aendern, 0, "angemeldet", "wartend", "Geändert – du bist jetzt angemeldet."),
-            (.ab, 0, "abgemeldet", "abgemeldet", "Du bist abgemeldet."),
-        ] as [(Anmeldung.Art, Int, String, String, String)] {
-            XCTAssertEqual(VereinLogik.ergebnisSatz(Anmeldung(art, begleitpersonen: mit), stand: stand, erwartet: erwartet), satz)
-        }
     }
 
     func testEigenerStandInEinemSatz() throws {

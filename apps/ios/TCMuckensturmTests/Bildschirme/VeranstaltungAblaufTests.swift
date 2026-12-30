@@ -343,6 +343,29 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(haptik, [])
     }
 
+    /// Von selbst neu geladen raeumt nichts weg, was vielleicht noch niemand gelesen hat: weder den Grund am Knopf noch den
+    /// aus einem Blatt, das schon zu war.
+    func testGrundBleibtBisManSelbstNeuLaedt() async {
+        let z = await geladen(Self.sommerfest, Self.dabei("wartend"), blatt: false)
+        a.setze("veranstaltung_abmelden", .fehler("22023", "Das geht nicht mehr."))
+        await sende(z, z.abmelden, Anmeldung(.ab))
+        a.setze("anmeldung_aendern", .fehler("22023", "Zu spät."))
+        let v = Vorgang()
+        z.sende(v, Anmeldung(.aendern, begleitpersonen: 1), s)
+        v.vergiss()
+        let da = await warte(hoechstens: 20) { z.meldung == .fehler("Zu spät.") }
+        XCTAssertTrue(da)
+        a.setze(Self.liste, json: steht(Self.dabei("wartend").merging(["warteliste": 7]) { $1 }))
+        z.wiederDa(s)
+        let neu = await warte(hoechstens: 20) { z.gezeigt?.event.warteliste == 7 }
+        XCTAssertTrue(neu)
+        XCTAssertEqual(z.abmelden.fehler?.text, "Das geht nicht mehr.")
+        XCTAssertEqual(z.meldung, .fehler("Zu spät."))
+        await z.laden(s, nachladen: true)
+        XCTAssertNil(z.abmelden.fehler)
+        XCTAssertNil(z.meldung)
+    }
+
     /// Die Antwort kommt erst nach dem Abmelden vom Konto oder auf einer anderen Seite: Neu geladen wuerde sonst mit dem
     /// naechsten Zugang, und „Du bist abgemeldet.“ klaenge nach der falschen Veranstaltung.
     func testAndersWoSagtNiemandEtwas() async {
@@ -352,21 +375,23 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
             s.starten()
             let drin = await warte(hoechstens: 20) { self.s.ziel == .tabs }
             XCTAssertTrue(drin, fall)
-            let z = await geladen(Self.sommerfest, art == .neu ? [:] : Self.dabei(), blatt: art == .neu)
+            var z: VeranstaltungZustand? = await geladen(Self.sommerfest, art == .neu ? [:] : Self.dabei(), blatt: art == .neu)
+            weak var offen = z
             let (gruppe, bisher) = (DispatchGroup(), a.aufrufe(Self.rpc(art)).count)
             gruppe.enter()
             a.setze(Self.rpc(art), .sobald(gruppe, art == .ab ? "" : "\"angemeldet\"", status: art == .ab ? 204 : 200))
-            z.sende(art == .ab ? z.abmelden : Vorgang(), Anmeldung(art), s)
+            z?.sende(art == .ab ? z!.abmelden : Vorgang(), Anmeldung(art), s)
             let hinaus = await warte(hoechstens: 20) { self.a.aufrufe(Self.rpc(art)).count > bisher }
             XCTAssertTrue(hinaus, fall)
             // Mit der Seite verwirft die `VorgangSeite` den Vorgang.
-            if konto { await s.abmelden(uebergang: false) } else { z.abmelden.vergiss() }
+            if konto { await s.abmelden(uebergang: false) } else { z?.abmelden.vergiss() }
+            z = nil
             let geladen = a.aufrufe(Self.liste).count
             gruppe.leave()
-            try? await Task.sleep(for: .milliseconds(400))
+            // Bis die Antwort verarbeitet ist, haelt sie den Zustand fest.
+            let zuEnde = await warte(hoechstens: 20) { offen == nil }
+            XCTAssertTrue(zuEnde, fall)
             XCTAssertEqual(a.aufrufe(Self.liste).count, geladen, fall)
-            XCTAssertFalse(z.ungewiss, fall)
-            XCTAssertNil(z.meldung, fall)
         }
         XCTAssertEqual(angesagt, [])
         XCTAssertEqual(haptik, [])

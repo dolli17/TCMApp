@@ -73,7 +73,9 @@ struct MitGrund<Knoepfe: View>: View {
         let grund = vorgang.fehler?.feld == nil ? vorgang.fehler?.text : nil
         let karte = Grundflaeche(ueberstand: Self.ueberstand, ecke: mitKarte ? 27 + Self.ueberstand : 0)
         VStack(spacing: 0) {
-            if platz.fest, let grund { GrundZeile(text: grund, fest: true, mitKarte: mitKarte) }
+            if platz.fest, let grund {
+                GrundZeile(text: grund, fest: true, mitKarte: mitKarte).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            }
             knoepfe
                 .modifier(ImBild(vorgang: vorgang))
             if !platz.fest, let grund { GrundZeile(text: grund, mitKarte: mitKarte) }
@@ -143,6 +145,8 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     var imKopf: Vorgang?
     /// Der Inhalt sind die Abschnitte einer `List`. Ihre Eingaben stehen, solange ein Vorgang gesperrt ist.
     var alsListe = false
+    /// Die Leiste waechst mit der Schrift nicht mit und bleibt deshalb auch bei sehr grosser stehen.
+    var fussBleibt = false
     var fuss: Fuss?
     @ViewBuilder let inhalt: Inhalt
 
@@ -157,7 +161,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     /// Zu wenig Platz ueber der Tastatur oder sehr grosse Schrift: Der Knopf steht am Ende des Inhalts.
     /// Das steht vorher fest. Ein Fehler wechselt die Lage nie, sonst spraenge der Knopf und der Grund bliebe verdeckt.
     private var rolltMit: Bool {
-        schrift.isAccessibilitySize || (hoehe > 0 && hoehe < mindesthoehe)
+        !fussBleibt && (schrift.isAccessibilitySize || (hoehe > 0 && hoehe < mindesthoehe))
     }
 
     var body: some View {
