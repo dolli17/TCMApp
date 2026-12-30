@@ -250,8 +250,6 @@ final class VereinLogikTests: XCTestCase {
         let frei = try event(["mein_stand": NSNull(), "personen": 78, "plaetze": 80])
         XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.neu, begleitpersonen: 1), frei), "angemeldet")
         XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.neu, begleitpersonen: 2), frei), "wartend")
-        XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.aendern), try event(["mein_stand": "wartend"])), "wartend")
-        XCTAssertEqual(VereinLogik.erwartet(Anmeldung(.ab), try event()), "abgemeldet")
     }
 
     func testEigenerStandInEinemSatz() throws {

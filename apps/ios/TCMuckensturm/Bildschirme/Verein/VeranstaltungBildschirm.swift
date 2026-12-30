@@ -152,7 +152,8 @@ struct VeranstaltungBildschirm: View {
                             .background(Farbe.blueSoft, in: Capsule())
                     }
                     .buttonStyle(.eintauchend(auf: Farbe.blueSoft))
-                    .disabled(z.gesperrt)
+                    // Auch bis der Grund daneben gelesen ist: Sonst bliebe er nach der Aenderung stehen.
+                    .disabled(z.gesperrt || z.abmelden.knopfZu)
                 }
                 if Veranstaltungen.eventAbmeldbar(e, now: jetzt) {
                     // Steht der Grund schon laenger da, ist der Anmeldeschluss inzwischen vielleicht vorbei.

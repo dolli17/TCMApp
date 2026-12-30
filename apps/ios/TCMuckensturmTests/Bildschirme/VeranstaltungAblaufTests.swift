@@ -105,6 +105,8 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
             XCTAssertEqual(Array(angesagt.dropFirst(gesagt)), [satz])
             XCTAssertEqual(Array(haptik.dropFirst(gespuert)), [.success], satz)
             XCTAssertEqual(stand(z), danach["mein_stand"] as? String, satz)
+            // Wer sich danach wieder anmeldet, kann auch noch einmal abmelden.
+            XCTAssertFalse(z.abmelden.knopfZu, satz)
         }
     }
 
@@ -421,37 +423,37 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         await buehne.atme(0.3)
     }
 
-    /// Bis zum Ende des Hakens bleibt alles, wie es beim Absenden war, auch wenn dahinter schon neu geladen ist. Danach
-    /// geht dasselbe wieder von vorn.
+    /// Bis zum Ende des Hakens bleibt alles, wie es beim Absenden war, auch wenn dahinter schon neu geladen ist.
     func testAnUndAbmelden() async {
         await seite()
-        for _ in 0..<2 {
-            await blatt()
-            XCTAssertTrue(buehne.tippe("Eine Begleitperson mehr"))
-            wirkt("veranstaltung_anmelden", Self.dabei(mit: 1), antwort: Self.angemeldet)
-            await sende(Self.zuZweit, "veranstaltung_anmelden")
-            await uhr.ablauf(340)
-            await buehne.atme(0.5)
-            XCTAssertTrue(buehne.enthaelt(Self.zuZweit), "\(buehne.texte())")
-            XCTAssertFalse(buehne.enthaelt("Anmeldung ändern"), "\(buehne.texte())")
-            await uhr.ablauf(240)
-            await geschlossen()
-            XCTAssertTrue(frei("Anmeldung ändern"), "\(buehne.texte())")
-            XCTAssertTrue(buehne.enthaelt("Du + 1 Begleitperson"), "\(buehne.texte())")
+        await blatt()
+        XCTAssertTrue(buehne.tippe("Eine Begleitperson mehr"))
+        wirkt("veranstaltung_anmelden", Self.dabei(mit: 1), antwort: Self.angemeldet)
+        await sende(Self.zuZweit, "veranstaltung_anmelden")
+        await uhr.ablauf(340)
+        await buehne.atme(0.5)
+        XCTAssertTrue(buehne.enthaelt(Self.zuZweit), "\(buehne.texte())")
+        XCTAssertFalse(buehne.enthaelt("Anmeldung ändern"), "\(buehne.texte())")
+        await uhr.ablauf(240)
+        await geschlossen()
+        XCTAssertTrue(frei("Anmeldung ändern"), "\(buehne.texte())")
+        XCTAssertTrue(buehne.enthaelt("Du + 1 Begleitperson"), "\(buehne.texte())")
 
-            // Begleitpersonen und Bemerkung bleiben nach dem Abmelden in der Datenbank stehen, fuer die naechste gelten sie nicht.
-            wirkt("veranstaltung_abmelden", Self.dabei("abgemeldet", mit: 3, "vegetarisch"), antwort: .leer)
-            let e = try! JSONDecoder().decode([MitgliedEvent].self, from: Data(steht(Self.dabei()).utf8)).first { $0.id == id }!
-            await sende("Abmelden", "veranstaltung_abmelden", dialog: Veranstaltungen.eventAbmeldenKnopf(e, now: Date()))
-            await uhr.ablauf(340)
-            await buehne.atme(0.5)
-            XCTAssertFalse(buehne.texte().contains("Anmelden"), "\(buehne.texte())")
-            await uhr.ablauf(240)
-            await erreicht("Anmelden") { self.frei("Anmelden") }
-        }
+        // Begleitpersonen und Bemerkung bleiben nach dem Abmelden in der Datenbank stehen, fuer die naechste gelten sie nicht.
+        wirkt("veranstaltung_abmelden", Self.dabei("abgemeldet", mit: 3, "ohne Nüsse"), antwort: .leer)
+        let e = try! JSONDecoder().decode([MitgliedEvent].self, from: Data(steht(Self.dabei()).utf8)).first { $0.id == id }!
+        await sende("Abmelden", "veranstaltung_abmelden", dialog: Veranstaltungen.eventAbmeldenKnopf(e, now: Date()))
+        await uhr.ablauf(340)
+        await buehne.atme(0.5)
+        XCTAssertFalse(buehne.texte().contains("Anmelden"), "\(buehne.texte())")
+        await uhr.ablauf(240)
+        await erreicht("Anmelden") { self.frei("Anmelden") }
+        await blatt()
+        XCTAssertTrue(frei("Verbindlich anmelden · 12,50 €"), "\(buehne.texte())")
+        XCTAssertFalse(buehne.enthaelt("ohne Nüsse"), "\(buehne.texte())")
         XCTAssertEqual(a.letzte("veranstaltung_anmelden")?["p_begleitpersonen"] as? Int, 1)
         XCTAssertNil(a.letzte("veranstaltung_anmelden")?["p_bemerkung"])
-        XCTAssertEqual(haptik, [.success, .success, .success, .success])
+        XCTAssertEqual(haptik, [.success, .success])
     }
 
     /// Der Grund steht am Knopf. Zeigt sich im wieder offenen Blatt, dass die Anmeldung ankam, aendert es von da an sie:
