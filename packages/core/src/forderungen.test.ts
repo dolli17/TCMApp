@@ -4,7 +4,7 @@ import {
   beschriftung, CHARGE_KINDS, CHARGE_KIND_LABEL, CHARGE_KIND_TON, chargeKindsText, EINZUGSSTAND, FORDERUNGSSTAND,
   LASTSCHRIFTSTAND, MANDATSSTAND, RUECKGABEFOLGE, sortChargeKinds, ZAHLUNGSWEG,
 } from "./forderungen";
-import { funktion } from "./geld-testhilfe";
+import { funktion, sicht } from "./geld-testhilfe";
 
 const ENUMS = Constants.public.Enums;
 
@@ -27,10 +27,10 @@ describe("Bezeichnungen gegen die Datenbank", () => {
     expect(CHARGE_KINDS).toEqual(ENUMS.forderungsart);
   });
 
-  it("FORDERUNGSSTAND hat genau die Stände aus private.forderung_stand", () => {
-    const sql = funktion("private.forderung_stand");
+  it("FORDERUNGSSTAND hat genau die Stände aus private.forderungen_mit_stand", () => {
+    const sql = sicht("private.forderungen_mit_stand");
     expect(sql).not.toBeNull();
-    const staende = [...sql!.matchAll(/then '([a-z_]+)'|else '([a-z_]+)'/g)].map((m) => m[1] ?? m[2]);
+    const staende = [...sql!.matchAll(/(?:then|limit 1\),) '([a-z_]+)'/g)].map((m) => m[1]);
     expect(staende.length).toBeGreaterThanOrEqual(8);
     expect(Object.keys(FORDERUNGSSTAND).sort()).toEqual([...new Set(staende)].sort());
   });

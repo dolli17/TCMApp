@@ -39,3 +39,9 @@ export function funktion(name: string): string | null {
   }
   return letzte;
 }
+
+/** Der letzte Stand einer View: von "create [or replace] view <name> as" bis zum Semikolon. null, wenn es sie nicht gibt. */
+export function sicht(name: string): string | null {
+  const muster = new RegExp(`create (?:or replace )?view ${name.replace(".", "\\.")} as[^;]*;`, "g");
+  return migrationen().flatMap(({ sql }) => sql.match(muster) ?? []).at(-1) ?? null;
+}
