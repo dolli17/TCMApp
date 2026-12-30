@@ -317,15 +317,14 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
                 ) { m.oeffne(b) }
             }
         }
-        AuswahlFlaeche(m, platz.id, innen)
+        AuswahlFlaeche(m, platz.id, innen, still)
     }
 }
 
 /** Die ausgewaehlte Zeit. Nur sie liest `m.auswahl`, und nur auf ihrem Platz: Ein Tipp rechnet sonst alle Spalten neu. */
 @Composable
-private fun AuswahlFlaeche(m: PlaetzeModell, platzId: String, breite: Dp) {
+private fun AuswahlFlaeche(m: PlaetzeModell, platzId: String, breite: Dp, still: Boolean) {
     val f = TcmTheme.farben
-    val still = ruhig()
     val hier by remember(m, platzId) { derivedStateOf { m.auswahl?.takeIf { it.platzId == platzId } } }
     val auswahl = updateTransition(hier, label = "Platzwahl")
     val a = auswahl.targetState ?: return
