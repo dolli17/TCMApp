@@ -116,7 +116,8 @@ struct HomeBildschirm: View {
         begonnen += 1
         let meins = begonnen
         let beleg = sitzung.beleg()
-        let neu = await Self.lade(Startdaten(sitzung.rpc), bekannt: sitzung.ich) { [sitzung] in
+        let vorab = art == .erstes ? sitzung.homeVomStart() : nil
+        let neu = await Self.lade(Startdaten(sitzung.rpc), bekannt: sitzung.ich, vorab: vorab) { [sitzung] in
             // Beim ersten Mal fragt die Weiche gerade selbst.
             art == .erstes ? await sitzung.ichVomStart() : await sitzung.ladeIch()
         }
@@ -133,12 +134,17 @@ struct HomeBildschirm: View {
     }
 
     /// Fragt alles zugleich. Ob man Mitglied ist, sagt zuerst `bekannt`; antwortet ich() anders, gilt das.
-    nonisolated static func lade(_ d: Startdaten, bekannt: Ich?, ich fragen: @escaping @Sendable () async -> Ich?) async -> HomeInhalt {
+    nonisolated static func lade(
+        _ d: Startdaten, bekannt: Ich?, vorab: Task<HomeInhalt, Never>? = nil, ich fragen: @escaping @Sendable () async -> Ich?
+    ) async -> HomeInhalt {
         let vermutet = bekannt?.mitglied ?? true
-        let (ich, vorab) = await gleichzeitig(fragen, { vermutet ? await teile(d) : nil })
+        let (ich, da) = await gleichzeitig(fragen, { () async -> HomeInhalt? in
+            if let vorab { return await vorab.value }
+            return vermutet ? await teile(d) : nil
+        })
         let name = (ich ?? bekannt)?.name
         if ich?.mitglied ?? vermutet {
-            var inhalt = if let vorab { vorab } else { await teile(d) }
+            var inhalt = if let da { da } else { await teile(d) }
             (inhalt.name, inhalt.ich) = (name, ich)
             return inhalt
         }
@@ -152,7 +158,7 @@ struct HomeBildschirm: View {
     }
 
     /// Was nur Mitglieder fragen duerfen.
-    private nonisolated static func teile(_ d: Startdaten) async -> HomeInhalt {
+    nonisolated static func teile(_ d: Startdaten) async -> HomeInhalt {
         func frage<T: Sendable>(_ laden: @escaping @Sendable () async throws -> T) -> @Sendable () async -> Abschnitt<T> {
             { await Abschnitt.von { try await laengstens(Rpc.frist, laden) } }
         }

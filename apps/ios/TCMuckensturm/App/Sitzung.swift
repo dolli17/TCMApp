@@ -81,6 +81,8 @@ final class Sitzung {
     @ObservationIgnored private(set) var vorlaeufig = false
     /// Die Frage an ich(), mit deren Antwort die Weiche entscheidet; nil, sobald sie entschieden hat.
     @ObservationIgnored private var startFrage: Task<Ich?, Never>?
+    /// Was die Startseite beim ersten Laden braucht: schon gefragt, waehrend das erste Bild noch entsteht.
+    @ObservationIgnored private var startHome: Task<HomeInhalt, Never>?
 
     /// Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx).
     static let frist = Duration.seconds(15)
@@ -125,7 +127,7 @@ final class Sitzung {
                 switch ereignis {
                 case .initialSession, .signedIn:
                     // Die Frage vom Start gilt nur der gespeicherten Sitzung.
-                    if ereignis == .signedIn { self.startFrage = nil }
+                    if ereignis == .signedIn { (self.startFrage, self.startHome) = (nil, nil) }
                     await self.entscheiden(angemeldet: sitzung != nil)
                 case .signedOut:
                     self.abgemeldet()
@@ -145,7 +147,8 @@ final class Sitzung {
         beendeVorgaenge()
         // Haengt das Netz, wartete der Beobachter sonst noch auf sie, und das naechste Konto auf ihn.
         startFrage?.cancel()
-        startFrage = nil
+        startHome?.cancel()
+        (startFrage, startHome) = (nil, nil)
         vorlaeufig = false
         ich = nil
         runde += 1
@@ -218,7 +221,17 @@ final class Sitzung {
         ich = stand.ich
         vorlaeufig = true
         ziel = .tabs
-        startFrage = Task { await ladeIch() }
+        // Neben dem Hauptthread: Der baut gleich das erste Bild und kaeme erst danach dazu.
+        let antwort = frageIch()
+        startFrage = Task { await uebernimm(antwort) }
+        guard stand.mitglied else { return }
+        startHome = Task.detached(priority: .userInitiated) { [rpc] in await HomeBildschirm.teile(Startdaten(rpc)) }
+    }
+
+    /// Fuer das erste Laden der Startseite, nur einmal.
+    func homeVomStart() -> Task<HomeInhalt, Never>? {
+        defer { startHome = nil }
+        return startHome
     }
 
     /// Haengt das Netz, geht es angemeldet auch ohne Antwort in die Tabs, wie wenn ich() ausfaellt. Kommt sie noch, entscheidet sie.
@@ -280,13 +293,21 @@ final class Sitzung {
 
     /// ich(); nil, wenn das Lesen ausfaellt (siehe StartLogik). Merkt sich die Antwort.
     @discardableResult
-    func ladeIch() async -> Ich? {
-        do {
-            let (nutzer, ich) = try await laengstens(frist) { [client, rpc] in
+    func ladeIch() async -> Ich? { await uebernimm(frageIch()) }
+
+    private func frageIch() -> Task<(UUID, Ich), any Error> {
+        Task.detached(priority: .userInitiated) { [client, rpc, frist] in
+            try await laengstens(frist) {
                 // Erneuert eine abgelaufene Sitzung, bevor gefragt wird.
                 let nutzer = try await client.auth.session.user.id
                 return (nutzer, try await Startdaten(rpc).ich())
             }
+        }
+    }
+
+    private func uebernimm(_ antwort: Task<(UUID, Ich), any Error>) async -> Ich? {
+        do {
+            let (nutzer, ich) = try await withTaskCancellationHandler { try await antwort.value } onCancel: { antwort.cancel() }
             // Inzwischen abgemeldet oder ein anderes Konto: diese Antwort gilt nicht mehr.
             guard client.auth.currentSession?.user.id == nutzer else { return nil }
             // Wer beim naechsten Start nicht ohne Weiteres in die Tabs kaeme (gesperrt, Onboarding offen), dessen Stand geht weg.

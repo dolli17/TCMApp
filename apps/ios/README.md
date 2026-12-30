@@ -59,12 +59,7 @@ Baut aktuell die Prod-Bundle-ID gegen Dev (`Konfiguration/TestFlight.xcconfig`),
 
 ## Letzter Stand
 
-Beim Start steht Home sofort mit dem letzten bekannten Stand da, das Neue kommt still nach (`Daten/LetzterStand.swift`, `Bildschirme/Home/HomeStand.swift`, dieselben Regeln wie Android):
-
-- **Gespeichert** wird je Konto in einer Datei ohne Backup, geschützt wie der `WidgetSchnappschuss`: eigener Name, `mitglied`, eigene Termine, offene Spiele (ohne Mitspieler), Veranstaltungen. Keine Rollen, kein Tagesplan. Gilt höchstens 7 Tage.
-- **Erst mit der frischen Antwort:** „Jetzt frei“, die Verwaltung und die Entscheidung über Sperre und Onboarding.
-- **Gelöscht** wird an denselben Stellen wie der Schnappschuss (`Sitzung.standVergessen()`), dazu bei Sperre, offenem Onboarding, Theke, fremder Kennung und wenn die Datenbank einen gespeicherten Abschnitt verweigert.
-- **Ohne Antwort** bleibt der Stand stehen, darüber steht der Fehler mit dem Zeitpunkt. Ohne Stand bleibt das Logo höchstens 5 Sekunden.
+Beim Start steht Home sofort mit dem letzten bekannten Stand da, das Neue kommt still nach. Die Regeln gelten wie bei Android (`docs/native/app-api.md`, „Letzter Stand“). Auf iOS liegt er in `Application Support/LetzterStand`, ohne Backup und geschützt wie der `WidgetSchnappschuss` (`Daten/LetzterStand.swift`). Gelöscht wird nur über `Sitzung.standVergessen()`.
 
 ## Aufbau
 

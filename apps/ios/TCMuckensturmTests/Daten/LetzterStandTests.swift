@@ -148,6 +148,29 @@ final class LetzterStandStartTests: XCTestCase {
         XCTAssertEqual(a.aufrufe("ich").count, 1)
     }
 
+    /// Die Startseite ist schon gefragt, bevor sie dasteht: einmal, nur fuer Mitglieder und nur bis zum Abmelden.
+    func testStartseiteWirdVorabGefragt() async throws {
+        let s = gestartet()
+        let vorab = try XCTUnwrap(s.homeVomStart())
+        XCTAssertNil(s.homeVomStart())
+        let inhalt = await vorab.value
+        XCTAssertEqual(inhalt.termine.wert?.count, 2)
+        XCTAssertEqual(a.aufrufe("meine_buchungen").count, 1)
+
+        ablage.schreiben(try testStand())
+        let abgemeldet = gestartet()
+        await abgemeldet.abmelden(uebergang: false)
+        await warte { abgemeldet.ziel == .anmelden }
+        XCTAssertNil(abgemeldet.homeVomStart())
+
+        var ich = testIch()
+        ich.mitglied = false
+        ablage.schreiben(try testStand(ich: ich, termine: [], offen: []))
+        let ohne = gestartet()
+        XCTAssertEqual(ohne.ziel, .tabs)
+        XCTAssertNil(ohne.homeVomStart())
+    }
+
     // MARK: - Wem er gehoert
 
     func testStandEinesAnderenKontosErscheintNie() async throws {

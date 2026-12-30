@@ -2,7 +2,7 @@
  * Was Home aus einem frueheren Laden zeigt
  *
  * Beim Start der letzte Stand (Daten/LetzterStand.swift), spaeter das, was bei fehlendem Netz stehen bleibt. Wie
- * HomeInhalt in HomeLogik.kt der Android-App; die Regeln stehen in apps/ios/README.md, "Letzter Stand".
+ * HomeInhalt in HomeLogik.kt der Android-App; die Regeln stehen in docs/native/app-api.md, "Letzter Stand".
  */
 
 import Foundation
