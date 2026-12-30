@@ -27,6 +27,12 @@ final class LetzterStandBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(fehlt, [], "\(buehne.texte())", line: line)
     }
 
+    /// "Jetzt frei" hat geantwortet. Abends ist in den Beispielen kein Platz mehr frei.
+    private func erwarteFrei(line: UInt = #line) async {
+        let da = await buehne.warte { self.buehne.enthaelt("frei bis") || self.buehne.enthaelt("Gerade ist kein Platz frei.") }
+        XCTAssertTrue(da, "\(buehne.texte())", line: line)
+    }
+
     private func lage(_ text: String) -> CGRect? { buehne.knoten().first { $0.label.contains(text) }?.objekt.accessibilityFrame }
     private var liste: UIScrollView? { rolle(buehne.fenster) }
 
@@ -68,7 +74,8 @@ final class LetzterStandBildschirmTests: BildschirmTestfall {
         XCTAssertFalse(vorher.contains(nil), "\(buehne.texte())")
         let element = buehne.knoten().first { $0.label.contains("Platz 2 · Julia Stein") }?.objekt
         tor.leave()
-        await erwarte("Hallo, Noah", "frei bis")
+        await erwarte("Hallo, Noah")
+        await erwarteFrei()
         XCTAssertEqual(liste?.contentOffset, versatz)
         XCTAssertTrue(liste === rolle)
         XCTAssertEqual(texte.map(lage), vorher)
@@ -96,7 +103,8 @@ final class LetzterStandBildschirmTests: BildschirmTestfall {
         haengeAn(buehne.bild(), name: "stand-ohne-netz")
         a.setzeFuerAlle(nil)
         XCTAssertTrue(buehne.tippe("Noch einmal", genau: false))
-        await erwarte("Hallo, Noah", "frei bis")
+        await erwarte("Hallo, Noah")
+        await erwarteFrei()
         XCTAssertFalse(buehne.enthaelt("Du siehst den Stand"))
     }
 
@@ -143,7 +151,8 @@ final class LetzterStandBildschirmTests: BildschirmTestfall {
     /// Was frisch geladen ist, liegt beim naechsten Start bereit - fuer dieses Konto.
     func testFrischesWirdGemerkt() async {
         _ = start()
-        await erwarte("Hallo, Noah", "frei bis")
+        await erwarte("Hallo, Noah")
+        await erwarteFrei()
         XCTAssertEqual(ablage.lesen()?.vorname, "Noah")
         XCTAssertEqual(ablage.lesen()?.nutzer, Beispiel.sitzung().user.id)
     }

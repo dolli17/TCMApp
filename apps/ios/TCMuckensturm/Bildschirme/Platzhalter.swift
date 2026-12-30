@@ -44,6 +44,8 @@ struct HauptTabs: View {
             verwaltung.uebernehmen(ich)
             if vorher, !verwaltung.sichtbar, tab == .verwaltung { tab = .home }
         }
+        // Oeffnet eine Mitteilung gleich "Plaetze", fragt Home nicht nach, wenn die Antwort vom Start ausfiel.
+        .task { _ = await sitzung.ichVomStart() }
         .tint(Farbe.blue)
         // Home fuehrt auf Bildschirme, die es nativ noch nicht gibt: bis dahin der passende Tab.
         .environment(\.zuTab) { tab = $0 }
