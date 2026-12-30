@@ -11,7 +11,7 @@ import { sqlLokal, sqlWert } from "./lokale-db";
  * src/lib/plan.test.ts.
  *
  * Ein Test geht mehrere Stellen nacheinander durch und meldet sich je Konto nur einmal an: Die CI hat für alle Specs
- * zusammen 45 Minuten.
+ * zusammen 60 Minuten.
  *
  * Alles an einem Mittwoch in vier bis fünf Wochen, wie in verwaltung-schmal.spec.ts, meist um 12 Uhr: Wo Anna mitspielt,
  * zu anderen Zeiten, denn zweimal gleichzeitig geht nicht. Damit sich dort sperren
