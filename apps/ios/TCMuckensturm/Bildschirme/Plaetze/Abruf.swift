@@ -54,12 +54,6 @@ final class Abruf {
     /// Ein Fehler von vorhin steht dem nicht im Weg.
     func neuerVersuch() { fehler = nil }
 
-    /// Gilt und wurde zuletzt nicht frueher gefragt als `anderer`.
-    func soFrischWie(_ anderer: Abruf) -> Bool {
-        guard gilt, let gefragtUm else { return false }
-        return anderer.gefragtUm.map { gefragtUm >= $0 } ?? true
-    }
-
     /// Fragt, wenn nichts Gueltiges da oder unterwegs ist. nil: Es gibt nichts zu tun.
     @discardableResult
     func holen() -> Task<Void, Never>? {

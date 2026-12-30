@@ -305,30 +305,28 @@ final class TageswechselTests: XCTestCase {
         await melde(.neu, "x", 3)
         XCTAssertEqual(neu(), ["mein_kontingent"], "vielleicht die eigene")
         await melde(.geaendert, "eigen", 3)
-        XCTAssertEqual(neu(), ["plan+0", "mein_kontingent"], "verlegt: Nur die Kennung verraet den alten Tag.")
+        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "verlegt: Nur die Kennung verraet den alten Tag.")
+        let beides = ["mein_kontingent", "plan+0"]
         server[0] += [Self.buchung("x", 0)]
         await melde(.geaendert, "x", 0)
-        XCTAssertEqual(neu(), ["plan+0"], "hierher verlegt")
-        server[0] += [Self.buchung("neu", 0)]
-        await melde(.neu, "neu", 0)
-        XCTAssertEqual(neu(), ["plan+0"], "fremde Buchung")
-        XCTAssertEqual(m.belegung.count, 4)
-        await melde(.neu, "neu", 0)
-        XCTAssertEqual(neu(), [], "steht schon da")
+        XCTAssertEqual(neu().sorted(), beides, "hierher verlegt")
+        XCTAssertEqual(m.belegung.count, 3)
+        await melde(.neu, "x", 0)
+        XCTAssertEqual(neu(), ["mein_kontingent"], "steht schon da")
         server[0].removeLast()
-        await melde(.weg, "neu")
-        XCTAssertEqual(neu(), ["plan+0", "mein_kontingent"], "geloescht: nur die Kennung, und wer zuletzt dabei war, weiss niemand")
-        await melde(.weg, "neu")
-        XCTAssertEqual(neu(), ["mein_kontingent"], "fehlt schon: Wem sie gehoerte, sagt niemand mehr.")
+        await melde(.weg, "x")
+        XCTAssertEqual(neu().sorted(), beides, "geloescht: nur die Kennung")
         await melde(.geaendert, "ohne Zeit")
-        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "im Zweifel beides")
-        await melde(.geaendert, nil)
-        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "im Zweifel beides")
+        XCTAssertEqual(neu().sorted(), beides, "im Zweifel beides")
+        // Ohne Grenze zaehlt niemand mit.
         a.setze("mein_kontingent", json: "[]")
         await m.laden()
         _ = neu()
-        await melde(.weg, "neu")
-        XCTAssertEqual(neu(), [], "ohne Grenze kein Kontingent")
+        server[0] += [Self.buchung("x", 0)]
+        await melde(.neu, "x", 0)
+        XCTAssertEqual(neu(), ["plan+0"])
+        await melde(.neu, "y", 3)
+        XCTAssertEqual(neu(), [])
     }
 
     /// Ein gehaltener Tag laedt erst, wenn man ihn ansieht, dann aber auch in den ersten zehn Sekunden.
@@ -351,7 +349,7 @@ final class TageswechselTests: XCTestCase {
         server[0] = [Self.buchung("web", 0, ["ist_eigene": true])]
         a.setze("mein_kontingent", json: #"[{"belegt":3,"erlaubt":3}]"#)
         await melde(.neu, "web", 0)
-        XCTAssertEqual(neu(), ["plan+0", "mein_kontingent"])
+        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"])
         XCTAssertEqual(m.kontingent, Kontingent(belegt: 3, erlaubt: 3))
     }
 
@@ -434,7 +432,7 @@ final class TageswechselTests: XCTestCase {
     }
 
     /// Die eigene Meldung kommt nach dem neuen Plan oder noch vor der Antwort. Vorher: 16 Abrufe.
-    func testEigeneBuchungLaedtEinmal() async {
+    func testEigeneBuchungLaedtDenPlanEinmal() async {
         await erscheine()
         for waehrenddessen in [false, true] {
             server[0] = []
@@ -452,7 +450,9 @@ final class TageswechselTests: XCTestCase {
             if !waehrenddessen { m.melde(meldung) }
             await ruhe(drossel: true)
             let abrufe = neu().filter { $0 != "buchung_anlegen" }
-            XCTAssertEqual(abrufe.sorted(), ["mein_kontingent", "plan+0"], "vor der Antwort: \(waehrenddessen)")
+            // Kommt die Meldung danach, laedt nur noch einmal das Kontingent.
+            let danach = waehrenddessen ? [] : ["mein_kontingent"]
+            XCTAssertEqual(abrufe.sorted(), danach + ["mein_kontingent", "plan+0"], "vor der Antwort: \(waehrenddessen)")
             XCTAssertEqual(m.belegung.map(\.belegungId), [Self.kennung])
         }
     }
@@ -497,6 +497,32 @@ final class TageswechselTests: XCTestCase {
             XCTAssertEqual(v.fehler?.text.contains("inzwischen geändert"), true, "\(String(describing: v.fehler))")
             XCTAssertEqual(a.aufrufe("buchung_mitspieler_setzen").count, 0)
             m.schliesseFenster()
+            await ruhe()
+        }
+    }
+
+    /// Ebenso eine Sperrung, die inzwischen jemand verlegt hat: Die alte Karte schriebe sie zurueck.
+    func testAlteKarteVerlegtKeineSperrungZurueck() async throws {
+        a.setze("ich", json: Beispiel.text("ich-admin")!)
+        a.setze("sperrung_aendern", json: #"[{"angelegt":1,"verdraengt":0}]"#)
+        let sperrung = Self.buchung("sperre", 1, ["sorte": "sperrung", "art_schluessel": "platzpflege"])
+        server[1] = [sperrung]
+        await erscheine()
+        for verlegt in [true, false] {
+            if verlegt { server[1] = [sperrung.merging(["ende": Zeit.iso(Zeit.berlinTime(day: Beispiel.tag(1), minutes: 720))]) { $1 }] }
+            tippe(1)
+            m.oeffne(try XCTUnwrap(m.belegung.first))
+            await ruhe()
+            let v = Vorgang()
+            m.sperreAendern(
+                v, "sperre", platzIds: [Self.platz5], tag: Beispiel.tag(1), von: 600, bis: 660, typ: "platzpflege", grund: "Neu", verdraengen: false
+            ) { _ in true }
+            await warte { !v.gesperrt && !m.laeuft }
+            XCTAssertEqual(v.fehler?.text.contains("inzwischen geändert"), verlegt ? true : nil)
+            XCTAssertEqual(a.aufrufe("sperrung_aendern").count, verlegt ? 0 : 1)
+            await ruhe()
+            m.schliesseFenster()
+            tippe(0)
             await ruhe()
         }
     }

@@ -123,7 +123,7 @@ final class PlaetzeModell {
     /// So lange gelten Plaetze, Regeln, Arten, Verzeichnis, die eigenen Rechte und das Kontingent.
     private static let stammdatenFrisch: TimeInterval = 5 * 60
 
-    /// Alles gilt, auch Spielformen, Rechte und Kontingent.
+    /// `allesGilt`, seit der letzten Antwort.
     var vollstaendig = false
 
     @ObservationIgnored private let uhr: () -> Date
@@ -146,6 +146,8 @@ final class PlaetzeModell {
     /// Eine Sperrung auf mehreren Plaetzen, geaendert ohne Antwort: Kennung, Plaetze und Zeit. Vielleicht gibt es dort schon je eine eigene,
     /// und eine andere Aenderung liesse sie stehen. Gilt, bis das Blatt neu aufgeht.
     @ObservationIgnored private var offeneSperrung: [AnyHashable]?
+    /// Die offene Karte kam aus einem gehaltenen Plan. Bevor sie eine Sperrung ueberschreibt, zaehlt der frische.
+    @ObservationIgnored private var ungeprueft: TagesBelegung?
 
     /// `uhr`: wie alt gehaltene Daten sind; nur Tests stellen sie.
     init(_ sitzung: Sitzung, _ zustand: PlaetzeZustand = PlaetzeZustand(), uhr: @escaping () -> Date = { Date() }) {
@@ -208,6 +210,9 @@ final class PlaetzeModell {
     /// Seit dem gezeigten Plan hat sich nichts geaendert, soweit man weiss.
     var planGilt: Bool { plan(datum).gilt }
 
+    /// Dazu Plaetze, Regeln, Spielformen, Rechte und Kontingent.
+    var allesGilt: Bool { geladenFuer == datum && ([plan(datum)] + grundlage + weitere).allSatisfy(\.gilt) }
+
     /// Er wurde ausserdem gelesen, seit der Tag gewaehlt ist. Ein gehaltener oder vorgeladener taugt nicht als Vergleich:
     /// Was darin fehlt, ist nicht unbedingt neu. Ebenso, solange eine Meldung noch auf die Drossel wartet.
     private var bestaetigt: Bool { planGilt && meldungen.isEmpty && plan(datum).beantwortet > beiWahl }
@@ -221,7 +226,7 @@ final class PlaetzeModell {
         let fehler = ([plan(datum)] + grundlage).compactMap(\.fehler).first
         setze(\.ladeFehler, fehler ?? weitere.compactMap(\.fehler).first)
         setze(\.laedt, geladenFuer != datum && fehler == nil)
-        setze(\.vollstaendig, geladenFuer == datum && planGilt && ladeFehler == nil && weitere.allSatisfy(\.gilt))
+        setze(\.vollstaendig, allesGilt)
         if geladenFuer == datum, let a = auswahl, fenster == nil, !laeuft, !verfuegbar(a.courtId, a.minute) {
             auswahl = nil
             if meldung?.ok != false { meldung = ToastMeldung(ok: false, text: Self.nichtFrei) }
@@ -304,6 +309,9 @@ final class PlaetzeModell {
 
     func melde(_ meldung: Planmeldung) {
         guard runde == sitzung.kontoRunde else { return }
+        // Wessen Buchung es ist, sagt die Meldung nicht, und kein Plan weiss, ob man bis eben mitspielte. Eine Frage, die erst
+        // danach hinausgeht, kennt die Aenderung.
+        if !meldung.sperrung, meinKontingent.laeuft || kontingent.erlaubt > 0 { meinKontingent.veraltet() }
         meldungen.append(meldung)
         guard !gleichtAb else { return }
         gleichtAb = true
@@ -331,37 +339,16 @@ final class PlaetzeModell {
             if Task.isCancelled || meldungen.isEmpty { return }
             let (tag, neu) = (datum, meldungen)
             meldungen = []
-            let zaehlt = neu.filter { zaehltVielleicht($0, tag) }
             for (t, plan) in plaene {
                 let stand = plan.laeuft ? nil : gehalten[t]
                 if neu.contains(where: { $0.aendert(t, stand) }) { plan.veraltet() }
             }
-            if !plan(tag).gilt {
-                letztesNachladen = Date()
-                fragen()
-                await plan(tag).abwarten()
-            }
-            // Wem eine Buchung gehoert, sagt nur der frische Plan. Steht sie dort nicht, ist oder war es vielleicht die eigene:
-            // Wer zuletzt noch beitrat, wuesste auch ein gehaltener nicht.
-            let frisch = plan(tag).gilt ? gehalten[tag] ?? [] : []
-            let fremd = { (m: Planmeldung) in
-                frisch.first { $0.belegungId == m.id }.map { $0.istEigene != true && $0.binDabei != true } ?? false
-            }
-            if !zaehlt.allSatisfy(fremd) {
-                letztesNachladen = Date()
-                meinKontingent.veraltet()
-                fragen()
-                await meinKontingent.abwarten()
-            }
+            if plan(tag).gilt, meinKontingent.gilt { continue }
+            letztesNachladen = Date()
+            fragen()
+            await plan(tag).abwarten()
+            await meinKontingent.abwarten()
         }
-    }
-
-    /// Ob die Meldung das Kontingent aendern kann. Nicht, wenn der gezeigte Plan sie schon kennt und es mit ihm kam.
-    private func zaehltVielleicht(_ m: Planmeldung, _ tag: String) -> Bool {
-        guard kontingent.erlaubt > 0, !m.sperrung else { return false }
-        guard planGilt, let stand = gehalten[tag] else { return true }
-        let erledigt = !m.aendert(tag, stand) && (m.liegtAn(tag) == true || stand.contains { $0.belegungId == m.id })
-        return !erledigt || !meinKontingent.soFrischWie(plan(tag))
     }
 
     // MARK: - Tag
@@ -385,7 +372,7 @@ final class PlaetzeModell {
         plan(t).veraltet()
         await holen()
         // Ein eigener Vorgang von eben laedt vielleicht noch einmal neu.
-        if !planGilt, plan(t).fehler == nil { await holen() }
+        if plan(t).laeuft { await holen() }
     }
 
     // MARK: - Blatt oeffnen
@@ -470,6 +457,7 @@ final class PlaetzeModell {
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.platzId) else { return }
         offeneSperrung = nil
+        ungeprueft = bestaetigt ? nil : b
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
         bestaetige()
     }
@@ -760,10 +748,17 @@ final class PlaetzeModell {
         _ v: Vorgang, _ id: String, platzIds: [String], tag: String, von: Int, bis: Int, typ: String, grund: String, verdraengen: Bool,
         frage: @escaping (Int) -> Bool
     ) {
-        let was: [AnyHashable] = [id, Set(platzIds), von, bis]
+        let (was, kartenTag): ([AnyHashable], String) = ([id, Set(platzIds), von, bis], fenster?.tag ?? tag)
         sende(v, ziel: .buchung(id), "Die Änderung ist vielleicht schon gespeichert.", imKopf: true, frage: frage) { [self] in
             guard offeneSperrung?.first != was.first || offeneSperrung == was else {
                 return PlatzErgebnis(ok: false, meldung: Fehlschlag.erstNeuLaden("Nicht gesendet: Deine vorige Änderung ist vielleicht schon gespeichert."))
+            }
+            if let alt = ungeprueft, alt.belegungId == id {
+                guard let plan = await siehNach(kartenTag) else { return PlatzErgebnis(ok: false, meldung: DbFehler.verbindungsfehlerText) }
+                guard plan.contains(alt) else {
+                    return PlatzErgebnis(ok: false, meldung: Fehlschlag.erstNeuLaden("Die Sperrung hat sich inzwischen geändert."))
+                }
+                ungeprueft = nil
             }
             let r = await daten.aendereSperre(
                 bookingId: id, platzIds: platzIds, von: Zeit.berlinTime(day: tag, minutes: von),

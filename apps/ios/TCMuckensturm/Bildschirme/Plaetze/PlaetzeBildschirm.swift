@@ -54,7 +54,7 @@ final class PlaetzeZustand {
 
     /// Der erste Ladeversuch kann fehlschlagen. Erst ein lesbarer Plan entscheidet über die gewählte Zeit.
     func wunschEinloesen(_ m: PlaetzeModell) {
-        guard let wunsch, m.ladeFehler == nil, wunsch.tag == m.datum, m.geladenFuer == m.datum else { return }
+        guard let wunsch, m.ladeFehler == nil, wunsch.tag == m.datum, m.allesGilt else { return }
         self.wunsch = nil
         guard m.auswahl == nil, m.fenster == nil else { return }
         m.wunschOeffnen(wunsch)
