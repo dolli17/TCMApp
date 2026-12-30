@@ -60,7 +60,7 @@ export function EinzugVorbereiten({
   const [angelegt, setAngelegt] = useState<{ id: string; bei: number } | null>(null);
   const ruht = laeuft || !!angelegt;
   const { arten, frueheste, vorlaufTage } = useGehalten(geladen, angelegt || fehlt ? BLEIBT : null);
-  /** null heißt alle Arten, auch eine, die zwischen Laden und Ankündigen neu dazukommt. */
+  /** null heißt alle Arten, die dastehen. Kommt eine dazu, ist sie angehakt; hinaus geht sie erst, wenn die Seite sie zeigt (`auswahl`). */
   const [gewaehlt, setGewaehlt] = useState(vorgewaehlt.length > 0 ? vorgewaehlt : null);
   const [abbuchung, setAbbuchung] = useState(vorschlag < frueheste ? frueheste : vorschlag);
   const [bezeichnung, setBezeichnung] = useState("");
@@ -72,11 +72,10 @@ export function EinzugVorbereiten({
   const [frage, setFrage] = useState(false);
 
   const auswahl = useMemo(() => arten.filter((a) => gewaehlt?.includes(a.art) ?? true).map((a) => a.art), [arten, gewaehlt]);
-  const artenFuerRpc = gewaehlt && auswahl;
   const datumOk = abbuchung !== "" && abbuchung >= frueheste;
 
   // Im ersten Render nach jeder Änderung müssen auch die alten Beträge verschwinden.
-  const schluessel = datumOk && auswahl.length ? JSON.stringify([abbuchung, artenFuerRpc, versuch]) : null;
+  const schluessel = datumOk && auswahl.length ? JSON.stringify([abbuchung, auswahl, versuch]) : null;
   const aktuell = antwort?.schluessel === schluessel ? antwort.ergebnis : null;
   const laedt = schluessel !== null && !aktuell;
   const vorschau = aktuell?.ok ? aktuell.zeilen : null;
@@ -84,7 +83,7 @@ export function EinzugVorbereiten({
   useEffect(() => {
     if (!schluessel) return;
     let aktiv = true;
-    void einzugVorschau(abbuchung, artenFuerRpc).then(
+    void einzugVorschau(abbuchung, auswahl).then(
       (ergebnis) => {
         if (aktiv) setAntwort({ schluessel, ergebnis });
       },
@@ -93,7 +92,7 @@ export function EinzugVorbereiten({
       },
     );
     return () => { aktiv = false; };
-  }, [schluessel, abbuchung, artenFuerRpc]);
+  }, [schluessel, abbuchung, auswahl]);
 
   function zuruecksetzen() {
     setAntwort(null);
@@ -132,13 +131,13 @@ export function EinzugVorbereiten({
     const vorher = weitergegangen;
     abschicken(async () => {
       const e = await mitNeuemStand(
-        einzugVorbereiten({ einzugstag: abbuchung, arten: artenFuerRpc, bezeichnung, gezeigt: { anzahl: dabei.length, summe_cent: summe } })
+        einzugVorbereiten({ einzugstag: abbuchung, arten: auswahl, bezeichnung, gezeigt: { anzahl: dabei.length, summe_cent: summe } })
           .then((antwort) => { id = antwort.id; return antwort; }),
         "Sieh unter „Einzüge“ nach, ob der Einzug schon da ist, bevor du es noch einmal versuchst.",
       );
       if (id) setAngelegt({ id, bei: vorher });
       else setVersuch((alt) => alt + 1); // die Vorschau ist womöglich von vorher
-      return e;
+      return e.ok ? e : { ...e, meldung: `Einzug am ${isoDateLabel(abbuchung)}: ${e.meldung}` };
     }, zu, undToast(zu));
   }
   // Zum neuen Einzug, sobald die Rückfrage zu ist: nach dem Haken, oder weil sie jemand vorher schloss. Wer weiterging, bleibt dort.
@@ -276,7 +275,7 @@ export function EinzugVorbereiten({
                   <b>Lastschrift am {isoDateLabel(abbuchung)}</b>
                   <p>
                     Am {isoDateLabel(abbuchung)} ziehen wir {formatCents(beispiel.summe_cent)} von deinem Konto
-                    ein: <i>die Forderungen ({chargeKindsText(artenFuerRpc)})</i>, dazu Mandat und
+                    ein: <i>die Forderungen ({chargeKindsText(auswahl)})</i>, dazu Mandat und
                     Gläubiger-ID. Bitte sorge für Deckung.
                   </p>
                 </div>

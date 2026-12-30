@@ -90,12 +90,17 @@ export function LastschriftLauf({
 }) {
   const [offen, setOffen] = useState<Offen | null>(null);
   const [alle, setAlle] = useState(false);
-  /** Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Ergebnis, anders als ein Toast. */
-  const [zuLesen, setZuLesen] = useState<Meldung | null>(null);
+  /**
+   * Was nach dem Haken noch zu lesen ist („Jetzt herunterladen …“). Bleibt bis zum nächsten Ergebnis, anders als ein Toast,
+   * und nur, solange der Einzug so ist wie danach (`fuer`): Reicht ein anderes Fenster ein, wäre die Aufforderung falsch.
+   */
+  const [zuLesen, setZuLesen] = useState<(Meldung & { fuer?: string }) | null>(null);
   const { meldung, setMeldung, laeuft, abschicken } = useAbschluss(`Einzug ${id}`);
   const letzter = useRef(geladen.einzug), stehtDa = geladen.einzug ?? letzter.current;
   useEffect(() => { letzter.current = stehtDa; });
   useStand(stehtDa ?? letzter);
+  // `laeuft` endet mit dem neuen Stand. Kam er ohne den Einzug, weiß niemand, was inzwischen gilt: Dann passt sie zu keinem mehr.
+  useEffect(() => { if (!laeuft) setZuLesen((z) => z && { fuer: JSON.stringify(geladen.einzug), ...z }); }, [laeuft]);
   const { nichtDabei, hinweis, ...halt } = useGehalten({ ...geladen, einzug: stehtDa, hinweis: zuLesen }, meldung);
 
   // Scheitert nach einem Schritt das Nachladen, bleibt ein offenes Blatt mit seinen Eingaben. Ist es zu, sagt es die Seite.
@@ -105,6 +110,8 @@ export function LastschriftLauf({
 
   const einzug = halt.einzug, lastschriften = einzug.lastschriften;
   const gueltig = lastschriften.filter((l) => l.stand !== "verworfen");
+  /** Was wirklich eingezogen wird. In `einzug.arten` steht, was angehakt war, auch ohne eine Lastschrift dazu. */
+  const arten = [...new Set(lastschriften.flatMap((l) => l.arten))];
   const stand = einzugStand({
     stand: einzug.stand,
     einzugstag: einzug.einzugstag,
@@ -144,7 +151,8 @@ export function LastschriftLauf({
   /** Eine Aktion des Einzugs ausführen; grund nur für Abbrechen und Abgelehnt. */
   function ausfuehren(a: EinzugAktion, grund = "", sonst?: Parameters<typeof abschicken>[2]) {
     senden(
-      `Einzug am ${isoDateLabel(einzug.einzugstag)}`, () => SCHRITT[a.rpc](gezeigt, grund),
+      // Die Summe unterscheidet zwei am selben Tag. Abgebrochen ist sie 0.
+      `Einzug am ${isoDateLabel(einzug.einzugstag)}${einzug.summe_cent ? ` über ${formatCents(einzug.summe_cent)}` : ""}`, () => SCHRITT[a.rpc](gezeigt, grund),
       `Sieh nach, ob der Einzug noch auf „${beschriftung(EINZUGSSTAND, einzug.stand).bezeichnung}“ steht`, sonst,
     );
   }
@@ -195,7 +203,7 @@ export function LastschriftLauf({
             <h1 className="pagetitle">Einzug am {tagLang(einzug.einzugstag)}</h1>
           </div>
           <p className="unterzeile lauf-arten">
-            {einzug.bezeichnung} · Lastschriften für {chargeKindsText(einzug.arten)}
+            {einzug.bezeichnung} · Lastschriften für {chargeKindsText(arten)}
             {einzug.automatisch ? " · automatisch angelegt" : einzug.angelegt_von ? ` · angelegt von ${einzug.angelegt_von}` : ""}
             {" "}<span className={`statusmarke ${stand.ton}`}>{stand.label}</span>
           </p>
@@ -216,7 +224,7 @@ export function LastschriftLauf({
       <Geldweg schritte={stand.schritte} />
 
       {/* Angesagt ist es schon mit dem Haken oder als Toast. */}
-      {hinweis && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`} style={{ whiteSpace: "pre-line" }}>{hinweis.text}</div>}
+      {hinweis && (!hinweis.fuer || hinweis.fuer === JSON.stringify(einzug)) && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`} style={{ whiteSpace: "pre-line" }}>{hinweis.text}</div>}
 
       <div className="ez-raster">
         <div className="ez-links">
@@ -227,7 +235,7 @@ export function LastschriftLauf({
             <p className="ez-summe tnum">{formatCents(einzug.summe_cent)}</p>
             <p className="ez-unter">
               in {einzug.anzahl} {einzug.anzahl === 1 ? "Lastschrift" : "Lastschriften"}, je Person eine{" "}
-              <ArtMarken arten={einzug.arten.length > 0 ? einzug.arten : [...new Set(lastschriften.flatMap((l) => l.arten))]} />
+              <ArtMarken arten={arten} />
             </p>
           </section>
 

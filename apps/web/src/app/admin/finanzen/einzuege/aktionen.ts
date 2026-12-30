@@ -35,11 +35,6 @@ function anzahl(n: number, eins: string, mehr: string): string {
 /** Zahl und Summe, wie sie in der Rückfrage stehen. */
 const umfang = (e: { anzahl: number; summe_cent: number }) => `${anzahl(e.anzahl, "Lastschrift", "Lastschriften")}, ${formatCents(e.summe_cent)}`;
 
-/** Leere Auswahl heißt: alle Arten (die RPC nimmt dafür null). */
-function artenOderAlle(arten: readonly Forderungsart[] | null | undefined): Forderungsart[] | undefined {
-  return arten && arten.length > 0 ? [...arten] : undefined;
-}
-
 // ---------------------------------------------------------------------------
 // Vorbereiten und ankündigen
 // ---------------------------------------------------------------------------
@@ -56,14 +51,13 @@ export interface VorschauZeile {
 /** Wer mitginge - dieselbe Prüfung, die der Einzug selbst nimmt. */
 export async function einzugVorschau(
   einzugstag: string,
-  arten: Forderungsart[] | null,
+  arten: Forderungsart[],
 ): Promise<{ ok: true; zeilen: VorschauZeile[] } | { ok: false; meldung: string }> {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("einzug_vorschau", {
-    p_einzugstag: einzugstag,
-    p_arten: artenOderAlle(arten),
-  });
+  const { data, count, error } = await supabase.rpc("einzug_vorschau", { p_einzugstag: einzugstag, p_arten: arten }, { count: "exact" });
   if (error || !data) return { ok: false, meldung: translateDbError(error) };
+  // Lange Listen kürzt die Schnittstelle (max_rows). Der Einzug nähme trotzdem alle.
+  if (data.length !== count) return { ok: false, meldung: "Die Vorschau zeigt nicht alle Personen. Wähle weniger Arten auf einmal." };
   return {
     ok: true,
     zeilen: data.map((z) => ({
@@ -86,7 +80,8 @@ export async function einzugVorschau(
  */
 export async function einzugVorbereiten(daten: {
   einzugstag: string;
-  arten: Forderungsart[] | null;
+  /** Die angehakten. Nie leer: Das hieße für die Datenbank alle, auch solche, die die Seite nicht zeigt. */
+  arten: Forderungsart[];
   bezeichnung: string;
   gezeigt: { anzahl: number; summe_cent: number };
 }): Promise<AktionsErgebnis & { id?: string }> {
@@ -101,7 +96,7 @@ export async function einzugVorbereiten(daten: {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("einzug_vorbereiten", {
     p_einzugstag: daten.einzugstag,
-    p_arten: artenOderAlle(daten.arten),
+    p_arten: daten.arten,
     p_bezeichnung: daten.bezeichnung.trim() ? daten.bezeichnung.trim() : undefined,
   });
   if (error || !data) return absage(error);

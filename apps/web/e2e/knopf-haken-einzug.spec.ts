@@ -62,9 +62,9 @@ const aufraeumen = () => sqlLokal(
 test.beforeEach(() => { seit = sqlWert("select clock_timestamp()", "Beginn merken"); aufraeumen(); });
 test.afterEach(aufraeumen);
 
-async function forderung(cent: number, person: string = PERSON_ID.vorstand, zweck = ZWECK) {
+async function forderung(cent: number, person: string = PERSON_ID.vorstand, zweck = ZWECK, art: "sonstiges" | "gastgebuehr" = "sonstiges") {
   const { error } = await (await alsKonto(NUTZER.admin)).rpc("forderung_anlegen", {
-    p_person: person, p_art: "sonstiges", p_betrag_cent: cent, p_bezeichnung: zweck,
+    p_person: person, p_art: art, p_betrag_cent: cent, p_bezeichnung: zweck,
   });
   if (error) throw error;
 }
@@ -82,7 +82,7 @@ const inDerDatenbank = (id: string) => sqlWert(
   `select stand || ' ' || coalesce(datei_pfad, '-') || ' ' || anzahl || ' ' || summe_cent from public.einzuege where id = '${id}'`, "Einzug lesen");
 
 test.describe("Knopf: Haken beim Ankündigen", () => {
-  const NACHSEHEN = "Es kam keine Antwort. Sieh unter „Einzüge“ nach, ob der Einzug schon da ist, bevor du es noch einmal versuchst.";
+  const NACHSEHEN = (tag: string) => `Einzug am ${deutsch(tag)}: Es kam keine Antwort. Sieh unter „Einzüge“ nach, ob der Einzug schon da ist, bevor du es noch einmal versuchst.`;
 
   async function oeffnen(page: Page, alleArten = false) {
     await anmelden(page, NUTZER.vorstand);
@@ -188,7 +188,7 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
     await fragen();
     await ja.click();
     await aktion.verliere();
-    await expect(toast(page)).toHaveText(NACHSEHEN);
+    await expect(toast(page)).toHaveText(NACHSEHEN(tag));
     await expect(d).toHaveCount(0);
     await aktion.laufen();
     await expect(page.getByLabel("Bezeichnung")).toHaveValue(ZWECK);
@@ -207,11 +207,11 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
   for (const wie of ["", "502 ", "leer "]) {
     test(`ist er angelegt, und nur die Antwort fehlt${wie && ` (${wie.trim()})`}, zeigt die Seite es und legt keinen zweiten an`, async ({ page }) => {
       await forderung(1250);
-      const { fuss, ja, fragen } = await oeffnen(page);
+      const { fuss, ja, tag, fragen } = await oeffnen(page);
       abriss.verliere(`${wie}rpc/einzug_vorbereiten`);
       await fragen();
       await ja.click();
-      await expect(toast(page)).toHaveText(NACHSEHEN);
+      await expect(toast(page)).toHaveText(NACHSEHEN(tag));
       await expect(page).toHaveURL(/\/einzuege\/neu/);
       await expect(fuss).not.toContainText(euro(1250)); // der neue Stand: Die Forderung ist schon angekündigt
       await expect(fuss.getByRole("button")).toBeDisabled();
@@ -226,7 +226,7 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
     await forderung(700);
     await ja.click();
     await expect(toast(page)).toHaveText(
-      `Dieser Versuch hat nichts angekündigt: Inzwischen sind es ${umfang(1, 1950)} statt ${umfang(1, 1250)}. Sieh dir die Vorschau noch einmal an.`);
+      `Einzug am ${deutsch(tag)}: Dieser Versuch hat nichts angekündigt: Inzwischen sind es ${umfang(1, 1950)} statt ${umfang(1, 1250)}. Sieh dir die Vorschau noch einmal an.`);
     expect([einzuege(), nachrichten("lastschrift_angekuendigt")]).toEqual(["0", "0"]);
     await expect(page.locator(".kachel.gruen small")).toHaveText(euro(1950));
     // Der Fehler bleibt stehen, darf aber nicht über der neuen Zahl und dem Knopf liegen.
@@ -243,22 +243,76 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
     expect([einzuege(), nachrichten("lastschrift_angekuendigt")]).toEqual(["1", "1"]);
   });
 
-  test("sind alle Arten gewählt, ist auch eine neue dabei, sobald die Vorschau sie zeigt", async ({ page }) => {
-    await forderung(1250);
-    // Eine Gastgebühr gibt es noch nicht: Die Art fehlt in der Auswahl.
-    const { d, ja, fragen } = await oeffnen(page, true), gast = page.getByRole("checkbox", { name: /^Gastgebühr/ });
-    await expect(gast).toHaveCount(0);
+  test.describe("alle Arten sind gewählt, und eine neue kommt dazu", () => {
+    const gast = (page: Page) => page.getByRole("checkbox", { name: /^Gastgebühr/ });
+    const gastgebuehr = () => forderung(300, PERSON_ID.vorstand, ZWECK, "gastgebuehr");
+    /** Was der neue Einzug von Vera einzieht. */
+    const eingezogen = () => sqlWert(
+      `select string_agg(f.art || ' ' || x.betrag_cent, ', ' order by f.art, x.betrag_cent) from public.lastschrift_posten x
+       join public.forderungen f on f.id = x.forderung_id join public.lastschriften l on l.id = x.lastschrift_id
+       join public.einzuege e on e.id = l.einzug_id where e.bezeichnung = '${ZWECK}' and f.bezeichnung = '${ZWECK}'`, "Posten lesen");
+
+    test("sie bleibt offen, solange die Seite sie nicht zeigt", async ({ page }) => {
+      await forderung(1250);
+      const { ja, fragen } = await oeffnen(page, true);
+      await expect(gast(page)).toHaveCount(0);
+      await fragen();
+      await gastgebuehr();
+      await ja.click();
+      await expect(page).toHaveURL(beimEinzug);
+      expect(eingezogen()).toBe("sonstiges 1250");
+      // Angehakt waren auch Getränke und Arbeitsdienst, aber ohne gültiges Mandat gibt es dazu keine Lastschrift.
+      await expect(page.locator(".lauf-arten")).toContainText("Lastschriften für Sonstiges ·");
+      await expect(page.locator(".ez-unter .marke-klein")).toHaveText(["Sonstiges"]);
+    });
+
+    for (const [wie, wo, posten] of [
+      ["zeigt die Seite sie nach dem Nein, geht sie mit", "", "gastgebuehr 300, sonstiges 700, sonstiges 1250"],
+      ["laden die Arten nach dem Nein nicht, geht sie auch beim zweiten Absenden nicht mit", "rpc/forderungen_uebersicht", "sonstiges 700, sonstiges 1250"],
+    ] as const) {
+      test(wie, async ({ page }) => {
+        await forderung(1250);
+        const { d, ja, fragen } = await oeffnen(page, true);
+        await fragen();
+        await forderung(700);
+        await gastgebuehr();
+        abriss.verliere(wo);
+        await ja.click();
+        await expect(toast(page)).toContainText("Dieser Versuch hat nichts angekündigt: Inzwischen sind es");
+        if (wo) await expect(page.getByText("Die Forderungen ließen sich nicht laden.")).toBeVisible();
+        else await expect(gast(page)).toBeChecked();
+        expect(einzuege()).toBe("0");
+        await fragen();
+        const bestaetigt = await d.innerText();
+        await ja.click();
+        await expect(page).toHaveURL(beimEinzug);
+        expect(eingezogen()).toBe(posten);
+        const [n, cent] = sqlWert(`select anzahl || ' ' || summe_cent from public.einzuege where bezeichnung = '${ZWECK}'`, "Einzug lesen").split(" ").map(Number);
+        expect(bestaetigt).toContain(umfang(n!, cent!));
+        await expect(gast(page)).toHaveCount(0);
+      });
+    }
+  });
+
+  test("kommt die Vorschau gekürzt an, geht nichts hinaus, bis alle Personen dastehen", async ({ page }) => {
+    await forderung(700, PERSON_ID.mitglied);
+    const { fuss, d, ja, tag, fragen } = await oeffnen(page);
     await fragen();
-    const vorher = await d.innerText();
-    const { error } = await (await alsKonto(NUTZER.admin)).rpc("forderung_anlegen", { p_person: PERSON_ID.vorstand, p_art: "gastgebuehr", p_betrag_cent: 700, p_bezeichnung: ZWECK });
-    if (error) throw error;
+    await expect(d).toContainText(umfang(1, 700));
+    await forderung(1250); // Vera steht als Letzte in der Liste
+    abriss.verliere("kurz rpc/einzug_vorschau");
     await ja.click();
-    await expect(toast(page)).toContainText("Dieser Versuch hat nichts angekündigt: Inzwischen sind es");
-    await expect(gast).toBeChecked();
-    await fragen();
-    await expect(d).toContainText("wirklich ankündigen?");
-    expect(await d.innerText()).not.toBe(vorher);
+    await expect(toast(page)).toHaveText(
+      `Einzug am ${deutsch(tag)}: Dieser Versuch hat nichts angekündigt: Die Vorschau zeigt nicht alle Personen. Wähle weniger Arten auf einmal.`);
+    await expect(page.locator(".einzug-schritt .hinweis.fehler")).toContainText("Die Vorschau zeigt nicht alle Personen.");
+    await expect(knopf(fuss, "Ankündigen und Einzug anlegen")).toBeDisabled();
     expect(einzuege()).toBe("0");
+    abriss.verliere("");
+    await knopf(page, "Erneut versuchen").click();
+    await fragen();
+    await expect(d).toContainText(umfang(2, 1950));
+    await ja.click();
+    await expect(toast(page)).toHaveText(angelegt(tag, 2, 1950));
   });
 
   test("hat ein anderes Fenster schon angekündigt, bekommt niemand eine zweite Ankündigung", async ({ page }) => {
@@ -339,7 +393,8 @@ test.describe("Knopf: Haken im Einzug", () => {
     const e = await einziehen();
     if (stand !== "entwurf") await datei(e.id, "eins", zuZweit);
     if (stand === "eingereicht") await (await alsKonto(NUTZER.admin)).rpc("einzug_eingereicht", { p_einzug: e.id }).throwOnError();
-    return { ...e, wer: `Einzug am ${deutsch(e.tag)}` };
+    const wer = (cent: number) => `Einzug am ${deutsch(e.tag)} über ${euro(cent)}`;
+    return { ...e, werMit: wer, wer: wer(zuZweit ? 1950 : 1250) };
   }
   /** Wie aus einem anderen Fenster. */
   async function datei(id: string, name: string, zuZweit = false) {
@@ -397,6 +452,23 @@ test.describe("Knopf: Haken im Einzug", () => {
     await expect(marke).toHaveText("Eingereicht");
     await keineMeldung(page);
   });
+
+  for (const [was, rpc, stand] of [
+    ["eingereicht", "einzug_eingereicht", "Eingereicht"], ["verworfen", "einzug_datei_verwerfen", "Angekündigt"],
+  ] as const) {
+    test(`lädt der Einzug nach dem Erzeugen nicht, und derweil wird die Datei ${was}, fordert die Zeile nicht mehr zum Einreichen auf`, async ({ page }) => {
+      const { id } = await einzug(), { d, marke } = await oeffnen(page, id);
+      abriss.verliere("rpc/einzug$"); // nur das Laden
+      await knopf(page, "Bankdatei erzeugen").click();
+      await knopf(d, "Ja, Bankdatei erzeugen").click();
+      await expect(page.getByText("Der Einzug ließ sich nicht laden.")).toBeVisible();
+      await (await alsKonto(NUTZER.admin)).rpc(rpc, { p_einzug: id }).throwOnError();
+      abriss.verliere("");
+      await knopf(page, "Erneut versuchen").click();
+      await expect(marke).toHaveText(stand);
+      await expect(zeile(page)).toHaveCount(0);
+    });
+  }
 
   test("wer die Rückfrage beim Erzeugen schließt, liest trotzdem, wie es weitergeht", async ({ page }) => {
     const { id } = await einzug(), { d, marke } = await oeffnen(page, id), aktion = await aktionenHalten(page);
@@ -484,7 +556,7 @@ test.describe("Knopf: Haken im Einzug", () => {
     });
 
     test("auch eine andere Zahl oder Summe zählt, und die verworfene Datei", async ({ page }) => {
-      const { id, wer } = await einzug("entwurf", true), { d } = await oeffnen(page, id);
+      const { id, wer, werMit } = await einzug("entwurf", true), { d } = await oeffnen(page, id);
       await knopf(page, "Bankdatei erzeugen").click();
       const l = sqlWert(`select id from public.lastschriften where einzug_id = '${id}' and person_id = '${PERSON_ID.mitglied}'`, "Lastschrift suchen");
       await (await alsKonto(NUTZER.admin)).rpc("lastschrift_verwerfen", { p_id: l }).throwOnError();
@@ -497,7 +569,7 @@ test.describe("Knopf: Haken im Einzug", () => {
       betrag(1000);
       await knopf(page, "Bankdatei erzeugen").click();
       await knopf(d, "Ja, Bankdatei erzeugen").click();
-      await expect(toast(page)).toHaveText(`${wer}: Inzwischen sind es ${umfang(1, 1000)}. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.`);
+      await expect(toast(page)).toHaveText(`${werMit(1250)}: Inzwischen sind es ${umfang(1, 1000)}. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.`);
       expect(sqlWert(`select count(*) from storage.objects where bucket_id = 'sepa' and name like '${id}/%'`, "Dateien zählen")).toBe("0");
       betrag(1250);
       await datei(id, "eins");
@@ -505,7 +577,7 @@ test.describe("Knopf: Haken im Einzug", () => {
       await knopf(page, "Als eingereicht vermerken").click();
       await (await alsKonto(NUTZER.admin)).rpc("einzug_datei_verwerfen", { p_einzug: id }).throwOnError();
       await knopf(d, "Ja, eingereicht").click();
-      await expect(toast(page)).toHaveText(`${wer}: Die Bankdatei ist inzwischen verworfen. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.`);
+      await expect(toast(page)).toHaveText(`${werMit(1250)}: Die Bankdatei ist inzwischen verworfen. Dieser Versuch hat nichts geändert, prüfe den Einzug zuerst.`);
       expect(inDerDatenbank(id)).toBe("entwurf - 1 1250");
     });
 
@@ -602,7 +674,7 @@ test.describe("Knopf: Haken im Einzug", () => {
   });
 
   test("ist er abgebrochen, und nur die Antwort fehlt, benachrichtigt der zweite Versuch niemanden noch einmal", async ({ page }) => {
-    const { id, wer } = await einzug(), { marke } = await oeffnen(page, id);
+    const { id, tag, wer } = await einzug(), { marke } = await oeffnen(page, id);
     abriss.verliere("rpc/einzug_abbrechen");
     await knopf(page, "Einzug abbrechen").click();
     const blatt = dialog(page, "Einzug abbrechen"), k = knopf(blatt, "Einzug abbrechen"), fehler = blatt.locator(".hinweis.fehler");
@@ -612,7 +684,7 @@ test.describe("Knopf: Haken im Einzug", () => {
     abriss.verliere("");
     await expect(k).toBeEnabled();
     await k.click();
-    await expect(fehler).toHaveText(`${wer}: Das geht im Stand Abgebrochen nicht.`);
+    await expect(fehler).toHaveText(`Einzug am ${deutsch(tag)}: Das geht im Stand Abgebrochen nicht.`);
     expect(nachrichten("lastschrift_entfaellt")).toBe("1");
   });
 
@@ -775,6 +847,32 @@ test.describe("Knopf: Haken im Einzug", () => {
     await expect(zeile(page)).toHaveText(`Vera Vorstand, ${euro(1250)}: Geklärt: als bezahlt vermerkt.`);
   });
 
+  test("die Zeile bleibt, bis sich am Einzug etwas ändert, auch an einer Rückgabe", async ({ page }) => {
+    const { id } = await einzug("eingereicht");
+    await oeffnen(page, id);
+    await knopf(page, "Vera Vorstand: Rückgabe erfassen").click();
+    const blatt = dialog(page, "Rückgabe erfassen"), neuLaden = () => page.evaluate(
+      () => (window as unknown as { next: { router: { refresh: () => void } } }).next.router.refresh());
+    const nachTagen = (n: number) => sqlLokal(
+      `set session_replication_role = replica; update public.einstellungen set wert = '${n}' where schluessel = 'einzug.eingezogen_nach_tagen'`, "Frist ändern");
+    await blatt.getByRole("radio", { name: /^Zur Klärung/ }).check();
+    await knopf(blatt, "Rückgabe erfassen").click();
+    await expect(zeile(page)).toContainText("Die Forderungen stehen zur Klärung");
+    try {
+      nachTagen(6); // daran ist zu sehen, dass die Seite neu ist
+      await neuLaden();
+      await expect(page.getByText("Gilt 6 Bankarbeitstage nach der Abbuchung als eingezogen")).toBeVisible();
+      await expect(zeile(page)).toBeVisible();
+    } finally {
+      nachTagen(5);
+    }
+    const r = sqlWert(`select r.id from public.rueckgaben r join public.lastschriften l on l.id = r.lastschrift_id where l.einzug_id = '${id}'`, "Rückgabe suchen");
+    await (await alsKonto(NUTZER.admin)).rpc("rueckgabe_aufloesen", { p_id: r, p_folge: "storniert" }).throwOnError();
+    await neuLaden();
+    await expect(knopf(page, "Vera Vorstand: Rückgabe klären")).toHaveCount(0);
+    await expect(zeile(page)).toHaveCount(0);
+  });
+
   test("wer beim Senden zu einem anderen Einzug geht, liest dort, welcher gemeint ist, und nichts hängt", async ({ page }) => {
     const { id, wer } = await einzug("datei_erzeugt"), anderer = sqlWert("select id from public.einzuege where stand = 'abgeschlossen' limit 1", "Anderen Einzug suchen");
     const { d, marke } = await oeffnen(page, anderer);
@@ -808,5 +906,15 @@ test.describe("Knopf: Haken im Einzug", () => {
     await seite.weiter(1);
     await expect(marke).toHaveText("Angekündigt");
     await expect(knopf(page, "Bankdatei erzeugen")).toBeEnabled();
+
+    // Die Zeile gilt dem Stand, der erst danach kommt.
+    await knopf(page, "Bankdatei erzeugen").click();
+    await knopf(d, "Ja, Bankdatei erzeugen").click();
+    await expect(d).toHaveCount(0);
+    await expect(marke).toHaveText("Angekündigt");
+    await seite.weiter(1);
+    await expect(marke).toHaveText("Bankdatei erzeugt");
+    await expect(knopf(page, "Als eingereicht vermerken")).toBeEnabled();
+    await expect(zeile(page)).toContainText("Jetzt herunterladen und im Onlinebanking einreichen.");
   });
 });
