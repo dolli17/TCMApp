@@ -7,6 +7,7 @@ import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { meldungZeigen } from "@/components/Rueckmeldung";
 import { TagImBlick } from "@/components/TagImBlick";
+import { onRouterTransitionStart } from "@/instrumentation-client";
 import { neuLaden } from "@/lib/finanzen";
 import { createClient } from "@/lib/supabase/client";
 import { andereEigene, ereignisAus, FRISCH_MS, Tagesplaene, verschiebe, type Ereignis } from "@/lib/tagesplaene";
@@ -204,8 +205,9 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       setHeute(berlinDay(new Date()));
-      if (t === ziel) void plaene.hole(t, 0);
-      else window.history.pushState(null, "", e.currentTarget.href);
+      if (t === ziel) return void plaene.hole(t, 0);
+      onRouterTransitionStart(); // Next meldet nur eigene Wechsel
+      window.history.pushState(null, "", e.currentTarget.href);
     },
   });
   const nachladen = () => plaene.hole(tag, 0);

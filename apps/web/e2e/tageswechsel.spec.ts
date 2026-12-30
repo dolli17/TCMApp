@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { freieStunde, gebuchtFertig, mitspielerWaehlen, NUTZER, anmelden, oeffneFreieStunde, PASSWORT, PERSON_ID, platzId, tagIn } from "./hilfen";
+import { sqlLokal } from "./lokale-db";
 
 /**
  * Der Wechsel des Tages im Platzplan (components/TagesPlan.tsx). Eigene Termine: Platz 7, 13:00 und 14:00, heute + 2 bis 5.
@@ -53,21 +55,47 @@ test("was derweil an einem anderen Tag geschah, steht nach dem Zurückwechseln d
     await gewaehlt(page, zweiter);
     await page.waitForTimeout(1500); // Realtime hört zu, die Nachbartage sind da
 
-    // Das Ereignis nennt nur den neuen Tag: Die Buchung muss hier auftauchen und am alten Tag verschwinden.
     neu = await bernd("buchung_anlegen", buchung(erster, "14:00", PERSON_ID.vorstand));
-    await admin("buchung_umsetzen", { p_id: verlegt, p_platz: platzId(7), p_beginn: beginn(zweiter, "13:00"), p_grund: "ZZTest" });
-    await expect(block(page, verlegt)).toBeVisible();
-
+    await page.waitForTimeout(1500);
     await kachel(page, erster).click();
     await gewaehlt(page, erster);
     await expect(block(page, neu)).toBeVisible();
-    await expect(block(page, verlegt)).toHaveCount(0);
 
-    // Und dasselbe, während der alte Tag offen ist.
+    // Beim Verlegen nennt das Ereignis nur den neuen Tag. Am alten muss die Buchung verschwinden, offen oder nicht.
+    await admin("buchung_umsetzen", { p_id: verlegt, p_platz: platzId(7), p_beginn: beginn(zweiter, "13:00"), p_grund: "ZZTest" });
+    await expect(block(page, verlegt)).toHaveCount(0);
+    await kachel(page, zweiter).click();
+    await expect(block(page, verlegt)).toBeVisible();
     await admin("buchung_umsetzen", { p_id: neu, p_platz: platzId(7), p_beginn: beginn(zweiter, "14:00"), p_grund: "ZZTest" });
+    await expect(block(page, neu)).toBeVisible();
+    await page.goBack();
+    await gewaehlt(page, erster);
     await expect(block(page, neu)).toHaveCount(0);
   } finally {
     for (const id of [verlegt, neu]) if (id) await bernd("buchung_stornieren", { p_id: id });
+  }
+});
+
+test("am Telefon: heute, übermorgen und zurück auf heute zeigt, was inzwischen für heute gebucht wurde", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = randomUUID();
+  try {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/plan");
+    await page.waitForTimeout(1500);
+    await kachel(page, tagIn(2)).click();
+    await gewaehlt(page, tagIn(2));
+    await page.waitForTimeout(1500);
+    // An den Regeln vorbei: Zu jeder Uhrzeit, auch wenn die Stunde schon vorbei ist.
+    sqlLokal(`insert into public.belegungen (id, platz_id, zeit, sorte, belegungsart_id, person_id)
+      select '${id}', '${platzId(7)}', tstzrange('${beginn(tagIn(0), "13:00")}', '${beginn(tagIn(0), "14:00")}'), 'buchung', a.id, '${PERSON_ID.vorstand}'
+        from public.belegungsarten a where a.schluessel = 'einzel';`, "Eine Buchung für heute");
+    await page.waitForTimeout(1500);
+    await kachel(page, tagIn(0)).click();
+    await gewaehlt(page, tagIn(0));
+    await expect(block(page, id)).toBeAttached();
+  } finally {
+    sqlLokal(`delete from public.belegungen where id = '${id}';`, "Buchung für heute wieder weg");
   }
 });
 
