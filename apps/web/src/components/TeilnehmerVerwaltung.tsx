@@ -48,8 +48,8 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
   const [abmelden, setAbmelden] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [begleitung, setBegleitung] = useState("0");
-  const begleitungsfeld = mitBegleitung || Number(begleitung) > 0; // sonst ließe es sich nach einem Nein nicht mehr auf 0 stellen
-  /** Wen der letzte Versuch meinte. Steht er schon in der Liste, träfe derselbe Name sonst jemand anderen, der auch so heißt. */
+  const begleitungsfeld = mitBegleitung || Number(begleitung) !== 0; // sonst ließe es sich nach einem Nein nicht mehr auf 0 stellen
+  /** Wen der letzte Versuch meinte. Ist er schon eingetragen oder kein Mitglied mehr, träfe derselbe Name sonst jemand anderen, der auch so heißt. */
   const gemeint = useRef("");
   const [bemerkung, setBemerkung] = useState("");
   const [da, setDa] = useState<Record<string, boolean>>({});
@@ -114,10 +114,13 @@ export function TeilnehmerVerwaltung({ veranstaltungId, ...neu }: {
 
   function hinzufuegen() {
     const gleiche = mitglieder.filter((x) => x.name === name.trim());
-    const m = gleiche.find((x) => x.id === gemeint.current) ?? gleiche.find((x) => !schon.has(x.id));
+    const m = gleiche.find((x) => (gemeint.current ? x.id === gemeint.current : !schon.has(x.id)));
     if (!m || schon.has(m.id)) {
-      nachtrag.setMeldung({ ok: false, text: gleiche.length
-        ? `${anzeigeName(name.trim())} steht schon in der Liste.` : "Bitte ein Mitglied aus der Liste wählen." });
+      const weg = !m && !!gemeint.current && gleiche.length > 0; // da ist nur noch jemand, der auch so heißt
+      if (weg) setName("");
+      nachtrag.setMeldung({ ok: false, text: weg
+        ? `${anzeigeName(name.trim())} steht nicht mehr zur Wahl. Bitte wähle das Mitglied neu aus der Liste.`
+        : gleiche.length ? `${anzeigeName(name.trim())} steht schon in der Liste.` : "Bitte ein Mitglied aus der Liste wählen." });
       return;
     }
     gemeint.current = m.id;

@@ -60,11 +60,13 @@ async function linkHalten(page: Page, dorthin: (url: URL) => boolean) {
   return { angefragt, weiter };
 }
 
+/** So beginnt alles, was diese Spec anlegt. Aufgeräumt wird nur das: Mit „ZZTestHaken“ beginnen auch Namen anderer Specs. */
+const EIGEN = "HakenVa";
 /** Ein Fest in 20 Tagen, veröffentlicht und mit Anmeldung. */
 function fest(zweck: string, { plaetze = null, gebuehr = null, stand = "veroeffentlicht" }: {
   plaetze?: number | null; gebuehr?: number | null; stand?: "entwurf" | "veroeffentlicht";
 } = {}) {
-  const titel = testName(`Haken${zweck}`);
+  const titel = testName(`${EIGEN}${zweck}`);
   const id = sqlWert(
     `insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, anmeldeschluss, plaetze, begleitpersonen_erlaubt, gebuehr_cent, veroeffentlicht_am)
      values ('fest', '${titel}', 'Clubhaus', now() + interval '20 days', now() + interval '20 days 4 hours', '${stand}', true, now() + interval '15 days',
@@ -81,21 +83,21 @@ const anmeldung = (v: { id: string }, person: string = PERSON_ID.mitglied) => sq
   `select coalesce((select stand || ' +' || begleitpersonen || coalesce(' ' || bemerkung, '') from public.anmeldungen where veranstaltung_id = '${v.id}' and person_id = '${person}'), 'keine')`,
   "Anmeldung lesen");
 
-/** Räumt auch weg, was ein Test im Formular angelegt hat: Alle Titel beginnen mit ZZTest. */
+/** Räumt auch weg, was ein Test im Formular angelegt hat. */
 test.afterEach(() => sqlLokal(
   `begin;
    set local session_replication_role = replica;
-   create temp table weg on commit drop as select id from public.veranstaltungen where titel like 'ZZTestHaken%';
+   create temp table weg on commit drop as select id from public.veranstaltungen where titel like 'ZZTest${EIGEN}%';
    create temp table geld on commit drop as select f.id from public.forderungen f join public.anmeldungen a on a.id = f.anmeldung_id where a.veranstaltung_id in (select id from weg);
    delete from public.zahlungen where forderung_id in (select id from geld);
    delete from public.forderungen where id in (select id from geld);
    delete from public.benachrichtigungen where veranstaltung_id in (select id from weg);
    delete from public.anmeldungen where veranstaltung_id in (select id from weg);
    delete from public.veranstaltungen where id in (select id from weg);
-   delete from public.mitgliedschaften where person_id in (select id from public.personen where nachname like 'ZZTestHaken%');
-   delete from public.personen where nachname like 'ZZTestHaken%';
-   delete from public.getraenkepreise where getraenk_id in (select id from public.getraenke where name like 'ZZTestHaken%');
-   delete from public.getraenke where name like 'ZZTestHaken%';
+   delete from public.mitgliedschaften where person_id in (select id from public.personen where nachname like 'ZZTest${EIGEN}%');
+   delete from public.personen where nachname like 'ZZTest${EIGEN}%';
+   delete from public.getraenkepreise where getraenk_id in (select id from public.getraenke where name like 'ZZTest${EIGEN}%');
+   delete from public.getraenke where name like 'ZZTest${EIGEN}%';
    commit;`, "Veranstaltungen und Getränke wegräumen"));
 
 test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
@@ -332,7 +334,9 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(begleitung).toHaveText("0");
 
     abriss.verliere("");
+    // Derweil in der App abgemeldet: Auch dann beginnt die nächste Anmeldung leer.
     eintragen(v, PERSON_ID.mitglied, "angemeldet", 2);
+    sqlLokal(`update public.anmeldungen set bemerkung = 'vegetarisch' where veranstaltung_id = '${v.id}'`, "Bemerkung setzen");
     await page.reload();
     await gestartet(oeffner, knopf(seite, "Anmeldung ändern"));
     eintragen(v, PERSON_ID.mitglied, "abgemeldet");
@@ -342,6 +346,8 @@ test.describe("Knopf: Haken bei der eigenen Anmeldung", () => {
     await expect(fehler).toHaveText(`${v.titel}: Du bist nicht angemeldet.`);
     await expect(seite.getByRole("heading")).toHaveText("Anmelden");
     await expect(fehler).toBeVisible();
+    await expect(begleitung).toHaveText("0");
+    await expect(seite.getByLabel("Bemerkung")).toHaveValue("");
 
     eintragen(v, PERSON_ID.mitglied, "angemeldet", 2);
     await page.reload();
@@ -435,7 +441,7 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
 
   test("veröffentlichen: erst der Haken, dann der neue Stand und die Zahl der Benachrichtigten", async ({ page }) => {
     // Mit kurzem Titel passt „Anmeldung offen“ nicht mehr daneben: Käme es vor dem Haken, bräche die Zeile mit den Knöpfen um.
-    const v = { ...fest("Raus", { stand: "entwurf" }), titel: "ZZTestHaken" }, haken = await hakenHalten(page), gesagt = await mithoeren(page);
+    const v = { ...fest("Raus", { stand: "entwurf" }), titel: `ZZTest${EIGEN}` }, haken = await hakenHalten(page), gesagt = await mithoeren(page);
     sqlLokal(`update public.veranstaltungen set titel = '${v.titel}' where id = '${v.id}'`, "Titel kürzen");
     await page.setViewportSize({ width: 1440, height: 900 });
     const { kopf, k, marke, nachricht } = await oeffnen(page, v, (kopf) => knopf(kopf, "Veröffentlichen")), aktion = await aktionenHalten(page);
@@ -498,7 +504,7 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
   test("absagen: Haken in der Rückfrage, dann steht da, was storniert und was zu erstatten ist; ohne Antwort oder Zahlen wird nichts erfunden", async ({ page }) => {
     const v = fest("Absage", { gebuehr: 1250 }), haken = await hakenHalten(page);
     for (const person of [PERSON_ID.clara, PERSON_ID.mitglied, PERSON_ID.bernd]) eintragen(v, person, "angemeldet");
-    sqlLokal(`update public.veranstaltungen set anmeldeschluss = now() - interval '1 hour' where id = '${v.id}'; select private.veranstaltungsgebuehren_erzeugen();`, "Gebühren erzeugen");
+    sqlLokal(`update public.veranstaltungen set anmeldeschluss = now() - interval '1 hour' where id = '${v.id}'; select private.veranstaltung_gebuehren_nachholen('${v.id}');`, "Gebühren erzeugen");
     const forderung = sqlWert(`select f.id from public.forderungen f join public.anmeldungen a on a.id = f.anmeldung_id where a.veranstaltung_id = '${v.id}' and a.person_id = '${PERSON_ID.clara}'`, "Gebühr lesen");
     expect((await (await alsKonto(NUTZER.admin)).rpc("zahlung_erfassen", { p_forderung: forderung, p_weg: "bar" })).error).toBeNull();
     const { kopf, k, marke, frage } = await oeffnen(page, v, (kopf) => knopf(kopf, "Absagen")), ja = knopf(frage, "Ja, absagen");
@@ -676,10 +682,11 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
   });
 
   test("nachtragen nach einem Nein oder ohne Antwort: Der zweite Versuch meint dieselbe Person", async ({ page }) => {
-    const v = fest("Zwilling"), haken = await hakenHalten(page), nach = testName("HakenZwilling"), name = `${nach}, Test`;
-    for (const nr of [1, 2]) sqlLokal(
-      `with p as (insert into public.personen (vorname, nachname, geburtsdatum) values ('Test', '${nach}', '1980-01-0${nr}') returning id)
-       insert into public.mitgliedschaften (person_id, nummer, beginn) select id, '${nach.slice(-12)}-${nr}', '2020-01-01' from p`, "Zwei Mitglieder gleichen Namens");
+    const v = fest("Zwilling"), haken = await hakenHalten(page), nach = testName(`${EIGEN}Zwilling`), name = `${nach}, Test`;
+    const mitglied = (vorname: string, nr: number) => sqlLokal(
+      `with p as (insert into public.personen (vorname, nachname, geburtsdatum) values ('${vorname}', '${nach}', '1980-01-0${nr}') returning id)
+       insert into public.mitgliedschaften (person_id, nummer, beginn) select id, '${nach.slice(-12)}-${nr}', '2020-01-01' from p`, "Mitglied anlegen");
+    for (const nr of [1, 2]) mitglied("Test", nr);
     const { marke } = await oeffnen(page, v, (kopf) => knopf(kopf, "Absagen"));
     const form = page.getByRole("form", { name: "Teilnehmer nachtragen" }), k = knopf(form, "Anmelden"), fehler = form.locator(".hinweis.fehler");
     const feld = form.getByLabel("Mitglied nachtragen"), begleitung = form.getByLabel("Begleitpersonen"), da = page.getByRole("list", { name: "Teilnehmer" }).getByRole("listitem");
@@ -691,6 +698,7 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await k.click();
     await expect(fehler).toHaveText(`Test ${nach}: Bei dieser Veranstaltung sind keine Begleitpersonen vorgesehen.`);
     await expect(page.locator(".verwaltung-kopf")).toContainText("Halle"); // der neue Stand ist da
+    await begleitung.fill("-1"); // vertippt
     await begleitung.fill("0");
     abriss.verliere("502 anmeldung_anlegen");
     await k.click();
@@ -708,6 +716,29 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await haken.weiter();
     await expect(da).toHaveCount(2);
 
+    // Die gemeinte Person ist inzwischen ausgetreten, eine andere heißt genauso: Die wird es nicht von selbst.
+    const gleich = `${nach}, Neu`, bemerkung = form.getByLabel("Bemerkung");
+    mitglied("Neu", 3);
+    await page.reload();
+    await gestartet(k);
+    await feld.fill(gleich);
+    await bemerkung.fill("ohne Nüsse");
+    sqlLokal(`update public.mitgliedschaften set ende = '2021-01-01' where nummer = '${nach.slice(-12)}-3'`, "Austreten");
+    mitglied("Neu", 4);
+    await k.click();
+    await expect(fehler).toHaveText(`Neu ${nach}: Kein aktives Mitglied.`);
+    await expect(k).toBeEnabled(); // die neue Liste ist da
+    await k.click();
+    await expect(fehler).toHaveText(`Neu ${nach} steht nicht mehr zur Wahl. Bitte wähle das Mitglied neu aus der Liste.`);
+    await expect(feld).toHaveValue("");
+    await expect(bemerkung).toHaveValue("ohne Nüsse");
+    await expect(da).toHaveCount(2);
+    await feld.fill(gleich);
+    await k.click();
+    await haken.steht();
+    await haken.weiter();
+    await expect(da).toHaveCount(3);
+
     // Derweil abgesagt: Der Grund bleibt stehen.
     sqlLokal(`update public.veranstaltungen set stand = 'abgesagt', abgesagt_am = now() where id = '${v.id}'`, "Absagen");
     await feld.fill("Block, Bernd");
@@ -720,7 +751,7 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     const form = (page: Page) => page.locator(".veranstaltungs-formular");
     const BEGINN = `${new Date(Date.now() + 200 * 864e5).toISOString().slice(0, 10)}T18:00`;
     async function neu(page: Page, zweck: string, liste?: string) {
-      const titel = testName(`Haken${zweck}`);
+      const titel = testName(`${EIGEN}${zweck}`);
       if (page.url() === "about:blank") await anmelden(page, NUTZER.vorstand);
       await page.goto(liste ?? "/admin/veranstaltungen/neu");
       if (liste) await page.getByRole("link", { name: "Neue Veranstaltung" }).first().click();
@@ -806,10 +837,16 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     test("neu und keine Antwort: Alles Eingetippte bleibt, und da steht, wo nachzusehen ist. Ist nur die Nachricht ungewiss, geht es weiter", async ({ page }) => {
       const haken = await hakenHalten(page), { titel, k, entwurf, fehler, beschreibung } = await neu(page, "Verloren"), aktion = await aktionenHalten(page);
       await gestartet(k);
-      await k.click();
+      await form(page).getByLabel("Titel").press("Enter");
       await aktion.verliere(); // kam nie an
       const DOPPELT = "Steht sie dort schon, legt ein zweiter Versuch sie doppelt an";
       await expect(fehler).toHaveText(`${titel}: Es kam keine Antwort. Sieh zuerst in einem neuen Tab in der Liste der Veranstaltungen unter „Kommend“ nach: ${DOPPELT}, und alle bekommen eine zweite Nachricht.`);
+      // Der Satz steht unten am langen Formular. Er kommt ins Bild, und ein zweites Enter schickt nichts mehr ab.
+      await expect(fehler).toBeInViewport({ ratio: 1 });
+      await expect(k).toBeEnabled();
+      await page.keyboard.press("Enter");
+      await expect(k).toBeEnabled();
+      expect(aktion.anzahl()).toBe(1);
       await aktion.laufen();
       await form(page).getByLabel("Mitglieder beim Veröffentlichen benachrichtigen").uncheck();
       await form(page).getByLabel("Beginn", { exact: true }).fill("2020-07-10T18:00");
@@ -926,7 +963,7 @@ test.describe("Knopf: Haken in der Getränkekarte", () => {
   const SCHADET_NICHT = "Es kam keine Antwort. Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht.";
   /** Ein Getränk zu 1,50 €, an der Verwaltung vorbei. */
   function getraenk(zweck: string) {
-    const name = testName(`Haken${zweck}`);
+    const name = testName(`${EIGEN}${zweck}`);
     sqlLokal(`with g as (insert into public.getraenke (name, position) values ('${name}', 999) returning id)
               insert into public.getraenkepreise (getraenk_id, gueltig_ab, preis_cent) select id, current_date, 150 from g`, "Getränk anlegen");
     return name;
@@ -934,7 +971,7 @@ test.describe("Knopf: Haken in der Getränkekarte", () => {
 
   test("anlegen: Kapsel, und das Blatt bleibt leer für das nächste offen; ohne Antwort bleiben die Eingaben", async ({ page }) => {
     test.setTimeout(90_000);
-    const name = testName("HakenLimo"), zweites = `${name}zwei`, d = dialog(page, "Getränk anlegen"), k = knopf(d, "Getränk anlegen");
+    const name = testName(`${EIGEN}Limo`), zweites = `${name}zwei`, d = dialog(page, "Getränk anlegen"), k = knopf(d, "Getränk anlegen");
     await anmelden(page, NUTZER.vorstand);
     await page.goto(SEITE);
     async function senden() {
@@ -1055,7 +1092,7 @@ test.describe("Knopf: Haken in der Getränkekarte", () => {
 
   test("zurück im Browser beim Senden oder nach einer fehlenden Antwort: Danach ist die Karte neu", async ({ page }) => {
     test.setTimeout(90_000);
-    const name = getraenk("Weg"), zweites = testName("HakenWegzwei"), gesagt = await mithoeren(page);
+    const name = getraenk("Weg"), zweites = testName(`${EIGEN}Wegzwei`), gesagt = await mithoeren(page);
     await anmelden(page, NUTZER.vorstand);
     // Über den Link von nebenan: Dann bleibt die App stehen, und der Browser zeigt die Karte beim Wiederkommen aus dem Speicher.
     await page.goto("/admin/einstellungen/arbeitsdienst");

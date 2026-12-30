@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import {
   EVENT_KINDS, EVENT_KIND_LABEL, eventFormularPruefen, eventVorbei, type EventFormular, type EventKind,
 } from "@tcm/core";
@@ -57,6 +57,16 @@ export function VeranstaltungsFormular({
   const gesagt = useRef({ text: "", um: 0 });
   useEffect(() => () => { const { text, um } = gesagt.current; if (text && Date.now() - um > 2000) toast({ ok: true, text }); }, []);
 
+  const formular = useRef<HTMLFormElement>(null);
+  /** Ein Fehler kommt ins Bild und nimmt den Fokus: Enter im Titelfeld schickte sonst noch einmal ab, was niemand gelesen hat. */
+  useLayoutEffect(() => {
+    const grund = meldung?.ok === false && formular.current?.querySelector<HTMLElement>(":scope > .hinweis.fehler");
+    if (!grund) return;
+    grund.tabIndex = -1;
+    grund.scrollIntoView({ block: "center" });
+    grund.focus({ preventScroll: true });
+  }, [meldung]);
+
   const setze = <K extends keyof EventFormular>(k: K, v: EventFormular[K]) => setF((alt) => ({ ...alt, [k]: v }));
 
   function absenden(veroeffentlichen: boolean) {
@@ -88,6 +98,7 @@ export function VeranstaltungsFormular({
 
   return (
     <form
+      ref={formular}
       className="veranstaltungs-formular kasten-felder"
       onSubmit={(e) => {
         e.preventDefault();

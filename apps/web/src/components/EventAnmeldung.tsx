@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   eventAbmeldbar, eventAbmeldenKnopf, eventAenderbar, eventAnmeldbar, eventAnmeldenKnopf, eventBegonnen,
   eventGebuehrCents, eventGebuehrHinweis, eventNurWarteliste, eventPersonenText, eventSchlussVorbei,
@@ -83,11 +83,11 @@ export function EventAnmeldung(neu: {
     });
   }, [e.mein_stand]);
 
-  const leeren = () => { setBegleitung(0); setBemerkung(""); };
+  // Abgemeldet, hier oder derweil in der App: Die nächste Anmeldung beginnt leer. Nach einem Nein beim Anmelden bleibt alles.
+  useLayoutEffect(() => { if (!dabei) { setBegleitung(0); setBemerkung(""); } }, [dabei]);
   // Es kam keine Antwort, aber der neue Stand zeigt sie: Dann steht statt der Frage da, was daraus wurde.
   useEffect(() => {
     if (e.stand === "abgesagt" || !meldung?.text.endsWith(dabei ? ANMELDEN_OFFEN : ABMELDEN_OFFEN)) return;
-    if (!dabei) leeren();
     setMeldung({ ok: true, text: `${e.titel}: ${dabei ? e.mein_stand === "wartend" ? "Du stehst auf der Warteliste." : "Du bist angemeldet." : "Du bist abgemeldet."}` });
   }, [meldung, dabei]);
 
@@ -225,7 +225,7 @@ export function EventAnmeldung(neu: {
                 </p>
                 <button
                   type="button" className="knopf gefahr" disabled={laeuft}
-                  onClick={() => tue(() => abmelden(e.id).then((r) => { if (r.ok) leeren(); return r; }), ABMELDEN_OFFEN, frageZu)}
+                  onClick={() => tue(() => abmelden(e.id), ABMELDEN_OFFEN, frageZu)}
                 >
                   <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird abgemeldet…">Ja, abmelden</KnopfInhalt>
                 </button>

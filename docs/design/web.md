@@ -242,7 +242,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Das Formular führt danach zur Veranstaltung, Löschen zur Liste, beides nur, wenn niemand schon selbst weiterging. Ihre
     Aktionen laden deshalb nicht neu: Knöpfe oder Seite wechselten sonst vor dem Haken. Geht jemand selbst weg, lädt der
     neue Stand dann (`useNachladen`), sonst fehlte die Veranstaltung in der Liste. Bis die nächste Seite da ist, bleiben
-    die Knöpfe gesperrt, auch wenn es eine andere ist: Sonst entstünde eine zweite Veranstaltung.
+    die Knöpfe gesperrt, auch wenn es eine andere ist: Sonst entstünde eine zweite Veranstaltung. Ein Fehler steht unter
+    dem langen Formular. Er kommt deshalb ins Bild und nimmt den Fokus: Enter im Titelfeld schickte sonst ungelesen noch
+    einmal ab.
   - Noch mit Toast: Lastschrift-Einzug.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
