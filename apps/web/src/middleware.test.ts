@@ -102,6 +102,14 @@ describe("Zugang wird je Seite einmal geprüft", () => {
     expect((await ichHolen())?.user.id).toBe(ID);
   });
 
+  it("ein abgelaufenes Token ohne Erneuerung sperrt niemanden von der Anmeldung aus", async () => {
+    const kaputt = { ...sitzung("alt", -10), refresh_token: "" };
+    const antwort = await anfrage("/login", { cookie: `sb-127-auth-token=base64-${Buffer.from(JSON.stringify(kaputt)).toString("base64url")}` });
+    expect(antwort.status).toBe(200);
+    expect(antwort.cookies.get("sb-127-auth-token")?.value).toBe("");
+    expect(await ichHolen()).toBeNull();
+  });
+
   it("scheitert ich(), fragt die Seite selbst", async () => {
     ich = Response.json({ message: "kaputt" }, { status: 500 });
     await anfrage("/konto");

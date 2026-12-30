@@ -112,10 +112,11 @@ export async function middleware(request: NextRequest) {
   // Erneuert ein abgelaufenes Token, sonst liest es nur das Cookie. Danach
   // laufen beide Fragen gleichzeitig. Massgeblich ist getUser(): Ohne user
   // wird die Antwort von ich() verworfen, etwa nach dem Abmelden auf einem
-  // anderen Geraet, wenn das Token selbst noch gilt.
+  // anderen Geraet, wenn das Token selbst noch gilt. Wirft getSession() bei
+  // einem kaputten Cookie, raeumt getUser() es gleich weg.
   const {
     data: { session },
-  } = await supabase.auth.getSession();
+  } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
   const [
     {
       data: { user },
