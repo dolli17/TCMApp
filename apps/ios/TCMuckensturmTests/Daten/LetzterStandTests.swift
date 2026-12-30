@@ -238,9 +238,9 @@ final class LetzterStandStartTests: XCTestCase {
 
     // MARK: - Er verschwindet mit der Anmeldung
 
-    private func inhalt() -> HomeInhalt {
+    private func inhalt(_ termine: Abschnitt<[MeineBuchung]> = .wert([])) -> HomeInhalt {
         HomeInhalt(
-            name: testIch().name, termine: .wert([]), frei: .fehler(""), offen: .wert([]), events: .wert([]), mitglied: true, ich: testIch()
+            name: testIch().name, termine: termine, frei: .fehler(""), offen: .wert([]), events: .wert([]), mitglied: true, ich: testIch()
         )
     }
 
@@ -262,6 +262,47 @@ final class LetzterStandStartTests: XCTestCase {
         XCTAssertFalse(ablage.da, "dasselbe Konto, neue Anmeldung")
         s.standMerken(inhalt(), s.beleg())
         XCTAssertTrue(ablage.da)
+    }
+
+    /// Beim Herunterziehen kommt eine neuere Antwort vor der vom Start.
+    func testAeltereAntwortUeberholtKeineNeuere() async {
+        ichHaengt(ich())
+        let s = gestartet()
+        await warte { !self.a.aufrufe("ich").isEmpty }
+        a.setze("ich", json: ich { $0["onboarding_offen"] = true })
+        await s.ladeIch()
+        XCTAssertEqual(s.ziel, .onboarding, "Sie wartet nicht auf die vom Start")
+        tor.leave()
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(s.ziel, .onboarding)
+        XCTAssertEqual(s.ich?.onboardingOffen, true)
+        XCTAssertFalse(ablage.da)
+    }
+
+    /// Die Sitzung verschwindet, waehrend der Stand schon dasteht.
+    func testOhneSitzungNachDemZeigen() async {
+        ichHaengt(ich())
+        defer { tor.leave() }
+        let s = gestartet()
+        try? a.speicher.remove(key: Attrappe.speicherSchluessel)
+        await warte { s.ziel == .anmelden }
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertFalse(s.vorlaeufig)
+        XCTAssertNil(s.ich)
+        XCTAssertNil(s.homeVomStart())
+        XCTAssertFalse(ablage.da)
+    }
+
+    /// Wer erst spaeter auf die Startseite kommt (Start ueber eine Mitteilung), bekommt nichts Altes als frisch.
+    func testVorabGefragtesVeraltet() async {
+        let s = Sitzung(umgebung: Attrappe.umgebung, client: a.client(.gueltig), ablage: a.speicher, standAblage: ablage, frist: .milliseconds(300))
+        s.starten()
+        await warte { !self.a.aufrufe("ich").isEmpty }
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(s.homeVomStart())
+        let vorher = a.aufrufe("ich").count
+        _ = await s.ichVomStart()
+        XCTAssertEqual(a.aufrufe("ich").count, vorher + 1)
     }
 
     /// ich() ist noch unterwegs, waehrend abgemeldet wird.
@@ -346,10 +387,21 @@ final class LetzterStandStartTests: XCTestCase {
         await warte { !s.vorlaeufig }
         let beleg = s.beleg()
         a.setze("/auth/v1/token", json: Beispiel.anmeldung("clara"))
-        let vorher = ablage.lesen()
+        let runde = s.kontoRunde
         try await s.client.auth.signIn(email: "clara@example.com", password: "geheim123")
+        await warte { s.kontoRunde > runde }
+        XCTAssertGreaterThan(s.kontoRunde, runde, "Die Seiten des vorigen Kontos stehen noch")
         s.standMerken(inhalt(), beleg)
-        XCTAssertEqual(ablage.lesen(), vorher)
+        XCTAssertFalse(ablage.da)
+    }
+
+    /// Das Widget loescht eine Sitzung, die es nicht erneuern kann; die App erfaehrt es erst beim naechsten Laden.
+    func testVomWidgetGeloeschteSitzungLoeschtIhn() async {
+        let s = gestartet()
+        await warte { !s.vorlaeufig }
+        try? a.speicher.remove(key: Attrappe.speicherSchluessel)
+        s.standMerken(inhalt(.fehler("Dafür fehlt dir die Berechtigung.")), s.beleg())
+        XCTAssertFalse(ablage.da)
     }
 
     // MARK: - Ohne Antwort

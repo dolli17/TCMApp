@@ -83,6 +83,12 @@ final class Sitzung {
     @ObservationIgnored private var startFrage: Task<Ich?, Never>?
     /// Was die Startseite beim ersten Laden braucht: schon gefragt, waehrend das erste Bild noch entsteht.
     @ObservationIgnored private var startHome: Task<HomeInhalt, Never>?
+    /// Zaehlt die Fragen an ich(), und welche zuletzt galt: Eine aeltere Antwort ueberholt keine neuere.
+    @ObservationIgnored private var ichFragen = 0
+    @ObservationIgnored private var ichGilt = 0
+    /// Wann die Fragen vom Start hinausgingen und ich() zuletzt antwortete: Wer erst spaeter auf die Startseite kommt, fragt neu.
+    @ObservationIgnored private var startUm = ContinuousClock.now
+    @ObservationIgnored private var ichUm = ContinuousClock.now
 
     /// Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx).
     static let frist = Duration.seconds(15)
@@ -129,7 +135,7 @@ final class Sitzung {
                     // Die Fragen vom Start und der Stand gelten nur der gespeicherten Sitzung.
                     if ereignis == .signedIn {
                         self.startFragenAbbrechen()
-                        if let stand = self.letzterStand, stand.nutzer != sitzung?.user.id { self.standVergessen() }
+                        if let stand = self.letzterStand, stand.nutzer != sitzung?.user.id { self.abgemeldet() }
                     }
                     await self.entscheiden(angemeldet: sitzung != nil)
                 case .signedOut:
@@ -151,6 +157,8 @@ final class Sitzung {
         startFragenAbbrechen()
         vorlaeufig = false
         ich = nil
+        // Was noch unterwegs ist, gilt auch dann nicht mehr, wenn dasselbe Konto wiederkommt.
+        ichGilt = ichFragen
         runde += 1
         // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
         withAnimation(.smooth(duration: 0.55)) {
@@ -180,6 +188,9 @@ final class Sitzung {
         let meine = runde
         guard angemeldet else {
             anmeldungLaeuft = false
+            startFragenAbbrechen()
+            vorlaeufig = false
+            ich = nil
             // Ist der Schluesselbund nur gerade nicht lesbar (vor dem ersten Entsperren), bleibt der Stand liegen.
             if (try? sperre.steht()) != nil { standVergessen() }
             ziel = .anmelden
@@ -187,7 +198,7 @@ final class Sitzung {
         }
         // Neustart, bevor das Passwort stand: wieder danach fragen (TCM-115).
         if sperre.offen && passwort == nil { festlegen(fuer: client.auth.currentUser) }
-        let frage = startFrage ?? Task { await ladeIch() }
+        let frage = startFrage ?? Task { await uebernimm(frageIch()) }
         startFrage = frage
         let ich = await frage.value
         guard meine == runde, !frage.isCancelled else { return }
@@ -201,7 +212,7 @@ final class Sitzung {
     /// Waehlt den Bildschirm. Gibt das Abmelden zurueck, wenn es keinen Zugang gibt.
     @discardableResult
     private func weiche(_ ich: Ich?) -> Task<Void, Never>? {
-        // Fiel sie aus, entscheidet die naechste Antwort (`uebernimm`).
+        // Fiel sie aus, entscheidet die naechste Antwort (`ladeIch`).
         vorlaeufig = ich == nil
         let neu = StartLogik.ziel(angemeldet: true, ich: ich)
         ziel = neu
@@ -229,6 +240,7 @@ final class Sitzung {
         vorlaeufig = true
         ziel = .tabs
         // Neben dem Hauptthread: Der baut gleich das erste Bild und kaeme erst danach dazu.
+        startUm = .now
         let antwort = frageIch()
         startFrage = Task { await uebernimm(antwort) }
         guard stand.mitglied else { return }
@@ -238,7 +250,7 @@ final class Sitzung {
     /// Fuer das erste Laden der Startseite, nur einmal.
     func homeVomStart() -> Task<HomeInhalt, Never>? {
         defer { startHome = nil }
-        return startHome
+        return startUm.duration(to: .now) < frist ? startHome : nil
     }
 
     /// Haengt das Netz, geht es angemeldet auch ohne Antwort in die Tabs, wie wenn ich() ausfaellt. Kommt sie noch, entscheidet sie.
@@ -266,11 +278,12 @@ final class Sitzung {
     /// Merkt sich, was fuer `beleg` geladen ist - ausser inzwischen wurde abgemeldet, gesperrt oder das Konto gewechselt.
     /// Wie das Loeschen auf dem Hauptthread: Ein laufendes Schreiben kann nichts Geloeschtes wieder anlegen.
     func standMerken(_ neu: HomeInhalt, _ beleg: Beleg) {
-        guard let standAblage, let nutzer = beleg.nutzer, beleg.vergessen == vergessen,
-              client.auth.currentSession?.user.id == nutzer, !sperre.offen
-        else { return }
-        // Was die Datenbank jetzt verweigert, zeigt auch der naechste Start nicht mehr.
-        if neu.verweigert { return standVergessen() }
+        guard let standAblage, beleg.vergessen == vergessen else { return }
+        let angemeldet = client.auth.currentSession?.user.id
+        // Was die Datenbank jetzt verweigert, zeigt auch der naechste Start nicht mehr. Ebenso, wenn die Anmeldung fehlt: Das
+        // Widget loescht eine Sitzung, die es nicht mehr erneuern kann, und es kommt kein signedOut.
+        if neu.verweigert, angemeldet == beleg.nutzer || angemeldet == nil, (try? sperre.steht()) != nil { return standVergessen() }
+        guard let nutzer = beleg.nutzer, angemeldet == nutzer, !sperre.offen else { return }
         guard neu.vollstaendig, let ich = neu.ich,
               let stand = LetzterStand(
                   nutzer: nutzer, ich: ich, termine: neu.termine.wert ?? [], offen: neu.offen.wert ?? [], events: neu.events.wert ?? [],
@@ -284,7 +297,7 @@ final class Sitzung {
     /// Fuer das erste Laden der Startseite: die Antwort, mit der die Weiche entscheidet, statt ein zweites Mal zu fragen.
     func ichVomStart() async -> Ich? {
         if let startFrage { return await startFrage.value }
-        if let ich, !vorlaeufig { return ich }
+        if let ich, !vorlaeufig, ichUm.duration(to: .now) < frist { return ich }
         return await ladeIch()
     }
 
@@ -300,27 +313,37 @@ final class Sitzung {
 
     /// ich(); nil, wenn das Lesen ausfaellt (siehe StartLogik). Merkt sich die Antwort.
     @discardableResult
-    func ladeIch() async -> Ich? { await uebernimm(frageIch()) }
+    func ladeIch() async -> Ich? {
+        let ich = await uebernimm(frageIch())
+        // Die Antwort vom Start fiel aus oder haengt noch: Diese hier entscheidet.
+        if vorlaeufig, let ich {
+            startFrage?.cancel()
+            startFrage = nil
+            weiche(ich)
+        }
+        return ich
+    }
 
-    private func frageIch() -> Task<(UUID, Ich), any Error> {
-        Task.detached(priority: .userInitiated) { [client, rpc, frist] in
+    private func frageIch() -> Task<(Int, UUID, Ich), any Error> {
+        ichFragen += 1
+        return Task.detached(priority: .userInitiated) { [client, rpc, frist, nummer = ichFragen] in
             try await laengstens(frist) {
                 guard let nutzer = client.auth.currentSession?.user.id else { throw AuthError.sessionMissing }
-                return (nutzer, try await Startdaten(rpc).ich())
+                return (nummer, nutzer, try await Startdaten(rpc).ich())
             }
         }
     }
 
-    private func uebernimm(_ antwort: Task<(UUID, Ich), any Error>) async -> Ich? {
+    private func uebernimm(_ antwort: Task<(Int, UUID, Ich), any Error>) async -> Ich? {
         do {
-            let (nutzer, ich) = try await withTaskCancellationHandler { try await antwort.value } onCancel: { antwort.cancel() }
+            let (nummer, nutzer, ich) = try await withTaskCancellationHandler { try await antwort.value } onCancel: { antwort.cancel() }
             // Inzwischen abgemeldet oder ein anderes Konto: diese Antwort gilt nicht mehr.
-            guard client.auth.currentSession?.user.id == nutzer else { return nil }
+            guard !Task.isCancelled, client.auth.currentSession?.user.id == nutzer else { return nil }
+            guard nummer > ichGilt else { return self.ich }
+            (ichGilt, ichUm) = (nummer, .now)
             // Wer beim naechsten Start nicht ohne Weiteres in die Tabs kaeme (gesperrt, Onboarding offen), dessen Stand geht weg.
             if !LetzterStand.merkbar(ich) { standVergessen() }
             self.ich = ich
-            // Die erste Antwort fiel aus, diese holt die Entscheidung nach.
-            if vorlaeufig, startFrage == nil { weiche(ich) }
             return ich
         } catch {
             return nil
@@ -400,7 +423,10 @@ final class Sitzung {
             try? await Task.sleep(for: .milliseconds(380))
         }
         // Der Beobachter wartet noch auf sie und kaeme erst danach zum signedOut. Ohne Tabs wartet die Weiche darauf.
-        if ziel == .tabs { startFragenAbbrechen() }
+        if ziel == .tabs {
+            startFragenAbbrechen()
+            vorlaeufig = false
+        }
         // Erst das Geraet abmelden, solange die Sitzung noch gilt - sonst bekommt es
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         // Die laengere Frist: bricht sie ab, versucht es niemand noch einmal.
