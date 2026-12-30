@@ -83,12 +83,6 @@ struct VerwaltungsStand: Equatable, Sendable {
     var aktivePlaetze: [VerwalteterPlatz] { plaetze.filter(\.aktiv) }
 }
 
-/// Was sperrung_anlegen, serie_anlegen und serie_aendern zurueckgeben.
-private struct Anzahlen: Decodable {
-    let angelegt: Int?
-    let verdraengt: Int?
-}
-
 // MARK: - Laden und Schreiben
 
 struct Verwaltungsdaten: Sendable {
@@ -111,7 +105,7 @@ struct Verwaltungsdaten: Sendable {
     func laden(jetzt: Date = Date()) async throws -> VerwaltungsStand {
         async let plaetze = plaetze()
         async let arten = Platzdaten(rpc).sperrarten()
-        async let serien: [Serie] = rpc.liste("serien_uebersicht")
+        async let serien = serien()
         async let plan = try? start.tagesplan(Zeit.berlinDay(jetzt))
         async let regeln = start.buchungsregeln()
 
@@ -125,6 +119,10 @@ struct Verwaltungsdaten: Sendable {
             oeffnung: VerwaltungLogik.uhrzeit(e?.oeffnung, ersatz: "08:00"),
             schluss: VerwaltungLogik.uhrzeit(e?.schluss, ersatz: "21:00")
         )
+    }
+
+    func serien() async throws -> [Serie] {
+        try await rpc.liste("serien_uebersicht")
     }
 
     private func plaetze() async throws -> [VerwalteterPlatz] {
@@ -156,13 +154,10 @@ struct Verwaltungsdaten: Sendable {
         ]
         p.wennDa("p_titel", Platzplan.nichtLeer(grund))
         do {
-            let zeilen: [Anzahlen] = try await rpc.liste("sperrung_anlegen", p)
-            return PlatzErgebnis(ok: true, meldung: VerwaltungLogik.gesperrtMeldung(
-                angelegt: zeilen.first?.angelegt ?? 0, verdraengt: zeilen.first?.verdraengt ?? 0
-            ))
+            let e = try await rpc.gesperrt("sperrung_anlegen", p)
+            return PlatzErgebnis(ok: true, meldung: VerwaltungLogik.gesperrtMeldung(angelegt: e.angelegt, verdraengt: e.verdraengt))
         } catch {
-            let satz = Meldung.aus(error).text
-            return PlatzErgebnis(ok: false, meldung: satz, kollisionen: PlaetzeLogik.kollisionen(aus: satz))
+            return .abgelehnt(error, zahl: PlaetzeLogik.kollisionen)
         }
     }
 
@@ -194,22 +189,21 @@ struct Verwaltungsdaten: Sendable {
         case let .success(werte): w = werte
         }
         do {
-            let zeilen: [Anzahlen] = try await rpc.liste("serie_anlegen", [
+            let e = try await rpc.gesperrt("serie_anlegen", [
                 "p_platz": .string(w.courtId), "p_art": .string(w.bookingTypeCode), "p_wochentag": .integer(w.weekday),
                 "p_beginn": .string(w.startTime), "p_ende": .string(w.endTime), "p_gueltig_ab": .string(w.validFrom),
                 "p_gueltig_bis": .string(w.validTo), "p_titel": .string(w.title), "p_verdraengen": .bool(verdraengen),
             ])
-            return PlatzErgebnis(ok: true, meldung: VerwaltungLogik.serieAngelegtMeldung(
-                angelegt: zeilen.first?.angelegt ?? 0, verdraengt: zeilen.first?.verdraengt ?? 0
-            ))
+            return PlatzErgebnis(ok: true, meldung: VerwaltungLogik.serieAngelegtMeldung(angelegt: e.angelegt, verdraengt: e.verdraengt))
         } catch {
-            return PlatzErgebnis(ok: false, meldung: Meldung.aus(error).text)
+            return .abgelehnt(error)
         }
     }
 
     /**
      * Uhrzeit, Titel oder Enddatum aendern. Zweistufig wie das Sperren: ohne
-     * `verdraengen` nennt die Datenbank die Zahl der Kollisionen.
+     * `verdraengen` nennt die Datenbank die Zahl der Kollisionen. Leeres
+     * `validTo`: Das Ende bleibt, wie es ist.
      */
     func aendereSerie(
         id: String, startTime: String, endTime: String, titel: String, validTo: String, verdraengen: Bool
@@ -228,13 +222,10 @@ struct Verwaltungsdaten: Sendable {
             p["p_gueltig_bis"] = .string(iso)
         }
         do {
-            let zeilen: [Anzahlen] = try await rpc.liste("serie_aendern", p)
-            return PlatzErgebnis(ok: true, meldung: VerwaltungLogik.serieGeaendertMeldung(
-                neu: zeilen.first?.angelegt ?? 0, verdraengt: zeilen.first?.verdraengt ?? 0
-            ))
+            let e = try await rpc.gesperrt("serie_aendern", p)
+            return PlatzErgebnis(ok: true, meldung: VerwaltungLogik.serieGeaendertMeldung(neu: e.angelegt, verdraengt: e.verdraengt))
         } catch {
-            let satz = Meldung.aus(error).text
-            return PlatzErgebnis(ok: false, meldung: satz, kollisionen: VerwaltungLogik.terminKollisionen(aus: satz))
+            return .abgelehnt(error, zahl: VerwaltungLogik.terminKollisionen)
         }
     }
 
@@ -244,7 +235,7 @@ struct Verwaltungsdaten: Sendable {
             let weg: Int = try await rpc.wert("serie_beenden", ["p_id": .string(id)])
             return PlatzErgebnis(ok: true, meldung: VerwaltungLogik.serieBeendetMeldung(weg))
         } catch {
-            return PlatzErgebnis(ok: false, meldung: Meldung.aus(error).text)
+            return .abgelehnt(error)
         }
     }
 }

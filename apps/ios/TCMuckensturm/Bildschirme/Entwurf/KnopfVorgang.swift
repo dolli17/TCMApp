@@ -245,6 +245,15 @@ final class Vorgang {
         return true
     }
 
+    /// Kein Ergebnis, aber der Knopf tut danach etwas anderes: Bis man das lesen konnte, gilt ein Tipp noch dem davor.
+    func umbenannt(_ lauf: Int) -> Bool {
+        guard gilt(lauf) else { return false }
+        (fehler, ungelesen, klapptAuf) = (nil, true, false)
+        ruhe()
+        lies()
+        return true
+    }
+
     /// Doch nichts gesendet, etwa weil die Seite beim Nachsehen zuging. Der letzte Grund bleibt stehen.
     func ohneErgebnis(_ lauf: Int) {
         if gilt(lauf) { ruhe() }

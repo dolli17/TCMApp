@@ -487,6 +487,27 @@ final class KnopfVorgangTests: BildschirmTestfall {
         }
     }
 
+    /// Der Knopf heisst danach anders: Ein zweiter Tipp gilt noch dem davor. Kein Ergebnis, also weder Haptik noch Grund.
+    func testUmbenannterKnopfWillGelesenSein() async throws {
+        vorgang.gescheitert(try starte(), nein)
+        await uhr.vor(220)
+        await uhr.vor(1000)
+        let (gesagt, gespuert) = (angesagt, haptik)
+        let lauf = try starte()
+        XCTAssertTrue(vorgang.umbenannt(lauf))
+        XCTAssertEqual(vorgang.phase, .ruhe)
+        XCTAssertNil(vorgang.fehler)
+        XCTAssertFalse(vorgang.gesperrt, "Eingaben und Schliessen sind sofort wieder frei.")
+        await uhr.vor(399)
+        XCTAssertNil(vorgang.starte())
+        await uhr.vor(1)
+        XCTAssertEqual(angesagt, gesagt)
+        XCTAssertEqual(haptik, gespuert)
+        _ = try starte()
+        XCTAssertFalse(vorgang.umbenannt(lauf), "Eine alte Antwort zaehlt nicht.")
+        XCTAssertTrue(vorgang.laeuft)
+    }
+
     /// Steht am Knopf schon ein Grund, wechselt nur der Text. Bei "Bewegung reduzieren" blendet er kuerzer ein, als er aufklappt.
     func testLesezeitBeginntWennDerGrundGanzDasteht() async throws {
         let amFeld = Fehlschlag(text: "Ungültig.", feld: "iban")

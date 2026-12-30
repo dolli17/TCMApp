@@ -254,6 +254,22 @@ final class Buehne {
         return false
     }
 
+    /// Waehlt im offenen Kalender einen Tag, wie der Finger.
+    func stelleWaehler(auf datum: Date) {
+        func suche(_ v: UIView) -> UIDatePicker? {
+            if let p = v as? UIDatePicker, p.datePickerStyle == .inline || p.datePickerStyle == .wheels { return p }
+            return v.subviews.lazy.compactMap(suche).first
+        }
+        var controller = fenster.rootViewController
+        while let c = controller {
+            if let v = c.viewIfLoaded, let p = suche(v) {
+                p.date = datum
+                p.sendActions(for: .valueChanged)
+            }
+            controller = c.presentedViewController
+        }
+    }
+
     /// Rollt die groesste Liste ans Ende (oder zurueck an den Anfang): eine List legt nur an, was sichtbar ist.
     func rolle(ansEnde: Bool = true) async {
         func rollen(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(rollen) }

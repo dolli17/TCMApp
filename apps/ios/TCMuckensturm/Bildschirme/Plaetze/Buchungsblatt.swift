@@ -116,22 +116,6 @@ private struct Feldname: View {
     }
 }
 
-/// Rueckmeldung der Datenbank, steht ueber dem Hauptknopf.
-private struct FehlerText: View {
-    let text: String?
-
-    var body: some View {
-        if let text {
-            Text(text)
-                .font(Schrift.text(.mittel, 14))
-                .foregroundStyle(Farbe.redInk)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
-        }
-    }
-}
-
 /// Ein Eingabefeld: surf2 mit feiner Linie, Radius des Felds.
 private struct Eingabe: View {
     let platzhalter: String
@@ -542,6 +526,8 @@ private struct BuchenInhalt: View {
     @State private var sperrenOffen = false
     @State private var suche = ""
     @State private var vorgang = Vorgang()
+    /// Der ✓ der Unterseite „Platz sperren“.
+    @State private var sperren = Vorgang()
     @FocusState private var suchfokus: Bool
     @Environment(\.blattSchliessen) private var schliessen
 
@@ -597,6 +583,7 @@ private struct BuchenInhalt: View {
         })
 
         let buchen = {
+            sperren.vergiss()
             let bestaetigung = Gebucht(
                 titel: "\(Platzplan.nichtLeer(platzName) ?? "Der Platz") ist gebucht",
                 zeile: [PlaetzeLogik.tagLang(tag), "\(Zeit.minutesToTime(start)) – \(Zeit.minutesToTime(start + dauer))"]
@@ -621,7 +608,7 @@ private struct BuchenInhalt: View {
         }
 
         return NavigationStack {
-            VorgangSeite(vorgang: vorgang, alsListe: true, fuss: fuss) {
+            VorgangSeite(vorgang: vorgang, imKopf: sperren, alsListe: true, fuss: fuss) {
 
                 // Kopf wie im Entwurf: blauer Kicker, die Zeit gross, darunter Platz und Tag; rechts rund ✕.
                 Section {
@@ -645,6 +632,7 @@ private struct BuchenInhalt: View {
                         RunderKnopf(symbol: "xmark", label: "Abbrechen", groesse: 34) {
                             schliessen()
                             vorgang.verlassen()
+                            sperren.verlassen()
                         }
                         .environment(\.isEnabled, true)
                     }
@@ -725,7 +713,7 @@ private struct BuchenInhalt: View {
                 if m.darfPlaetze {
                     Section {
                         Button {
-                            m.fensterFehler = nil
+                            sperren.vergiss()
                             sperrenOffen = true
                         } label: {
                             HStack(spacing: 14) {
@@ -759,17 +747,16 @@ private struct BuchenInhalt: View {
             .scrollDismissesKeyboard(.interactively)
             .modifier(SucheImBild(fokus: suchfokus, text: suche))
             .onChange(of: [start, art, mitglieder, gaeste.map(\.id), sucht, filter] as [AnyHashable]) { vorgang.eingabeGeaendert() }
-            // Ein Fehler beim Sperren, der erst nach "Zurück" kommt.
-            .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
             .navigationTitle("Neue Buchung")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             // Sperren als Unterseite mit "‹ Zurück", wie "Sperrung bearbeiten" in der Karte.
             .navigationDestination(isPresented: $sperrenOffen) {
-                SperrAnsicht(modell: m, courtId: courtId, platzName: platzName, tag: tag, stunde: stunde, kicker: kicker)
+                SperrAnsicht(modell: m, vorgang: sperren, courtId: courtId, platzName: platzName, tag: tag, stunde: stunde, kicker: kicker)
             }
             .zurueckWischen()
         }
+        .vorgangImKopf(sperren)
     }
 
     /// "Wer spielt mit?": Gewaehlte als Zeilen (wischen oder X entfernt), darunter das Suchfeld und "Gast hinzufügen".
@@ -920,12 +907,75 @@ private struct PersonZeile: View {
 }
 
 /**
+ * Der ✓ einer Unterseite zum Sperren: Solange er laeuft, dreht sich dort der Kreisel, der Grund steht fest unten. Liegen
+ * Buchungen im Weg, fragt ein Action Sheet, ob sie verdraengt werden - destruktiv, also mit rotem Knopf oben. Das Ja gilt
+ * fuer genau einen Versuch.
+ */
+private struct SperrHaken: ViewModifier {
+    @MainActor final class Seite {
+        /// Dort kann man noch fragen.
+        var hier = true
+        /// Beim Zurueckgehen lief es noch: Dann meldet die Karte davor den Ausgang.
+        var liefNoch = false
+    }
+
+    let name: String
+    let vorgang: Vorgang
+    let laeuft: Bool
+    var bereit = true
+    let eingaben: [AnyHashable]
+    let senden: (_ verdraengen: Bool, _ frage: @escaping (Int) -> Bool) -> Void
+    @State private var kollisionen: Int?
+    @State private var seite = Seite()
+
+    func body(content: Content) -> some View {
+        content
+            .platzUnterFeld()
+            // Unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
+            .grundUnten(vorgang)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    if laeuft || vorgang.gesperrt {
+                        ProgressView()
+                    } else {
+                        Button { sende(verdraengen: false) } label: { Image(systemName: "checkmark") }
+                            .disabled(!bereit || vorgang.knopfZu)
+                            .accessibilityLabel(name)
+                    }
+                }
+            }
+            .confirmationDialog(
+                kollisionen.map(PlaetzeLogik.imWegText) ?? "",
+                isPresented: Binding(get: { kollisionen != nil }, set: { if !$0 { kollisionen = nil } }),
+                titleVisibility: .visible
+            ) {
+                if let n = kollisionen {
+                    Button(PlaetzeLogik.verdraengenText(n), role: .destructive) { sende(verdraengen: true) }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            }
+            // Die Autokorrektur aendert den Grund vielleicht erst, wenn beim Absenden die Tastatur zugeht: Das Nein gilt trotzdem.
+            .onChange(of: eingaben) { if !vorgang.gesperrt { vorgang.eingabeGeaendert() } }
+            .beimSeitenwechsel { geht, _ in (seite.hier, seite.liefNoch) = (!geht, vorgang.gesperrt) }
+            .onDisappear { if !seite.liefNoch { vorgang.vergiss() } }
+    }
+
+    private func sende(verdraengen: Bool) {
+        senden(verdraengen) { n in
+            if seite.hier { kollisionen = n }
+            return seite.hier
+        }
+    }
+}
+
+/**
  * Sperren statt buchen: eine Unterseite des Buchungsfensters. Gesperrt wird
  * der ganze Anzeigeblock; Kategorie als Menue, Grund als Feld. ✓ sperrt;
  * liegen Buchungen im Weg, fragt ein Action Sheet, ob sie verdraengt werden.
  */
 private struct SperrAnsicht: View {
     let modell: PlaetzeModell
+    let vorgang: Vorgang
     let courtId: String
     let platzName: String
     let tag: String
@@ -934,10 +984,10 @@ private struct SperrAnsicht: View {
 
     @State private var grund = ""
     @State private var art: String
-    @State private var kollisionen: Int?
 
-    init(modell: PlaetzeModell, courtId: String, platzName: String, tag: String, stunde: Int, kicker: String) {
+    init(modell: PlaetzeModell, vorgang: Vorgang, courtId: String, platzName: String, tag: String, stunde: Int, kicker: String) {
         self.modell = modell
+        self.vorgang = vorgang
         self.courtId = courtId
         self.platzName = platzName
         self.tag = tag
@@ -965,7 +1015,7 @@ private struct SperrAnsicht: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
             .listRowBackground(Color.clear)
             Section {
-                Picker("Kategorie", selection: Binding(get: { art }, set: { art = $0; kollisionen = nil })) {
+                Picker("Kategorie", selection: $art) {
                     ForEach(m.blockungsarten, id: \.schluessel) { Text($0.name ?? $0.schluessel).tag($0.schluessel) }
                 }
                 .pickerStyle(.menu)
@@ -976,45 +1026,18 @@ private struct SperrAnsicht: View {
                 Text("Gesperrt wird \(Zeit.minutesToTime(stunde))–\(Zeit.minutesToTime(bis)) Uhr auf \(platzName).")
                     .foregroundStyle(Farbe.muted)
             }
+            .eingabenStehen(vorgang.gesperrt)
         }
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
-        .platzUnterFeld()
-        // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
-        .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Platz sperren")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                if m.laeuft {
-                    ProgressView()
-                } else {
-                    Button { sperren(verdraengen: false) } label: { Image(systemName: "checkmark") }
-                        .accessibilityLabel("Sperren")
-                }
-            }
-        }
-        .confirmationDialog(
-            kollisionen.map(PlaetzeLogik.imWegText) ?? "",
-            isPresented: Binding(get: { kollisionen != nil }, set: { if !$0 { kollisionen = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let n = kollisionen {
-                Button(PlaetzeLogik.verdraengenText(n), role: .destructive) { sperren(verdraengen: true) }
-            }
-            Button("Abbrechen", role: .cancel) {}
-        }
-        .onDisappear { m.fensterFehler = nil }
-    }
-
-    private func sperren(verdraengen: Bool) {
-        let bis = stunde + modell.anzeige
-        Task {
-            kollisionen = await modell.sperren(
-                courtId: courtId, tag: tag, von: stunde, bis: bis, typ: art, grund: grund, verdraengen: verdraengen
+        .modifier(SperrHaken(name: "Sperren", vorgang: vorgang, laeuft: m.laeuft, eingaben: [art, grund]) { verdraengen, frage in
+            m.sperren(
+                vorgang, courtId: courtId, tag: tag, von: stunde, bis: bis, typ: art, grund: grund, verdraengen: verdraengen, frage: frage
             )
-        }
+        })
     }
 }
 
@@ -1030,7 +1053,7 @@ private struct SperrAnsicht: View {
 private struct VerwaltenInhalt: View {
     @State private var absage = Vorgang()
     @State private var beitritt = Vorgang()
-    /// Der ✓ im Kopf beim Bearbeiten.
+    /// Der ✓ im Kopf beim Bearbeiten, auch auf der Unterseite einer Sperrung.
     @State private var speichern = Vorgang()
     /// Womit die Eingaben verglichen werden. Weicht er von `b` ab, zeigt die Karte noch den alten Stand.
     @State private var stand: Kartenstand
@@ -1153,7 +1176,6 @@ private struct VerwaltenInhalt: View {
                                 vorne: Farbe.redInk, hinten: Farbe.red.opacity(0.1), getoent: true,
                                 gesperrt: !absage.gesperrt && ruht, federt: false, vorgang: absage
                             ) {
-                                m.fensterFehler = nil
                                 speichern.vergiss()
                                 if v.kannAustragen { austragenFragen = true } else if v.serientermin { grundFragen = true } else { stornoFragen = true }
                             }
@@ -1190,13 +1212,7 @@ private struct VerwaltenInhalt: View {
             .toolbar { leiste(v, kannBearbeiten: kannBearbeiten) }
             // Sperrung bearbeiten als Unterseite der Karte, mit "‹ Zurück" wie in Einstellungen.
             .navigationDestination(isPresented: Binding(get: { sperreOffen && v.kannSperreAendern }, set: { sperreOffen = $0 })) {
-                SperreBearbeiten(modell: modell, sperre: b, tag: tag)
-            }
-            // Eine Sperrung speichert der Haken auf ihrer Unterseite. Wer schon zurueck ist, sieht den Fehler hier.
-            .safeAreaInset(edge: .bottom) {
-                if let fehler = m.fensterFehler {
-                    FehlerText(text: fehler).padding(.horizontal, Entwurf.rand).padding(.top, 12).padding(.bottom, 6).background(Farbe.bg)
-                }
+                SperreBearbeiten(modell: modell, vorgang: speichern, sperre: b, tag: tag)
             }
             .zurueckWischen()
         }
@@ -1270,7 +1286,6 @@ private struct VerwaltenInhalt: View {
         } else if kannBearbeiten || v.kannSperreAendern {
             ToolbarItem(placement: .primaryAction) {
                 Button("Bearbeiten") {
-                    modell.fensterFehler = nil
                     absage.vergiss()
                     beitritt.vergiss()
                     speichern.vergiss()
@@ -1548,6 +1563,7 @@ private struct VerwaltenInhalt: View {
  */
 private struct SperreBearbeiten: View {
     let modell: PlaetzeModell
+    let vorgang: Vorgang
     let sperre: TagesBelegung
     let tag: String
 
@@ -1556,10 +1572,10 @@ private struct SperreBearbeiten: View {
     @State private var bis: Int
     @State private var art: String
     @State private var grund: String
-    @State private var kollisionen: Int?
 
-    init(modell: PlaetzeModell, sperre: TagesBelegung, tag: String) {
+    init(modell: PlaetzeModell, vorgang: Vorgang, sperre: TagesBelegung, tag: String) {
         self.modell = modell
+        self.vorgang = vorgang
         self.sperre = sperre
         self.tag = tag
         let zeit = Platzplan.sperrZeit(sperre)
@@ -1584,7 +1600,6 @@ private struct SperreBearbeiten: View {
                     let aktiv = plaetze.contains(p.id)
                     Button {
                         if aktiv { plaetze.removeAll { $0 == p.id } } else { plaetze.append(p.id) }
-                        kollisionen = nil
                     } label: {
                         HStack {
                             Text(p.name ?? p.kurzname ?? "").foregroundStyle(Farbe.ink)
@@ -1602,14 +1617,15 @@ private struct SperreBearbeiten: View {
             } footer: {
                 if plaetze.isEmpty { Text("Mindestens einen Platz wählen.").foregroundStyle(Farbe.redInk) }
             }
+            .eingabenStehen(vorgang.gesperrt)
             Section {
-                Picker("Von", selection: Binding(get: { von }, set: { von = $0; kollisionen = nil })) {
+                Picker("Von", selection: $von) {
                     ForEach(Array(stride(from: 0, through: bis - schritt, by: schritt)), id: \.self) {
                         Text(Zeit.minutesToTime($0)).tag($0)
                     }
                 }
                 .gruppenZeile()
-                Picker("Bis", selection: Binding(get: { bis }, set: { bis = $0; kollisionen = nil })) {
+                Picker("Bis", selection: $bis) {
                     ForEach(Array(stride(from: von + schritt, through: 24 * 60, by: schritt)), id: \.self) {
                         Text(Zeit.minutesToTime($0)).tag($0)
                     }
@@ -1619,8 +1635,9 @@ private struct SperreBearbeiten: View {
                 GruppenKopf(titel: "Zeit")
             }
             .pickerStyle(.menu)
+            .eingabenStehen(vorgang.gesperrt)
             Section {
-                Picker("Kategorie", selection: Binding(get: { art }, set: { art = $0; kollisionen = nil })) {
+                Picker("Kategorie", selection: $art) {
                     ForEach(arten, id: \.wert) { Text($0.label).tag($0.wert) }
                 }
                 .pickerStyle(.menu)
@@ -1630,47 +1647,22 @@ private struct SperreBearbeiten: View {
             } header: {
                 GruppenKopf(titel: "Art")
             }
+            .eingabenStehen(vorgang.gesperrt)
         }
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
-        .platzUnterFeld()
-        // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
-        .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Sperrung bearbeiten")
         .navigationBarTitleDisplayMode(.inline)
         .titelUnterzeile(PlaetzeLogik.tagText(tag))
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                if m.laeuft {
-                    ProgressView()
-                } else {
-                    Button { speichern(verdraengen: false) } label: { Image(systemName: "checkmark") }
-                        .disabled(plaetze.isEmpty)
-                        .accessibilityLabel("Änderungen speichern")
-                }
-            }
-        }
-        // Buchungen im Weg: verdraengen ist destruktiv, also als Action Sheet mit rotem Knopf oben.
-        .confirmationDialog(
-            kollisionen.map(PlaetzeLogik.imWegText) ?? "",
-            isPresented: Binding(get: { kollisionen != nil }, set: { if !$0 { kollisionen = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let n = kollisionen {
-                Button(PlaetzeLogik.verdraengenText(n), role: .destructive) { speichern(verdraengen: true) }
-            }
-            Button("Abbrechen", role: .cancel) {}
-        }
-        .onDisappear { m.fensterFehler = nil }
-    }
-
-    private func speichern(verdraengen: Bool) {
-        Task {
-            kollisionen = await modell.sperreAendern(
-                sperre.belegungId, platzIds: plaetze, tag: tag, von: von, bis: bis, typ: art, grund: grund, verdraengen: verdraengen
+        .modifier(SperrHaken(
+            name: "Änderungen speichern", vorgang: vorgang, laeuft: m.laeuft, bereit: !plaetze.isEmpty, eingaben: [plaetze, von, bis, art, grund]
+        ) { verdraengen, frage in
+            m.sperreAendern(
+                vorgang, sperre.belegungId, platzIds: plaetze, tag: tag, von: von, bis: bis, typ: art, grund: grund,
+                verdraengen: verdraengen, frage: frage
             )
-        }
+        })
     }
 }
 

@@ -230,6 +230,8 @@ enum VerwaltungLogik {
             : "Serie geändert: \(neu) künftige \(neu == 1 ? "Termin steht" : "Termine stehen") in der neuen Lage."
     }
 
+    static let serieAnderesEnde = "Das Ende dieser Serie hat inzwischen jemand anderes geändert. Bitte öffne sie noch einmal."
+
     static func serieBeendetMeldung(_ weg: Int) -> String {
         weg > 0
             ? "Serie beendet. \(weg) künftige \(weg == 1 ? "Termin wurde" : "Termine wurden") abgesagt."

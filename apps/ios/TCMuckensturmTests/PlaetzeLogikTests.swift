@@ -188,6 +188,8 @@ final class PlaetzeLogikTests: XCTestCase {
     func testSperrTexte() {
         XCTAssertEqual(PlaetzeLogik.kollisionen(aus: "3 Buchungen liegen in diesem Zeitraum. Bestätige das Verdrängen."), 3)
         XCTAssertNil(PlaetzeLogik.kollisionen(aus: "Dafür fehlt dir die Berechtigung."))
+        XCTAssertEqual(PlaetzeLogik.imWegNein(1), "Nicht gespeichert: 1 Buchung liegt im Weg.")
+        XCTAssertEqual(PlaetzeLogik.imWegNein(2), "Nicht gespeichert: 2 Buchungen liegen im Weg.")
         XCTAssertEqual(PlaetzeLogik.verdraengenText(1), "1 Buchung verdrängen")
         XCTAssertEqual(PlaetzeLogik.verdraengenText(2), "2 Buchungen verdrängen")
         XCTAssertEqual(PlaetzeLogik.sperreGeaendert(verdraengt: 0), "Sperrung geändert.")

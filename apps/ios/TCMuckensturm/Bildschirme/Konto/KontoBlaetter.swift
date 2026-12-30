@@ -466,8 +466,9 @@ struct FormBlatt<Inhalt: View>: View {
     /// Grosser Titel ueber dem Inhalt (Bankverbindung), sonst steht der Titel klein im Kopf.
     var grosserTitel = false
     var geaendert = false
-    var laeuft = false
     var vorgang: Vorgang?
+    /// Ein zweiter Knopf mit eigenem Vorgang, der mit `MitGrund` im Inhalt steht.
+    var imInhalt: Vorgang?
     /// nil: nichts zu speichern, kein Knopf unten.
     var speichern: (() -> Void)?
     var speichernLabel = "Speichern"
@@ -479,7 +480,7 @@ struct FormBlatt<Inhalt: View>: View {
     @State private var verwerfen = false
 
     /// Ungesichert: Schliessen fragt erst nach.
-    private var offen: Bool { geaendert && vorgang?.bestaetigt != true }
+    private var offen: Bool { geaendert && vorgang?.bestaetigt != true && imInhalt?.bestaetigt != true }
 
     var body: some View {
         let seite = VStack(spacing: 0) {
@@ -489,12 +490,15 @@ struct FormBlatt<Inhalt: View>: View {
                 label: art == .blatt ? "Schließen" : "Zurück",
                 aktion: { offen ? (verwerfen = true) : schliesse() }
             )
-            .verwerfenFragen($verwerfen, vorgang: vorgang, verwerfen: schliesse)
+            .verwerfenFragen($verwerfen, vorgang: imInhalt?.bestaetigt == true ? imInhalt : vorgang, verwerfen: schliesse)
             Group {
                 if let vorgang {
-                    VorgangSeite(vorgang: vorgang, fuss: speichern.map {
-                        GrossKnopf(titel: speichernLabel, gesperrt: speichernGesperrt, vorgang: vorgang, aktion: $0)
-                    }) { spalte.eingabenStehen(vorgang.gesperrt) }
+                    VorgangSeite(vorgang: vorgang, imInhalt: imInhalt, fuss: speichern.map { speichern in
+                        VStack(spacing: 6) {
+                            GrossKnopf(titel: speichernLabel, gesperrt: speichernGesperrt, vorgang: vorgang, aktion: speichern)
+                            if let fussHinweis { Text(fussHinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
+                        }
+                    }) { spalte.eingabenStehen(vorgang.gesperrt || imInhalt?.gesperrt == true) }
                 } else {
                     ScrollView { spalte }
                 }
@@ -505,14 +509,11 @@ struct FormBlatt<Inhalt: View>: View {
         .tint(Farbe.blue)
         .toolbar(.hidden, for: .navigationBar)
         .navigationTitle(titel)
-        .modifier(FussKnopf(
-            titel: speichernLabel, laeuft: laeuft, gesperrt: speichernGesperrt, hinweis: fussHinweis,
-            aktion: speichern, amInhalt: vorgang != nil
-        ))
+        .modifier(FussKnopf(titel: speichernLabel, gesperrt: speichernGesperrt, aktion: speichern, amInhalt: vorgang != nil))
 
         if art == .blatt {
             NavigationStack { seite.zurueckWischen() }
-                .interactiveDismissDisabled(offen || laeuft || vorgang?.laeuft == true)
+                .interactiveDismissDisabled(offen || vorgang?.laeuft == true || imInhalt?.laeuft == true)
         } else {
             seite.navigationBarBackButtonHidden(true)
                 // Mit Aenderungen fragt erst "Änderungen verwerfen?"; Wischen ginge daran vorbei.
@@ -523,6 +524,7 @@ struct FormBlatt<Inhalt: View>: View {
     private func schliesse() {
         zu()
         vorgang?.verlassen()
+        imInhalt?.verlassen()
     }
 
     private var spalte: some View {
@@ -559,9 +561,7 @@ extension View {
 /// Unten fest der grosse Knopf, wenn es etwas zu tun gibt.
 private struct FussKnopf: ViewModifier {
     let titel: String
-    let laeuft: Bool
     let gesperrt: Bool
-    let hinweis: String?
     let aktion: (() -> Void)?
     /// Den Knopf hat schon die `VorgangSeite`.
     let amInhalt: Bool
@@ -570,10 +570,7 @@ private struct FussKnopf: ViewModifier {
         if amInhalt {
             content
         } else if let aktion {
-            content.fussLeiste {
-                GrossKnopf(titel: titel, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
-                if let hinweis { Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
-            }
+            content.fussLeiste { GrossKnopf(titel: titel, gesperrt: gesperrt, aktion: aktion) }
         } else {
             content.platzUnterFeld()
         }

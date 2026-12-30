@@ -347,6 +347,29 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         await inzwischenAnders("whatsapp", ["beschreibung": "Auch für Werbung."], umgelegt: ["Messenger"], danach: ["foto"])
     }
 
+    /// Auch wenn ein anderer Text den Weg aufhaelt: Was dabei nachweislich gespeichert war, geht nicht noch einmal hinaus und
+    /// ueberschreibt keinen Widerruf aus dem Web.
+    func testBestaetigtesBleibtWiderrufen() async {
+        let db = Merkmale(a)
+        await freiwillig(.einwilligungen)
+        await schalte("Messenger")
+        db.verstumme(["whatsapp"], trotzdem: true)
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Erneut versuchen") { self.frei("Erneut versuchen") }
+        XCTAssertEqual(db.stand, ["foto", "whatsapp"])
+        db.verstumme([])
+        await schalte("Vereinsnachrichten")
+        db.aendere("newsletter", ["beschreibung": "Auch für Werbung."])
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Hinweis") { self.buehne.enthaelt(Self.auswahlInzwischen) && self.frei("Weiter") }
+        db.stelle("whatsapp", false)
+        for _ in 0..<2 { await schalte("Messenger") }
+        XCTAssertTrue(buehne.tippe("Weiter"))
+        await erreicht("Tennis") { self.steht(.tennis) }
+        XCTAssertEqual(db.stand, ["foto"])
+        XCTAssertEqual(gesendet("merkmal_setzen") + gesendet("merkmal_entfernen"), ["whatsapp"])
+    }
+
     private func inzwischenAnders(_ code: String, _ neu: [String: Any]?, umgelegt: [String], danach: Set<String>) async {
         let db = Merkmale(a)
         await freiwillig(.einwilligungen)
