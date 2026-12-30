@@ -2511,6 +2511,8 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
     grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.75fr) minmax(101px, .46fr) minmax(119px, .54fr);
   }
   .fz-karte .fz-tabelle :is(th, td) { border-bottom: 0; }
+  /* So hoch wie die Zeile: Knapp neben dem Häkchen ginge sonst das Detail auf. */
+  .fz-tabelle td.fz-haken { align-self: stretch; display: grid; align-content: center; justify-items: start; }
   .fz-tabelle tbody tr { border-color: var(--surf-3); content-visibility: auto; contain-intrinsic-height: auto 65px; }
 }
 .fz-tabelle :is(th, td).zahl { text-align: right; white-space: nowrap; }

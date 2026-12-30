@@ -8,13 +8,11 @@ import { sqlLokal, sqlWert } from "./lokale-db";
  * Auswahl, Summe, CSV und die vorgewählte Forderung meinen trotzdem immer die ganze Ansicht: Daran hängen Zahlungen.
  */
 const ZWECK = "ZZTestViele", ANZAHL = 300;
-const sql = (was: string, zweck: string) =>
-  sqlLokal(`begin; set local session_replication_role = replica; ${was}; commit;`, zweck);
-const wegraeumen = () => sql(`delete from public.forderungen where bezeichnung like '${ZWECK}%'`, "Forderungen wegräumen");
+const wegraeumen = () => sqlLokal(`delete from public.forderungen where bezeichnung like '${ZWECK}%'`, "Forderungen wegräumen");
 
 test.beforeAll(() => {
   wegraeumen();
-  sql(`insert into public.forderungen (person_id, art, betrag_cent, bezeichnung, faellig_ab)
+  sqlLokal(`insert into public.forderungen (person_id, art, betrag_cent, bezeichnung, faellig_ab)
        select '${PERSON_ID.clara}', 'sonstiges', 100, '${ZWECK} ' || i, current_date - i from generate_series(1, ${ANZAHL}) i`, "Forderungen anlegen");
 });
 test.afterAll(wegraeumen);

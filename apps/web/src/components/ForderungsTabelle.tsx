@@ -85,21 +85,25 @@ export function ForderungsTabelle({
     () => [...new Set([String(jahr), ...forderungen.map(jahrVon)])].sort().reverse(),
     [forderungen, jahr],
   );
-  // Das Suchfeld wartet nicht auf die Liste. Anzahl, Auswahl und CSV folgen alle ihr, nie dem Feld: Sie meinen, was zu sehen ist.
-  const gesucht = useDeferredValue(suche);
+  // Das Suchfeld wartet nicht auf die Liste. Mit einer Auswahl doch: Sonst ließe sich kurz noch bezahlen, was die Suche schon ausschließt.
+  const spaeter = useDeferredValue(suche);
+  const gesucht = markiert.size > 0 ? suche : spaeter;
   const sortiert = useMemo(
     () => [...forderungen].sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab)),
     [forderungen],
   );
-  const gefiltert = useMemo(() => {
-    const s = gesucht.trim().toLowerCase();
+  const passende = useCallback((wort: string) => {
+    const s = wort.trim().toLowerCase();
     return sortiert
       .filter((f) => (!art || f.art === art) && (!standFilter || f.stand === standFilter) && (!zeitraum || jahrVon(f) === zeitraum))
       .filter((f) => !s || `${f.person} ${f.bezeichnung}`.toLowerCase().includes(s));
-  }, [sortiert, gesucht, art, standFilter, zeitraum]);
+  }, [sortiert, art, standFilter, zeitraum]);
+  const gefiltert = useMemo(() => passende(gesucht), [passende, gesucht]);
   // Bezahlt rücken sie nach unten oder fallen aus der Ansicht. Bis der Haken stand, bleiben die Zeilen, wo sie sind:
   // Sonst rutschten Leiste und Detail mit dem Knopf weg.
   const sichtbar = useGehalten(gefiltert, stapel.meldung?.danach ? stapel.meldung : detail.meldung);
+  /** Für „Alle“ und CSV: Hängt die Liste noch hinter dem Suchfeld her, gilt das Feld. */
+  const ansicht = () => (gesucht === suche ? sichtbar : passende(suche));
   const auswahl = forderungen.find((f) => f.id === gewaehlt) ?? null;
 
   // Nur was in der Ansicht steht, zählt zur Auswahl.
@@ -122,7 +126,7 @@ export function ForderungsTabelle({
     });
   }, []);
 
-  function csv(zeilenAuswahl: ForderungUebersichtZeile[] = sichtbar) {
+  function csv(zeilenAuswahl: ForderungUebersichtZeile[] = ansicht()) {
     if (istAlt()) return;
     const zeilen = [["Person", "Wofür", "Art", "Fällig ab", "Betrag", "Stand", "Mandat"]].concat(
       zeilenAuswahl.map((f) => [
@@ -185,7 +189,7 @@ export function ForderungsTabelle({
                     type="checkbox"
                     aria-label="Alle in dieser Ansicht auswählen"
                     checked={alleMarkiert}
-                    onChange={() => setMarkiert(alleMarkiert ? new Set() : new Set(sichtbar.map((f) => f.id)))}
+                    onChange={() => setMarkiert(alleMarkiert ? new Set() : new Set(ansicht().map((f) => f.id)))}
                   />
                 </th>
                 <th role="columnheader">Person</th><th role="columnheader">Wofür</th>
