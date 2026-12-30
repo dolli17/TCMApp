@@ -316,6 +316,23 @@ describe("Zeitrechnung in Europe/Berlin", () => {
     expect(w.toISOString()).toBe("2026-10-25T09:00:00.000Z");
   });
 
+  it("springt bei der Umstellung auf die Minute genau", () => {
+    // Beide Umstellungen liegen auf 01:00 UTC, davor gilt noch der alte Versatz.
+    expect(minutesOf("2026-03-29T00:59:59.999Z")).toBe(1 * 60 + 59);
+    expect(minutesOf("2026-03-29T01:00:00Z")).toBe(3 * 60);
+    expect(minutesOf("2026-10-25T00:59:59.999Z")).toBe(2 * 60 + 59);
+    expect(minutesOf("2026-10-25T01:00:00Z")).toBe(2 * 60);
+    expect(berlinTime("2026-03-29", 3 * 60).toISOString()).toBe("2026-03-29T01:00:00.000Z");
+    expect(berlinTime("2026-10-25", 3 * 60).toISOString()).toBe("2026-10-25T02:00:00.000Z");
+  });
+
+  it("rechnet auch vor 1970 und um Mitternacht, ungueltige Zeiten wirft es", () => {
+    expect(minutesOf("1969-12-31T22:30:00Z")).toBe(23 * 60 + 30);
+    expect(minutesOf("1969-12-31T23:00:00Z")).toBe(0);
+    expect(() => minutesOf("kaputt")).toThrow(RangeError);
+    expect(() => berlinTime("kaputt", 600)).toThrow(RangeError);
+  });
+
   it("ist die Umkehrung von minutesOf", () => {
     for (const tag of ["2026-01-15", "2026-07-15", "2026-03-29", "2026-10-25"]) {
       for (const min of [8 * 60, 12 * 60 + 30, 20 * 60]) {

@@ -117,14 +117,6 @@ export function minutesToTime(minutes: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-// Der Platzplan prüft jeden möglichen Beginn auf jedem Platz. Die Formate
-// bleiben dabei gleich, der Berliner UTC-Versatz hängt vom Zeitpunkt ab.
-const berlinUhrzeit = new Intl.DateTimeFormat("de-DE", {
-  timeZone: "Europe/Berlin",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 const berlinDatumUndZeit = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Berlin",
   hour12: false,
@@ -138,11 +130,9 @@ const berlinDatumUndZeit = new Intl.DateTimeFormat("en-GB", {
 
 /** Uhrzeit in Minuten seit Mitternacht, gerechnet in Europe/Berlin. */
 export function localMinutes(date: Date): number {
-  const parts = berlinUhrzeit.formatToParts(date);
-
-  const h = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-  const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
-  return h * 60 + m;
+  const minuten = Math.floor(date.getTime() / 60_000) + berlinOffsetMinutes(date);
+  // Vor 1970 sind die Minuten negativ, der Rest soll es nicht sein.
+  return ((minuten % 1440) + 1440) % 1440;
 }
 
 /** Dasselbe für einen ISO-Zeitstempel aus der Datenbank. */
@@ -150,14 +140,35 @@ export function minutesOf(iso: string): number {
   return localMinutes(new Date(iso));
 }
 
+// Der Platzplan prüft jeden möglichen Beginn auf jedem Platz und fragt dabei
+// tausendfach nach denselben Stunden. Der Kern läuft auch dauerhaft im
+// Webserver, deshalb ist der Merker begrenzt.
+const versatzJeStunde = new Map<number, number>();
+const VERSATZ_HOECHSTENS = 1000;
+
 /**
  * Wie weit liegt die Berliner Wanduhr zu diesem Zeitpunkt vor UTC?
  *
- * Im Winter 60 Minuten, im Sommer 120. Ermittelt wird das, indem dieselbe
- * Sekunde einmal in Berliner Zeit ausgelesen und wieder als UTC gelesen wird –
- * die Differenz ist der Versatz.
+ * Gemerkt je UTC-Stunde: umgestellt wird immer zur vollen UTC-Stunde, der
+ * Versatz gilt also für die ganze Stunde (seit 1893, davor galt Ortszeit).
  */
 function berlinOffsetMinutes(at: Date): number {
+  const stunde = Math.floor(at.getTime() / 3_600_000);
+  let versatz = versatzJeStunde.get(stunde);
+  if (versatz === undefined) {
+    versatz = berlinOffsetBestimmen(new Date(stunde * 3_600_000));
+    if (versatzJeStunde.size >= VERSATZ_HOECHSTENS) versatzJeStunde.clear();
+    versatzJeStunde.set(stunde, versatz);
+  }
+  return versatz;
+}
+
+/**
+ * Der Versatz ohne Merker: im Winter 60 Minuten, im Sommer 120. Ermittelt wird
+ * er, indem dieselbe Sekunde einmal in Berliner Zeit ausgelesen und wieder als
+ * UTC gelesen wird – die Differenz ist der Versatz.
+ */
+function berlinOffsetBestimmen(at: Date): number {
   const parts = berlinDatumUndZeit.formatToParts(at);
 
   const teil = (name: string) => Number(parts.find((p) => p.type === name)?.value ?? "0");
