@@ -289,20 +289,19 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
     /// Zweimal getippt geht es einmal hinaus. Wer das Blatt solange schliesst, liest das Ergebnis auf der Seite, und bis
     /// dahin ist die Leiste zu.
     func testSchliessenWaehrendGesendetWird() async {
-        for (antwort, status, ergebnis) in [
-            ("\"angemeldet\"", 200, .erfolg("Du bist angemeldet.")), (#"{"code":"22023","message":"Zu spät.","details":null,"hint":null}"#, 400, .fehler("Zu spät.")),
-        ] as [(String, Int, Ergebnis)] {
+        for (antwort, ergebnis) in [
+            (Self.angemeldet, .erfolg("Du bist angemeldet.")), (.fehler("22023", "Zu spät."), .fehler("Zu spät.")),
+        ] as [(Attrappe.Antwort, Ergebnis)] {
             let z = await geladen()
-            let (v, gruppe, bisher) = (Vorgang(), DispatchGroup(), a.aufrufe("veranstaltung_anmelden").count)
-            gruppe.enter()
-            a.setze("veranstaltung_anmelden", .sobald(gruppe, antwort, status: status))
+            let (v, bisher) = (Vorgang(), a.aufrufe("veranstaltung_anmelden").count)
+            let gruppe = warteschlange("veranstaltung_anmelden", antwort)
             z.sende(v, Anmeldung(.neu), s)
             z.sende(v, Anmeldung(.neu), s)
             z.karte = false
             v.vergiss()
             z.sende(z.abmelden, Anmeldung(.ab), s)
             XCTAssertTrue(z.gesperrt)
-            if status == 200 { a.setze(Self.liste, json: steht(Self.dabei())) }
+            if ergebnis.ok { a.setze(Self.liste, json: steht(Self.dabei())) }
             gruppe.leave()
             let da = await warte(hoechstens: 20) { z.meldung == ergebnis && !z.gesperrt }
             XCTAssertTrue(da, ergebnis.meldung)
@@ -379,9 +378,8 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
             XCTAssertTrue(drin, fall)
             var z: VeranstaltungZustand? = await geladen(Self.sommerfest, art == .neu ? [:] : Self.dabei(), blatt: art == .neu)
             weak var offen = z
-            let (gruppe, bisher) = (DispatchGroup(), a.aufrufe(Self.rpc(art)).count)
-            gruppe.enter()
-            a.setze(Self.rpc(art), .sobald(gruppe, art == .ab ? "" : "\"angemeldet\"", status: art == .ab ? 204 : 200))
+            let bisher = a.aufrufe(Self.rpc(art)).count
+            let gruppe = warteschlange(Self.rpc(art), art == .ab ? .leer : Self.angemeldet)
             z?.sende(art == .ab ? z!.abmelden : Vorgang(), Anmeldung(art), s)
             let hinaus = await warte(hoechstens: 20) { self.a.aufrufe(Self.rpc(art)).count > bisher }
             XCTAssertTrue(hinaus, fall)
@@ -471,9 +469,7 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         await sieht(Self.anmeldenOffen)
         XCTAssertTrue(frei("Erneut versuchen"), "\(buehne.texte())")
 
-        let gruppe = DispatchGroup()
-        gruppe.enter()
-        a.setze(Self.liste, .sobald(gruppe, steht(Self.dabei(mit: 1, "ohne Nüsse"))))
+        let gruppe = warteschlange(Self.liste, .json(steht(Self.dabei(mit: 1, "ohne Nüsse"))))
         XCTAssertTrue(buehne.tippe("Schließen"))
         await erreicht("Rückfrage") { self.buehne.tippeImDialog("Verwerfen") }
         await geschlossen()
@@ -485,9 +481,7 @@ final class VeranstaltungAblaufTests: PlaetzeTestfall {
         gruppe.leave()
         await erreicht("Änderung speichern") { self.frei("Änderung speichern") }
 
-        let antwort = DispatchGroup()
-        antwort.enter()
-        a.setze("anmeldung_aendern", .sobald(antwort, #"{"code":"22023","message":"Zu spät.","details":null,"hint":null}"#, status: 400))
+        let antwort = warteschlange("anmeldung_aendern", .fehler("22023", "Zu spät."))
         await sende("Änderung speichern", "anmeldung_aendern")
         XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_begleitpersonen"] as? Int, 0)
         XCTAssertEqual(a.letzte("anmeldung_aendern")?["p_bemerkung"] as? String, "ohne Nüsse")
