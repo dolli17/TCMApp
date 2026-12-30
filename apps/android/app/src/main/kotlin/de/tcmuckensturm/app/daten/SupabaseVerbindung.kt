@@ -31,6 +31,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.io.IOException
 import kotlinx.serialization.json.Json
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.RequestBody
 import okio.BufferedSink
@@ -94,6 +95,7 @@ object SupabaseVerbindung {
      * retryOnConnectionFailure(false) reicht nicht, er laesst die Wiederholung nach einem 503 zu.
      */
     internal fun netz(): HttpClientEngine = OkHttp.create {
+        config { dispatcher(Dispatcher().apply { maxRequestsPerHost = ANFRAGEN_ZUGLEICH }) }
         addInterceptor { kette ->
             val anfrage = kette.request()
             val rumpf = anfrage.body
@@ -104,6 +106,13 @@ object SupabaseVerbindung {
             }
         }
     }
+
+    /**
+     * OkHttp laesst je Server nur fuenf Anfragen zugleich hinaus, die sechste wartet eine ganze Runde. Ein Bildschirm
+     * braucht bis zu neun; 32 reicht auch, wenn jemand schnell durch die Tabs geht. Ueber HTTP/2 teilen sie sich eine
+     * Verbindung, Supabase erlaubt darauf 256.
+     */
+    private const val ANFRAGEN_ZUGLEICH = 32
 
     /** Nur was nachweislich nichts doppelt anlegt. Alles Unbekannte geht hoechstens einmal hinaus. */
     private fun darfZweimal(url: HttpUrl): Boolean =

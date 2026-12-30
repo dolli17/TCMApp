@@ -61,17 +61,24 @@ class NetzTest {
         (engine as OkHttpEngine).config.dns = Dns { ip.map(InetAddress::getByName) }
     }
 
-    /** Laedt fuenfmal gleichzeitig: danach liegen fuenf benutzte Verbindungen im Vorrat, mehr nutzt der Client nicht. */
-    private fun seiteLaden() = runBlocking {
+    /**
+     * Laedt gleichzeitig, der Server antwortet erst, wenn alle Anfragen da sind. Danach liegen fuenf benutzte
+     * Verbindungen im Vorrat, mehr hebt OkHttp nicht auf.
+     */
+    private fun seiteLaden(aufrufe: Int = 5) = runBlocking {
         val rpc = rpc // Der Client entsteht auf dem Hauptfaden.
-        val alleDa = CountDownLatch(5)
-        server.antwort = { alleDa.countDown(); alleDa.await(5, TimeUnit.SECONDS); JSON }
-        List(5) { async(Dispatchers.IO) { rpc.aufruf("plaetze_aktiv") } }.awaitAll()
-        assertEquals(5, server.angekommen("rpc/plaetze_aktiv"))
+        val alleDa = CountDownLatch(aufrufe)
+        server.antwort = { alleDa.countDown(); if (alleDa.await(5, TimeUnit.SECONDS)) JSON else null }
+        List(aufrufe) { async(Dispatchers.IO) { rpc.aufruf("plaetze_aktiv") } }.awaitAll()
+        assertEquals(aufrufe, server.angekommen("rpc/plaetze_aktiv"))
         server.angekommen.clear()
     }
 
     private fun senden() = assertThrows(Meldung::class.java) { runBlocking { rpc.aufruf("rueckmeldung_anlegen") } }
+
+    /** Plaetze fragt acht RPCs auf einmal. Keine darf in der App warten, bis eine andere fertig ist. */
+    @Test
+    fun achtAnfragenGehenZugleichHinaus() = seiteLaden(8)
 
     @Test
     fun abbruchNachDemEmpfangSendetNichtNocheinmal() {
