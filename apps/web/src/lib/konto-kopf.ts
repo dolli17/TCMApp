@@ -15,7 +15,7 @@ import { ichLesen, type Ich } from "@tcm/core";
 
 export const KONTO_KOPF = "x-tcm-konto";
 
-/** ich fehlt auf öffentlichen Seiten und wenn der Aufruf gescheitert ist. */
+/** ich fehlt, wenn der Aufruf gescheitert ist. */
 export interface GeprueftesKonto {
   id: string;
   ich?: Ich;

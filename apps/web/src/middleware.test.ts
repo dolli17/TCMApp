@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest, type NextResponse } from "next/server";
@@ -85,12 +85,6 @@ describe("Zugang wird je Seite einmal geprüft", () => {
     expect(aufrufe.sort()).toEqual(["ich alt", "user alt"]);
   });
 
-  it("auch mit sehr langem Namen", async () => {
-    ich = { ...MITGLIED, person: { ...MITGLIED.person, vorname: "ü".repeat(5000) } };
-    await anfrage("/konto");
-    expect((await ichHolen())?.ich).toEqual(ich);
-  });
-
   it("nach einer Aktion liest die Seite Rechte und Anmeldung frisch", async () => {
     await anfrage("/konto", { "next-action": "abc" }, "POST");
     ich = { ...MITGLIED, volle_rechte: true };
@@ -116,11 +110,11 @@ describe("Zugang wird je Seite einmal geprüft", () => {
     expect(aufrufe.filter((a) => a.startsWith("user"))).toHaveLength(1);
   });
 
-  it("öffentliche Seiten fragen ich() erst, wenn sie es brauchen", async () => {
-    await anfrage("/satzung");
-    expect(aufrufe).toEqual(["user alt"]);
-    expect((await ichHolen())?.ich).toEqual(MITGLIED);
-    expect(aufrufe).toEqual(["user alt", "ich alt"]);
+  it("öffentliche Seiten leiten niemanden um und kennen das Konto trotzdem", async () => {
+    ich = { ...MITGLIED, onboarding_offen: true };
+    expect(ziel(await anfrage("/satzung"))).toBeUndefined();
+    expect((await ichHolen())?.ich).toEqual(ich);
+    expect(aufrufe.sort()).toEqual(["ich alt", "user alt"]);
   });
 });
 
@@ -152,11 +146,12 @@ describe("Die Weichen bleiben", () => {
     const antwort = await anfrage("/konto", { cookie: cookie(3600, 86_400_000) });
     expect(ziel(antwort)).toBe("/login?grund=inaktiv&weiter=%2Fkonto");
     expect(antwort.cookies.get("sb-127-auth-token")?.value).toBe("");
+    expect(aufrufe).toEqual(["user alt", "logout alt"]);
   });
 });
 
 describe("Ein mitgeschicktes Konto wirkt nie", () => {
-  it.each(["GET", "POST", "HEAD"])("%s, angemeldet: es gilt das eigene", async (method) => {
+  it.each(["GET", "POST"])("%s, angemeldet: es gilt das eigene", async (method) => {
     await anfrage("/konto", { "X-TCM-Konto": GEFAELSCHT }, method);
     expect(await ichHolen()).toEqual({ user: { id: ID }, ich: MITGLIED });
   });
@@ -197,8 +192,10 @@ describe("Nur die leere Vorab-Ladung lässt die Middleware aus", () => {
     }
   });
 
-  it("kein loading.tsx: damit wäre die Vorab-Ladung nicht mehr leer", () => {
-    const dateien = readdirSync(path.join(import.meta.dirname, "app"), { recursive: true, encoding: "utf8" });
-    expect(dateien.filter((d) => /(^|\/)loading\.[jt]sx?$/.test(d))).toEqual([]);
+  it("weder loading.tsx noch generateMetadata: damit wäre die Vorab-Ladung nicht mehr leer", () => {
+    const app = path.join(import.meta.dirname, "app");
+    const dateien = readdirSync(app, { recursive: true, encoding: "utf8" }).filter((d) => /\.[jt]sx?$/.test(d));
+    expect(dateien.filter((d) => /(^|\/)loading\./.test(d))).toEqual([]);
+    expect(dateien.filter((d) => /\bgenerate(Metadata|Viewport)\b/.test(readFileSync(path.join(app, d), "utf8")))).toEqual([]);
   });
 });

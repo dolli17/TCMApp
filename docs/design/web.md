@@ -52,7 +52,8 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
   (`EINSTELLUNGEN` in `EinstellungenNav.tsx`). „Thekengeräte“ steht unter
   Verein direkt nach „Rollen & Zugang“, weil es um Zugänge geht.
   „Rechtstexte“ steht dort nach den Mitgliederfeldern.
-- **Kein `loading.tsx`.** Es macht jeden Prefetch zum vollen Render des Layouts.
+- **Kein `loading.tsx`.** Es macht jeden Prefetch zum vollen Render des Layouts,
+  und Prefetches gehen an der Middleware vorbei (`matcher` in `middleware.ts`).
 
 ## 3. Bausteine
 

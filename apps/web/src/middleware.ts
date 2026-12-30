@@ -107,6 +107,8 @@ export async function middleware(request: NextRequest) {
     },
   });
 
+  const untaetig = !oeffentlich && istAbgelaufen(request.cookies.get(AKTIV_COOKIE)?.value, Date.now());
+
   // Erneuert ein abgelaufenes Token, sonst liest es nur das Cookie. Danach
   // laufen beide Fragen gleichzeitig. Massgeblich ist getUser(): Ohne user
   // wird die Antwort von ich() verworfen, etwa nach dem Abmelden auf einem
@@ -121,7 +123,7 @@ export async function middleware(request: NextRequest) {
     ichAntwort,
   ] = await Promise.all([
     supabase.auth.getUser(),
-    session && !oeffentlich ? supabase.rpc("ich") : null,
+    session && !untaetig ? supabase.rpc("ich") : null,
   ]);
 
   if (!user && !oeffentlich) {
@@ -138,19 +140,10 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  // Nur beim Laden: Nach einer Aktion liest die Seite selbst neu. Ein
-  // erneuertes Token muss mit auf die neue Antwort.
-  const ich = !ichAntwort || ichAntwort.error || ichAntwort.data == null ? null : ichLesen(ichAntwort.data);
-  if (request.method === "GET") {
-    const bisher = response.cookies.getAll();
-    response = weiter(request, nonce, { id: user.id, ich: ich ?? undefined });
-    for (const c of bisher) response.cookies.set(c);
-  }
-
   // Zu lange nichts getan (lib/inaktivitaet.ts): abmelden, bevor eine Seite
   // gerendert wird. signOut schreibt die geleerten Auth-Cookies ueber setAll
   // in response; die muessen auf die Umleitung mit.
-  if (!oeffentlich && istAbgelaufen(request.cookies.get(AKTIV_COOKIE)?.value, Date.now())) {
+  if (untaetig) {
     // Nur dieser Browser - die App auf dem Telefon bleibt angemeldet.
     await supabase.auth.signOut({ scope: "local" });
     const ziel = request.nextUrl.clone();
@@ -163,6 +156,8 @@ export async function middleware(request: NextRequest) {
     umleitung.cookies.delete(AKTIV_COOKIE);
     return umleitung;
   }
+
+  const ich = !ichAntwort || ichAntwort.error || ichAntwort.data == null ? null : ichLesen(ichAntwort.data);
 
   // Zugang, Theke und Onboarding in einem Aufruf (ich()). Faellt
   // er aus, geht es weiter wie ohne die Weichen - die Datenbank sperrt
@@ -211,6 +206,13 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Nur beim Laden: Nach einer Aktion liest die Seite selbst neu. Ein
+  // erneuertes Token muss mit auf die neue Antwort.
+  if (request.method === "GET") {
+    const bisher = response.cookies.getAll();
+    response = weiter(request, nonce, { id: user.id, ich: ich ?? undefined });
+    for (const c of bisher) response.cookies.set(c);
+  }
   return response;
 }
 
@@ -218,7 +220,8 @@ export async function middleware(request: NextRequest) {
  * Ausgelassen wird neben den Dateien nur die Vorab-Ladung eines Links. Next
  * antwortet darauf mit dem Baum der Route, ohne eine Seite zu rendern: Es gibt
  * nichts zu schuetzen, der Klick kommt selbst wieder hier vorbei. Das gilt,
- * solange es kein loading.tsx gibt (docs/design/web.md).
+ * solange es weder loading.tsx (docs/design/web.md) noch generateMetadata
+ * gibt; beides liefe sonst ohne diese Pruefung.
  *
  * Next erkennt sie an "rsc: 1" und "next-router-prefetch: 1" zusammen. Beide
  * kann jeder mitschicken, und in der Middleware selbst sind sie nicht mehr zu
@@ -238,7 +241,7 @@ export const config = {
     // Aktionen: per fetch oder als Formular.
     { source: "/(.*)", has: [{ type: "header", key: "next-action" }] },
     { source: "/(.*)", has: [{ type: "header", key: "content-type" }] },
-    // Downloads (route.ts) antworten auch auf eine Vorab-Ladung ganz.
+    // Downloads hinter der Anmeldung (route.ts) antworten auch auf eine Vorab-Ladung ganz.
     { source: "/admin/(.*)/(datei|export)" },
     // Ein mitgeschicktes Konto (KONTO_KOPF) wird immer geloescht, auch vor einer Datei.
     { source: "/(.*)", has: [{ type: "header", key: "x-tcm-konto" }] },
