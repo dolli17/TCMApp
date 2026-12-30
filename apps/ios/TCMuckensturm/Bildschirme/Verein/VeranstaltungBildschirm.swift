@@ -20,29 +20,22 @@ import SwiftUI
 struct VeranstaltungBildschirm: View {
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.scenePhase) private var phase
-    let id: String
-    @State private var detail: VeranstaltungDetail?
-    @State private var nachgerueckt = false
-    @State private var anfrage = 0
-    @State private var fehler: String?
-    @State private var laedt = true
-    @State private var aktualisiert = false
-    @State private var meldung: Ergebnis?
-    /// Die Anmeldekarte: neu anmelden oder die bestehende Anmeldung aendern.
-    @State private var karte: AnmeldeKarte.Art?
+    @State private var z: VeranstaltungZustand
     @State private var abmeldeFrage = false
-    @State private var laeuft = false
     @State private var kalender = false
     /// Nach "Hinzufügen" im Kalenderblatt: der Knopf zeigt kurz einen gruenen Haken.
     @State private var imKalender = false
     @Environment(\.accessibilityReduceMotion) private var ruhig
 
+    init(id: String) { _z = State(initialValue: VeranstaltungZustand(id: id)) }
+
     var body: some View {
         let jetzt = Date()
+        let gezeigt = z.gezeigt
         VStack(spacing: 0) {
             // Wie im Entwurf: rund zurueck, rechts rund Kalender und Teilen.
             ZurueckKopf {
-                if let e = detail?.event {
+                if let e = gezeigt?.event {
                     HStack(spacing: 8) {
                         ZStack {
                             if imKalender {
@@ -76,23 +69,24 @@ struct VeranstaltungBildschirm: View {
                     }
                 }
             }
-            ScrollView {
+            // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
+            VorgangSeite(vorgang: z.abmelden, fuss: gezeigt.flatMap { hatFuss($0.event, jetzt: jetzt) ? fuss($0.event, jetzt: jetzt) : nil }) {
                 VStack(alignment: .leading, spacing: 0) {
                     // Etwa aus einem geteilten Link.
                     let keinMitglied = sitzung.ich?.mitglied == false
                     if keinMitglied {
                         NurFuerMitglieder(text: NurMitglieder.veranstaltungen)
-                    } else if let fehler {
-                        FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
+                    } else if let fehler = z.fehler {
+                        FehlerZeile(text: fehler, erneut: Erneut(laeuft: z.aktualisiert) { z.ladeNeu(sitzung) })
                             .padding(.bottom, 16)
                     }
                     if keinMitglied {
                         EmptyView()
-                    } else if laedt && detail == nil {
+                    } else if z.laedt && gezeigt == nil {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
-                    } else if let d = detail {
+                    } else if let d = gezeigt {
                         inhalt(d, jetzt: jetzt)
-                    } else if fehler == nil {
+                    } else if z.fehler == nil {
                         GrauFlaeche {
                             Text("Diese Veranstaltung gibt es nicht (mehr).").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -100,28 +94,19 @@ struct VeranstaltungBildschirm: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
-                .padding(.bottom, 28)
+                .padding(.bottom, 16)
             }
-            .tennisAktualisieren { await laden(nachladen: true) }
+            .tennisAktualisieren { await z.laden(sitzung, nachladen: true) }
         }
         .entwurfSeite()
         .toolbar(.hidden, for: .tabBar)
         .navigationBarBackButtonHidden(true)
-        .navigationTitle(detail?.event.titel ?? "")
-        // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let e = detail?.event { fuss(e, jetzt: jetzt) }
-        }
-        .sheet(item: $karte) { art in
-            if let e = detail?.event {
-                AnmeldeKarte(e: e, art: art) { r in
-                    meldung = r
-                    Task { await laden(nachladen: false) }
-                }
-            }
+        .navigationTitle(gezeigt?.event.titel ?? "")
+        .sheet(isPresented: $z.karte, onDismiss: { z.karteZu(sitzung) }) {
+            if let e = z.gezeigt?.event { AnmeldeKarte(e: e, ungewiss: z.ungewiss) { z.sende($0, $1, sitzung) } }
         }
         .sheet(isPresented: $kalender) {
-            if let e = detail?.event {
+            if let e = z.gezeigt?.event {
                 KalenderBlatt(e: e) {
                     // Erst wenn das Blatt zu ist: Haken und Pille, nach drei Sekunden wieder der Kalender.
                     Task {
@@ -134,22 +119,14 @@ struct VeranstaltungBildschirm: View {
                 .ignoresSafeArea()
             }
         }
-        .sensoryFeedback(trigger: meldung) { _, neu in
-            guard let neu else { return nil }
-            return neu.ok ? .success : .error
-        }
-        .task { await laden(nachladen: false) }
-        .onChange(of: phase) { _, neu in
-            guard neu == .active, detail?.event.meinStand == "wartend", detail?.event.stand != "abgesagt",
-                  !aktualisiert, !laeuft, karte == nil else { return }
-            Task { await laden(nachladen: true) }
-        }
+        .task { await z.laden(sitzung) }
+        .onChange(of: phase) { _, neu in if neu == .active { z.wiederDa(sitzung) } }
         #if DEBUG
         // Fuer Bildschirmfotos per simctl (README): `-TCMAnmeldeKarte` oeffnet die Karte nach dem Laden.
-        .task(id: detail == nil) {
-            if detail != nil, ProcessInfo.processInfo.arguments.contains("-TCMAnmeldeKarte") {
+        .task(id: z.gezeigt == nil) {
+            if z.gezeigt != nil, ProcessInfo.processInfo.arguments.contains("-TCMAnmeldeKarte") {
                 try? await Task.sleep(for: .milliseconds(400))
-                karte = VereinLogik.dabei(detail!.event) ? .aendern : .neu
+                z.karte = true
             }
         }
         #endif
@@ -157,82 +134,69 @@ struct VeranstaltungBildschirm: View {
 
     // MARK: - Fussleiste
 
-    @ViewBuilder private func fuss(_ e: MitgliedEvent, jetzt: Date) -> some View {
-        let dabei = VereinLogik.dabei(e)
-        let aendern = dabei && Veranstaltungen.eventAenderbar(e, now: jetzt)
-        let abmelden = dabei && Veranstaltungen.eventAbmeldbar(e, now: jetzt)
-        if dabei && (aendern || abmelden) {
-            leiste {
-                HStack(spacing: 12) {
-                    if aendern {
-                        Button { meldung = nil; karte = .aendern } label: {
-                            Text("Anmeldung ändern").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.blueInk)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                                .background(Farbe.blueSoft, in: Capsule())
-                        }
-                        .buttonStyle(.eintauchend(auf: Farbe.blueSoft))
-                    }
-                    if abmelden {
-                        Button { abmeldeFrage = true } label: {
-                            Group {
-                                if laeuft { ProgressView() } else { Text("Abmelden").font(.system(size: 17, weight: .semibold)) }
-                            }
-                            .foregroundStyle(Farbe.redInk)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(Farbe.red.opacity(0.1), in: Capsule())
-                        }
-                        .buttonStyle(.eintauchend(auf: Farbe.red.opacity(0.1)))
-                        .disabled(laeuft)
-                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
-                        .confirmationDialog(
-                            VereinLogik.abmeldenFrage(e, now: jetzt), isPresented: $abmeldeFrage, titleVisibility: .visible
-                        ) {
-                            Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) { self.abmelden(e.id) }
-                            Button("Abbrechen", role: .cancel) {}
-                        }
-                    }
-                }
-            }
-        } else if !dabei, Veranstaltungen.eventAnmeldbar(e, now: jetzt) {
-            leiste {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(VereinLogik.fussTitel(e))
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(Farbe.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        if e.mitAnmeldung == true {
-                            Text("Anmeldeschluss \(Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e)))")
-                                .font(.footnote)
-                                .foregroundStyle(Farbe.ink2)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    Button { meldung = nil; karte = .neu } label: {
-                        Text(VereinLogik.anmeldenText(warteliste: Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0)))
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Farbe.onBrand)
-                            .padding(.horizontal, 30)
-                            .frame(minHeight: 52)
-                            .background(Farbe.blue, in: Capsule())
-                    }
-                    .buttonStyle(.eintauchend(auf: Farbe.blue))
-                }
-            }
-        }
+    private func hatFuss(_ e: MitgliedEvent, jetzt: Date) -> Bool {
+        Veranstaltungen.eventAenderbar(e, now: jetzt) || Veranstaltungen.eventAbmeldbar(e, now: jetzt)
+            || Veranstaltungen.eventAnmeldbar(e, now: jetzt)
     }
 
-    private func leiste<Inhalt: View>(@ViewBuilder _ inhalt: () -> Inhalt) -> some View {
-        inhalt()
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity)
-            .background(Farbe.bg)
-            .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
+    @ViewBuilder private func fuss(_ e: MitgliedEvent, jetzt: Date) -> some View {
+        if VereinLogik.dabei(e) {
+            HStack(spacing: 12) {
+                if Veranstaltungen.eventAenderbar(e, now: jetzt) {
+                    Button(action: z.oeffneKarte) {
+                        Text("Anmeldung ändern").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.blueInk)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Farbe.blueSoft, in: Capsule())
+                    }
+                    .buttonStyle(.eintauchend(auf: Farbe.blueSoft))
+                    .disabled(z.gesperrt)
+                }
+                if Veranstaltungen.eventAbmeldbar(e, now: jetzt) {
+                    VorgangKnopf(
+                        titel: "Abmelden", vorne: Farbe.redInk, hinten: Farbe.red.opacity(0.1), getoent: true,
+                        gesperrt: z.gesperrt && !z.abmelden.gesperrt, federt: false,
+                        wieNebenan: (.system(size: 17, weight: .semibold), 52), vorgang: z.abmelden
+                    ) { abmeldeFrage = true }
+                    // Die Schrift waechst wie nebenan nicht mit, also auch der Haken nicht.
+                    .dynamicTypeSize(.large)
+                    // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                    .confirmationDialog(
+                        VereinLogik.abmeldenFrage(e, now: jetzt), isPresented: $abmeldeFrage, titleVisibility: .visible
+                    ) {
+                        Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) { z.sende(z.abmelden, Anmeldung(.ab), sitzung) }
+                        Button("Abbrechen", role: .cancel) {}
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(VereinLogik.fussTitel(e))
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Farbe.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    if e.mitAnmeldung == true {
+                        Text("Anmeldeschluss \(Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e)))")
+                            .font(.footnote)
+                            .foregroundStyle(Farbe.ink2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Button(action: z.oeffneKarte) {
+                    Text(VereinLogik.anmeldenText(warteliste: Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0)))
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Farbe.onBrand)
+                        .padding(.horizontal, 30)
+                        .frame(minHeight: 52)
+                        .background(Farbe.blue, in: Capsule())
+                }
+                .buttonStyle(.eintauchend(auf: Farbe.blue))
+                .disabled(z.gesperrt)
+            }
+        }
     }
 
     // MARK: - Inhalt
@@ -257,14 +221,15 @@ struct VeranstaltungBildschirm: View {
                 StatusKarte(symbol: "checkmark", titel: "Ohne Anmeldung – komm einfach vorbei.", art: .blau)
             }
         }
-        .animation(ruhig ? nil : .easeOut(duration: nachgerueckt ? 0.30 : 0.25), value: e.meinStand)
+        .animation(ruhig ? nil : .easeOut(duration: z.nachgerueckt ? 0.30 : 0.25), value: e.meinStand)
 
-        if let meldung {
-            Label(meldung.meldung, systemImage: meldung.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+        if let meldung = z.meldung {
+            // Warteliste statt Zusage: Ein gruener Haken saehe nach dem aus, was gerade nicht geklappt hat.
+            let wartet = meldung.ok && e.meinStand == "wartend"
+            Label(meldung.meldung, systemImage: wartet ? "hourglass" : meldung.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .font(.subheadline)
-                .foregroundStyle(meldung.ok ? Farbe.greenInk : Farbe.redInk)
+                .foregroundStyle(wartet ? Farbe.ink2 : meldung.ok ? Farbe.greenInk : Farbe.redInk)
                 .padding(.top, 14)
-                .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung.meldung) }
         }
 
         Eckdaten(e: e, jetzt: jetzt).padding(.top, 14)
@@ -308,42 +273,6 @@ struct VeranstaltungBildschirm: View {
             zeilen: zeilen,
             art: wartet ? .grau : .gold
         )
-    }
-
-    // MARK: - Handlungen
-
-    private func abmelden(_ id: String) {
-        let daten = Vereinsdaten(sitzung.rpc)
-        Task {
-            laeuft = true
-            let r = await daten.meldeAb(id)
-            laeuft = false
-            meldung = r
-            if r.ok { await laden(nachladen: false) }
-        }
-    }
-
-    private func laden(nachladen: Bool) async {
-        // Beim Zurückkehren kann die Anfrage mit einer Änderung im Blatt zusammenfallen.
-        anfrage += 1
-        let nummer = anfrage
-        if nachladen { aktualisiert = true }
-        do {
-            let neu = try await Vereinsdaten(sitzung.rpc).veranstaltung(id)
-            guard nummer == anfrage else { return }
-            nachgerueckt = detail?.event.meinStand == "wartend" && neu?.event.meinStand == "angemeldet"
-            detail = neu
-            fehler = nil
-            if nachgerueckt {
-                meldung = nil
-                UIAccessibility.post(notification: .announcement, argument: VereinLogik.angemeldetText(wartet: false))
-            }
-        } catch {
-            guard nummer == anfrage else { return }
-            fehler = Meldung.aus(error).text
-        }
-        laedt = false
-        aktualisiert = false
     }
 }
 
@@ -485,7 +414,8 @@ private struct Eckdaten: View {
                     "hourglass", "Anmeldeschluss \(VereinLogik.tagLang(Veranstaltungen.eventSchluss(e)))",
                     zusatz: !abgesagt && (e.gebuehrCent ?? 0) != 0 && e.meinStand == "angemeldet" ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
                 )
-                if !abgesagt {
+                // Fehlt nach einer eigenen Aenderung, bis neu geladen ist.
+                if !abgesagt, e.personen != nil {
                     trenner
                     zeile("square.grid.2x2", VereinLogik.platzText(e))
                 }
@@ -529,194 +459,181 @@ private struct Eckdaten: View {
  * Anmelden oder die Anmeldung aendern - eine Karte wie die Buchungskarte:
  * ✕ links schliesst, ✓ rechts schickt ab. Begleitpersonen als Kapsel
  * "− n +", die Bemerkung als Feld. Schlaegt es fehl, bleibt die Karte offen
- * und zeigt den Grund; klappt es, schliesst sie und die Seite zeigt die Meldung.
+ * und zeigt den Grund am Knopf; klappt es, wird er zum Haken, und sie schliesst.
  */
 struct AnmeldeKarte: View {
-    enum Art: String, Identifiable {
-        case neu, aendern
-        var id: String { rawValue }
-    }
-
-    @Environment(Sitzung.self) private var sitzung
     @Environment(\.dismiss) private var schliessen
-    @Environment(\.accessibilityReduceMotion) private var ruhig
     let e: MitgliedEvent
-    let art: Art
-    let fertig: (Ergebnis) -> Void
+    /// Dann laesst sich auch speichern, was schon dasteht (`VeranstaltungZustand.ungewiss`).
+    let ungewiss: Bool
+    let senden: (Vorgang, Anmeldung) -> Void
 
     @State private var begleitung = 0
     @State private var bemerkung = ""
-    @State private var fehler: String?
-    @State private var laeuft = false
-    @State private var erledigt: Erledigt?
+    @State private var vorgang = Vorgang()
     @State private var verwerfen = false
-    @FocusState private var feld: Bool
 
     static let maxBegleitung = 20
 
-    private var geaendert: Bool {
-        art == .neu
-            ? begleitung != 0 || !bemerkung.isEmpty
-            : begleitung != (e.meineBegleitpersonen ?? 0) || bemerkung != (e.meineBemerkung ?? "")
-    }
+    /// Die Anmeldung, wie sie dasteht, sonst eine leere.
+    private var bisher: Anmeldung { Anmeldung(aus: e) }
+    private var eingabe: Anmeldung { Anmeldung(bisher.art, begleitpersonen: begleitung, bemerkung: bemerkung) }
+    private var geaendert: Bool { eingabe != bisher }
 
     var body: some View {
         let arbeitsdienst = e.art == "arbeitseinsatz"
+        let art = bisher.art
         // Wie im Entwurf: Kicker, gross der Titel, rund ✕; "Wer kommt", die Bemerkung, unten der grosse Knopf.
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(art == .aendern ? "Anmeldung ändern" : arbeitsdienst ? "Für den Arbeitsdienst anmelden" : "Anmelden")
-                                .font(.footnote.weight(.bold))
-                                .tracking(0.6)
-                                .textCase(.uppercase)
-                                .foregroundStyle(Farbe.blueInk)
-                            Text(e.titel ?? "")
-                                .font(.system(size: 30, weight: .heavy))
-                                .tracking(-0.6)
-                                .foregroundStyle(Farbe.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(Veranstaltungen.eventZeitText(beginn: e.beginn, ende: e.ende))
-                                .font(.system(size: 16))
-                                .foregroundStyle(Farbe.ink2)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
-                            geaendert ? (verwerfen = true) : schliessen()
-                        }
-                        .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
-                            Button("Verwerfen", role: .destructive) { schliessen() }
-                            Button("Weiter bearbeiten", role: .cancel) {}
-                        }
-                    }
-                    .padding(.bottom, 24)
-
-                    if let fehler {
-                        Label(fehler, systemImage: "exclamationmark.triangle.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(Farbe.redInk)
-                            .padding(14)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .padding(.bottom, 16)
-                    }
-
-                    AbschnittKopf(titel: "Wer kommt").padding(.bottom, 6)
-                    PersonZeile(text: "Du", zusatz: "meldest dich an")
-                    if e.begleitpersonenErlaubt == true {
-                        Rectangle().fill(Farbe.line).frame(height: 1)
-                        HStack(spacing: 14) {
-                            Image(systemName: "person.2")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Farbe.blueInk)
-                                .frame(width: 44, height: 44)
-                                .background(Farbe.blueSoft, in: Circle())
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Begleitpersonen").font(.system(size: 18, weight: .semibold)).foregroundStyle(Farbe.ink)
-                                Text(VereinLogik.begleitHinweis(e)).font(.subheadline).foregroundStyle(Farbe.ink2)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            HStack(spacing: 0) {
-                                knopf("minus", "Eine Begleitperson weniger", aus: begleitung <= 0) { begleitung -= 1 }
-                                Text("\(begleitung)")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Farbe.blueInk)
-                                    .frame(minWidth: 20)
-                                    .accessibilityLabel("\(begleitung) \(begleitung == 1 ? "Begleitperson" : "Begleitpersonen")")
-                                knopf("plus", "Eine Begleitperson mehr", aus: begleitung >= Self.maxBegleitung) { begleitung += 1 }
-                            }
-                            .frame(height: 40)
-                            .overlay(Capsule().strokeBorder(begleitung > 0 ? Farbe.blue : Farbe.line2, lineWidth: begleitung > 0 ? 2 : 1))
-                        }
-                        .padding(.vertical, 16)
-                        .sensoryFeedback(.selection, trigger: begleitung)
-                    }
-                    if art == .neu && Veranstaltungen.eventNurWarteliste(e, begleitpersonen: begleitung) {
-                        Text(VereinLogik.wartelisteVorab(begleitpersonen: begleitung))
-                            .font(.subheadline)
-                            .foregroundStyle(Farbe.ink2)
-                            .padding(.top, 4)
-                    }
-
-                    RahmenFeld(
-                        label: "Bemerkung (freiwillig)", text: $bemerkung, stil: .grau, zeilen: 1...4,
-                        hinweis: arbeitsdienst ? "z. B. komme erst um 10 Uhr" : "z. B. vegetarisch"
-                    )
-                    .focused($feld)
-                    .id("bemerkung")
-                    .padding(.top, 22)
-                    .onChange(of: bemerkung) { _, neu in
-                        if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
-                    }
-
-                    if let fee = e.gebuehrCent, fee != 0 {
-                        let summe = Geld.formatCents(Veranstaltungen.eventGebuehrCents(fee, begleitpersonen: begleitung))
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("\(begleitung + 1) \(begleitung == 0 ? "Person" : "Personen") × \(Geld.formatCents(fee))")
-                                    .font(.system(size: 16))
-                                Spacer()
-                                Text(summe).font(.system(size: 17, weight: .bold)).monospacedDigit()
-                            }
+        VorgangSeite(vorgang: vorgang, fuss: GrossKnopf(
+            titel: art == .neu ? Veranstaltungen.eventAnmeldenKnopf(e, begleitpersonen: begleitung) : "Änderung speichern",
+            gesperrt: art == .aendern && !geaendert && !ungewiss, vorgang: vorgang
+        ) { senden(vorgang, eingabe) }) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(art == .aendern ? "Anmeldung ändern" : arbeitsdienst ? "Für den Arbeitsdienst anmelden" : "Anmelden")
+                            .font(.footnote.weight(.bold))
+                            .tracking(0.6)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Farbe.blueInk)
+                        Text(e.titel ?? "")
+                            .font(.system(size: 30, weight: .heavy))
+                            .tracking(-0.6)
                             .foregroundStyle(Farbe.ink)
-                            if let hinweis = Veranstaltungen.eventGebuehrHinweis(e, begleitpersonen: begleitung) {
-                                Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .padding(16)
-                        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .accessibilityElement(children: .combine)
-                        .padding(.top, 22)
-                    } else if arbeitsdienst, let h = e.stunden, h > 0 {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "wrench.adjustable").foregroundStyle(Farbe.blueInk).accessibilityHidden(true)
-                            (Text("+\(Veranstaltungen.stundenText(h)) Stunden").bold()
-                                + Text(" für dich, sobald der Termin vorbei ist und du dabei warst."))
-                                .font(.system(size: 15))
-                                .foregroundStyle(Farbe.blueInk)
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .padding(.top, 22)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(Veranstaltungen.eventZeitText(beginn: e.beginn, ende: e.ende))
+                            .font(.system(size: 16))
+                            .foregroundStyle(Farbe.ink2)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
+                        // Schon abgeschickt: Zu verwerfen gibt es dann nichts mehr.
+                        geaendert && !vorgang.gesperrt ? (verwerfen = true) : schliesse()
+                    }
+                    .verwerfenFragen($verwerfen, vorgang: vorgang, verwerfen: schliesse)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 28)
-                .padding(.bottom, 20)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .aktivesFeldZeigen(feld ? "bemerkung" : nil)
-            VStack {
-                GrossKnopf(
-                    titel: art == .neu ? Veranstaltungen.eventAnmeldenKnopf(e, begleitpersonen: begleitung) : "Änderung speichern",
-                    laeuft: laeuft,
-                    gesperrt: art == .aendern && !geaendert,
-                    erledigt: erledigt,
-                    aktion: absenden
+                .padding(.bottom, 24)
+
+                AbschnittKopf(titel: "Wer kommt").padding(.bottom, 6)
+                PersonZeile(text: "Du", zusatz: "meldest dich an")
+                if e.begleitpersonenErlaubt == true {
+                    Rectangle().fill(Farbe.line).frame(height: 1)
+                    HStack(spacing: 14) {
+                        Image(systemName: "person.2")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Farbe.blueInk)
+                            .frame(width: 44, height: 44)
+                            .background(Farbe.blueSoft, in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Begleitpersonen").font(.system(size: 18, weight: .semibold)).foregroundStyle(Farbe.ink)
+                            Text(VereinLogik.begleitHinweis(e)).font(.subheadline).foregroundStyle(Farbe.ink2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 0) {
+                            knopf("minus", "Eine Begleitperson weniger", aus: begleitung <= 0) { waehle(begleitung - 1) }
+                            Text("\(begleitung)")
+                                .font(.system(size: 17, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(Farbe.blueInk)
+                                .frame(minWidth: 20)
+                                .accessibilityLabel("\(begleitung) \(begleitung == 1 ? "Begleitperson" : "Begleitpersonen")")
+                            knopf("plus", "Eine Begleitperson mehr", aus: begleitung >= Self.maxBegleitung) { waehle(begleitung + 1) }
+                        }
+                        .frame(height: 40)
+                        .overlay(Capsule().strokeBorder(begleitung > 0 ? Farbe.blue : Farbe.line2, lineWidth: begleitung > 0 ? 2 : 1))
+                    }
+                    .padding(.vertical, 16)
+                    .eingabenStehen(vorgang.gesperrt)
+                    .sensoryFeedback(.selection, trigger: begleitung)
+                }
+                if art == .neu && Veranstaltungen.eventNurWarteliste(e, begleitpersonen: begleitung) {
+                    Text(VereinLogik.wartelisteVorab(begleitpersonen: begleitung))
+                        .font(.subheadline)
+                        .foregroundStyle(Farbe.ink2)
+                        .padding(.top, 4)
+                }
+
+                RahmenFeld(
+                    label: "Bemerkung (freiwillig)", text: Binding(get: { bemerkung }, set: { schreibe($0) }), stil: .grau, zeilen: 1...4,
+                    hinweis: arbeitsdienst ? "z. B. komme erst um 10 Uhr" : "z. B. vegetarisch"
                 )
+                .eingabenStehen(vorgang.gesperrt)
+                .padding(.top, 22)
+                .onChange(of: bemerkung) { _, neu in
+                    if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
+                }
+
+                if let fee = e.gebuehrCent, fee != 0 {
+                    let summe = Geld.formatCents(Veranstaltungen.eventGebuehrCents(fee, begleitpersonen: begleitung))
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("\(begleitung + 1) \(begleitung == 0 ? "Person" : "Personen") × \(Geld.formatCents(fee))")
+                                .font(.system(size: 16))
+                            Spacer()
+                            Text(summe).font(.system(size: 17, weight: .bold)).monospacedDigit()
+                        }
+                        .foregroundStyle(Farbe.ink)
+                        if let hinweis = Veranstaltungen.eventGebuehrHinweis(e, begleitpersonen: begleitung) {
+                            Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(16)
+                    .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, 22)
+                } else if arbeitsdienst, let h = e.stunden, h > 0 {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "wrench.adjustable").foregroundStyle(Farbe.blueInk).accessibilityHidden(true)
+                        (Text("+\(Veranstaltungen.stundenText(h)) Stunden").bold()
+                            + Text(" für dich, sobald der Termin vorbei ist und du dabei warst."))
+                            .font(.system(size: 15))
+                            .foregroundStyle(Farbe.blueInk)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .padding(.top, 22)
+                }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .padding(.top, 28)
             .padding(.bottom, 8)
-            .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Farbe.bg.ignoresSafeArea())
         .tint(Farbe.blue)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(geaendert || laeuft || erledigt != nil)
-        .onAppear {
-            if art == .aendern {
-                begleitung = e.meineBegleitpersonen ?? 0
-                bemerkung = e.meineBemerkung ?? ""
-            }
+        .interactiveDismissDisabled(geaendert && !vorgang.gesperrt)
+        .onAppear { (begleitung, bemerkung) = (bisher.begleitpersonen, bisher.bemerkung) }
+        // Ein Versuch von davor kam an. Wer hier noch nichts getan hat, ist fertig, sonst aendert die Karte von da an diese
+        // Anmeldung. Was man nicht angefasst hat, zeigt, was jetzt gilt. Nach einem Versuch von hier bleibt alles stehen.
+        .onChange(of: bisher) { alt, neu in
+            guard vorgang.phase == .ruhe, vorgang.fehler == nil else { return }
+            let unberuehrt = (begleitung == alt.begleitpersonen, Anmeldung(.neu, bemerkung: bemerkung).bemerkung == alt.bemerkung)
+            if alt.art == .neu, unberuehrt == (true, true) { return schliessen() }
+            if unberuehrt.0 { begleitung = neu.begleitpersonen }
+            if unberuehrt.1 { bemerkung = neu.bemerkung }
         }
+    }
+
+    private func schliesse() {
+        schliessen()
+        vorgang.verlassen()
+    }
+
+    /// Nur, was man selbst eingibt, erledigt den Grund am Knopf.
+    private func waehle(_ neu: Int) {
+        begleitung = neu
+        vorgang.eingabeGeaendert()
+    }
+
+    private func schreibe(_ neu: String) {
+        guard neu != bemerkung else { return }
+        bemerkung = neu
+        vorgang.eingabeGeaendert()
     }
 
     private func knopf(_ symbol: String, _ label: String, aus: Bool, aktion: @escaping () -> Void) -> some View {
@@ -730,30 +647,6 @@ struct AnmeldeKarte: View {
         .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
         .disabled(aus)
         .accessibilityLabel(label)
-    }
-
-    private func absenden() {
-        let daten = Vereinsdaten(sitzung.rpc)
-        let (b, text, id) = (begleitung, bemerkung, e.id)
-        feld = false
-        Task {
-            laeuft = true
-            let (r, warteliste) = art == .neu
-                ? await daten.meldeAn(id, begleitpersonen: b, bemerkung: text)
-                : (await daten.aendereAnmeldung(id, begleitpersonen: b, bemerkung: text), false)
-            laeuft = false
-            if r.ok {
-                // Die Antwort entscheidet zwischen Zusage und Warteliste.
-                erledigt = art == .aendern ? Erledigt(text: "Gespeichert")
-                    : warteliste ? Erledigt(text: "Auf der Warteliste", stil: .warteliste)
-                    : Erledigt(text: "Angemeldet", stil: .gelb)
-                if !ruhig { try? await Task.sleep(for: .milliseconds(250)) }
-                fertig(r)
-                schliessen()
-            } else {
-                fehler = r.meldung
-            }
-        }
     }
 }
 

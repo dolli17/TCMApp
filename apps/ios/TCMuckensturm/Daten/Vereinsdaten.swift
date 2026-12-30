@@ -90,6 +90,41 @@ struct VeranstaltungDetail: Equatable, Sendable {
     let event: MitgliedEvent
     /// Eigener Platz auf der Warteliste, sonst nil
     let wartePlatz: Int?
+
+    /// Nach einer eigenen Aenderung, bis neu geladen ist: ohne alles, was damit nicht mehr stimmt.
+    func nach(_ a: Anmeldung, stand: String) -> VeranstaltungDetail {
+        var e = event
+        e.meinStand = stand
+        (e.meineBegleitpersonen, e.meineBemerkung) = (a.begleitpersonen, a.bemerkung)
+        (e.plaetze, e.personen, e.warteliste, e.meineGebuehrCent) = (nil, nil, nil, nil)
+        return VeranstaltungDetail(event: e, wartePlatz: nil)
+    }
+}
+
+/// Was hinausgeht: anmelden, aendern oder abmelden. Die Bemerkung ohne Raender, wie die Datenbank sie ablegt.
+struct Anmeldung: Hashable, Sendable {
+    enum Art { case neu, aendern, ab }
+    let art: Art
+    let begleitpersonen: Int
+    let bemerkung: String
+
+    init(_ art: Art, begleitpersonen: Int = 0, bemerkung: String = "") {
+        (self.art, self.begleitpersonen) = (art, begleitpersonen)
+        self.bemerkung = bemerkung.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Womit das Blatt beginnt: die eigene Anmeldung, sonst leer. Nach dem Abmelden stehen die alten Angaben noch da.
+    init(aus e: MitgliedEvent) {
+        self = VereinLogik.dabei(e)
+            ? Anmeldung(.aendern, begleitpersonen: e.meineBegleitpersonen ?? 0, bemerkung: e.meineBemerkung ?? "") : Anmeldung(.neu)
+    }
+
+    /// Ob genau das in der Datenbank steht, gleich ob angemeldet oder auf der Warteliste.
+    func steht(_ e: MitgliedEvent) -> Bool {
+        if art == .ab { return e.meinStand == "abgemeldet" }
+        let da = Anmeldung(aus: e)
+        return da.art == .aendern && da.begleitpersonen == begleitpersonen && da.bemerkung == bemerkung
+    }
 }
 
 // MARK: - Laden und Schreiben
@@ -165,37 +200,18 @@ struct Vereinsdaten: Sendable {
         return VeranstaltungDetail(event: event, wartePlatz: (await platz) ?? nil)
     }
 
-    /// Ohne Bemerkung faellt p_bemerkung weg.
-    private func anmeldung(_ id: String, _ begleitpersonen: Int, _ bemerkung: String) -> RpcParameter {
-        var p: RpcParameter = ["p_veranstaltung": .string(id), "p_begleitpersonen": .integer(begleitpersonen)]
-        let b = bemerkung.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !b.isEmpty { p["p_bemerkung"] = .string(b) }
-        return p
-    }
-
-    /// Mit dem Stand, den die Datenbank vergeben hat: `warteliste` ist wahr bei "wartend".
-    func meldeAn(_ id: String, begleitpersonen: Int, bemerkung: String) async -> (ergebnis: Ergebnis, warteliste: Bool) {
+    /// Meldet an, aendert oder meldet ab und gibt den Stand danach zurueck. Glaubt nur der Datenbank: Sie nennt ihn, beim
+    /// Abmelden schickt sie nichts.
+    func sende(_ id: String, _ a: Anmeldung) async -> Result<String, Meldung> {
+        var p: RpcParameter = ["p_veranstaltung": .string(id)]
+        if a.art == .ab { return await rpc.versuche("veranstaltung_abmelden", p, nur204: true).map { .failure($0) } ?? .success("abgemeldet") }
+        p["p_begleitpersonen"] = .integer(a.begleitpersonen)
+        p.wennDa("p_bemerkung", Platzplan.nichtLeer(a.bemerkung))
         do {
-            let stand: String = try await rpc.wert("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
-            let warteliste = stand == "wartend"
-            let satz = warteliste ? "Du stehst auf der Warteliste." : "Du bist angemeldet."
-            return (.erfolg(satz), warteliste)
+            let stand: String = try await rpc.wert(a.art == .neu ? "veranstaltung_anmelden" : "anmeldung_aendern", p)
+            return ["angemeldet", "wartend"].contains(stand) ? .success(stand) : .failure(Rpc.fremdeAntwort)
         } catch {
-            return (.fehler(Meldung.aus(error).text), false)
-        }
-    }
-
-    func aendereAnmeldung(_ id: String, begleitpersonen: Int, bemerkung: String) async -> Ergebnis {
-        await schreiben {
-            let stand: String = try await rpc.wert("anmeldung_aendern", anmeldung(id, begleitpersonen, bemerkung))
-            return stand == "wartend" ? "Geändert – du stehst weiter auf der Warteliste." : "Deine Anmeldung ist geändert."
-        }
-    }
-
-    func meldeAb(_ id: String) async -> Ergebnis {
-        await schreiben {
-            try await rpc.ausfuehren("veranstaltung_abmelden", ["p_veranstaltung": .string(id)])
-            return "Du bist abgemeldet."
+            return .failure(Meldung.aus(error))
         }
     }
 }

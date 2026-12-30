@@ -260,4 +260,42 @@ enum VereinLogik {
     static func angemeldetText(wartet: Bool) -> String {
         wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet"
     }
+
+    /// Der eigene Stand in einem Satz. Nie angemeldet: nil.
+    static func standSatz(_ e: MitgliedEvent) -> String? {
+        if e.stand == "abgesagt" { return "Diese Veranstaltung ist abgesagt." }
+        if e.meinStand == "abgemeldet" { return "Du bist abgemeldet." }
+        return dabei(e) ? angemeldetText(wartet: e.meinStand == "wartend") + "." : nil
+    }
+
+    /// Der Stand, den der Knopf ankuendigt.
+    static func erwartet(_ a: Anmeldung, _ e: MitgliedEvent) -> String {
+        switch a.art {
+        case .neu: Veranstaltungen.eventNurWarteliste(e, begleitpersonen: a.begleitpersonen) ? "wartend" : "angemeldet"
+        case .aendern: e.meinStand ?? "angemeldet"
+        case .ab: "abgemeldet"
+        }
+    }
+
+    /// Was daraus wurde.
+    static func ergebnisSatz(_ a: Anmeldung, stand: String, erwartet: String) -> String {
+        let wartet = stand == "wartend"
+        switch a.art {
+        case .ab: return "Du bist abgemeldet."
+        case .aendern where wartet: return "Geändert – du stehst weiter auf der Warteliste."
+        case .aendern: return stand == erwartet ? "Deine Anmeldung ist geändert." : "Geändert – du bist jetzt angemeldet."
+        case .neu where stand == erwartet: return angemeldetText(wartet: wartet) + "."
+        case .neu where wartet: return "Für \(a.begleitpersonen > 0 ? "euch alle" : "dich") war kein Platz mehr frei. Du stehst auf der Warteliste."
+        case .neu: return "Es war doch noch Platz: Du bist angemeldet."
+        }
+    }
+
+    /// Keine Antwort, und auch in der Datenbank steht noch nichts davon.
+    static func ohneAntwort(_ art: Anmeldung.Art) -> String {
+        switch art {
+        case .neu: "Keine Antwort erhalten. Du bist vielleicht schon angemeldet. Ein zweiter Versuch meldet dich nicht doppelt an."
+        case .aendern: "Keine Antwort erhalten. Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht."
+        case .ab: Fehlschlag.ohneAntwort("Du bist vielleicht schon abgemeldet.", imBlatt: false)
+        }
+    }
 }

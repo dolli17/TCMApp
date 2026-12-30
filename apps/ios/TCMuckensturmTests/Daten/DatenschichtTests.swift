@@ -397,30 +397,33 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(text, DbFehler.verbindungsfehlerText)
 
         // Ob angemeldet oder Warteliste, sagt die Datenbank, nicht die Zahlen von vorhin.
-        a.setze("veranstaltung_anmelden", json: #""angemeldet""#)
-        var an = await d.meldeAn(id, begleitpersonen: 1, bemerkung: "Salat")
-        XCTAssertEqual(an.ergebnis, .erfolg("Du bist angemeldet."))
-        XCTAssertFalse(an.warteliste)
-        XCTAssertEqual(a.letzte("veranstaltung_anmelden")?["p_begleitpersonen"] as? Int, 1)
-        XCTAssertEqual(a.letzte("veranstaltung_anmelden")?["p_bemerkung"] as? String, "Salat")
-        a.setze("veranstaltung_anmelden", json: #""wartend""#)
-        an = await d.meldeAn(id, begleitpersonen: 0, bemerkung: "")
-        XCTAssertEqual(an.ergebnis, .erfolg("Du stehst auf der Warteliste."))
-        XCTAssertTrue(an.warteliste)
-        XCTAssertNil(a.letzte("veranstaltung_anmelden")?["p_bemerkung"], "Ohne Bemerkung fehlt der Parameter")
-        a.setze("veranstaltung_anmelden", .fehler("P0002", "Diese Veranstaltung gibt es nicht.", status: 500))
-        an = await d.meldeAn("dead", begleitpersonen: 0, bemerkung: "")
-        XCTAssertEqual(an.ergebnis, .fehler("Diese Veranstaltung gibt es nicht."))
-        XCTAssertFalse(an.warteliste)
-        a.setze("anmeldung_aendern", json: #""wartend""#)
-        var r = await d.aendereAnmeldung(id, begleitpersonen: 2, bemerkung: "")
-        XCTAssertEqual(r, .erfolg("Geändert – du stehst weiter auf der Warteliste."))
-        a.setze("anmeldung_aendern", json: #""angemeldet""#)
-        r = await d.aendereAnmeldung(id, begleitpersonen: 2, bemerkung: "")
-        XCTAssertEqual(r, .erfolg("Deine Anmeldung ist geändert."))
-        r = await d.meldeAb(id)
-        XCTAssertEqual(r, .erfolg("Du bist abgemeldet."))
+        for (art, rpc) in [(Anmeldung.Art.neu, "veranstaltung_anmelden"), (.aendern, "anmeldung_aendern")] {
+            for stand in ["angemeldet", "wartend"] {
+                a.setze(rpc, json: "\"\(stand)\"")
+                let r = await d.sende(id, Anmeldung(art, begleitpersonen: 1, bemerkung: " Salat\n"))
+                XCTAssertEqual(r, .success(stand))
+                XCTAssertEqual(a.letzte(rpc)?["p_begleitpersonen"] as? Int, 1)
+                XCTAssertEqual(a.letzte(rpc)?["p_bemerkung"] as? String, "Salat")
+            }
+            _ = await d.sende(id, Anmeldung(art, bemerkung: " "))
+            XCTAssertNil(a.letzte(rpc)?["p_bemerkung"], "Ohne Bemerkung fehlt der Parameter")
+            a.setze(rpc, .fehler("P0002", "Diese Veranstaltung gibt es nicht.", status: 500))
+            let nein = await d.sende("dead", Anmeldung(art))
+            XCTAssertEqual(nein, .failure(Meldung(text: "Diese Veranstaltung gibt es nicht.")))
+            for antwort in [PlaetzeTestfall.html, .json("\"abgemeldet\""), .json("null"), .leer] {
+                a.setze(rpc, antwort)
+                let r = await d.sende(id, Anmeldung(art))
+                XCTAssertEqual(r, .failure(Rpc.fremdeAntwort), "\(antwort)")
+            }
+        }
+        let ab = await d.sende(id, Anmeldung(.ab))
+        XCTAssertEqual(ab, .success("abgemeldet"))
         XCTAssertEqual(a.letzte("veranstaltung_abmelden") as? [String: String], ["p_veranstaltung": id])
+        for antwort in [PlaetzeTestfall.html, .json(""), .json("null")] {
+            a.setze("veranstaltung_abmelden", antwort)
+            let r = await d.sende(id, Anmeldung(.ab))
+            XCTAssertEqual(r, .failure(Rpc.fremdeAntwort), "\(antwort)")
+        }
     }
 
     // MARK: - Platzdaten
