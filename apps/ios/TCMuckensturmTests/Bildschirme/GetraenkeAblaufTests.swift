@@ -242,11 +242,11 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         async let spaet: Void = z.laden(s)
         await erreicht("Dezember unterwegs") { self.a.aufrufe("meine_entnahmen").count == 2 }
         jetzt += 120
-        a.setze("meine_entnahmen", json: "[]")
-        z.takt(s)
-        XCTAssertNil(z.entnahmen, "alte Summe unter dem neuen Monat")
         dezember.leave()
         await spaet
+        XCTAssertNil(z.entnahmen, "alte Summe unter dem neuen Monat")
+        a.setze("meine_entnahmen", json: "[]")
+        z.takt(s)
         let da = await warte(hoechstens: 20) { self.summe(z) == 0 }
         XCTAssertTrue(da, "\(String(describing: z.entnahmen))")
         // Danach fragt der Takt nicht weiter.
@@ -271,6 +271,18 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(summe(z), 150)
         XCTAssertFalse(z.karte.isEmpty)
         XCTAssertNotNil(z.angebot)
+
+        // Vor dem Zuruecknehmen geholt, danach angekommen.
+        let davor = warteschlange("meine_entnahmen", theke.liste)
+        let bisher = a.aufrufe("meine_entnahmen").count
+        async let alt: Void = z.laden(s)
+        await erreicht("unterwegs") { self.a.aufrufe("meine_entnahmen").count == bisher + 1 }
+        a.setze("meine_entnahmen", Theke.gekappt)
+        z.nimmZurueck(theke.gebucht[0], s)
+        await fertig(z)
+        davor.leave()
+        await alt
+        XCTAssertEqual(summe(z), 0)
     }
 
     // MARK: - Zuruecknehmen
@@ -429,18 +441,45 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
 
     // MARK: - Konto
 
-    /// Was nach dem Abmelden ankommt, aendert nichts mehr, und das zweite Getraenk ginge sonst auf das naechste Konto.
+    /// Was nach dem Abmelden ankommt, aendert nichts mehr, und der naechste Aufruf traefe sonst das naechste Konto.
     func testNachDemAbmeldenNichtsMehr() async {
-        let z = await modell([Theke.still: 1, Theke.schorle: 1])
-        let antwort = warteschlange("entnahme_buchen", Theke.gekappt)
-        z.trageEin(z.auswahl, s)
-        await erreicht("unterwegs") { self.a.aufrufe("entnahme_buchen").count == 1 }
-        s.beendeVorgaenge()
-        antwort.leave()
-        await buehne.atme(0.3)
-        XCTAssertEqual(z.korb, [Theke.still: 1, Theke.schorle: 1])
-        XCTAssertNil(z.eintragen.fehler)
-        XCTAssertEqual(haptik, [])
-        XCTAssertEqual(gesendet("entnahme_buchen"), [Theke.still])
+        for (name, rpc, tue) in [
+            ("Eintragen", "entnahme_buchen", { $0.trageEin($0.auswahl, $1) }),
+            ("Rückgängig", "entnahme_stornieren", { $0.macheRueckgaengig($1) }),
+            ("Zurücknehmen", "entnahme_stornieren", { $0.nimmZurueck($0.entnahmen![0].id, $1) }),
+        ] as [(String, String, (GetraenkeZustand, Sitzung) -> Void)] {
+            theke = Theke(a)
+            let z = await modell([Theke.still: 1, Theke.schorle: 1])
+            if rpc == "entnahme_stornieren" { await trageEin(z) }
+            let antwort = warteschlange(rpc, Theke.gekappt)
+            let (korb, gespuert, bisher) = (z.korb, haptik, a.aufrufe(rpc).count)
+            tue(z, s)
+            await erreicht(name) { self.a.aufrufe(rpc).count == bisher + 1 }
+            let anfragen = a.anfragen.count
+            s.beendeVorgaenge()
+            antwort.leave()
+            await buehne.atme(0.3)
+            XCTAssertEqual(a.anfragen.count, anfragen, name)
+            XCTAssertEqual(z.korb, korb, name)
+            XCTAssertNil(z.eintragen.fehler ?? z.zurueck.fehler ?? z.zeile.fehler, name)
+            XCTAssertNil(z.meldung, name)
+            XCTAssertEqual(haptik, gespuert, name)
+        }
+
+        // Geladen wird auch ausserhalb von `imKonto`, beim Ziehen.
+        s.starten()
+        await erreicht("angemeldet") { self.s.ziel == .tabs }
+        theke = Theke(a)
+        theke.buche(Theke.still)
+        let z = await modell()
+        let liste = warteschlange("meine_entnahmen", .json("[]"))
+        let bisher = a.aufrufe("meine_entnahmen").count
+        async let spaet: Void = z.laden(s)
+        await erreicht("Liste") { self.a.aufrufe("meine_entnahmen").count == bisher + 1 }
+        await s.abmelden(uebergang: false)
+        await erreicht("abgemeldet") { self.s.ziel == .anmelden }
+        liste.leave()
+        await spaet
+        XCTAssertEqual(summe(z), 150)
     }
 }
