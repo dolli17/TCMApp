@@ -451,6 +451,13 @@ Die Dateien laden in dieser Reihenfolge (`app/layout.tsx`): `globals.css`,
 Klasse ihrer Seite (`.neu`, `.verwaltung-rahmen.neu`, `.kasten-felder` …), nie
 global auf Elemente.
 
+**`:has()` am Rahmen steht immer am Ende des Selektors.** Nicht
+`body:has(.leiste) .toast-ort`, sondern `body .toast-ort:has(~ * .leiste)`. Die
+erste Form berechnet bei jeder Änderung im Inhalt das Aussehen der ganzen Seite
+neu, in der Kasse 14.000 Elemente je Häkchen, die zweite nur das eine Element.
+Das gilt für `body`, `main`, `.huelle`, `.inhalt` und die Wurzel einer Seite
+(`.neu`); `apps/web/src/lib/css-has.test.ts` prüft es.
+
 ## 7. Fertig heißt (zusätzlich zu `AGENTS.md`)
 
 1. Die Seite trägt `neu` und nutzt die Bausteine aus Abschnitt 3; es gibt keinen
