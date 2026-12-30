@@ -156,7 +156,11 @@ class PlaetzeTestfall: BildschirmTestfall {
             offen += c.children
         }
         XCTAssertNotNil(leiste?.popViewController(animated: animiert), line: line)
-        dabei?()
+        if let dabei {
+            // Erst mit der Seite davor im Fenster weiss auch die Unterseite, dass sie geht.
+            await erreicht("Seite davor", line: line) { leiste?.topViewController?.viewIfLoaded?.window != nil }
+            dabei()
+        }
         await buehne.atme(0.8)
     }
 
