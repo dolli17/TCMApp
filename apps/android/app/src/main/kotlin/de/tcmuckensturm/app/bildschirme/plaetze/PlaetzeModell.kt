@@ -49,6 +49,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -336,8 +337,14 @@ class PlaetzeModell(
             // Wessen Buchung es ist, sagt die Meldung nicht, und ein gehaltener Plan weiss nicht, ob man inzwischen
             // mitspielt. Eine Frage, die erst danach hinausgeht, kennt die Aenderung.
             if (!it.sperrung && (meinKontingent.laeuft || meinKontingent.stand?.erlaubt != 0)) meinKontingent.veraltet()
-            // Als Vergleich taugt der Plan ab sofort nicht mehr, auch wenn das Laden noch wartet.
-            plaene.forEach { (t, plan) -> if (!plan.laeuft && it.aendert(t, plan.stand)) plan.veraltet() }
+            // Als Vergleich taugt der Plan ab sofort nicht mehr, auch wenn das Laden noch wartet. Ist er gerade unterwegs,
+            // entscheidet sich das, sobald er da ist.
+            plaene.forEach { (t, plan) ->
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    plan.abwarten()
+                    if (it.aendert(t, plan.stand)) plan.veraltet()
+                }
+            }
             meldungen += it
             if (abgleich?.isActive != true) abgleich = launch { abgleichen(meldungen) }
         }

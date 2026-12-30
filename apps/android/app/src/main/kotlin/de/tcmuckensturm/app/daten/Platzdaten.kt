@@ -32,7 +32,9 @@ import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -319,7 +321,8 @@ class Platzdaten(private val client: SupabaseClient, private val start: Startdat
     override fun aenderungen(): Flow<Planmeldung> = channelFlow {
         val kanal = client.channel("plan-${UUID.randomUUID()}")
         val aenderungen = kanal.postgresChangeFlow<PostgresAction>(schema = "public") { table = "belegungen" }
-        launch { aenderungen.collect { send(Planmeldung.aus(it)) } }
+        // Ohne eigenen Puffer verwirft supabase-kt still, was ueber 64 wartende Meldungen hinausgeht.
+        launch { aenderungen.buffer(Channel.UNLIMITED).collect { send(Planmeldung.aus(it)) } }
         // Erst mit dieser Meldung des Servers kommen Aenderungen an, SUBSCRIBED steht schon etwas frueher da.
         launch {
             kanal.systemFlow().filter { it.extension == "postgres_changes" && it.status == "ok" }.drop(1)

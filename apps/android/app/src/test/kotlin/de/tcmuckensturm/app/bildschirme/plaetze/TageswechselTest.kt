@@ -575,6 +575,16 @@ class TageswechselTest {
         s.netz.innen.andereTage[tage[1]] = listOf(alt.copy(platzId = "p4"))
         s.melde(Art.GEAENDERT, "s", tage[1], sperrung = true, warten = 0)
         assertEquals(BELEGUNG_NEU, (aendere() as Knopfstand.Gescheitert).fehler.text)
+        warte(3_000)
+
+        // Verlegt, waehrend der Plan laedt: Was gerade ankommt, hat der Server schon davor gelesen.
+        s.m.schliesseFenster()
+        s.m.oeffne(s.m.belegung.single())
+        s.melde(Art.NEU, "y", tage[1], sperrung = true, warten = 50)
+        s.netz.innen.andereTage[tage[1]] = listOf(alt.copy(platzId = "p2"))
+        s.melde(Art.GEAENDERT, "s", tage[1], sperrung = true, warten = 100)
+        assertEquals("der alte Stand kam an", "p4", s.m.belegung.single().platzId)
+        assertEquals(BELEGUNG_NEU, (aendere() as Knopfstand.Gescheitert).fehler.text)
     }
 
     /** Beitritte meldet niemand. Auch der gezeigte Plan ist nach einer Weile kein Vergleich mehr. */

@@ -132,6 +132,14 @@ class PlatzkanalTest {
         assertEquals(listOf(Planmeldung(Art.WEG, "b1")), k.nach(1))
     }
 
+    /** Eine lange Serie auf einmal: supabase-kt haelt von sich aus nur 64 Meldungen und verwirft den Rest still. */
+    @Test
+    fun nichtsGehtUnter() = kanalTest { k ->
+        k.nach(5)
+        repeat(200) { k.leitungen.single().geloescht("b$it") }
+        assertEquals(200, k.nach(1).size)
+    }
+
     @Test
     fun jedeUnterbrechungMeldetEinmal() = kanalTest { k ->
         k.nach(5)
