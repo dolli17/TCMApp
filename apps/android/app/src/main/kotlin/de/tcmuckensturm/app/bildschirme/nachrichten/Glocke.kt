@@ -52,6 +52,7 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Schrift
+import kotlinx.coroutines.flow.first
 
 /**
  * Oeffnet die Neuigkeiten als Seite im Stapel des Tabs, in dem die Glocke
@@ -61,12 +62,16 @@ val LocalZuNeuigkeiten = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
 fun Glocke() {
-    val daten = Startdaten(LocalSitzung.current.client)
+    val sitzung = LocalSitzung.current
     val zuNeuigkeiten = LocalZuNeuigkeiten.current
     var ungelesen by remember { mutableIntStateOf(0) }
 
     // Bei jedem Erscheinen neu zaehlen, auch zurueck aus den Neuigkeiten: die Zahl ist dann 0.
-    LaunchedEffect(Unit) { ungelesen = daten.ungelesen() }
+    LaunchedEffect(Unit) {
+        // Beim Start steht sie schon da, bevor die Sitzung gilt.
+        sitzung.gilt.first()
+        ungelesen = Startdaten(sitzung.client).ungelesen()
+    }
 
     GlockeKnopf(ungelesen, zuNeuigkeiten)
 }

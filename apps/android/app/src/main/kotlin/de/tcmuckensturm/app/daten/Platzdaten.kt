@@ -249,6 +249,7 @@ class Platzdaten(private val client: SupabaseClient, private val start: Startdat
      * Zurueckkehren. Endet das Sammeln, wird der Kanal entfernt.
      */
     override fun aenderungen(tag: String): Flow<Unit> = channelFlow {
+        client.sitzungAbwarten()
         val kanal = client.channel("plan-$tag")
         val aenderungen = kanal.postgresChangeFlow<PostgresAction>(schema = "public") { table = "belegungen" }
         launch { aenderungen.collect { send(Unit) } }

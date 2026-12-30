@@ -14,7 +14,9 @@ package de.tcmuckensturm.app
 
 import android.app.Application
 import android.content.Context
+import de.tcmuckensturm.app.daten.KeystoreSchluessel
 import de.tcmuckensturm.app.daten.Sitzungsspeicher
+import de.tcmuckensturm.app.daten.StandAblage
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.push.FirebaseMarken
 import de.tcmuckensturm.app.push.PushEinrichtung
@@ -23,6 +25,7 @@ import de.tcmuckensturm.app.start.Sitzung
 import de.tcmuckensturm.app.start.Umgebung
 import de.tcmuckensturm.app.theme.einstellungen
 import de.tcmuckensturm.app.widgets.WidgetBruecke
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,6 +63,7 @@ class TcmApp : Application() {
                 scope = appScope,
                 push = push,
                 nachAbmelden = { WidgetBruecke.vergessen(this) },
+                ablage = StandAblage(File(noBackupFilesDir, StandAblage.DATEINAME), KeystoreSchluessel.verschluesselung()),
             )
         }
     }

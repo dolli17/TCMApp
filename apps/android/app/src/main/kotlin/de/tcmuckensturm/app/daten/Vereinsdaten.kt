@@ -18,7 +18,6 @@ import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.ZahlOderText
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.auth.auth
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -142,9 +141,6 @@ class Vereinsdaten(
 
     /** Der Platz auf der Warteliste ist Beiwerk: schlaegt er fehl, gibt es keinen. */
     override suspend fun veranstaltung(id: String): VeranstaltungDetail? = coroutineScope {
-        // Beim Zurückkehren ist der Bildschirm vor der Sitzung aktiv. Sonst
-        // laufen beide Anfragen kurzzeitig ohne angemeldetes Mitglied.
-        client.auth.awaitInitialization()
         val platz = async {
             try {
                 rpc.json("mein_wartelistenplatz", buildJsonObject { put("p_veranstaltung", id) })

@@ -44,21 +44,24 @@ import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
+import de.tcmuckensturm.app.start.Sitzung
 import de.tcmuckensturm.app.start.StartLogik
 import de.tcmuckensturm.app.start.StartZiel
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Zeit
-import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 // ---- Laden --------------------------------------------------------------------
 
@@ -67,7 +70,7 @@ interface WidgetQuelle {
     /** false: keine Sitzung (oder sie gilt nicht mehr). */
     suspend fun angemeldet(): Boolean
 
-    /** Wohin die Weiche mit mein_zugang fuehrte; faellt das Lesen aus, wie StartLogik: in die Tabs. */
+    /** Wohin die Weiche mit mein_zugang fuehrte; faellt das Lesen aus, geht es weiter wie mit Zugang (StartLogik). */
     suspend fun zugang(): StartZiel
 
     /** Der eigene Name, um sich unter den Mitspielern nicht selbst zu nennen. */
@@ -87,8 +90,9 @@ interface WidgetQuelle {
 }
 
 /** Die Quelle der App: der eine Client aus TcmApp, dieselben RPCs wie Home und Verein. */
-class SupabaseWidgetQuelle(private val client: SupabaseClient) : WidgetQuelle {
-    private val start = Startdaten(client)
+class SupabaseWidgetQuelle(private val sitzung: Sitzung) : WidgetQuelle {
+    private val client = sitzung.client
+    private val start = Startdaten(client, ::ich)
     private val verein = Vereinsdaten(client)
 
     override suspend fun angemeldet(): Boolean {
@@ -98,7 +102,12 @@ class SupabaseWidgetQuelle(private val client: SupabaseClient) : WidgetQuelle {
         return client.auth.currentSessionOrNull() != null
     }
 
-    override suspend fun zugang(): StartZiel = StartLogik.ziel(angemeldet = true, ich = Zugangsdaten(client).ichOderNull())
+    /** Eine Sperre nimmt auch den letzten Stand der Startseite mit, nicht nur die Widgets. */
+    private suspend fun ich(): Ich = Zugangsdaten(client).ich().also { ich ->
+        withContext(Dispatchers.Main) { sitzung.uebernehmen(ich)?.join() }
+    }
+
+    override suspend fun zugang(): StartZiel = StartLogik.ziel(angemeldet = true, ich = start.ich())
 
     override suspend fun meinName() = start.meinName()
 
@@ -199,7 +208,7 @@ class WidgetArbeit(context: Context, parameter: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         try {
-            val quelle = TcmApp.aus(ctx).sitzung?.client?.let(::SupabaseWidgetQuelle)
+            val quelle = TcmApp.aus(ctx).sitzung?.let(::SupabaseWidgetQuelle)
             val lauf = WidgetLaden.lauf(WidgetAblage.fuer(ctx), quelle)
             WidgetAnzeige.aktualisieren(ctx)
             // Angehaengt statt ersetzt: REPLACE braeche diesen Lauf ab, der gerade noch laeuft.

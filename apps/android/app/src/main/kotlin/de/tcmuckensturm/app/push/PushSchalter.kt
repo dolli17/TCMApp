@@ -30,6 +30,7 @@ import de.tcmuckensturm.app.TcmApp
 import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Pushdaten
+import de.tcmuckensturm.app.daten.sitzungAbwarten
 import de.tcmuckensturm.app.start.LocalSitzung
 import kotlinx.coroutines.launch
 
@@ -86,6 +87,7 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null, zentrale
     LaunchedEffect(zentrale, frage, laeuft) {
         val meine = frage
         if (meine == null || laeuft) return@LaunchedEffect
+        sitzung.client.sitzungAbwarten()
         val stand = zentrale.istAngemeldet(konto, sonst = an)
         if (meine != frage) return@LaunchedEffect
         // Hat es doch geklappt, gilt auch die Meldung ueber die fehlende Antwort nicht mehr.

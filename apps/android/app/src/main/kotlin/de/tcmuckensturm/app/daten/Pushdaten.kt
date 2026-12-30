@@ -33,6 +33,7 @@ class Pushdaten(private val client: SupabaseClient) : Pushkonto {
     override val nutzer: String? get() = client.auth.currentUserOrNull()?.id
 
     override suspend fun anmelden(marke: String, geraet: String?): Ergebnis = try {
+        client.nurMitGueltigerSitzung()
         client.postgrest.rpc(
             "push_geraet_anmelden",
             buildJsonObject {

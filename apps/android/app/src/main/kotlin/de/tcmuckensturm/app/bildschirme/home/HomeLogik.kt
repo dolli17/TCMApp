@@ -12,23 +12,28 @@ import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Benachrichtigung
 import de.tcmuckensturm.app.daten.Buchungsregeln
+import de.tcmuckensturm.app.daten.LetzterStand
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.kern.Belegung
+import de.tcmuckensturm.kern.DbFehler
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.TimelineSegment
+import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Zeit
 import de.tcmuckensturm.kern.Zeitraum
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Ergebnis eines Abschnitts, der fuer sich laedt: ein Wert oder ein Fehlertext.
+ * Ergebnis eines Abschnitts, der fuer sich laedt: ein Wert, ein Fehlertext oder noch keines von beiden.
  * Schlaegt einer fehl, steht dort der Fehler, und der Rest bleibt gefuellt.
  */
 sealed interface Abschnitt<out T> {
@@ -39,8 +44,15 @@ sealed interface Abschnitt<out T> {
         override val fehler: String? get() = null
     }
 
-    data class Fehler(override val fehler: String) : Abschnitt<Nothing> {
+    /** `ohneAntwort`: Das Netz oder der Server fiel aus ([Meldung.ohneAntwort]). Sonst hat die Datenbank abgelehnt. */
+    data class Fehler(override val fehler: String, val ohneAntwort: Boolean = false) : Abschnitt<Nothing> {
         override val wert: Nothing? get() = null
+    }
+
+    /** Der Rest steht schon da, dieser Abschnitt wartet auf die frische Antwort. */
+    data object Laedt : Abschnitt<Nothing> {
+        override val wert: Nothing? get() = null
+        override val fehler: String? get() = null
     }
 
     companion object {
@@ -49,7 +61,7 @@ sealed interface Abschnitt<out T> {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Fehler(Meldung.aus(e).text)
+            Meldung.aus(e).let { Fehler(it.text, it.ohneAntwort) }
         }
     }
 }
@@ -76,7 +88,90 @@ data class HomeInhalt(
      * (TCM-97, wie apps/web/src/app/page.tsx). Ohne Antwort von ich() true.
      */
     val mitglied: Boolean = true,
-)
+    /** Die Antwort von ich(), aus der `name` und `mitglied` stammen; null, wenn sie fehlt. */
+    val ich: Ich? = null,
+    val geladen: Instant = Instant.now(),
+    /** Gesetzt, wenn etwas aus einem frueheren Laden stehen blieb, weil diesmal keine Antwort kam. */
+    val veraltet: Veraltet? = null,
+) {
+    /** Etwas blieb ohne Antwort; was die Datenbank ablehnt, zaehlt nicht. */
+    val ohneAntwort: Boolean
+        get() = veraltet != null || listOf(termine, frei, offen, events).any { it is Abschnitt.Fehler && it.ohneAntwort }
+
+    /** Die Datenbank verweigert etwas davon: Dann soll es auch der naechste Start nicht mehr zeigen. */
+    val abgelehnt: Boolean get() = listOf(termine, offen, events).any { it is Abschnitt.Fehler && !it.ohneAntwort }
+
+    /** Nur ein ganz frischer Stand wird fuer den naechsten Start gemerkt. */
+    val vollstaendig: Boolean
+        get() = veraltet == null && ich != null && listOf(termine, offen, events).all { it is Abschnitt.Wert }
+
+    /**
+     * Ohne Antwort bleibt stehen, was vorher da war. Eine Absage der Datenbank gilt dagegen, und "Jetzt frei" bleibt
+     * nie alt stehen: Der Platz kann laengst vergeben sein.
+     */
+    fun ueber(vorher: HomeInhalt?): HomeInhalt {
+        if (vorher == null) return this
+        val gleiche = if (ich == null) copy(name = vorher.name) else this
+        if (mitglied != vorher.mitglied) return gleiche
+        val seit = vorher.veraltet?.seit ?: vorher.geladen
+        var ausfall: String? = null
+        fun <T> bleibt(neu: Abschnitt<T>, alt: Abschnitt<T>): Abschnitt<T> {
+            if (neu !is Abschnitt.Fehler || !neu.ohneAntwort || alt !is Abschnitt.Wert) return neu
+            ausfall = ausfall ?: neu.fehler
+            return alt
+        }
+        val gesamt = gleiche.copy(
+            termine = bleibt(termine, heutig(vorher.termine.wert?.let { kommend(it, geladen) } ?: vorher.termine, seit, geladen)),
+            // Die Datenbank nennt nur Spiele, die noch beginnen. Bleibt keines uebrig, heisst das nicht "Gerade sucht niemand".
+            offen = bleibt(offen, heutig(vorher.offen.wert?.let { ausstehend(it, geladen) } ?: vorher.offen, seit, geladen)),
+            events = bleibt(events, heutig(vorher.events, seit, geladen)),
+        )
+        return gesamt.copy(veraltet = ausfall?.let { Veraltet(seit, it) })
+    }
+
+    companion object {
+        /** Was zu dieser Zeit noch gilt; blieb von etwas nichts uebrig, weiss nur die frische Antwort, was jetzt da ist. */
+        private fun <T> rest(alle: List<T>, vorbei: (T) -> Boolean): Abschnitt<List<T>> {
+            val rest = alle.filterNot(vorbei)
+            return if (rest.isEmpty() && alle.isNotEmpty()) Abschnitt.Laedt else Abschnitt.Wert(rest)
+        }
+
+        private fun ausstehend(spiele: List<OffenesSpiel>, jetzt: Instant) =
+            rest(spiele) { o -> Zeit.datum(o.beginn).let { it == null || !jetzt.isBefore(it) } }
+
+        /** Nach dem Spiel hat die Getraenkekarte noch eine Weile Vorrang (HomeLogik.nachSpiel). */
+        private fun kommend(termine: List<MeineBuchung>, jetzt: Instant) = rest(termine) { t ->
+            Zeit.datum(t.ende).let { it == null || !jetzt.isBefore(it) && !HomeLogik.nachSpiel(listOf(t), jetzt) }
+        }
+
+        /** "Noch nichts geplant" oder "Gerade sucht niemand" gilt nur, wenn es am selben Tag so gemeldet wurde. */
+        private fun <T> heutig(alt: Abschnitt<List<T>>, seit: Instant, jetzt: Instant): Abschnitt<List<T>> =
+            if (alt.wert?.isEmpty() == true && Zeit.berlinDay(seit) != Zeit.berlinDay(jetzt)) Abschnitt.Laedt else alt
+
+        /** Was beim Start sofort dasteht. Vergangenes faellt weg; was dann offen ist, wartet auf die frische Antwort. */
+        fun aus(stand: LetzterStand, jetzt: Instant): HomeInhalt {
+            fun <T> heutig(rest: Abschnitt<List<T>>) = heutig(rest, stand.geladen, jetzt)
+            return HomeInhalt(
+                name = stand.ich.name,
+                termine = heutig(kommend(stand.termine, jetzt)),
+                frei = Abschnitt.Laedt,
+                offen = heutig(ausstehend(stand.offen, jetzt)),
+                events = heutig(rest(stand.events) { Veranstaltungen.eventVorbei(it, jetzt) }),
+                mitglied = stand.mitglied,
+                geladen = stand.geladen,
+            )
+        }
+
+        /** Die Sitzung gilt gerade nicht, etwa ohne Netz: gar nicht erst fragen, die Datenbank kennte einen nicht. */
+        fun ohneVerbindung(mitglied: Boolean): HomeInhalt {
+            val fehler = Abschnitt.Fehler(DbFehler.VERBINDUNGSFEHLER_TEXT, ohneAntwort = true)
+            return HomeInhalt(null, fehler, fehler, fehler, fehler, mitglied)
+        }
+    }
+}
+
+/** `seit`: von wann das Aelteste ist, `fehler`: woran das Laden scheiterte. */
+data class Veraltet(val seit: Instant, val fehler: String)
 
 data class FreiKarte(
     val id: String,
@@ -182,6 +277,16 @@ object HomeLogik {
     fun offenesSpielWann(o: OffenesSpiel, jetzt: Instant): String {
         val tag = Startseite.dayTag(o.beginn, jetzt)
         return "${tag.take(1)}${tag.drop(1).lowercase()}, ${Zeit.minutesToTime(Zeit.minutesOf(o.beginn))}"
+    }
+
+    /** Hinter dem Fehler, wenn noch der fruehere Stand dasteht: "Du siehst den Stand von heute, 14:05 Uhr." */
+    fun standText(seit: Instant, jetzt: Instant): String {
+        val uhr = "${Zeit.minutesToTime(Zeit.localMinutes(seit))} Uhr"
+        return when (Zeit.tageZwischen(seit, jetzt)) {
+            0 -> "Du siehst den Stand von heute, $uhr."
+            1 -> "Du siehst den Stand von gestern, $uhr."
+            else -> "Du siehst den Stand vom ${Zeit.tagMonat(seit)}, $uhr."
+        }
     }
 
     /** Hoechstens drei offene Spiele. */

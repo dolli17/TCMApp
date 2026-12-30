@@ -16,6 +16,10 @@
  * steht dort der Fehler, und der Rest bleibt gefuellt. Der Inhalt liegt in
  * einem ViewModel und ueberlebt so Tabwechsel; zurueck auf Home wird still
  * nachgeladen, ohne Ladekreis.
+ *
+ * Beim Start steht zuerst der letzte Stand da (daten/LetzterStand.kt), nur
+ * "Jetzt frei" wartet auf die frische Antwort. Bleibt sie aus, bleibt der Rest
+ * stehen, und oben steht der Fehler mit dem Zeitpunkt des Stands.
  */
 
 package de.tcmuckensturm.app.bildschirme.home
@@ -116,60 +120,158 @@ import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.start.LocalSitzung
+import de.tcmuckensturm.app.start.Sitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.widgets.WidgetBruecke
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // ---- Zustand ------------------------------------------------------------------
 
 data class HomeZustand(
     val inhalt: HomeInhalt? = null,
+    /** Das erste Laden laeuft noch; der letzte Stand steht vielleicht schon da. */
     val laedt: Boolean = true,
     val aktualisiert: Boolean = false,
 )
 
 class HomeModell(
-    private val daten: Startdaten,
+    private val sitzung: Sitzung,
     /** Fuer die Widgets (WidgetBruecke), wie WidgetBruecke.ablegen in iOS. */
     private val ablegen: suspend (HomeInhalt) -> Unit = {},
 ) : ViewModel() {
-    private val _zustand = MutableStateFlow(HomeZustand())
+    private val _zustand = MutableStateFlow(
+        HomeZustand(Instant.now().let { jetzt -> sitzung.letzterStand?.takeIf { it.brauchbar(jetzt) }?.let { HomeInhalt.aus(it, jetzt) } }),
+    )
     val zustand: StateFlow<HomeZustand> = _zustand.asStateFlow()
+
+    private var auftrag: Job? = null
 
     init {
         laden(nachladen = false)
     }
 
-    /** `nachladen`: von Hand (Herunterziehen, "Erneut versuchen") - mit Kreis. Sonst still. */
+    /** `nachladen`: von Hand (Herunterziehen, "Erneut versuchen") - mit Kreis. Sonst still. Das juengste Laden gilt. */
     fun laden(nachladen: Boolean) {
         if (nachladen) _zustand.value = _zustand.value.copy(aktualisiert = true)
-        viewModelScope.launch {
-            val neu = lade(daten)
-            launch { ablegen(neu) }
-            _zustand.value = HomeZustand(inhalt = neu, laedt = false, aktualisiert = false)
+        auftrag?.cancel()
+        auftrag = viewModelScope.launch {
+            val vorher = _zustand.value
+            // Von Hand: Der Kreis bleibt, bis supabase-kt die Sitzung erneuert hat (es versucht es alle zehn Sekunden).
+            val beleg = if (nachladen) {
+                withTimeoutOrNull(Sitzung.FRIST) {
+                    sitzung.gilt.first()
+                    sitzung.beleg()
+                }
+            } else {
+                sitzung.beleg()
+            }
+            val bisher = sitzung.beantwortet.value
+            var neu = if (beleg == null) {
+                HomeInhalt.ohneVerbindung(vorher.inhalt?.mitglied ?: true)
+            } else {
+                lade(sitzung.startdaten, mitglied = vorher.inhalt?.mitglied) { if (vorher.laedt) sitzung.ichVomStart() else sitzung.ladeIch() }
+            }
+            // Fiel ich() hier aus und kam inzwischen anderswo nach, gilt diese Antwort.
+            val ich = sitzung.ich.value
+            if (neu.ich == null && ich != null && sitzung.beantwortet.value != bisher) {
+                neu = if (ich.mitglied == neu.mitglied) neu.copy(name = ich.name, ich = ich) else lade(sitzung.startdaten, mitglied = ich.mitglied) { ich }
+            }
+            _zustand.value = HomeZustand(inhalt = neu.ueber(vorher.inhalt), laedt = false, aktualisiert = false)
+            if (beleg != null) viewModelScope.launch { merken(beleg, neu) }
         }
     }
 
+    private suspend fun merken(beleg: Sitzung.Beleg, neu: HomeInhalt) {
+        // Beim Ausblenden nach dem Abmelden laeuft das noch, Stand und Widgets sind da schon geleert.
+        if (!sitzung.giltNoch(beleg)) return
+        val ich = neu.ich
+        if (neu.abgelehnt) {
+            sitzung.standVergessen()
+        } else if (neu.vollstaendig && ich != null) {
+            sitzung.standMerken(beleg, ich, neu.termine.wert.orEmpty(), neu.offen.wert.orEmpty(), neu.events.wert.orEmpty(), neu.geladen)
+        }
+        ablegen(neu)
+    }
+
+    /**
+     * Die Sitzung gilt wieder oder ich() kam nach: Was ohne Antwort blieb, kommt still nach. `nurIch`: Nur wenn ich() hier
+     * noch fehlt - die Antwort kann die eigene sein, und fiele etwas anderes dauernd aus, finge es sonst endlos von vorn an.
+     */
+    fun nachholen(nurIch: Boolean) {
+        val inhalt = _zustand.value.inhalt ?: return
+        if (auftrag?.isActive == true) return
+        if (inhalt.ich == null || (!nurIch && inhalt.ohneAntwort)) laden(nachladen = false)
+    }
+
+    /** Was nur Mitglieder fragen duerfen. */
+    private class Teile(
+        val termine: Abschnitt<List<MeineBuchung>>,
+        val frei: Abschnitt<FreiDaten>,
+        val offen: Abschnitt<List<OffenesSpiel>>,
+        val events: Abschnitt<List<MitgliedEvent>>,
+    )
+
     companion object {
-        suspend fun lade(d: Startdaten, jetzt: Instant = Instant.now()): HomeInhalt = coroutineScope {
+        /**
+         * @param mitglied ob die Person zuletzt Mitglied war: Dann wartet das Uebrige nicht auf ich(). Sagt die Antwort
+         *   etwas anderes, gilt sie. null, wenn es noch niemand weiss.
+         */
+        suspend fun lade(
+            d: Startdaten,
+            jetzt: Instant = Instant.now(),
+            mitglied: Boolean? = null,
+            ichFragen: suspend () -> Ich = d::ich,
+        ): HomeInhalt = coroutineScope {
             val heute = Zeit.berlinDay(jetzt)
-            val ich = async { Abschnitt.von { d.ich() } }
+            val frage = async { Abschnitt.von { ichFragen() } }
             // Ohne Mitgliedschaft (ein ausgetretenes Mitglied, das Thekengeraet)
             // lehnen die RPCs fuer Mitglieder ab; Home fragt sie dann nicht
             // (TCM-97, wie nurMitglied in apps/web/src/app/page.tsx). Ohne
             // Antwort von ich() wird gefragt wie bisher.
-            val mitglied = ich.await().wert?.mitglied ?: true
+            val vermutet = mitglied ?: frage.await().wert?.mitglied ?: true
+            val vorab = async { teile(d, heute, vermutet) }
+            val antwort = frage.await()
+            val ich = antwort.wert
+            val ist = ich?.mitglied ?: vermutet
+            val teile = if (!ist && antwort is Abschnitt.Fehler) {
+                // Mehr fragt Home hier nicht: Die leeren Listen saehen sonst aus wie frisch geladen.
+                Teile(antwort, antwort, antwort, antwort)
+            } else if (ist == vermutet) {
+                vorab.await()
+            } else {
+                vorab.cancel()
+                teile(d, heute, ist)
+            }
+            HomeInhalt(
+                name = ich?.name,
+                termine = teile.termine,
+                frei = teile.frei,
+                offen = teile.offen,
+                events = teile.events,
+                mitglied = ist,
+                ich = ich,
+                geladen = jetzt,
+            )
+        }
+
+        private suspend fun teile(d: Startdaten, heute: String, mitglied: Boolean): Teile = coroutineScope {
             fun <T> nurMitglied(leer: T, laden: suspend () -> T) =
                 async<Abschnitt<T>> { if (mitglied) Abschnitt.von { laden() } else Abschnitt.Wert(leer) }
             val meine = nurMitglied(emptyList()) { d.meineBuchungen() }
@@ -191,17 +293,9 @@ class HomeModell(
             val frei: Abschnitt<FreiDaten> = if (pw != null && tw != null && e is Abschnitt.Wert && aw != null) {
                 Abschnitt.Wert(FreiDaten(heute, pw, tw, e.wert, aw.firstOrNull()?.dauerMinuten ?: 60))
             } else {
-                Abschnitt.Fehler(p.fehler ?: t.fehler ?: e.fehler ?: a.fehler ?: "Konnte nicht geladen werden.")
+                listOf(p, t, e, a).firstNotNullOf { it as? Abschnitt.Fehler }
             }
-
-            HomeInhalt(
-                name = ich.await().wert?.name,
-                termine = meine.await(),
-                frei = frei,
-                offen = offen.await(),
-                events = events.await(),
-                mitglied = mitglied,
-            )
+            Teile(meine.await(), frei, offen.await(), events.await())
         }
     }
 }
@@ -218,15 +312,15 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
         return
     }
     val sitzung = LocalSitzung.current
-    val client = sitzung.client
     val zuPlaetze = LocalZuPlaetze.current
     val zuVerein = LocalZuVerein.current
     val context = LocalContext.current.applicationContext
-    val modell = viewModel { HomeModell(sitzung.startdaten) { WidgetBruecke.ablegen(context, it) } }
+    val modell = viewModel { HomeModell(sitzung) { WidgetBruecke.ablegen(context, it) } }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
 
     // Zurueck auf Home (Tab oder Neuigkeiten): still nachladen, ohne Ladekreis.
-    LaunchedEffect(Unit) { if (zustand.inhalt != null) modell.laden(nachladen = false) }
+    LaunchedEffect(Unit) { if (!zustand.laedt) modell.laden(nachladen = false) }
+    LaunchedEffect(modell) { merge(sitzung.gilt.map { false }, sitzung.beantwortet.map { true }).collect(modell::nachholen) }
 
     var jetzt by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(modell) {
@@ -310,13 +404,15 @@ fun HomeAnsicht(
         ) {
             // Eigener Kopf wie im Entwurf: klein das Datum, gross der Gruss, rechts die Glocke.
             SeitenKopf(HomeLogik.titel(d?.name?.vorname), kicker = HomeLogik.kopfDatum(jetzt)) { glocke() }
+            val erneut = Erneut(zustand.aktualisiert, nachladen)
             when {
                 d == null && zustand.laedt -> HomeLaedt()
                 d != null && d.mitglied -> {
-                    val erneut = Erneut(zustand.aktualisiert, nachladen)
                     val fehler = listOfNotNull(d.termine.fehler, d.frei.fehler, d.offen.fehler, d.events.fehler)
-                    val gemeinsam = fehler.size > 1
-                    if (gemeinsam) {
+                    val gemeinsam = fehler.size > 1 || d.veraltet != null
+                    if (d.veraltet != null) {
+                        StandKarte(d.veraltet, fehler, erneut, jetzt)
+                    } else if (gemeinsam) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Vereinsbild(R.drawable.tcm_regen, Modifier.clip(RoundedCornerShape(20.dp)), format = 3.65f)
                             FehlerKarte(fehler.distinct().joinToString(" "), erneut.laeuft, erneut.aktion)
@@ -334,10 +430,9 @@ fun HomeAnsicht(
                 // Ohne Mitgliedschaft (TCM-97, wie das Web): ein ruhiger Hinweis
                 // statt Buchen, Jetzt frei und Offene Spiele.
                 d != null -> {
+                    if (d.veraltet != null) StandKarte(d.veraltet, emptyList(), erneut, jetzt)
                     nurMitglieder(NurMitglieder.HOME)
-                    HomeAbschnitt(d.events, gemeinsam = false) {
-                        DemnaechstImVerein(d.events, Erneut(zustand.aktualisiert, nachladen), ziele, jetzt, it)
-                    }
+                    HomeAbschnitt(d.events, gemeinsam = false) { DemnaechstImVerein(d.events, erneut, ziele, jetzt, it) }
                 }
                 else -> Text("Die Startseite konnte nicht geladen werden.", style = Entwurf.body, color = f.muted)
             }
@@ -346,6 +441,13 @@ fun HomeAnsicht(
 }
 
 // ---- Bausteine ------------------------------------------------------------------
+
+/** Das Laden scheiterte, darunter steht noch der fruehere Stand. */
+@Composable
+private fun StandKarte(veraltet: Veraltet, fehler: List<String>, erneut: Erneut, jetzt: Instant) {
+    val gruende = (fehler + veraltet.fehler).distinct().joinToString(" ")
+    FehlerKarte("$gruende ${HomeLogik.standText(veraltet.seit, jetzt)}", erneut.laeuft, erneut.aktion)
+}
 
 /** Ladezustand wie im Entwurf: graue Bloecke in der Form der Abschnitte. */
 @Composable
@@ -384,6 +486,18 @@ private fun HomeLaedt() {
             Block(56, radius = 12)
         }
     }
+}
+
+/** Der Rest der Startseite steht schon, nur dieser Abschnitt wartet noch. */
+@Composable
+private fun LaedtFlaeche(hoehe: Int, radius: Int, breite: Float = 1f) {
+    Box(
+        Modifier
+            .fillMaxWidth(breite)
+            .height(hoehe.dp)
+            .background(TcmTheme.farben.chip, RoundedCornerShape(radius.dp))
+            .semantics { contentDescription = "Wird geladen" },
+    )
 }
 
 /** Runder Avatar mit Initialen; der eigene mit gelbem Ring ("deins"). */
@@ -427,6 +541,7 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
         val fehler = termine.fehler
         when {
             fehler != null -> FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+            termine is Abschnitt.Laedt -> LaedtFlaeche(150, radius = 24)
             erster != null -> {
                 TerminKarte(erster, d.name, jetzt, zuSpielen)
                 if (weitere > 0) {
@@ -611,6 +726,7 @@ private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZie
         val fehler = frei.fehler
         when {
             fehler != null -> FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+            frei is Abschnitt.Laedt -> LaedtFlaeche(44, breite = 0.8f, radius = 22)
             karten.isEmpty() -> GrauFlaeche { Text("Gerade ist kein Platz frei.", style = Entwurf.subheadline, color = f.ink2) }
             else -> Row(
                 Modifier
@@ -656,6 +772,8 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
         val fehler = offen.fehler
         if (fehler != null) {
             FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
+        } else if (offen is Abschnitt.Laedt) {
+            LaedtFlaeche(56, radius = 12)
         } else if (liste.isEmpty()) {
             GrauFlaeche { Text("Gerade sucht niemand Mitspieler.", style = Entwurf.subheadline, color = f.ink2) }
         }

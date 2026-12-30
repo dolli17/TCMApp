@@ -9,11 +9,16 @@
 package de.tcmuckensturm.app.daten
 
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.result.PostgrestResult
 import io.ktor.http.HttpHeaders
+import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -29,9 +34,26 @@ sealed interface Schreibergebnis<out T> {
     val ok: Boolean get() = this is Ok
 }
 
+/**
+ * Beim Start und bei der Rueckkehr laedt oder erneuert supabase-kt die Sitzung noch, waehrend die Seiten schon stehen.
+ * Wer jetzt fragte, fragte ohne Anmeldung und bekaeme eine Absage. Erneuert supabase-kt vergeblich, kann das Minuten
+ * dauern: Laenger als eine Anfrage wartet deshalb niemand.
+ */
+suspend fun SupabaseClient.sitzungAbwarten() {
+    if (auth.sessionStatus.value is SessionStatus.Initializing) withTimeoutOrNull(10.seconds) { auth.awaitInitialization() }
+}
+
+/** Angemeldet, aber das Token liess sich nicht erneuern: Das ist eine Stoerung, keine fehlende Berechtigung. Nichts geht hinaus. */
+suspend fun SupabaseClient.nurMitGueltigerSitzung() {
+    val angemeldet = auth.sessionStatus.value !is SessionStatus.NotAuthenticated
+    sitzungAbwarten()
+    if (angemeldet && auth.sessionStatus.value !is SessionStatus.Authenticated) throw IOException("Sitzung nicht erneuert")
+}
+
 class Rpc(private val client: SupabaseClient) {
     /** Der Aufruf; Fehler kommen als Meldung heraus. */
     suspend fun aufruf(name: String, parameter: JsonObject = JsonObject(emptyMap())): PostgrestResult = try {
+        client.nurMitGueltigerSitzung()
         client.postgrest.rpc(name, parameter)
     } catch (e: CancellationException) {
         throw e

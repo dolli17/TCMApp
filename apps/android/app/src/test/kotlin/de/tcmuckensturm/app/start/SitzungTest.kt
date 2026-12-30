@@ -191,7 +191,7 @@ class SitzungTest {
         val s = sitzung(gespeichert(abgelaufen = true))
         s.wartetAuf(StartZiel.Tabs)
         scope.launch(start = CoroutineStart.UNDISPATCHED) { s.ichNachholen() }
-        assertEquals("ohne gueltige Sitzung kein Versuch", 1, server.rpcs("ich").size)
+        assertEquals("ohne gueltige Sitzung kein Versuch", 0, server.rpcs("ich").size)
         assertEquals("nicht: neu anmelden", Anmeldefehler.VERBINDUNG, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
 
         server.ohneNetz = false
@@ -200,7 +200,7 @@ class SitzungTest {
         client!!.auth.importSession(client!!.auth.refreshSession("rt-alt"))
         warteBis("Rechte nachgeholt") { s.ich.value?.person?.id == "m1" }
         assertEquals("Bearer at-neu", server.rpcs("ich").last().kopf["Authorization"])
-        assertEquals(2, server.rpcs("ich").size)
+        assertEquals(1, server.rpcs("ich").size)
         assertEquals(StartZiel.Tabs, s.ziel.value)
     }
 

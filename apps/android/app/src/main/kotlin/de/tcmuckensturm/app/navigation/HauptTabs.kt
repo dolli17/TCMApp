@@ -89,16 +89,20 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Schrift
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun HauptTabs() {
     val sitzung = LocalSitzung.current
     val push = TcmApp.aus(LocalContext.current).push
     // Hat FCM inzwischen eine andere Marke vergeben, wird die neue angemeldet.
-    LaunchedEffect(sitzung) { push.auffrischen(Pushdaten(sitzung.client)) }
+    LaunchedEffect(sitzung) {
+        sitzung.gilt.first()
+        push.auffrischen(Pushdaten(sitzung.client))
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(sitzung) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { sitzung.ichNachholen() } }
-    HauptTabsInhalt(verwaltungSichtbar = rememberVerwaltungSichtbar(sitzung.client), push = push)
+    HauptTabsInhalt(verwaltungSichtbar = rememberVerwaltungSichtbar(sitzung), push = push)
 }
 
 /** Ohne Sitzung, damit die Screenshot-Tests die Leiste zeichnen koennen; dort ohne Push. */

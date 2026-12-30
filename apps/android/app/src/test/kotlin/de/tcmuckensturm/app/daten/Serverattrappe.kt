@@ -12,6 +12,8 @@ import de.tcmuckensturm.app.start.Umgebung
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.MemorySessionManager
 import io.github.jan.supabase.auth.SessionManager
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.ktor.client.engine.HttpClientEngineBase
 import io.ktor.client.engine.HttpClientEngineCapability
 import io.ktor.client.engine.HttpClientEngineConfig
@@ -209,12 +211,18 @@ class Serverattrappe : HttpClientEngineBase("serverattrappe") {
  * fragt er mit dem oeffentlichen Schluessel.
  */
 fun Serverattrappe.client(
-    sitzungen: SessionManager = MemorySessionManager(),
+    sitzungen: SessionManager? = null,
     umgebung: Umgebung = Serverattrappe.UMGEBUNG,
 ): SupabaseClient {
     supabaseVorbereiten()
-    return SupabaseVerbindung.client(umgebung, sitzungen, engine = this)
+    val client = SupabaseVerbindung.client(umgebung, sitzungen ?: MemorySessionManager(), engine = this)
+    if (sitzungen == null) client.bisNiemandAngemeldet()
+    return client
 }
+
+/** Jeder Aufruf wartet, bis feststeht, wer angemeldet ist (Rpc). Ein Test in runBlocking haelt den Hauptfaden dafuer an. */
+fun SupabaseClient.bisNiemandAngemeldet() =
+    warteBis("niemand angemeldet") { auth.sessionStatus.value !is SessionStatus.Initializing }
 
 /**
  * Im Betrieb startet androidx.startup die Initializer von supabase-kt (Auth

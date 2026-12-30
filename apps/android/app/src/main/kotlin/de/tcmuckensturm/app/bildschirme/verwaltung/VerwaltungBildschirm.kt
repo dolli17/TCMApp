@@ -90,7 +90,7 @@ import de.tcmuckensturm.app.ui.tokens.Groesse
 @Composable
 fun VerwaltungBildschirm() {
     val sitzung = LocalSitzung.current
-    val m = viewModel { VerwaltungModell(Verwaltungsdaten(sitzung.client)) }
+    val m = viewModel { VerwaltungModell(Verwaltungsdaten(sitzung.client, sitzung.startdaten)) }
 
     LaunchedEffect(Unit) { m.ladeIch() }
     LaunchedEffect(Unit) { m.laden() }

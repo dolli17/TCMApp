@@ -12,18 +12,13 @@ package de.tcmuckensturm.app.bildschirme.verwaltung
 import de.tcmuckensturm.app.bildschirme.nachrichten.neuigkeiten
 import de.tcmuckensturm.app.bildschirme.nachrichten.VerwaltungNeuigkeiten
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
-import de.tcmuckensturm.app.daten.Zugangsdaten
-import io.github.jan.supabase.SupabaseClient
-import kotlin.coroutines.cancellation.CancellationException
+import de.tcmuckensturm.app.start.Sitzung
 import kotlinx.serialization.Serializable
 
 /** Der Graph des Tabs (HauptTab.graph). */
@@ -41,20 +36,9 @@ fun NavGraphBuilder.verwaltungGraph(nav: NavHostController) {
     }
 }
 
-/** Fragt beim Oeffnen der Tabs einmal ich(); ein Fehler zaehlt als "keine Rechte". */
+/** Nach der letzten Antwort von ich(). Fehlt sie oder steht nur der letzte Stand da (ohne Rollen), zaehlt das als "keine Rechte". */
 @Composable
-fun rememberVerwaltungSichtbar(client: SupabaseClient): Boolean {
-    var sichtbar by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(client) {
-        sichtbar = VerwaltungLogik.sichtbar(
-            try {
-                Zugangsdaten(client).ich()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            },
-        )
-    }
-    return sichtbar
+fun rememberVerwaltungSichtbar(sitzung: Sitzung): Boolean {
+    val ich by sitzung.ich.collectAsState()
+    return VerwaltungLogik.sichtbar(ich)
 }

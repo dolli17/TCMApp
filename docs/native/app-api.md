@@ -45,6 +45,16 @@ Am Wortlaut erkennt der Kern nur `isSlotConflict` (Platz belegt). Lesende Aufruf
 
 Die Sitzung liegt in der Keychain (mit App Group, damit Widgets lesen können) bzw. im Android Keystore.
 
+### Letzter Stand
+
+Beim Start steht zuerst der letzte bekannte Stand da, das Neue kommt still nach (Android, iOS zieht nach):
+
+- **Gespeichert** je Konto, verschlüsselt, außerhalb des Backups: Nutzer-ID, Zeitpunkt, eigener Name, `mitglied`, eigene Termine, offene Spiele (ohne Mitspieler) und Veranstaltungen. Keine Rollen, kein Tagesplan. Nur aus einem vollständigen Laden und nur, wenn `ich()` ohne Umweg in die Tabs führt (Zugang, Onboarding fertig, nicht die Theke). Gilt höchstens 7 Tage.
+- **Gezeigt** erst, wenn die gespeicherte Anmeldung zur selben Nutzer-ID gehört. Vergangenes fällt beim Lesen weg. „Noch nichts geplant“ und „Gerade sucht niemand Mitspieler“ gelten nur am selben Berliner Tag.
+- **Erst frisch**: „Jetzt frei“, der Bereich Verwaltung und alles, was Rechte braucht. Die erste Antwort von `ich()` entscheidet über Sperre und Onboarding wie ohne den Stand.
+- **Gelöscht** mit jedem Ende der Sitzung (auch wenn das Erneuern abgelehnt wird), bei Sperre, offenem Onboarding, Theke, fremder Nutzer-ID, unlesbarer Datei und wenn die Datenbank einen gespeicherten Abschnitt verweigert. Was davor geladen wurde, legt ihn nicht wieder an.
+- **Ohne Antwort** bleibt der Stand stehen, oben steht der Fehler mit „Du siehst den Stand von heute, 14:05 Uhr.“ Lehnt die Datenbank ab, verschwindet der betroffene Abschnitt. Ohne gespeicherten Stand zeigt die App das Logo höchstens 5 Sekunden.
+
 ## RPCs
 
 Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehen in `app-api.json`.

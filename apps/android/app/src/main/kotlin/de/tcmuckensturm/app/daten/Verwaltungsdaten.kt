@@ -136,14 +136,13 @@ interface VerwaltungsQuelle {
 
 // ---- Laden und Schreiben --------------------------------------------------------
 
-class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
-    private val start = Startdaten(client)
+class Verwaltungsdaten(private val client: SupabaseClient, private val start: Startdaten = Startdaten(client)) : VerwaltungsQuelle {
     private val platzdaten = Platzdaten(client)
     private val rpcs = Rpc(client)
 
     private suspend fun rpc(name: String, parameter: JsonObject = JsonObject(emptyMap())) = rpcs.aufruf(name, parameter)
 
-    override suspend fun ich(): Ich? = Zugangsdaten(client).ich()
+    override suspend fun ich(): Ich? = start.ich()
 
     /**
      * Plaetze, Arten, Serien, Einstellungen und der Tagesplan von heute.

@@ -41,7 +41,7 @@ class NetzTest {
     private val client by lazy {
         supabaseVorbereiten()
         val umgebung = Umgebung("http://tcm.test:${server.port}", Serverattrappe.SCHLUESSEL, siteUrl = null, urlSchema = "tcmlokal")
-        SupabaseVerbindung.client(umgebung, MemorySessionManager(), engine = engine)
+        SupabaseVerbindung.client(umgebung, MemorySessionManager(), engine = engine).also { it.bisNiemandAngemeldet() }
     }
     private val rpc by lazy { Rpc(client) }
 

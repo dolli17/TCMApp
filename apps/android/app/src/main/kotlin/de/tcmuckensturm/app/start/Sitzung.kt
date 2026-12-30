@@ -9,36 +9,51 @@
  * Dazu der Link aus der E-Mail (Einladung, Passwort vergessen): Solange einer
  * offen ist, liegt "Passwort festlegen" ueber der Weiche (PasswortAblauf).
  *
+ * Beim Start steht zuerst der letzte Stand des Kontos da (daten/LetzterStand.kt). Die frische Antwort von ich()
+ * entscheidet danach genauso wie ohne ihn.
+ *
  * Lebt so lange wie die App (TcmApp), nicht wie ein Bildschirm.
  */
 
 package de.tcmuckensturm.app.start
 
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
+import de.tcmuckensturm.app.daten.LetzterStand
+import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.Pushdaten
+import de.tcmuckensturm.app.daten.StandAblage
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
 import de.tcmuckensturm.app.daten.authFehlerForm
+import de.tcmuckensturm.app.daten.sitzungAbwarten
 import de.tcmuckensturm.app.push.PushZentrale
 import de.tcmuckensturm.kern.Anmeldefehler
 import de.tcmuckensturm.kern.AuthFehlerForm
 import de.tcmuckensturm.kern.Ich
+import de.tcmuckensturm.kern.MitgliedEvent
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.auth.user.UserSession
+import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,12 +61,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Was "Passwort festlegen" gerade zeigt. */
 sealed interface PasswortZustand {
@@ -75,10 +93,12 @@ class Sitzung(
     private val push: PushZentrale? = null,
     /** Nach jedem Abmelden: die Widgets vergessen alles (WidgetBruecke.vergessen). */
     private val nachAbmelden: suspend () -> Unit = {},
+    /** Der letzte Stand fuer den naechsten Start; null: die App merkt sich nichts. */
+    private val ablage: StandAblage? = null,
 ) {
     private val _ich = MutableStateFlow<Ich?>(null)
 
-    /** Die letzte Antwort von ich(); null vor dem ersten Laden und nach dem Abmelden. */
+    /** Die letzte Antwort von ich(), beim Start zuerst die gemerkte ohne Rollen; null vor dem ersten Laden und nach dem Abmelden. */
     val ich: StateFlow<Ich?> = _ich.asStateFlow()
 
     private val _ziel = MutableStateFlow<StartZiel>(StartZiel.Laden)
@@ -88,7 +108,31 @@ class Sitzung(
     internal val konto: Flow<String?> = client.auth.sessionStatus
         .filter { it is SessionStatus.NotAuthenticated || (it is SessionStatus.Authenticated && it.session.user != null) }
         .map { (it as? SessionStatus.Authenticated)?.session?.user?.id }
+        // Steht der letzte Stand schon da, gehoeren die Seiten seinem Konto, bevor supabase-kt jemanden nennt.
+        .onStart { letzterStand?.let { emit(it.nutzer) } }
         .distinctUntilChanged()
+
+    /** Meldet sich, sobald die Sitzung (wieder) gilt. */
+    val gilt: Flow<*> = client.auth.sessionStatus.filterIsInstance<SessionStatus.Authenticated>()
+
+    /** Womit eine neue Startseite beginnt, bis die frische Antwort da ist: nach dem Start der gemerkte Stand, spaeter der juengste. */
+    var letzterStand: LetzterStand? = null
+        private set
+
+    private var standLesen: Job? = null
+
+    /** Die Tabs stehen schon da, ohne dass ich() geantwortet hat: Die erste Antwort entscheidet dann noch ueber den Bildschirm. */
+    private var vorlaeufig = false
+
+    /** Die Antwort, mit der die Weiche entscheidet; null darin, wenn sie ausfiel. */
+    private var antwort = CompletableDeferred<Ich?>()
+    private var antwortUm = TimeSource.Monotonic.markNow()
+
+    /** Welche [antwort] die Startseite schon hatte: Eine zweite Startseite (neue Activity, der Prozess lebt) fragt neu. */
+    private var benutzt: CompletableDeferred<Ich?>? = null
+
+    /** Zaehlt mit, wie oft der letzte Stand geloescht wurde: Was davor geladen wurde, legt ihn nicht wieder an. */
+    @Volatile private var vergessen = 0
 
     private val _anmeldungBereit = MutableStateFlow(false)
 
@@ -150,6 +194,11 @@ class Sitzung(
     /** Startet die Beobachtung. Der erste Stand nach dem Laden meldet die gespeicherte Sitzung. */
     fun starten() {
         if (beobachter != null) return
+        standLesen = scope.launch { letztenStandZeigen() }
+        scope.launch {
+            delay(START_FRIST)
+            nichtLaengerWarten()
+        }
         beobachter = scope.launch {
             client.auth.sessionStatus
                 .mapNotNull(::angemeldet)
@@ -166,6 +215,9 @@ class Sitzung(
                         _ziel.value = neu
                         _anmeldungBereit.value = neu == StartZiel.Anmelden
                         _ich.value = null
+                        vorlaeufig = false
+                        antwort = CompletableDeferred()
+                        standVergessen().join()
                         nachAbmelden()
                     }
                 }
@@ -180,13 +232,122 @@ class Sitzung(
     }
 
     private suspend fun entscheiden(meine: Int) {
+        val frage = ++gefragt
         val ich = Zugangsdaten(client).ichOderNull()
+        // Ohne Netz faellt die Antwort schneller aus, als die Datei gelesen ist.
+        if (ich == null) standLesen?.join()
         if (meine != runde) return
+        // Eine Seite der Tabs war mit ihrer Frage schneller: Ihre Antwort ist die juengere.
+        if (frage > _beantwortet.value) {
+            if (ich != null) {
+                entscheiden(ich)
+                _beantwortet.value = frage
+            } else if (letzterStand == null) {
+                vorlaeufig = false
+                _ich.value = null
+                _ziel.value = StartLogik.ziel(angemeldet = true, ich = null)
+            }
+        }
+        antwortUm = TimeSource.Monotonic.markNow()
+        antwort.complete(if (frage < _beantwortet.value) _ich.value else ich)
+    }
+
+    private fun entscheiden(ich: Ich) {
+        vorlaeufig = false
+        uebernehmen(ich)
         _ich.value = ich
         val neu = StartLogik.ziel(angemeldet = true, ich = ich)
         _ziel.value = neu
         // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
-        if (neu is StartZiel.KeinZugang) abmelden()
+        if (neu is StartZiel.KeinZugang) scope.launch { abmelden() }
+    }
+
+    // ---- Der letzte Stand -----------------------------------------------------
+
+    /** Nur solange noch nichts entschieden ist, und nur, wenn die gespeicherte Anmeldung zu ihm gehoert. */
+    private suspend fun letztenStandZeigen() {
+        if (ablage == null) return
+        val bisher = vergessen
+        val stand = ablage.lesen() ?: return
+        if (stand.nutzer != withContext(Dispatchers.IO) { gespeicherteSitzung() }?.user?.id) {
+            standVergessen()
+            return
+        }
+        if (_ziel.value != StartZiel.Laden || vergessen != bisher) return
+        letzterStand = stand
+        _ich.value = stand.ich
+        vorlaeufig = true
+        _ziel.value = StartZiel.Tabs
+    }
+
+    /** Haengt das Netz, geht es angemeldet auch ohne Antwort in die Tabs, wie wenn ich() ausfaellt. Kommt sie noch, entscheidet sie. */
+    private suspend fun nichtLaengerWarten() {
+        if (_ziel.value != StartZiel.Laden) return
+        val angemeldet = withContext(Dispatchers.IO) { gespeicherteSitzung() } != null
+        if (!angemeldet || _ziel.value != StartZiel.Laden) return
+        vorlaeufig = true
+        _ziel.value = StartZiel.Tabs
+    }
+
+    private suspend fun gespeicherteSitzung(): UserSession? = try {
+        client.auth.currentSessionOrNull() ?: client.auth.sessionManager.loadSessionOrNull()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    fun standVergessen(): Job {
+        vergessen++
+        letzterStand = null
+        return scope.launch { ablage?.loeschen() }
+    }
+
+    /** Wer beim naechsten Start nicht ohne Weiteres in die Tabs kaeme (gesperrt, Onboarding offen), dessen Stand geht weg. */
+    fun uebernehmen(ich: Ich): Job? = if (LetzterStand.merkbar(ich)) null else standVergessen()
+
+    /** Fuer wen eine Seite gerade laedt. */
+    class Beleg internal constructor(internal val nutzer: String?, internal val vergessen: Int)
+
+    /** Vor dem Laden holen. null: Die Sitzung gilt gerade nicht, zu fragen haette keinen Zweck. */
+    suspend fun beleg(): Beleg? {
+        client.sitzungAbwarten()
+        val bisher = vergessen
+        val sitzung = client.auth.currentSessionOrNull() ?: return null
+        return Beleg(sitzung.user?.id, bisher)
+    }
+
+    /** Ist seit `beleg` noch dasselbe Konto angemeldet? Beim Laden und Erneuern nennt supabase-kt niemanden. */
+    fun giltNoch(beleg: Beleg): Boolean = client.auth.sessionStatus.value !is SessionStatus.NotAuthenticated &&
+        client.auth.currentUserOrNull().let { it == null || it.id == beleg.nutzer }
+
+    /** Merkt sich, was fuer `beleg` geladen ist - ausser inzwischen wurde abgemeldet, gesperrt oder das Konto gewechselt. */
+    suspend fun standMerken(
+        beleg: Beleg,
+        ich: Ich,
+        termine: List<MeineBuchung>,
+        offen: List<OffenesSpiel>,
+        events: List<MitgliedEvent>,
+        geladen: Instant,
+    ) {
+        val nutzer = beleg.nutzer ?: return
+        val stand = LetzterStand.aus(nutzer, ich, termine, offen, events, geladen) ?: return
+        val gilt = { beleg.vergessen == vergessen && giltNoch(beleg) }
+        if (ablage == null || !gilt()) return
+        letzterStand = stand
+        ablage.schreiben(stand, gilt)
+    }
+
+    /**
+     * Fuer das erste Laden der Startseite: die Antwort, mit der die Weiche entscheidet, statt ein zweites Mal zu fragen.
+     * Fiel sie schon vorher aus oder ist sie nicht mehr frisch, wird neu gefragt.
+     */
+    suspend fun ichVomStart(): Ich {
+        val meine = antwort
+        val frisch = meine !== benutzt && antwortUm.elapsedNow() < FRIST
+        benutzt = meine
+        if (meine.isCompleted) return meine.await()?.takeIf { frisch } ?: ladeIch()
+        return withTimeoutOrNull(FRIST) { meine.await() } ?: throw Meldung(Anmeldefehler.VERBINDUNG, ohneAntwort = true)
     }
 
     /**
@@ -200,10 +361,15 @@ class Sitzung(
         return scope.async {
             Zugangsdaten(client).ich().also {
                 // Inzwischen abgemeldet, ein anderes Konto oder schon juenger beantwortet: Die Antwort gilt nicht mehr.
-                if (meine == runde && frage > beantwortet) {
-                    beantwortet = frage
-                    // Ohne Zugang heisst nicht "kein Mitglied": Was nicht geht, sagt dann weiter die Datenbank.
-                    _ich.value = it.takeIf { ich -> ich.zugang }
+                if (meine == runde && frage > _beantwortet.value) {
+                    if (vorlaeufig) {
+                        entscheiden(it)
+                    } else {
+                        uebernehmen(it)
+                        // Ohne Zugang heisst nicht "kein Mitglied": Was nicht geht, sagt dann weiter die Datenbank.
+                        _ich.value = it.takeIf { ich -> ich.zugang }
+                    }
+                    _beantwortet.value = frage
                 }
             }
         }.await()
@@ -211,7 +377,10 @@ class Sitzung(
 
     /** Die letzte Frage von [ladeIch] und die juengste, deren Antwort gilt: Mehrere Seiten fragen zugleich. */
     private var gefragt = 0
-    private var beantwortet = 0
+    private val _beantwortet = MutableStateFlow(0)
+
+    /** Aendert sich mit jeder Antwort von ich(), auch wenn sie dasselbe sagt wie der gemerkte Stand. */
+    val beantwortet: StateFlow<Int> = _beantwortet.asStateFlow()
 
     /** Fuer die Seiten der Tabs: Fragt eine ich(), kennen danach alle die Antwort. */
     val startdaten = Startdaten(client, ::ladeIch)
@@ -221,9 +390,11 @@ class Sitzung(
      * noch laedt oder erneuert, fragte die App ohne Anmeldung.
      */
     suspend fun ichNachholen() {
-        client.auth.sessionStatus.filter { it is SessionStatus.Authenticated && _ich.value == null }.collect {
+        client.auth.sessionStatus.filter { it is SessionStatus.Authenticated && (_ich.value == null || vorlaeufig) }.collect {
+            // Beim Start fragt die Weiche gerade selbst.
+            antwort.await()
             try {
-                ladeIch()
+                if (_ich.value == null || vorlaeufig) ladeIch()
             } catch (_: Meldung) {
                 // Bleibt offen bis zum naechsten Anlass.
             }
@@ -286,8 +457,7 @@ class Sitzung(
     }
 
     /** Die Nutzer-ID, auch solange supabase-kt niemanden nennt (Rueckkehr in die App, Erneuern gescheitert). */
-    private suspend fun kontoAufDemGeraet(): String? =
-        (client.auth.currentSessionOrNull() ?: client.auth.sessionManager.loadSessionOrNull())?.user?.id
+    private suspend fun kontoAufDemGeraet(): String? = gespeicherteSitzung()?.user?.id
 
     /** Nur innerhalb eines Schritts der [reihe]. */
     private suspend fun abmeldenJetzt(umfang: SignOutScope) {
@@ -378,9 +548,10 @@ class Sitzung(
         return try {
             val genannt = (_passwort.value as? PasswortZustand.Bereit)?.nutzerId
             nacheinander {
+                client.sitzungAbwarten()
                 val sitzung = client.auth.currentSessionOrNull()
-                if (client.auth.sessionStatus.value is SessionStatus.RefreshFailure) {
-                    // Abgelaufen, und das Erneuern bekam bisher keine Antwort: Angemeldet ist man trotzdem.
+                if (client.auth.sessionStatus.value.let { it is SessionStatus.RefreshFailure || it is SessionStatus.Initializing }) {
+                    // Das Erneuern bekam bisher keine Antwort: Angemeldet ist man trotzdem.
                     meldung(AuthFehlerForm(ohneAntwort = true))
                 } else if (sitzung == null || (genannt != null && sitzung.user?.id != genannt)) {
                     // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
@@ -490,6 +661,9 @@ class Sitzung(
             val neu = Zugangsdaten(client).ichOderNull()
             if (meine != runde) return@launch
             if (neu != null) _ich.value = neu
+            // Die Startseite zeigt schon die Antwort von nach dem Abschluss.
+            antwort = CompletableDeferred(neu)
+            antwortUm = TimeSource.Monotonic.markNow()
             _ziel.value = StartZiel.Tabs
         }
     }
@@ -504,6 +678,9 @@ class Sitzung(
     companion object {
         /** Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx). */
         val FRIST = 15.seconds
+
+        /** Und so lange vor dem Logo, wenn das Netz haengt: Die Tabs laden dann selbst weiter. */
+        val START_FRIST = 5.seconds
 
         /** Abmelden beim Server, wie in iOS: kuerzer, weil ein neuer Link darauf wartet. Danach gilt es auf dem Geraet. */
         val ABMELDE_FRIST = 5.seconds

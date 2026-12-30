@@ -64,6 +64,7 @@ apps/android/
 ```
 
 - **Sitzungsspeicher:** JSON, AES-256-GCM-verschlüsselt mit Android-Keystore-Schlüssel (`tcm-sitzung`) in DataStore (`allowBackup=false`). In Robolectric-Tests läuft ein Software-Schlüssel.
+- **Letzter Stand:** `daten/LetzterStand.kt`, eine Datei `letzter-stand` (`noBackupFilesDir`, derselbe Schlüssel). Damit steht Home beim Start sofort da; Regeln in `docs/native/app-api.md`, „Letzter Stand“.
 - **Widgets:** Lesen einen lokalen `WidgetSchnappschuss` (`noBackupFilesDir`, ohne Bankdaten/fremde Namen) und aktualisieren sich per WorkManager (`tcm-widgets`) über den gemeinsamen `supabase-kt`-Client.
 
 ## Offene Punkte
