@@ -83,7 +83,9 @@ export function EinzugVorbereiten({
   useEffect(() => {
     if (!schluessel) return;
     let aktiv = true;
-    void einzugVorschau(abbuchung, auswahl).then(
+    // Aus dem Schlüssel: Lädt die Seite dieselben Arten neu, bleibt die Vorschau stehen.
+    const [tag, was] = JSON.parse(schluessel) as [string, Forderungsart[]];
+    void einzugVorschau(tag, was).then(
       (ergebnis) => {
         if (aktiv) setAntwort({ schluessel, ergebnis });
       },
@@ -92,7 +94,7 @@ export function EinzugVorbereiten({
       },
     );
     return () => { aktiv = false; };
-  }, [schluessel, abbuchung, auswahl]);
+  }, [schluessel]);
 
   function zuruecksetzen() {
     setAntwort(null);

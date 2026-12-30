@@ -86,11 +86,11 @@ export async function einzugVorbereiten(daten: {
   gezeigt: { anzahl: number; summe_cent: number };
 }): Promise<AktionsErgebnis & { id?: string }> {
   const gezeigt = umfang(daten.gezeigt), vorschau = await einzugVorschau(daten.einzugstag, daten.arten);
-  if (!vorschau.ok) return { ok: false, meldung: `Dieser Versuch hat nichts angekündigt: ${vorschau.meldung}` };
+  if (!vorschau.ok) return { ok: false, meldung: `Dieser Versuch hat nichts angekündigt. ${vorschau.meldung}` };
   const dabei = vorschau.zeilen.filter((z) => !z.grund);
   const jetzt = umfang({ anzahl: dabei.length, summe_cent: dabei.reduce((s, z) => s + z.summe_cent, 0) });
   if (jetzt !== gezeigt) {
-    return { ok: false, meldung: `Dieser Versuch hat nichts angekündigt: Inzwischen sind es ${jetzt} statt ${gezeigt}. Sieh dir die Vorschau noch einmal an.` };
+    return { ok: false, meldung: `Dieser Versuch hat nichts angekündigt. Inzwischen sind es ${jetzt} statt ${gezeigt}. Sieh dir die Vorschau noch einmal an.` };
   }
 
   const supabase = await createServerSupabase();

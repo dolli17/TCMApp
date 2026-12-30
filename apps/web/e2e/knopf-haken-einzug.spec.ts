@@ -68,11 +68,11 @@ async function forderung(cent: number, person: string = PERSON_ID.vorstand, zwec
   });
   if (error) throw error;
 }
-/** Wie aus einem zweiten Fenster: ein Einzug über alles unter „Sonstiges“. */
+/** Wie aus einem zweiten Fenster: ein Einzug über alles, was `forderung` anlegt. */
 async function einziehen() {
   const db = await alsKonto(NUTZER.admin);
   const { data: tag } = await db.rpc("naechster_einzugstag").throwOnError();
-  const { data: id } = await db.rpc("einzug_vorbereiten", { p_einzugstag: tag!, p_arten: ["sonstiges"], p_bezeichnung: ZWECK }).throwOnError();
+  const { data: id } = await db.rpc("einzug_vorbereiten", { p_einzugstag: tag!, p_arten: ["sonstiges", "gastgebuehr"], p_bezeichnung: ZWECK }).throwOnError();
   return { id: id!, tag: tag! };
 }
 const einzuege = () => sqlWert(`select count(*) from public.einzuege where bezeichnung like '${ZWECK}%'`, "Einzüge zählen");
@@ -226,7 +226,7 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
     await forderung(700);
     await ja.click();
     await expect(toast(page)).toHaveText(
-      `Einzug am ${deutsch(tag)}: Dieser Versuch hat nichts angekündigt: Inzwischen sind es ${umfang(1, 1950)} statt ${umfang(1, 1250)}. Sieh dir die Vorschau noch einmal an.`);
+      `Einzug am ${deutsch(tag)}: Dieser Versuch hat nichts angekündigt. Inzwischen sind es ${umfang(1, 1950)} statt ${umfang(1, 1250)}. Sieh dir die Vorschau noch einmal an.`);
     expect([einzuege(), nachrichten("lastschrift_angekuendigt")]).toEqual(["0", "0"]);
     await expect(page.locator(".kachel.gruen small")).toHaveText(euro(1950));
     // Der Fehler bleibt stehen, darf aber nicht über der neuen Zahl und dem Knopf liegen.
@@ -278,7 +278,7 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
         await gastgebuehr();
         abriss.verliere(wo);
         await ja.click();
-        await expect(toast(page)).toContainText("Dieser Versuch hat nichts angekündigt: Inzwischen sind es");
+        await expect(toast(page)).toContainText("Dieser Versuch hat nichts angekündigt. Inzwischen sind es");
         if (wo) await expect(page.getByText("Die Forderungen ließen sich nicht laden.")).toBeVisible();
         else await expect(gast(page)).toBeChecked();
         expect(einzuege()).toBe("0");
@@ -303,7 +303,7 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
     abriss.verliere("kurz rpc/einzug_vorschau");
     await ja.click();
     await expect(toast(page)).toHaveText(
-      `Einzug am ${deutsch(tag)}: Dieser Versuch hat nichts angekündigt: Die Vorschau zeigt nicht alle Personen. Wähle weniger Arten auf einmal.`);
+      `Einzug am ${deutsch(tag)}: Dieser Versuch hat nichts angekündigt. Die Vorschau zeigt nicht alle Personen. Wähle weniger Arten auf einmal.`);
     await expect(page.locator(".einzug-schritt .hinweis.fehler")).toContainText("Die Vorschau zeigt nicht alle Personen.");
     await expect(knopf(fuss, "Ankündigen und Einzug anlegen")).toBeDisabled();
     expect(einzuege()).toBe("0");
@@ -333,7 +333,7 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
     await fragen();
     abriss.verliere("einzug"); // einzug_vorschau, naechster_einzugstag und die Einstellungen
     await ja.click();
-    await expect(toast(page)).toContainText("Dieser Versuch hat nichts angekündigt:");
+    await expect(toast(page)).toContainText("Dieser Versuch hat nichts angekündigt.");
     // Die Einstellungen liest der Client der Datenbank von selbst bis zu viermal, das dauert 7 s.
     await expect(page.getByText("Die Forderungen ließen sich nicht laden.")).toBeVisible({ timeout: 20_000 });
     await expect(auswahl).toBeChecked();
@@ -386,10 +386,10 @@ test.describe("Knopf: Haken beim Ankündigen", () => {
 
 test.describe("Knopf: Haken im Einzug", () => {
   type Stand = "entwurf" | "datei_erzeugt" | "eingereicht";
-  /** Legt einen Einzug über Vera (12,50 €) an, auf Wunsch auch über Anna (7,00 €), und bringt ihn auf den Stand. */
+  /** Legt einen Einzug über Vera (12,50 €) an, auf Wunsch auch über Anna (7,00 €, Gastgebühr), und bringt ihn auf den Stand. */
   async function einzug(stand: Stand = "entwurf", zuZweit = false) {
     await forderung(1250);
-    if (zuZweit) await forderung(700, PERSON_ID.mitglied);
+    if (zuZweit) await forderung(700, PERSON_ID.mitglied, ZWECK, "gastgebuehr");
     const e = await einziehen();
     if (stand !== "entwurf") await datei(e.id, "eins", zuZweit);
     if (stand === "eingereicht") await (await alsKonto(NUTZER.admin)).rpc("einzug_eingereicht", { p_einzug: e.id }).throwOnError();
@@ -736,6 +736,8 @@ test.describe("Knopf: Haken im Einzug", () => {
     await haken.weiter();
     await expect(blatt).toHaveCount(0);
     await expect(page.locator(".ez-summe")).toHaveText(euro(700));
+    await expect(page.locator(".lauf-arten")).toContainText("Lastschriften für Gastgebühr ·");
+    await expect(page.locator(".ez-unter .marke-klein")).toHaveText(["Gastgebühr"]);
     await expect(vera).toHaveCount(0);
     await expect(zeile(page)).toHaveText(`Vera Vorstand, ${euro(1250)}: Die Lastschrift ist verworfen. Ihre Forderungen sind wieder offen.`);
     expect([aktion.anzahl(), nachrichten("lastschrift_entfaellt")]).toEqual([1, "1"]);
@@ -749,6 +751,7 @@ test.describe("Knopf: Haken im Einzug", () => {
     await expect(blatt.locator(".hinweis.fehler")).toHaveText(
       `Anna Aufschlag, ${euro(700)}: Es kam keine Antwort. Sieh in der Liste nach, ob sie schon auf „Entfallen“ steht, bevor du es noch einmal versuchst.`);
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen");
+    await expect(page.locator(".lauf-arten")).toContainText("Lastschriften für Gastgebühr, Sonstiges ·"); // nicht „alle Arten“
     expect(nachrichten("lastschrift_entfaellt", PERSON_ID.mitglied)).toBe("1");
   });
 
@@ -858,13 +861,14 @@ test.describe("Knopf: Haken im Einzug", () => {
     await blatt.getByRole("radio", { name: /^Zur Klärung/ }).check();
     await knopf(blatt, "Rückgabe erfassen").click();
     await expect(zeile(page)).toContainText("Die Forderungen stehen zur Klärung");
+    const frist = Number(sqlWert("select wert from public.einstellungen where schluessel = 'einzug.eingezogen_nach_tagen'", "Frist lesen"));
     try {
-      nachTagen(6); // daran ist zu sehen, dass die Seite neu ist
+      nachTagen(frist + 1); // daran ist zu sehen, dass die Seite neu ist
       await neuLaden();
-      await expect(page.getByText("Gilt 6 Bankarbeitstage nach der Abbuchung als eingezogen")).toBeVisible();
+      await expect(page.getByText(`Gilt ${frist + 1} Bankarbeitstage nach der Abbuchung als eingezogen`)).toBeVisible();
       await expect(zeile(page)).toBeVisible();
     } finally {
-      nachTagen(5);
+      nachTagen(frist);
     }
     const r = sqlWert(`select r.id from public.rueckgaben r join public.lastschriften l on l.id = r.lastschrift_id where l.einzug_id = '${id}'`, "Rückgabe suchen");
     await (await alsKonto(NUTZER.admin)).rpc("rueckgabe_aufloesen", { p_id: r, p_folge: "storniert" }).throwOnError();
@@ -907,11 +911,12 @@ test.describe("Knopf: Haken im Einzug", () => {
     await expect(marke).toHaveText("Angekündigt");
     await expect(knopf(page, "Bankdatei erzeugen")).toBeEnabled();
 
-    // Die Zeile gilt dem Stand, der erst danach kommt.
+    // Die Zeile gilt dem Stand, der erst danach kommt, und erscheint mit ihm.
     await knopf(page, "Bankdatei erzeugen").click();
     await knopf(d, "Ja, Bankdatei erzeugen").click();
     await expect(d).toHaveCount(0);
     await expect(marke).toHaveText("Angekündigt");
+    await expect(zeile(page)).toHaveCount(0);
     await seite.weiter(1);
     await expect(marke).toHaveText("Bankdatei erzeugt");
     await expect(knopf(page, "Als eingereicht vermerken")).toBeEnabled();

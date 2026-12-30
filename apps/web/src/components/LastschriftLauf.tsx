@@ -110,8 +110,8 @@ export function LastschriftLauf({
 
   const einzug = halt.einzug, lastschriften = einzug.lastschriften;
   const gueltig = lastschriften.filter((l) => l.stand !== "verworfen");
-  /** Was wirklich eingezogen wird. In `einzug.arten` steht, was angehakt war, auch ohne eine Lastschrift dazu. */
-  const arten = [...new Set(lastschriften.flatMap((l) => l.arten))];
+  /** Was wirklich eingezogen wird, abgebrochen: worum es ging. In `einzug.arten` steht, was angehakt war, auch ohne eine Lastschrift dazu. */
+  const arten = [...new Set((gueltig.length ? gueltig : lastschriften).flatMap((l) => l.arten))];
   const stand = einzugStand({
     stand: einzug.stand,
     einzugstag: einzug.einzugstag,
@@ -224,7 +224,7 @@ export function LastschriftLauf({
       <Geldweg schritte={stand.schritte} />
 
       {/* Angesagt ist es schon mit dem Haken oder als Toast. */}
-      {hinweis && (!hinweis.fuer || hinweis.fuer === JSON.stringify(einzug)) && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`} style={{ whiteSpace: "pre-line" }}>{hinweis.text}</div>}
+      {hinweis?.fuer === JSON.stringify(einzug) && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`} style={{ whiteSpace: "pre-line" }}>{hinweis.text}</div>}
 
       <div className="ez-raster">
         <div className="ez-links">

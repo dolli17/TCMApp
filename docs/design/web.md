@@ -238,9 +238,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     es stehen, wie es war, sonst fielen die angekündigten Forderungen heraus. Der Toast nennt die Zahlen aus der
     Datenbank; weichen sie von der Rückfrage ab, kommt er sofort und ohne Haken. Im Einzug bleibt nach dem Haken eine
     Zeile stehen, wenn sie mehr sagt als der neue Stand („Jetzt herunterladen und im Onlinebanking einreichen.“, wer
-    benachrichtigt ist, was mit den Forderungen wird), bis zum nächsten Ergebnis: Ein Toast ginge nach 4 s. Sie gilt nur,
-    solange der Einzug so ist wie danach: Neben „Eingereicht“ darf nie „Jetzt … einreichen“ stehen. Auch die Mängel
-    einer abgelehnten Bankdatei stehen dort. Bei „eingereicht“ und „Datei verwerfen“ genügt der Haken. Die Meldungen
+    benachrichtigt ist, was mit den Forderungen wird), bis zum nächsten Ergebnis: Ein Toast ginge nach 4 s. Sie kommt mit
+    dem neuen Stand und gilt nur, solange er bleibt: Neben „Eingereicht“ darf nie „Jetzt … einreichen“ stehen. Auch die
+    Mängel einer abgelehnten Bankdatei stehen dort. Bei „eingereicht“ und „Datei verwerfen“ genügt der Haken. Die Meldungen
     nennen den Einzug mit Tag und Summe, beim Ankündigen mit dem Tag, oder Person und Betrag.
   - **Hinaus geht nur, was in der Rückfrage des Einzugs stand:** Die Aktion bekommt Stand, Bankdatei, Zahl und Summe mit
     und lehnt ab, wenn es inzwischen anders ist. Sonst verwürfe ein altes Fenster die neue Datei. Angekündigt werden nur
