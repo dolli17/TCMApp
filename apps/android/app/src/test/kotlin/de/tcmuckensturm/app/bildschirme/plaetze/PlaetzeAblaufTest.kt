@@ -854,6 +854,23 @@ class PlaetzeAblaufTest {
         assertEquals("auch das Ausschalten ist noch offen", 3, q.antworten.size)
     }
 
+    /** Wer mitspielt, meldet kein Kanal. Haben sich die Spiele geaendert, laedt auch der gezeigte Plan neu. */
+    @Test
+    fun mitDenSpielenLaedtDerPlan() {
+        val q = Gehalten()
+        val m = PlaetzeModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val spiele = Spiele()
+        val s = SpieleModell(spiele, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        zeige { PlaetzeInhalt(m, s, PlaetzeZustand()) }
+        q.innen.belegung = emptyList()
+        spiele.dabei()
+        compose.runOnUiThread { s.still() }
+        compose.waitForIdle()
+        warte(64)
+        compose.waitForIdle()
+        assertEquals(emptyList<TagesBelegung>(), m.belegung)
+    }
+
     // ---- Mitspielen in der Liste --------------------------------------------------------
 
     private val mitspielen get() = compose.onNode(hasContentDescription("Mitspielen: ", substring = true))

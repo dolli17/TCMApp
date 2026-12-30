@@ -10,6 +10,10 @@
  *
  * Ein ViewModel je Tab-Eintrag: Beim Wechsel zwischen den Tabs bleiben Tag,
  * Ansicht und Plan stehen.
+ *
+ * Gesehene Tage bleiben im Arbeitsspeicher und stehen beim Wechsel sofort da,
+ * dahinter laedt der Tagesplan neu (Abruf.kt). Alles andere haengt nicht am Tag
+ * und laedt seltener. Mit dem Modell ist beim Abmelden alles weg.
  */
 
 package de.tcmuckensturm.app.bildschirme.plaetze
@@ -29,6 +33,7 @@ import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.Kontingent
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
+import de.tcmuckensturm.app.daten.Planmeldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -40,6 +45,7 @@ import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.TimelineKind
 import de.tcmuckensturm.kern.Zeit
+import java.time.Duration
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -47,13 +53,24 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 const val NICHT_FREI = "Diese Zeit ist nicht mehr frei. Bitte wähle eine andere."
 
+internal const val BELEGUNG_NEU = "Die Belegung hat sich inzwischen geändert. Schließe das Blatt und öffne es noch einmal."
+
 /** So lange darf es dauern, ohne Antwort im Plan nachzusehen, ob es geklappt hat. In Millisekunden. */
 internal const val NACHSEHEN = 5_000L
+
+/** So lange gilt ein gehaltener Plan beim Tageswechsel als frisch. Beitritte zu einem Spiel meldet der Kanal nicht. */
+private val PLAN_FRISCH = Duration.ofSeconds(10)
+
+/** So lange gelten Plaetze, Regeln, Arten, Verzeichnis, die eigenen Rechte und das Kontingent. */
+private val STAMMDATEN_FRISCH = Duration.ofMinutes(5)
 
 /** Was im Blatt gerade bearbeitet wird. */
 sealed interface Fenster {
@@ -111,9 +128,19 @@ class Unbeantwortet {
     val besetzungen = mutableMapOf<String, Set<Any>>()
 }
 
+/** Was fuer jeden Tag gleich ist. */
+private class Stammdaten(
+    val ich: Ich,
+    val plaetze: List<AktiverPlatz>,
+    val regeln: Buchungsregeln?,
+    val arten: List<Buchungsart>,
+    val blockungsarten: List<Buchungsart>,
+    val verzeichnis: List<Mitglied>,
+)
+
 /**
  * @param uhr die Zeit fuer Plan und Blatt; die Bildschirmfotos halten sie fest.
- * @param live Realtime, Minutentakt und Nachladen im Vordergrund - aus in den Bildschirmfotos.
+ * @param live Realtime, Minutentakt, Vorladen und Nachladen im Vordergrund - aus in den Bildschirmfotos.
  * @param bereich wo die Aktionen laufen; ohne Angabe der viewModelScope.
  */
 class PlaetzeModell(
@@ -171,12 +198,25 @@ class PlaetzeModell(
     var geschrieben by mutableIntStateOf(0)
         private set
 
-    /** Welches Laden gerade zu sehen ist: Eine aeltere Antwort, die spaeter kommt, zeigt nicht wieder den alten Stand. */
-    private var angefragt = 0
-    private var gezeigt = 0
+    private val plaene = mutableMapOf<String, Abruf<List<TagesBelegung>>>()
+
+    private val stammdaten = Abruf(::scope, uhr, ::frageStammdaten, ::zeige)
+
+    private val meinKontingent = Abruf(::scope, uhr, quelle::kontingent, ::zeige)
+
+    /** Die letzte Frage nach dem gezeigten Tag, bevor man ihn waehlte. */
+    private var beiWahl = 0
+
+    /**
+     * Der gezeigte Plan gilt und wurde gelesen, seit der Tag gewaehlt ist. Ein gehaltener oder vorgeladener taugt nicht
+     * als Vergleich: Was darin fehlt, ist nicht unbedingt neu.
+     */
+    private val bestaetigt: Boolean get() = plan(datum).let { it.gilt && it.beantwortet > beiWahl }
+
+    /** Wie viele Aktionen gerade auf ihre Antwort warten. */
+    private val schreibt = MutableStateFlow(0)
 
     private var letztesNachladen: Instant? = null
-    private var nachladenWartet = false
 
     // ---- Einstellungen ----------------------------------------------------------
 
@@ -192,54 +232,83 @@ class PlaetzeModell(
 
     // ---- Laden ------------------------------------------------------------------
 
-    /**
-     * still: ohne Ladekreis nachladen. Das Nachladen durch Realtime oder durch
-     * Herunterziehen darf den Inhalt nicht gegen einen Ladekreis tauschen.
-     */
-    suspend fun laden(tag: String = datum, still: Boolean = false) {
-        if (!still) laedt = true
-        val nr = ++angefragt
-        try {
-            coroutineScope {
-                val i = async { quelle.ich() }
-                val p = async { quelle.plaetze() }
-                val e = async { quelle.buchungsregeln() }
-                val a = async { quelle.buchungsarten() }
-                val ba = async { quelle.blockungsarten() }
-                val v = async { quelle.verzeichnis() }
-                val b = async { quelle.tagesplan(tag) }
-                val k = async { quelle.kontingent() }
-                val werte = listOf(p, b, e, a, ba, v, k, i).map { it.await() }
-                // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
-                if (tag != datum || nr < gezeigt) return@coroutineScope
-                gezeigt = nr
-                val ich = werte[7] as Ich
-                @Suppress("UNCHECKED_CAST")
-                run {
-                    plaetze = werte[0] as List<AktiverPlatz>
-                    belegung = werte[1] as List<TagesBelegung>
-                    einstellungen = werte[2] as Buchungsregeln?
-                    arten = werte[3] as List<Buchungsart>
-                    blockungsarten = werte[4] as List<Buchungsart>
-                    verzeichnis = werte[5] as List<Mitglied>
-                    kontingent = werte[6] as Kontingent
-                }
-                darfPlaetze = ich.platzRechte
-                meineId = ich.person?.id
-                geladenFuer = tag
-                ladeFehler = null
-                val aktiv = auswahl
-                if (aktiv != null && fenster == null && !verfuegbar(aktiv.platzId, aktiv.minute)) {
-                    auswahl = null
-                    meldung = Hinweis(false, NICHT_FREI)
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (tag == datum && nr > gezeigt) ladeFehler = Meldung.aus(e).text
+    private suspend fun frageStammdaten() = coroutineScope {
+        val ich = async { quelle.ich() }
+        val plaetze = async { quelle.plaetze() }
+        val regeln = async { quelle.buchungsregeln() }
+        val arten = async { quelle.buchungsarten() }
+        val blockungsarten = async { quelle.blockungsarten() }
+        val verzeichnis = async { quelle.verzeichnis() }
+        Stammdaten(ich.await(), plaetze.await(), regeln.await(), arten.await(), blockungsarten.await(), verzeichnis.await())
+    }
+
+    private fun plan(tag: String): Abruf<List<TagesBelegung>> = plaene.getOrPut(tag) {
+        // Inzwischen auf einen anderen Tag gewechselt: Diese Antwort wird nur gehalten.
+        Abruf(::scope, uhr, { quelle.tagesplan(tag) }) { if (tag == datum) zeige() }
+    }
+
+    /** Zeigt, was fuer den gewaehlten Tag da ist, und woran es sonst fehlt. */
+    private fun zeige() {
+        stammdaten.stand?.let {
+            plaetze = it.plaetze
+            einstellungen = it.regeln
+            arten = it.arten
+            blockungsarten = it.blockungsarten
+            verzeichnis = it.verzeichnis
+            darfPlaetze = it.ich.platzRechte
+            meineId = it.ich.person?.id
         }
-        if (tag == datum) laedt = false
+        meinKontingent.stand?.let { kontingent = it }
+        val plan = plan(datum)
+        val stand = plan.stand
+        if (stand != null && stammdaten.stand != null && meinKontingent.stand != null) {
+            belegung = stand
+            geladenFuer = datum
+        }
+        ladeFehler = (plan.fehler ?: stammdaten.fehler ?: meinKontingent.fehler)?.let { Meldung.aus(it).text }
+        laedt = geladenFuer != datum && ladeFehler == null
+        val aktiv = auswahl
+        if (geladenFuer == datum && aktiv != null && fenster == null && !verfuegbar(aktiv.platzId, aktiv.minute)) {
+            auswahl = null
+            meldung = Hinweis(false, NICHT_FREI)
+        }
+    }
+
+    /** Fragt, was fehlt oder nicht mehr gilt. Was schon da ist, bleibt dabei stehen. */
+    private fun fragen(): List<Job> {
+        stammdaten.altern(STAMMDATEN_FRISCH)
+        meinKontingent.altern(STAMMDATEN_FRISCH)
+        return listOfNotNull(plan(datum).holen(), stammdaten.holen(), meinKontingent.holen())
+    }
+
+    /** Fragt und wartet auf die Antworten. */
+    suspend fun holen() = fragen().joinAll()
+
+    /** Plaene und Kontingent koennen sich geaendert haben. Sie bleiben stehen und laden beim naechsten Anlass neu. */
+    fun veraltet() {
+        plaene.values.forEach { it.veraltet() }
+        meinKontingent.veraltet()
+    }
+
+    /** Dasselbe auch fuer Rechte und Regeln. */
+    fun allesVeraltet() {
+        veraltet()
+        stammdaten.veraltet()
+    }
+
+    /** Alles neu, auch Rechte und Regeln. */
+    suspend fun laden() {
+        allesVeraltet()
+        holen()
+    }
+
+    /** Beim Erscheinen und nach jedem Tageswechsel. Danach liegen auch die Tage daneben bereit. */
+    suspend fun tagLaden() {
+        holen()
+        if (!live || ladeFehler != null) return
+        val tage = tage
+        val i = tage.indexOf(datum)
+        if (i >= 0) listOfNotNull(tage.getOrNull(i + 1), tage.getOrNull(i - 1)).forEach { plan(it).holen() }
     }
 
     /** Herunterziehen laedt nach, ohne den Plan gegen einen Ladekreis zu tauschen. */
@@ -247,7 +316,7 @@ class PlaetzeModell(
         scope.launch {
             aktualisiert = true
             try {
-                laden(still = true)
+                laden()
             } finally {
                 aktualisiert = false
             }
@@ -256,33 +325,47 @@ class PlaetzeModell(
 
     /** Zurueck im Vordergrund: was waehrend des Schlafs passiert ist, hat der Kanal nicht gesehen. */
     fun imVordergrund() {
-        scope.launch { laden(still = true) }
+        scope.launch { laden() }
+    }
+
+    /** Der Plan haelt sich selbst aktuell, ein Kanal fuer alle Tage. Endet, wenn der Aufrufer abbricht (Bildschirm weg). */
+    suspend fun beobachte() = coroutineScope {
+        val meldungen = mutableListOf<Planmeldung>()
+        var abgleich: Job? = null
+        quelle.aenderungen().collect {
+            // Wessen Buchung es ist, sagt die Meldung nicht, und ein gehaltener Plan weiss nicht, ob man inzwischen
+            // mitspielt. Eine Frage, die erst danach hinausgeht, kennt die Aenderung.
+            if (!it.sperrung && (meinKontingent.laeuft || meinKontingent.stand?.erlaubt != 0)) meinKontingent.veraltet()
+            // Als Vergleich taugt der Plan ab sofort nicht mehr, auch wenn das Laden noch wartet.
+            plaene.forEach { (t, plan) -> if (!plan.laeuft && it.aendert(t, plan.stand)) plan.veraltet() }
+            meldungen += it
+            if (abgleich?.isActive != true) abgleich = launch { abgleichen(meldungen) }
+        }
     }
 
     /**
-     * Der Plan haelt sich selbst aktuell: Kanal plan-<datum> auf bookings.
-     * Eine Serienanlage mit sechzig Terminen loest sechzig Ereignisse in
-     * Sekunden aus - hoechstens ein Nachladen pro Sekunde. Endet, wenn der
-     * Aufrufer abbricht (Tageswechsel, Bildschirm weg).
+     * Eine Serienanlage mit sechzig Terminen loest sechzig Ereignisse in Sekunden aus - hoechstens ein Nachladen pro
+     * Sekunde, und den Plan nur, wenn der gezeigte Tag betroffen ist. Andere Tage laden erst, wenn man sie ansieht.
      */
-    suspend fun beobachte(tag: String) {
-        quelle.aenderungen(tag).collect { auffrischen() }
-    }
-
-    private fun auffrischen() {
-        val warten = PlaetzeLogik.drosselWartezeit(Instant.now(), letztesNachladen)
-        if (warten.isZero) {
-            letztesNachladen = Instant.now()
-            scope.launch { laden(still = true) }
-            return
-        }
-        if (nachladenWartet) return
-        nachladenWartet = true
-        scope.launch {
-            delay(warten.toMillis())
-            nachladenWartet = false
-            letztesNachladen = Instant.now()
-            laden(still = true)
+    private suspend fun abgleichen(meldungen: MutableList<Planmeldung>) {
+        while (meldungen.isNotEmpty()) {
+            delay(PlaetzeLogik.drosselWartezeit(uhr(), letztesNachladen).toMillis())
+            // Nach der eigenen Aktion laedt der Plan ohnehin, und was unterwegs ist, enthaelt die Aenderung vielleicht schon.
+            while (schreibt.value > 0 || plan(datum).laeuft || meinKontingent.laeuft) {
+                schreibt.first { it == 0 }
+                plan(datum).abwarten()
+                meinKontingent.abwarten()
+            }
+            val neu = meldungen.toList()
+            meldungen.clear()
+            val tag = datum
+            plaene.forEach { (t, plan) ->
+                val stand = plan.stand.takeUnless { plan.laeuft }
+                if (neu.any { it.aendert(t, stand) }) plan.veraltet()
+            }
+            if (plan(tag).gilt && meinKontingent.gilt) continue
+            letztesNachladen = uhr()
+            holen()
         }
     }
 
@@ -292,7 +375,14 @@ class PlaetzeModell(
         if (t == datum) return
         datum = t
         auswahl = null
-        laedt = true
+        val plan = plan(t)
+        plan.altern(PLAN_FRISCH)
+        beiWahl = plan.gefragt
+        // Mit dem Ende eines Spiels wird das Kontingent frei, ohne dass es jemand meldet.
+        if (kontingentAus) meinKontingent.altern(PLAN_FRISCH)
+        // Ein Fehler von vorhin steht dem neuen Versuch nicht im Weg.
+        listOf(plan, stammdaten, meinKontingent).forEach { it.neuerVersuch() }
+        zeige()
     }
 
     // ---- Blatt oeffnen ----------------------------------------------------------
@@ -367,6 +457,7 @@ class PlaetzeModell(
             stunde = stunde,
             start = minute,
         )
+        bestaetigen()
     }
 
     fun oeffne(b: TagesBelegung) {
@@ -374,6 +465,20 @@ class PlaetzeModell(
         val platz = platz(b.platzId) ?: return
         geklaert()
         fenster = Fenster.Bestehend(b, platz.name ?: "", datum)
+        bestaetigen()
+    }
+
+    /**
+     * Hinter dem Blatt laedt der Plan neu, wenn er gehalten oder nicht mehr frisch ist, damit er bis zum Senden zum
+     * Vergleich taugt. Was davor ohne Antwort blieb, laesst sich dann nicht klaeren und zaehlt nicht mehr: Inzwischen
+     * steht vielleicht dasselbe von jemand anderem da.
+     */
+    private fun bestaetigen() {
+        val plan = plan(datum)
+        plan.altern(PLAN_FRISCH)
+        if (!bestaetigt) unbeantwortet.versuche.clear()
+        if (plan.gefragt <= beiWahl) plan.veraltet()
+        fragen()
     }
 
     /**
@@ -396,7 +501,8 @@ class PlaetzeModell(
         oeffnet?.cancel()
         oeffnet = scope.launch {
             waehleTag(Zeit.berlinDay(beginn))
-            laden()
+            plan(datum).veraltet()
+            holen()
             // Laedt der Tag nicht, steht hier noch der alte Plan, vielleicht mit einer Uhrzeit, die nicht mehr gilt.
             val geladen = ladeFehler == null && geladenFuer == datum
             val b = belegung.takeIf { geladen }?.firstOrNull { it.belegungId == bookingId }
@@ -419,10 +525,21 @@ class PlaetzeModell(
         meldung = Hinweis(ok = true, text = text, still = gesehen)
     }
 
+    /** Solange eine Aktion laeuft, warten die Meldungen des Kanals: Danach laedt der Plan ohnehin. */
+    private suspend fun vorgang(tun: suspend () -> Knopfstand): Knopfstand {
+        schreibt.value++
+        try {
+            return tun()
+        } finally {
+            schreibt.value--
+        }
+    }
+
     /** Gleich nach dem Schreiben, nicht erst nach dem Haken. */
     private fun nachladen() {
         geschrieben++
-        scope.launch { laden(still = true) }
+        veraltet()
+        fragen()
     }
 
     private fun geschafft(text: String, ziel: Markierung?, zeigen: Boolean = false): Knopfstand {
@@ -446,18 +563,20 @@ class PlaetzeModell(
     /**
      * Sendet, und ohne Antwort zaehlt, was im Plan steht. Nach einem Nein nur, wenn davor derselbe Versuch ohne Antwort
      * blieb: Vielleicht gilt es nur, weil der schon ankam. `steht` bekommt jeden Eintrag und ob er seit dem ersten
-     * Versuch neu ist.
+     * Versuch neu ist. Braucht es das (`nurNeu`), beweist ein Versuch ohne Vergleich nie etwas.
      */
     private suspend fun versuche(
         was: List<Any?>,
         tag: String,
+        nurNeu: Boolean,
         senden: suspend () -> PlatzErgebnis,
         steht: (TagesBelegung, neu: Boolean) -> Boolean,
     ): PlatzErgebnis {
-        val davor = belegung.takeIf { geladenFuer == tag }?.map { it.belegungId }?.toSet()
+        val davor = belegung.takeIf { bestaetigt && geladenFuer == tag }?.map { it.belegungId }?.toSet()
         val nochOffen = unbeantwortet.versuche[was]
         val erkannt = nochOffen ?: { plan -> plan?.any { steht(it, davor != null && it.belegungId !in davor) } == true }
         val r = senden()
+        if (nochOffen == null && davor == null && nurNeu) return r
         val doch = !r.ok && (r.ohneAntwort || nochOffen != null) && erkannt(nachsehen(tag))
         if (r.ok || doch) unbeantwortet.versuche -= was else if (r.ohneAntwort) unbeantwortet.versuche[was] = erkannt
         return if (doch) PlatzErgebnis(true, r.erfolg ?: r.meldung) else r
@@ -515,21 +634,21 @@ class PlaetzeModell(
         gaeste: List<String>,
         sucht: Boolean,
         filter: Suchfilter = Suchfilter.OFFEN,
-    ): Knopfstand {
+    ): Knopfstand = vorgang {
         val beginn = Zeit.berlinTime(tag, start)
         val stelle = Markierung.Stelle(courtId, beginn)
         val dauer = arten.firstOrNull { it.schluessel == typ }?.dauerMinuten ?: 60
         val name = platz(courtId)?.name?.trim()?.ifEmpty { null } ?: "Der Platz"
         val ende = Zeit.berlinTime(tag, start + dauer)
         val r = versuche(
-            listOf("buchen", stelle, ende, typ, besetzung(mitglieder, gaeste), sucht, filter), tag,
+            listOf("buchen", stelle, ende, typ, besetzung(mitglieder, gaeste), sucht, filter), tag, nurNeu = true,
             { quelle.bucheplatz(courtId, beginn, typ, mitglieder, gaeste, sucht, filter) },
         ) { b, neu ->
             // Bestaetigt wird nur, was das Blatt zeigt, nicht noch die Mitspieler von davor oder eine andere Dauer.
             neu && stelle.trifft(b) && Zeit.datum(b.ende) == ende && b.istEigene == true && b.artSchluessel == typ &&
                 b.besetzung == besetzung(mitglieder, gaeste) && (b.suchtMitspieler == true) == sucht && b.suchfilter == filter
         }
-        if (!r.ok) return ausgang(r, "Der Platz ist vielleicht schon gebucht.")
+        if (!r.ok) return@vorgang ausgang(r, "Der Platz ist vielleicht schon gebucht.")
         nurFrei = false
         meldung = Hinweis(
             ok = true,
@@ -542,68 +661,88 @@ class PlaetzeModell(
         markiert = stelle
         auswahl = null
         nachladen()
-        return Knopfstand.Erfolg
+        Knopfstand.Erfolg
     }
 
     /**
-     * Gespeichert wird immer die ganze Besetzung. Fehlte schon eine Antwort, zaehlt deshalb zuerst der Plan: Steht dort
-     * etwas Drittes, truege die Liste jemanden ungefragt ein oder aus. Dann geht nichts hinaus.
+     * Vor dem Ueberschreiben: Stimmt noch, was das Blatt zeigt? Es kam vielleicht aus einem gehaltenen Plan. null: ja.
+     * Steht die Belegung nicht mehr da, ist sie abgesagt oder an einen anderen Tag verlegt.
      */
-    suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand {
+    private suspend fun blattAlt(id: String, stimmt: (TagesBelegung) -> Boolean): Knopfstand? {
+        val tag = (fenster as? Fenster.Bestehend)?.tag ?: return null
+        val plan = (if (bestaetigt && geladenFuer == tag) belegung else nachsehen(tag))
+            ?: return Knopfstand.Gescheitert(Knopffehler("Keine Verbindung zum Server.", erneut = true))
+        if (plan.firstOrNull { it.belegungId == id }?.let(stimmt) == true) return null
+        nachladen()
+        return Knopfstand.Gescheitert(Knopffehler(BELEGUNG_NEU))
+    }
+
+    /**
+     * Gespeichert wird immer die ganze Besetzung. Fehlte schon eine Antwort oder kam das Blatt aus einem gehaltenen
+     * Plan, zaehlt deshalb zuerst der frische: Steht dort etwas Drittes, truege die Liste jemanden ungefragt ein oder
+     * aus. Dann geht nichts hinaus.
+     */
+    suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand = vorgang {
         val neu = besetzung(mitglieder, gaeste)
         val offen = unbeantwortet.besetzungen[id].orEmpty()
         val bekannt = offen + setOfNotNull((fenster as? Fenster.Bestehend)?.belegung?.besetzung, neu)
+        if (offen.isEmpty()) blattAlt(id) { it.besetzung in bekannt }?.let { return@vorgang it }
         val davor = if (offen.isEmpty()) neu else imPlan(id)?.besetzung
-        if (davor == null || davor !in bekannt) return besetzungOffen(davor)
+        if (davor == null || davor !in bekannt) return@vorgang besetzungOffen(davor)
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
         if (r.ohneAntwort) unbeantwortet.besetzungen[id] = offen + neu
         // Nach einem Nein gilt der Plan nur, wenn genau diese Liste schon einmal ohne Antwort blieb.
         val jetzt = if (r.ohneAntwort || !r.ok && neu in offen) imPlan(id)?.besetzung else null
-        if (r.ohneAntwort && (jetzt == null || jetzt !in bekannt)) return besetzungOffen(jetzt)
+        if (r.ohneAntwort && (jetzt == null || jetzt !in bekannt)) return@vorgang besetzungOffen(jetzt)
         if (r.ok || jetzt == neu) unbeantwortet.besetzungen -= id
-        return gespeichert(r, id, doch = jetzt == neu)
+        gespeichert(r, id, doch = jetzt == neu)
     }
 
     private fun besetzungOffen(jetzt: Any?): Knopfstand =
         offen(if (jetzt == null) "Die Mitspieler sind vielleicht schon gespeichert." else "Die Besetzung hat sich inzwischen geändert.")
 
     /** Die Suche starten oder - mit nurFilter - nur den Filter einer laufenden Suche aendern. */
-    suspend fun sucheSpeichern(id: String, filter: Suchfilter, nurFilter: Boolean): Knopfstand {
+    suspend fun sucheSpeichern(id: String, filter: Suchfilter, nurFilter: Boolean): Knopfstand = vorgang {
         val r = quelle.sucheMitspieler(id, true, filter, nurFilter)
-        return gespeichert(r, id, dochNoch(r, id)?.let { it.suchtMitspieler == true && it.suchfilter == filter } == true)
+        gespeichert(r, id, dochNoch(r, id)?.let { it.suchtMitspieler == true && it.suchfilter == filter } == true)
     }
 
     /** Ein Schalter, kein Knopf: Ohne Haken schliesst das Blatt gleich, und die Leiste sagt es. */
-    suspend fun sucheBeenden(id: String): Knopfstand {
+    suspend fun sucheBeenden(id: String): Knopfstand = vorgang {
         val r = quelle.sucheMitspieler(id, false, Suchfilter.OFFEN, false)
         val ausgang = gespeichert(r, id, dochNoch(r, id)?.let { it.suchtMitspieler != true } == true)
-        if (ausgang !is Knopfstand.Geschafft) return ausgang
+        if (ausgang !is Knopfstand.Geschafft) return@vorgang ausgang
         melden(ausgang.text, gesehen = false)
         ausgang.danach()
-        return Knopfstand.Erfolg
+        Knopfstand.Erfolg
     }
 
-    suspend fun beitreten(id: String): Knopfstand =
+    suspend fun beitreten(id: String): Knopfstand = vorgang {
         ausgang(
-            versuche(listOf("mitspielen", id), fenster?.tag ?: datum, { quelle.spieleMit(id) }) { b, _ -> b.belegungId == id && b.binDabei == true },
+            versuche(listOf("mitspielen", id), fenster?.tag ?: datum, nurNeu = false, { quelle.spieleMit(id) }) { b, _ -> b.belegungId == id && b.binDabei == true },
             "Du bist vielleicht schon eingetragen.",
             Markierung.Buchung(id),
         )
+    }
 
     // Beim Absagen beweist der Plan nichts: Fehlt die Buchung dort, liegt sie vielleicht nur an einem anderen Tag.
 
-    suspend fun stornieren(id: String, grund: String): Knopfstand =
+    suspend fun stornieren(id: String, grund: String): Knopfstand = vorgang {
         ausgang(quelle.storniereBuchung(id, grund), "Die Buchung ist vielleicht schon storniert.")
+    }
 
     /** Als Mitspieler austragen - das storniert die ganze Buchung. */
-    suspend fun austragen(id: String): Knopfstand =
+    suspend fun austragen(id: String): Knopfstand = vorgang {
         ausgang(quelle.verlasseBuchung(id), "Die Buchung ist vielleicht schon storniert.")
+    }
 
-    suspend fun terminAbsagen(id: String, grund: String): Knopfstand =
+    suspend fun terminAbsagen(id: String, grund: String): Knopfstand = vorgang {
         ausgang(quelle.sageSerienterminAb(id, grund), "Der Termin ist vielleicht schon abgesagt.")
+    }
 
-    suspend fun sperreAufheben(id: String): Knopfstand =
+    suspend fun sperreAufheben(id: String): Knopfstand = vorgang {
         ausgang(quelle.hebeSperreAuf(id), "Die Sperrung ist vielleicht schon aufgehoben.")
+    }
 
     /**
      * Sperren. Liegen Buchungen im Weg, kommt deren Zahl ueber `kollision`
@@ -618,16 +757,16 @@ class PlaetzeModell(
         grund: String,
         verdraengen: Boolean,
         kollision: (Int) -> Unit,
-    ): Knopfstand {
+    ): Knopfstand = vorgang {
         val stelle = Markierung.Stelle(courtId, Zeit.berlinTime(tag, von))
         val ende = Zeit.berlinTime(tag, bis)
         val titel = Platzplan.nichtLeer(grund)
         val r = versuche(
-            listOf("sperren", stelle, ende, typ, titel), tag, { quelle.sperre(courtId, stelle.beginn, ende, typ, grund, verdraengen) },
+            listOf("sperren", stelle, ende, typ, titel), tag, nurNeu = true, { quelle.sperre(courtId, stelle.beginn, ende, typ, grund, verdraengen) },
         ) { b, neu ->
             neu && stelle.trifft(b) && b.sorte == "sperrung" && Zeit.datum(b.ende) == ende && b.artSchluessel == typ && b.titel == titel
         }
-        return ausgang(r, "Der Platz ist vielleicht schon gesperrt.", stelle, kollision)
+        ausgang(r, "Der Platz ist vielleicht schon gesperrt.", stelle, kollision)
     }
 
     suspend fun sperreAendern(
@@ -640,8 +779,10 @@ class PlaetzeModell(
         grund: String,
         verdraengen: Boolean,
         kollision: (Int) -> Unit,
-    ): Knopfstand {
+    ): Knopfstand = vorgang {
+        val imBlatt = (fenster as? Fenster.Bestehend)?.belegung
+        blattAlt(id) { it == imBlatt }?.let { return@vorgang it }
         val r = quelle.aendereSperre(id, platzIds, Zeit.berlinTime(tag, von), Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
-        return ausgang(r, "Die Änderung ist vielleicht schon gespeichert.", Markierung.Buchung(id), kollision)
+        ausgang(r, "Die Änderung ist vielleicht schon gespeichert.", Markierung.Buchung(id), kollision)
     }
 }

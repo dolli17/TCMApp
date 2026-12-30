@@ -72,6 +72,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -175,7 +176,10 @@ fun PlaetzeInhalt(
     val snackbar = remember { SnackbarHostState() }
     val belegung = zustand.sicht == PlaetzeSicht.BELEGUNG || spiele == null
 
-    // Erstes Laden und jeder Tageswechsel; der Kanal plan-<datum> wird je Tag neu aufgebaut.
+    // Mitspielen meldet der Kanal nicht: Aendern sich die Spiele, stimmt ein gehaltener Plan vielleicht nicht mehr.
+    // Steht vor dem Laden, sonst gaelte dessen Antwort gleich als veraltet.
+    LaunchedEffect(spiele?.inhalt) { if (spiele?.inhalt != null) m.veraltet() }
+    // Erstes Laden, Rueckkehr auf den Tab und jeder Tageswechsel.
     LaunchedEffect(m.datum) {
         val wunsch = zustand.wunsch
         if (wunsch != null && wunsch.tag != m.datum) {
@@ -183,7 +187,7 @@ fun PlaetzeInhalt(
             return@LaunchedEffect
         }
         if (wunsch != null) m.auswahl = null
-        m.laden(still = m.geladenFuer == m.datum)
+        m.tagLaden()
         if (wunsch == null) return@LaunchedEffect
         // Bei einem Ladefehler auf „Noch einmal“ oder eine neue Wahl warten.
         if (m.ladeFehler != null) {
@@ -194,17 +198,23 @@ fun PlaetzeInhalt(
             if (m.auswahl == null && m.fenster == null) m.wunschOeffnen(wunsch)
         }
     }
-    if (m.live) {
-        LaunchedEffect(m.datum) { m.beobachte(m.datum) }
-        ImVordergrund {
-            m.imVordergrund()
-            if (spiele?.inhalt != null) spiele.still()
-        }
-    }
+    // Der Tag blieb, aber die Spiele haben sich geaendert: Auch der gezeigte Plan laedt neu, sobald man ihn sieht.
+    LaunchedEffect(belegung, spiele?.inhalt) { if (belegung) m.holen() }
     // Ein eigener Termin oeffnet seine Karte in einem eigenen Modell, auf den Tag des Spiels
     // geladen (wie SpieleBildschirm.swift) - der Plan der Belegung bleibt, wo er war.
     val karte = karteVonAussen ?: viewModel(key = "karte") {
         PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false, unbeantwortet = m.unbeantwortet)
+    }
+    if (m.live) {
+        LaunchedEffect(m) { m.beobachte() }
+        // Ab jetzt sieht niemand hin, auch der Kanal nicht. Nicht am Ende von beobachte: Das wartet noch, bis er
+        // abgemeldet ist.
+        DisposableEffect(m) { onDispose { m.veraltet() } }
+        ImVordergrund {
+            m.imVordergrund()
+            karte.allesVeraltet()
+            if (spiele?.inhalt != null) spiele.still()
+        }
     }
     // Die Spiele laden beim ersten Zeigen, danach still.
     LaunchedEffect(belegung) {
@@ -388,7 +398,8 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
         ) {
             // Der Kopf bleibt unter der Statusleiste stehen, solange das Raster im Bild ist. `oben`
             // zaehlt ab dem Inhalt der Spalte (unter statusBarsPadding), die Statusleiste steckt schon darin.
-            PlatzRaster(m) { if (oben < 0) 0f else (rollen.value - oben).toFloat() }
+            // Je Tag ein eigenes Raster, sonst blendeten die Belegungen des alten Tages in die des neuen ueber.
+            key(m.datum) { PlatzRaster(m) { if (oben < 0) 0f else (rollen.value - oben).toFloat() } }
         }
     }
 }

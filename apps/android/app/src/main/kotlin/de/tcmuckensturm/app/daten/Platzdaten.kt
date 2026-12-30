@@ -21,11 +21,14 @@ import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.realtime.HasOldRecord
+import io.github.jan.supabase.realtime.HasRecord
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import java.time.Instant
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -36,7 +39,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.putJsonArray
@@ -95,6 +100,64 @@ data class PlatzErgebnis(
     val zeigen: Boolean = false,
 )
 
+/** Der Text von tstzrange: ["2026-10-29 15:00:00+00","2026-10-29 16:00:00+00") */
+private val ZEITRAUM = Regex("""[\[(]"?([^",]+)"?,"?([^",)\]]+)"?[)\]]""")
+
+/**
+ * Was der Kanal ueber eine geaenderte Zeile in belegungen sagt. Wem sie gehoert, steht nicht darin (TCM-120), und nach
+ * einem DELETE nur die Kennung.
+ */
+data class Planmeldung(
+    val art: Art,
+    val id: String?,
+    val beginn: Instant? = null,
+    val ende: Instant? = null,
+    val sperrung: Boolean = false,
+) {
+    /** WEG: geloescht oder storniert. */
+    enum class Art { NEU, GEAENDERT, WEG }
+
+    /** null: Die Meldung nennt keine lesbare Zeit. */
+    fun liegtAn(tag: String): Boolean? =
+        if (beginn == null || ende == null) null
+        else beginn < Zeit.berlinTime(PlaetzeLogik.verschiebe(tag, 1), 0) && ende > Zeit.berlinTime(tag, 0)
+
+    /**
+     * Ob `plan` fuer diesen Tag nicht mehr stimmt; im Zweifel ja. Bei einer Aenderung zaehlt auch die Kennung: Eine
+     * verlegte Buchung nennt nur ihren neuen Tag. Was schon drin steht oder schon fehlt, ist erledigt. null: Der Plan
+     * laedt noch.
+     */
+    fun aendert(tag: String, plan: List<TagesBelegung>?): Boolean {
+        if (id == null) return true
+        if (plan == null) return art != Art.NEU || liegtAn(tag) != false
+        val drin = plan.any { it.belegungId == id }
+        return when {
+            art == Art.WEG -> drin
+            drin -> art == Art.GEAENDERT
+            else -> liegtAn(tag) != false
+        }
+    }
+
+    companion object {
+        fun aus(aktion: PostgresAction): Planmeldung {
+            val zeile = (aktion as? HasRecord)?.record ?: (aktion as? HasOldRecord)?.oldRecord
+            fun feld(name: String) = (zeile?.get(name) as? JsonPrimitive)?.contentOrNull
+            val zeit = feld("zeit")?.let(ZEITRAUM::matchEntire)?.groupValues
+            return Planmeldung(
+                art = when {
+                    aktion is PostgresAction.Delete || feld("storniert_am") != null -> Art.WEG
+                    aktion is PostgresAction.Insert -> Art.NEU
+                    else -> Art.GEAENDERT
+                },
+                id = feld("id"),
+                beginn = zeit?.get(1)?.let(Zeit::datum),
+                ende = zeit?.get(2)?.let(Zeit::datum),
+                sperrung = feld("sorte") == "sperrung",
+            )
+        }
+    }
+}
+
 // ---- Quelle -----------------------------------------------------------------------
 
 /**
@@ -119,8 +182,8 @@ interface PlatzQuelle {
 
     suspend fun ich(): Ich
 
-    /** Ein Signal je Aenderung an belegungen (Kanal plan-<tag>), solange gesammelt wird. */
-    fun aenderungen(tag: String): Flow<Unit>
+    /** Jede Aenderung an belegungen, egal an welchem Tag, solange gesammelt wird. */
+    fun aenderungen(): Flow<Planmeldung>
 
     suspend fun bucheplatz(
         platzId: String,
@@ -243,15 +306,16 @@ class Platzdaten(private val client: SupabaseClient, private val start: Startdat
     override suspend fun ich(): Ich = start.ich()
 
     /**
-     * Der Kanal plan-<tag> auf belegungen (app-api.md, Realtime). Er filtert
-     * nicht nach Tag, RLS bestimmt, was ankommt. Gelingt das Abo nicht, kommt
-     * einfach nichts - dann bleibt das Nachladen von Hand und beim
-     * Zurueckkehren. Endet das Sammeln, wird der Kanal entfernt.
+     * Ein Kanal auf belegungen fuer alle Tage (app-api.md, Realtime), RLS
+     * bestimmt, was ankommt. Gelingt das Abo nicht, kommt einfach nichts -
+     * dann bleibt das Nachladen von Hand und beim Zurueckkehren. Endet das
+     * Sammeln, wird der Kanal entfernt. Jedes Abo hat seinen eigenen Namen:
+     * Sonst naehme der alte Kanal beim Abmelden den neuen mit.
      */
-    override fun aenderungen(tag: String): Flow<Unit> = channelFlow {
-        val kanal = client.channel("plan-$tag")
+    override fun aenderungen(): Flow<Planmeldung> = channelFlow {
+        val kanal = client.channel("plan-${UUID.randomUUID()}")
         val aenderungen = kanal.postgresChangeFlow<PostgresAction>(schema = "public") { table = "belegungen" }
-        launch { aenderungen.collect { send(Unit) } }
+        launch { aenderungen.collect { send(Planmeldung.aus(it)) } }
         try {
             kanal.subscribe()
             awaitCancellation()

@@ -214,4 +214,6 @@ Der Versand (`pushes_abholen`, nur die Edge Function `notification-pushes`) lief
 |---|---|---|---|
 | `plan-<datum>` | `postgres_changes`, Event `*`, Schema `public`, Tabelle `belegungen` | Plätze | Jede Änderung lädt den Tagesplan neu, höchstens einmal pro Sekunde. Der Kanal filtert nicht nach Tag, RLS bestimmt, was ankommt. Nach dem Aufwachen der App wird ohnehin neu geladen, weil der Kanal im Hintergrund nichts sieht. Beim Wechsel des Tages wird der Kanal neu aufgebaut. |
 
+Android nutzt einen Kanal für alle Tage (`plan-<Kennung>`) und liest die Meldung: Steht `zeit` am gezeigten Tag oder die `id` in seinem Plan, lädt nur `tagesplan`. Andere Tage gelten als veraltet und laden erst, wenn man sie ansieht. Fehlt `id` oder `zeit`, gilt der Tag im Zweifel als betroffen. `mein_kontingent` lädt mit, wenn es eine Grenze gibt und die Meldung keine Sperrung ist, denn `person_id` kommt nie an. Nach einem `DELETE` und in der alten Zeile steht nur die `id`. Mitspieler stehen in keiner Meldung. iOS zieht nach.
+
 Ein Widget abonniert nichts, es lädt im Zeitplan.

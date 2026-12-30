@@ -1,12 +1,18 @@
 package de.tcmuckensturm.app.daten
 
+import de.tcmuckensturm.app.daten.Planmeldung.Art
 import de.tcmuckensturm.kern.SuchFuer
 import de.tcmuckensturm.kern.Suchfilter
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.serializer.KotlinXSerializer
 import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -284,6 +290,41 @@ class PlatzdatenServerTest : ServerTest() {
      */
     @Test
     fun aenderungenOhneKanal() = runBlocking {
-        assertNull(withTimeoutOrNull(500) { daten.aenderungen("2026-10-29").first() })
+        assertNull(withTimeoutOrNull(500) { daten.aenderungen().first() })
+    }
+
+    /** So kommt eine Zeile aus belegungen im Kanal an; nach einem DELETE nur die Kennung. */
+    @Test
+    fun meldungLesen() {
+        fun zeile(text: String) = Json.parseToJsonElement(text) as JsonObject
+        fun neu(zeit: String) = Planmeldung.aus(
+            PostgresAction.Insert(zeile("""{"id":"b1","zeit":$zeit,"storniert_am":null}"""), emptyList(), kotlin.time.Instant.DISTANT_PAST, KotlinXSerializer()),
+        )
+        fun geaendert(text: String) =
+            Planmeldung.aus(PostgresAction.Update(zeile(text), zeile("""{"id":"b1"}"""), emptyList(), kotlin.time.Instant.DISTANT_PAST, KotlinXSerializer()))
+
+        val zeit = """"[\"2026-10-29 09:00:00+00\",\"2026-10-29 10:00:00+00\")""""
+        assertEquals(Planmeldung(Art.NEU, "b1", zehnUhr, elfUhr), neu(zeit))
+        assertEquals(Planmeldung(Art.NEU, "b1", zehnUhr, elfUhr), neu(""""[\"2026-10-29 11:00:00.000+02\",\"2026-10-29 15:30:00+05:30\")""""))
+        for (unlesbar in listOf("null", "\"empty\"", "\"[,)\"", "7")) assertEquals(Planmeldung(Art.NEU, "b1"), neu(unlesbar))
+        assertEquals(Planmeldung(Art.GEAENDERT, "b1", zehnUhr, elfUhr), geaendert("""{"id":"b1","zeit":$zeit,"sorte":"buchung"}"""))
+        assertEquals(Planmeldung(Art.GEAENDERT, "b1", sperrung = true), geaendert("""{"id":"b1","sorte":"sperrung"}"""))
+        assertEquals(
+            Planmeldung(Art.WEG, "b1", zehnUhr, elfUhr), geaendert("""{"id":"b1","zeit":$zeit,"storniert_am":"2026-10-28T10:00:00+00:00"}"""),
+        )
+        val geloescht = PostgresAction.Delete(zeile("""{"id":"b1"}"""), emptyList(), kotlin.time.Instant.DISTANT_PAST, KotlinXSerializer())
+        assertEquals(Planmeldung(Art.WEG, "b1"), Planmeldung.aus(geloescht))
+    }
+
+    /** Der Tag geht von Mitternacht bis Mitternacht in Berlin, auch wenn er 25 Stunden hat. */
+    @Test
+    fun meldungTrifftDenBerlinerTag() {
+        fun trifft(tag: String, von: String, bis: String) =
+            Planmeldung(Art.NEU, "b1", Instant.parse(von), Instant.parse(bis)).aendert(tag, emptyList())
+        assertTrue(trifft("2026-10-25", "2026-10-24T22:00:00Z", "2026-10-24T23:00:00Z"))
+        assertFalse(trifft("2026-10-25", "2026-10-24T21:00:00Z", "2026-10-24T22:00:00Z"))
+        assertTrue(trifft("2026-10-25", "2026-10-25T22:00:00Z", "2026-10-25T23:00:00Z"))
+        assertFalse(trifft("2026-10-25", "2026-10-25T23:00:00Z", "2026-10-26T00:00:00Z"))
+        assertTrue("eine Sperrung ueber drei Tage", trifft("2026-10-26", "2026-10-25T08:00:00Z", "2026-10-27T08:00:00Z"))
     }
 }

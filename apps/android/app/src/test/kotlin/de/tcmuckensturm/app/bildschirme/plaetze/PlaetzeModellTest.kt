@@ -10,7 +10,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -292,6 +291,9 @@ class PlaetzeModellTest {
         val m = geladen(quelle)
         quelle.fehler = "Kein Netz."
         assertTrue(m.bucheP2().grund.ohneAntwort)
+        quelle.fehler = null
+        m.laden()
+        quelle.fehler = "Kein Netz."
         assertTrue(m.sperreP2("nach Regen").grund.ohneAntwort)
         quelle.fehler = null
         quelle.buchAntwort = PlatzErgebnis(false, "Der Platz ist belegt.")
@@ -373,6 +375,7 @@ class PlaetzeModellTest {
         spielen("m4")
         assertTrue(m.speichern("sucht", emptyList(), emptyList()) is Knopfstand.Geschafft)
 
+        runCurrent()
         quelle.fehler = "Kein Netz."
         assertTrue("geklaert", m.speichern("sucht", listOf("m2"), emptyList()) is Knopfstand.Geschafft)
         assertEquals(2, quelle.geschrieben.size)
@@ -389,6 +392,7 @@ class PlaetzeModellTest {
         }
         val m = geladen(quelle)
         assertTrue(m.bucheP2().grund.ohneAntwort)
+        runCurrent()
         assertTrue(m.sperreP2("nach Regen").grund.ohneAntwort)
         quelle.belegung = quelle.belegung - gebucht + gebucht.copy(belegungId = "kurz", ende = PlatzAttrappe.zeit(17 * 60 + 30))
         assertTrue("nur bis 17:30", m.bucheP2().grund.ohneAntwort)
@@ -462,32 +466,14 @@ class PlaetzeModellTest {
         val m = geladen(quelle)
         val langsam = CompletableDeferred<Unit>()
         quelle.planWartet = langsam
-        backgroundScope.launch { m.laden(still = true) }
+        backgroundScope.launch { m.laden() }
         runCurrent()
         quelle.planWartet = null
         quelle.belegung -= PlatzAttrappe.EIGENE
-        m.laden(still = true)
+        m.laden()
         langsam.complete(Unit)
         runCurrent()
         assertTrue(m.belegung.none { it.belegungId == "eigen" })
-    }
-
-    @Test
-    fun realtimeLaedtHoechstensEinmalJeSekunde() = runTest {
-        val quelle = PlatzAttrappe()
-        val m = geladen(quelle)
-        val vorher = quelle.tagesplanAufrufe
-        backgroundScope.launch { m.beobachte(PlatzAttrappe.TAG) }
-        runCurrent()
-        // Eine Serienanlage: viele Ereignisse in kurzer Zeit.
-        repeat(20) { quelle.aenderungen.tryEmit(Unit) }
-        runCurrent()
-        // Sofort einmal ...
-        assertEquals(vorher + 1, quelle.tagesplanAufrufe)
-        // ... und nach der Wartezeit einmal fuer alle uebrigen.
-        advanceTimeBy(1_500)
-        runCurrent()
-        assertEquals(vorher + 2, quelle.tagesplanAufrufe)
     }
 
     /** Aus "Deine Termine": laedt den Tag des Spiels und oeffnet dort die Karte. */

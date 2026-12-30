@@ -7,6 +7,7 @@ import de.tcmuckensturm.app.daten.testIch
 import de.tcmuckensturm.app.daten.Kontingent
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
+import de.tcmuckensturm.app.daten.Planmeldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -14,6 +15,7 @@ import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -101,6 +103,9 @@ class PlatzAttrappe(
 
     var belegung = listOf(EIGENE, TRAINING, FREMD, SUCHT, SPERRE, BELEGT)
 
+    /** Was an den Tagen ausser [TAG] steht. */
+    val andereTage = mutableMapOf<String, List<TagesBelegung>>()
+
     var kontingent = Kontingent(belegt = 1, erlaubt = 3)
 
     /** Der Filter des letzten create_booking bzw. set_partner_wanted. */
@@ -111,6 +116,9 @@ class PlatzAttrappe(
 
     /** Wie oft der Tagesplan gelesen wurde. */
     var tagesplanAufrufe = 0
+
+    /** So lange dauert das Buchen. */
+    var schreibenMs = 0L
 
     /** Was zuletzt geschrieben wurde: RPC-Name und Kennung. */
     val geschrieben = mutableListOf<String>()
@@ -132,7 +140,7 @@ class PlatzAttrappe(
     /** Haelt den gelesenen Tagesplan zurueck, bis der Test ihn freigibt. */
     var planWartet: CompletableDeferred<Unit>? = null
 
-    val aenderungen = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
+    val aenderungen = MutableSharedFlow<Planmeldung>(extraBufferCapacity = 100)
 
     private fun pruefe() {
         fehler?.let { throw Meldung(it) }
@@ -146,7 +154,7 @@ class PlatzAttrappe(
     override suspend fun tagesplan(tag: String): List<TagesBelegung> {
         pruefe()
         tagesplanAufrufe++
-        val plan = if (tag == TAG) belegung else emptyList()
+        val plan = if (tag == TAG) belegung else andereTage[tag].orEmpty()
         planWartet?.await()
         return plan
     }
@@ -163,7 +171,7 @@ class PlatzAttrappe(
 
     override suspend fun ich() = testIch(platzRechte = platzrechte)
 
-    override fun aenderungen(tag: String): Flow<Unit> = aenderungen
+    override fun aenderungen(): Flow<Planmeldung> = aenderungen
 
     private fun ok(rpc: String, id: String, meldung: String): PlatzErgebnis {
         geschrieben += "$rpc:$id"
@@ -180,6 +188,7 @@ class PlatzAttrappe(
         filter: Suchfilter,
     ): PlatzErgebnis {
         letzterFilter = filter
+        delay(schreibenMs)
         return buchAntwort ?: ok("create_booking", "$courtId@${Zeit.iso(beginn)}", "Platz gebucht.")
     }
 
