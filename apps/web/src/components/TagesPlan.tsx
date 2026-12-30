@@ -132,14 +132,14 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   useEffect(() => {
     const supabase = createClient();
     let offen: Ereignis[] = [], uhr: ReturnType<typeof setTimeout> | undefined;
-    let geladen = 0, gezeigt = 0, selbst = 0, verborgen = 0, verbunden = false;
+    let geladen = 0, gezeigt = 0, selbst = 0, verborgen = 0, verbunden = false, beendet = false;
+    const seit = Date.now();
 
     // Nach der eigenen Aktion kommt der Plan ohnehin neu. Erst danach zeigt sich, ob ein Ereignis noch etwas ändert.
     abarbeiten.current = () => {
       clearTimeout(uhr);
       if (!offen.length) return;
-      const seit = vorgang.current?.seit;
-      const rest = Math.max(geladen + DROSSEL_MS, seit ? seit + FRISCH_MS : 0) - Date.now();
+      const rest = Math.max(geladen + DROSSEL_MS, vorgang.current ? vorgang.current.seit + FRISCH_MS : 0) - Date.now();
       if (rest > 0) return void (uhr = setTimeout(abarbeiten.current, rest));
       const betroffen = plaene.melde(offen);
       offen = [];
@@ -173,16 +173,21 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       .on("postgres_changes", { event: "*", schema: "public", table: "belegungen" }, (e) => {
         offen.push(ereignisAus(e));
         abarbeiten.current();
-      })
-      .subscribe((stand) => {
+      });
+    // Erst mit der Anmeldung beitreten: Sonst gilt der Kanal als anonym, und die Ereignisse kommen ohne Kennung und Zeit.
+    void supabase.realtime.setAuth().catch(() => {}).then(() => {
+      if (beendet) return;
+      kanal.subscribe((stand) => {
         if (stand !== "SUBSCRIBED") return;
-        if (verbunden) verpasst();
+        if (verbunden || Date.now() - seit > FRISCH_MS) verpasst();
         verbunden = true;
       });
+    });
     document.addEventListener("visibilitychange", sichtbar);
     window.addEventListener("pointerdown", merke, true);
     window.addEventListener("keydown", merke, true);
     return () => {
+      beendet = true;
       clearTimeout(uhr);
       void supabase.removeChannel(kanal);
       document.removeEventListener("visibilitychange", sichtbar);
