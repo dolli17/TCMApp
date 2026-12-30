@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, VERBINDUNGSFEHLER_TEXT, ZAHLUNGSWEG,
   beschriftung, formatCents, formatCentsZahl, isoDateLabel,
@@ -85,13 +85,18 @@ export function ForderungsTabelle({
     () => [...new Set([String(jahr), ...forderungen.map(jahrVon)])].sort().reverse(),
     [forderungen, jahr],
   );
+  // Das Suchfeld wartet nicht auf die Liste. Anzahl, Auswahl und CSV folgen alle ihr, nie dem Feld: Sie meinen, was zu sehen ist.
+  const gesucht = useDeferredValue(suche);
+  const sortiert = useMemo(
+    () => [...forderungen].sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab)),
+    [forderungen],
+  );
   const gefiltert = useMemo(() => {
-    const s = suche.trim().toLowerCase();
-    return forderungen
+    const s = gesucht.trim().toLowerCase();
+    return sortiert
       .filter((f) => (!art || f.art === art) && (!standFilter || f.stand === standFilter) && (!zeitraum || jahrVon(f) === zeitraum))
-      .filter((f) => !s || `${f.person} ${f.bezeichnung}`.toLowerCase().includes(s))
-      .sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab));
-  }, [forderungen, suche, art, standFilter, zeitraum]);
+      .filter((f) => !s || `${f.person} ${f.bezeichnung}`.toLowerCase().includes(s));
+  }, [sortiert, gesucht, art, standFilter, zeitraum]);
   // Bezahlt rücken sie nach unten oder fallen aus der Ansicht. Bis der Haken stand, bleiben die Zeilen, wo sie sind:
   // Sonst rutschten Leiste und Detail mit dem Knopf weg.
   const sichtbar = useGehalten(gefiltert, stapel.meldung?.danach ? stapel.meldung : detail.meldung);
@@ -101,19 +106,21 @@ export function ForderungsTabelle({
   const markierteZeilen = sichtbar.filter((f) => markiert.has(f.id));
   const alleMarkiert = sichtbar.length > 0 && markierteZeilen.length === sichtbar.length;
 
-  function oeffnen(id: string | null) {
+  // Beide bleiben dieselben, solange die Tabelle steht: Sonst zeichnete jedes Häkchen wieder alle Zeilen neu (Zeile).
+  const { setMeldung } = detail;
+  const oeffnen = useCallback((id: string | null) => {
     if (id && istAlt()) return;
-    detail.setMeldung(null); // gehört zur vorigen
+    setMeldung(null); // gehört zur vorigen
     setGewaehlt(id);
-  }
+  }, [setMeldung]);
 
-  function umschalten(id: string) {
+  const umschalten = useCallback((id: string) => {
     setMarkiert((m) => {
       const neu = new Set(m);
       if (neu.has(id)) neu.delete(id); else neu.add(id);
       return neu;
     });
-  }
+  }, []);
 
   function csv(zeilenAuswahl: ForderungUebersichtZeile[] = sichtbar) {
     if (istAlt()) return;
@@ -170,10 +177,10 @@ export function ForderungsTabelle({
         {sichtbar.length === 0 ? (
           <p className="fz-leer">Keine Forderungen in dieser Ansicht.</p>
         ) : (
-          <table className="fz-tabelle" aria-label="Forderungen">
-            <thead>
-              <tr>
-                <th className="fz-haken">
+          <table role="table" className="fz-tabelle" aria-label="Forderungen">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" className="fz-haken">
                   <input
                     type="checkbox"
                     aria-label="Alle in dieser Ansicht auswählen"
@@ -181,43 +188,17 @@ export function ForderungsTabelle({
                     onChange={() => setMarkiert(alleMarkiert ? new Set() : new Set(sichtbar.map((f) => f.id)))}
                   />
                 </th>
-                <th>Person</th><th>Wofür</th><th className="zahl">Betrag</th><th className="zahl">Stand</th>
+                <th role="columnheader">Person</th><th role="columnheader">Wofür</th>
+                <th role="columnheader" className="zahl">Betrag</th><th role="columnheader" className="zahl">Stand</th>
               </tr>
             </thead>
-            <tbody>
-              {sichtbar.map((f) => {
-                const s = stand(f.stand);
-                return (
-                  <tr
-                    key={f.id}
-                    aria-selected={f.id === gewaehlt}
-                    onClick={detail.laeuft ? undefined : () => oeffnen(f.id === gewaehlt ? null : f.id)}
-                  >
-                    <td className="fz-haken" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        aria-label={`${f.person}, ${f.bezeichnung} auswählen`}
-                        checked={markiert.has(f.id)}
-                        onChange={() => umschalten(f.id)}
-                      />
-                    </td>
-                    <td>
-                      <button ref={f.id === gewaehlt ? ausloeser : undefined} type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`} {...gesperrt(detail.laeuft)}>
-                        <b>{f.person}</b>
-                      </button>
-                      <small className={f.hat_mandat ? undefined : "ohne"}>
-                        {f.hat_mandat ? "Mandat gültig" : "kein Mandat"}
-                      </small>
-                    </td>
-                    <td>
-                      <span>{f.bezeichnung}</span>
-                      <small>{`${artText(f.art)} · fällig ab ${KURZ.format(new Date(`${f.faellig_ab}T12:00:00Z`))}`}</small>
-                    </td>
-                    <td className="zahl tnum"><b>{formatCents(f.betrag_cent)}</b></td>
-                    <td className="zahl"><span className={`statusmarke ${s.ton}`}>{s.bezeichnung}</span></td>
-                  </tr>
-                );
-              })}
+            <tbody role="rowgroup">
+              {sichtbar.map((f) => (
+                <Zeile
+                  key={f.id} f={f} offen={f.id === gewaehlt} markiert={markiert.has(f.id)} ruht={detail.laeuft}
+                  ausloeser={ausloeser} onOeffnen={oeffnen} onUmschalten={umschalten}
+                />
+              ))}
             </tbody>
           </table>
         )}
@@ -240,6 +221,50 @@ export function ForderungsTabelle({
     </div>
   );
 }
+
+/**
+ * Eine Zeile. Gemerkt: Ein Häkchen oder ein Klick zeichnet nur die Zeilen neu, die sich ändern. Die Rollen stehen
+ * ausdrücklich da, weil die Zeilen im CSS Raster sind (.fz-tabelle) und Browser eine solche Tabelle sonst nicht
+ * verlässlich als Tabelle vorlesen.
+ */
+const Zeile = memo(function Zeile({ f, offen, markiert, ruht, ausloeser, onOeffnen, onUmschalten }: {
+  f: ForderungUebersichtZeile;
+  offen: boolean;
+  markiert: boolean;
+  ruht: boolean;
+  /** Bekommt den Knopf der offenen Zeile: Dorthin geht der Fokus nach dem Schließen zurück. */
+  ausloeser: RefObject<HTMLButtonElement | null>;
+  onOeffnen: (id: string | null) => void;
+  onUmschalten: (id: string) => void;
+}) {
+  const s = stand(f.stand);
+  return (
+    <tr role="row" aria-selected={offen} onClick={ruht ? undefined : () => onOeffnen(offen ? null : f.id)}>
+      <td role="cell" className="fz-haken" onClick={(e) => e.stopPropagation()}>
+        <input
+          type="checkbox"
+          aria-label={`${f.person}, ${f.bezeichnung} auswählen`}
+          checked={markiert}
+          onChange={() => onUmschalten(f.id)}
+        />
+      </td>
+      <td role="cell">
+        <button ref={offen ? ausloeser : undefined} type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`} {...gesperrt(ruht)}>
+          <b>{f.person}</b>
+        </button>
+        <small className={f.hat_mandat ? undefined : "ohne"}>
+          {f.hat_mandat ? "Mandat gültig" : "kein Mandat"}
+        </small>
+      </td>
+      <td role="cell">
+        <span>{f.bezeichnung}</span>
+        <small>{`${artText(f.art)} · fällig ab ${KURZ.format(new Date(`${f.faellig_ab}T12:00:00Z`))}`}</small>
+      </td>
+      <td role="cell" className="zahl tnum"><b>{formatCents(f.betrag_cent)}</b></td>
+      <td role="cell" className="zahl"><span className={`statusmarke ${s.ton}`}>{s.bezeichnung}</span></td>
+    </tr>
+  );
+});
 
 type Weg = "weiter" | "erneut" | "bezahlt" | "erlassen" | "storniert";
 

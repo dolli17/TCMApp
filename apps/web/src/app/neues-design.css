@@ -2501,13 +2501,26 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-tabelle { width: 100%; border-collapse: collapse; }
 .fz-tabelle th { padding: 10px 18px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; border-bottom: 1px solid var(--line); }
 .fz-tabelle td { padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+/* Tausende Zeilen: Der Browser berechnet nur, was im Bild ist (content-visibility). Auf Tabellenzeilen wirkt das nicht,
+   darum ist jede ein eigenes Raster mit festen Anteilen. Suche im Browser und Vorlesen finden trotzdem alle. Gedruckt
+   bleibt es eine Tabelle: Nur so steht der Kopf auf jeder Seite. */
+@media screen {
+  .fz-tabelle, .fz-tabelle :is(thead, tbody) { display: block; }
+  .fz-tabelle tr {
+    display: grid; align-items: center; border-bottom: 1px solid var(--line);
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.75fr) minmax(101px, .46fr) minmax(119px, .54fr);
+  }
+  .fz-karte .fz-tabelle :is(th, td) { border-bottom: 0; }
+  .fz-tabelle tbody tr { border-color: var(--surf-3); content-visibility: auto; contain-intrinsic-height: auto 65px; }
+}
 .fz-tabelle :is(th, td).zahl { text-align: right; white-space: nowrap; }
 .fz-tabelle tbody tr { cursor: pointer; }
 .fz-tabelle tbody tr:hover, .fz-tabelle tbody tr[aria-selected="true"] { background: var(--blue-soft); }
-.fz-tabelle td > span, .fz-tabelle td b { display: block; font-size: 15px; color: var(--ink); }
+/* Zeilenhöhen in ganzen Pixeln: Sonst klafft zwischen zwei markierten Zeilen ein heller Strich. */
+.fz-tabelle td > span, .fz-tabelle td b { display: block; font-size: 15px; line-height: 22px; color: var(--ink); }
 /* Die Stand-Marke bleibt eine Kapsel so breit wie ihr Text. */
 .fz-tabelle td > span.statusmarke { display: inline-block; }
-.fz-tabelle td small { display: block; font-size: 13px; color: var(--muted); }
+.fz-tabelle td small { display: block; font-size: 13px; line-height: 19px; color: var(--muted); }
 .fz-tabelle td small.ohne { color: var(--red-ink); }
 .fz-name { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .fz-leer { padding: 24px 18px; color: var(--muted); margin: 0; }
