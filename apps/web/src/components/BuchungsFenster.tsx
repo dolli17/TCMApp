@@ -1,19 +1,21 @@
 "use client";
 
 import { Vereinsbild } from "@/components/Vereinsbild";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   berlinTime, blockingLabel, bookingActions, bookingTypeInfo, checkPlayers, dayLabel, istEingeschraenkt, lkText,
   missingPlayers, namenVerborgen, NAMEN_VERBORGEN_TEXT, otherPlayersLabel, partnerFilterAusEingabe, partnerFilterAusZeile, partnerFilterText,
-  timeToMinutes, umsetzZiele, LK_MAX, LK_MIN, PARTNER_FUER_TEXT, type PartnerFilter, type PartnerFuer,
+  timeToMinutes, umsetzZiele, LK_MAX, LK_MIN, PARTNER_FUER_TEXT, VERBINDUNGSFEHLER_TEXT, type PartnerFilter, type PartnerFuer, type UmsetzZiel,
 } from "@tcm/core";
-import type { AktionsErgebnis, TagesBelegung } from "@/app/plan/aktionen";
+import type { AktionsErgebnis } from "@/app/plan/aktionen";
 import {
   alsUhrzeit, lokaleMinuten,
   type Belegung, type Blockungsart, type Buchungsart, type Fenster, type Mitglied, type Platz,
 } from "@/components/Belegungsplan";
 import { initialen, Mitspielersuche, type MitspielerHandle } from "@/components/Mitspielersuche";
+import type { Meldung } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
+import { SperrKnopf } from "@/components/SperrKnopf";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { amRechner } from "@/lib/breite";
@@ -51,8 +53,14 @@ interface Props {
   /** Vorstand, App Admin oder Platzwart: sperren, am Rechner auch fremde Buchungen verwalten. */
   darfPlaetze: boolean;
   laeuft: boolean;
-  /** Rueckmeldung der Datenbank, steht ueber dem Hauptknopf. */
-  fehler: string | null;
+  /** Das Ergebnis, für den Haken im Knopf (useAbschluss). */
+  meldung: Meldung | null;
+  /** Warum es nicht geklappt hat, steht ueber dem Hauptknopf. */
+  fehler: string;
+  /** Wohin jemand die Buchung verlegt hat, seit das Blatt offen ist */
+  verlegt: string;
+  /** Eine andere Ansicht des Blatts: Der Fehler gehoert zur vorigen. */
+  onAnsicht: () => void;
   onBuchen: (fd: FormData) => void;
   onSpeichern: (bookingId: string, mitgliedIds: string[], gaeste: string[]) => void;
   onStornieren: (bookingId: string, grund?: string) => void;
@@ -60,16 +68,16 @@ interface Props {
   /** startsAt als ISO-Zeitstempel, schon in Berliner Zeit gebildet. */
   onUmsetzen: (bookingId: string, courtId: string, startsAt: string, grund?: string) => void;
   /** Belegung eines anderen Tages, fuer das Umsetzen dorthin. */
-  onTagLaden: (tag: string) => Promise<AktionsErgebnis & { belegung?: TagesBelegung[] }>;
-  /** Gibt die Zahl der Kollisionen zurueck, wenn ohne Verdraengen abgebrochen wurde. */
+  onTagLaden: (tag: string) => Promise<AktionsErgebnis & { belegung?: Belegung[] }>;
+  /** imWeg: wie viele Buchungen dort liegen, wenn ohne Verdraengen abgebrochen wurde; sonst null. */
   onSperren: (
-    platzIds: string[], von: number, bis: number, typCode: string, grund: string, verdraengen: boolean,
-  ) => Promise<number | null>;
+    platzIds: string[], von: number, bis: number, typCode: string, grund: string, verdraengen: boolean, imWeg: (zahl: number | null) => void,
+  ) => void;
   /** Wie onSperren, fuer eine bestehende Sperrung. Minuten am Tag des Plans. */
   onSperreAendern: (
     bookingId: string, platzIds: string[], von: number, bis: number, typCode: string, grund: string,
-    verdraengen: boolean,
-  ) => Promise<number | null>;
+    verdraengen: boolean, imWeg: (zahl: number | null) => void,
+  ) => void;
   onSperreAufheben: (bookingId: string) => void;
   /** nurFilter: die Suche lief schon, nur "Nur für …" aendert sich. */
   onAusschreiben: (bookingId: string, gesucht: boolean, filter?: PartnerFilter, nurFilter?: boolean) => void;
@@ -211,11 +219,17 @@ function SerienSymbol() {
   );
 }
 
-/** Fehler der Datenbank - ueber dem Hauptknopf, damit man ihn beim Klicken sieht. */
-function Fehler({ text }: { text: string | null }) {
+/**
+ * Fehler der Datenbank - ueber dem Hauptknopf, damit man ihn beim Klicken sieht. Beim Haken danach geht er, sein Platz
+ * bleibt: Sonst rutschte der Knopf weg.
+ */
+function Fehler({ fehler, meldung }: Pick<Props, "fehler" | "meldung">) {
+  const zuletzt = useRef(fehler);
+  if (!meldung?.danach) zuletzt.current = fehler;
+  const text = zuletzt.current;
   if (!text) return null;
   return (
-    <div className="blatt-fehler" role="alert">
+    <div className="blatt-fehler" role="alert" style={meldung?.danach && { visibility: "hidden" }}>
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M12 4 2.5 20h19zM12 10v4.5M12 17.2v.3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -455,7 +469,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   // Sperren ist eine eigene Ansicht des Blatts (Board Buchungsblätter, 10):
   // Plätze, Von/Bis, Kategorie, Grund, darunter der Knopf.
   if (sperre !== null) {
-    return <SperrenAnsicht {...props} start={{ platzIds: [props.fenster.courtId], von: stunde, bis: stunde + props.anzeigeMinuten }} onZu={() => setSperre(null)} />;
+    return <SperrenAnsicht {...props} start={{ platzIds: [props.fenster.courtId], von: stunde, bis: stunde + props.anzeigeMinuten }} onZu={() => { setSperre(null); props.onAnsicht(); }} />;
   }
 
   const ort = `${platz?.name ?? "Platz"} · ${buchungstag(props)}`;
@@ -470,7 +484,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
         onSchliessen={props.onSchliessen}
       />
 
-      <form action={props.onBuchen} className="fenster-inhalt" onSubmit={(e) => { if (zeitFehlt) e.preventDefault(); }}>
+      <form className="fenster-inhalt" onSubmit={(e) => { e.preventDefault(); if (!zeitFehlt) props.onBuchen(new FormData(e.currentTarget)); }}>
         <input type="hidden" name="courtId" value={props.fenster.courtId} />
         <input type="hidden" name="startsAt" value={startZeitpunkt.toISOString()} />
         {mitglieder.map((id) => <input key={id} type="hidden" name="mitspieler" value={id} />)}
@@ -544,7 +558,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
 
         {/* Sperren ist keine Buchung: der Knopf schickt das Formular nicht ab. */}
         {props.darfPlaetze && (
-          <button type="button" className="blatt-zeile" onClick={() => setSperre(true)}>
+          <button type="button" className="blatt-zeile" onClick={() => { setSperre(true); props.onAnsicht(); }}>
             <span className="symbolkreis" aria-hidden="true"><SperrSymbol /></span>
             <span className="text">
               <b>Stattdessen sperren</b>
@@ -557,7 +571,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
         )}
 
         <div className="blatt-fuss">
-          <Fehler text={props.fehler} />
+          <Fehler {...props} />
           {blockiert && <p className="hinweis besetzung" id={hinweisId} role="status">{sperrHinweis}</p>}
           {/* aria-disabled statt disabled: ein gesperrter Knopf nimmt dann noch
               Klicks an und fuehrt zur Mitspielersuche, statt stumm zu bleiben. */}
@@ -634,19 +648,17 @@ function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: numbe
         </BlattFeld>
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
         <div className="blatt-fuss">
-          <Fehler text={props.fehler} />
-          <button data-laden
-            type="button"
-            className={`knopf ${kollisionen === null ? "haupt" : "gefahr"} gross block`}
-            disabled={props.laeuft || plaetze.length === 0 || !zeitOk}
-            onClick={async () => {
-              setKollisionen(await props.onSperren(plaetze, vonMin, bisMin, art, grund, kollisionen !== null));
-            }}
+          <Fehler {...props} />
+          <SperrKnopf
+            zahl={kollisionen}
+            laeuft={props.laeuft}
+            aus={plaetze.length === 0 || !zeitOk}
+            erfolg={props.meldung}
+            ladetext="Wird gesperrt…"
+            onKlick={() => props.onSperren(plaetze, vonMin, bisMin, art, grund, kollisionen !== null, setKollisionen)}
           >
-            {kollisionen === null
-              ? "Sperren"
-              : `${kollisionen} ${kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen`}
-          </button>
+            Sperren
+          </SperrKnopf>
           <button type="button" className="textknopf zurueck" onClick={props.onZu}>Zurück zur Buchung</button>
           {!props.laeuft && kollisionen === null && (
             <SperrGrund
@@ -665,8 +677,10 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
 
   const [mitglieder, setMitglieder] = useState<string[]>(b.spieler_ids ?? []);
   const [gaeste, setGaeste] = useState<string[]>(b.gaeste ?? []);
-  const [ansicht, setAnsicht] = useState<"haupt" | "spieler" | "umsetzen" | "sperre">("haupt");
-  const [stornoOffen, setStornoOffen] = useState(false);
+  const [ansicht, setzeAnsicht] = useState<"haupt" | "spieler" | "umsetzen" | "sperre" | "storno">("haupt");
+  const setAnsicht = (neu: typeof ansicht) => { setzeAnsicht(neu); props.onAnsicht(); };
+  // Gefragt war nach dem alten Platz: Dann beginnt die Rückfrage von vorn.
+  useEffect(() => { if (props.verlegt) setzeAnsicht((a) => (a === "storno" ? "haupt" : a)); }, [props.verlegt]);
   const [grund, setGrund] = useState("");
   const grundHinweis = useId();
   const [geteilt, setGeteilt] = useState(false);
@@ -706,6 +720,9 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     now: props.jetzt,
   });
   const darfVerwalten = darf.cancel;
+  const darfGefahr = darfVerwalten || darf.leave;
+  // Beginnt das Spiel, während die Rückfrage offen ist, geht sie zu: Sonst würde aus „Wirklich stornieren“ „Wirklich austragen“.
+  const stornoOffen = ansicht === "storno" && darfGefahr;
 
   // Ein Serientermin faellt aus, eine Blockung wird aufgehoben, eine fremde
   // Buchung wird storniert - drei Vorgaenge mit drei verschiedenen Folgen. Nur
@@ -776,7 +793,11 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
             onGaeste={setGaeste}
           />
 
-          {(b.frei > 0 || b.sucht_mitspieler) && (
+          {/* Schalter und Filter schließen das Blatt: Ungespeicherte Mitspieler gingen damit verloren. */}
+          {geaendert && (b.frei > 0 || b.sucht_mitspieler) && (
+            <p className="hinweis" role="status">Speichere zuerst die Mitspieler. Die Suche stellst du danach ein.</p>
+          )}
+          {!geaendert && (b.frei > 0 || b.sucht_mitspieler) && (
             <GesuchtKarte
               an={b.sucht_mitspieler}
               deaktiviert={props.laeuft}
@@ -789,12 +810,12 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           {/* Den Filter einer laufenden Suche zeigen und aendern. Vor dem
               Einschalten bleibt er verborgen: dann gilt, was beim Schalten in
               den Feldern steht - Standard 1–25 und Alle. */}
-          {b.sucht_mitspieler && (
+          {!geaendert && b.sucht_mitspieler && (
             <div className="suchfilter-block">
               <SuchFilter felder={filter} onFelder={setFilter} deaktiviert={props.laeuft} />
               {!filterPruefung.ok && <p className="hinweis fehler" role="alert">{filterPruefung.meldung}</p>}
               {filterGeaendert && (
-                <button data-laden
+                <button
                   type="button"
                   className="knopf klein"
                   disabled={props.laeuft}
@@ -802,21 +823,21 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                     filterPruefung.ok && props.onAusschreiben(b.belegung_id, true, filterPruefung.filter, true)
                   }
                 >
-                  Suche anpassen
+                  <KnopfInhalt laedt={props.laeuft} erfolg={props.meldung} ladetext="Wird angepasst…">Suche anpassen</KnopfInhalt>
                 </button>
               )}
             </div>
           )}
 
           <div className="blatt-fuss">
-            <Fehler text={props.fehler} />
+            <Fehler {...props} />
             <button
               type="button"
               className="knopf haupt gross block"
               disabled={props.laeuft || !geaendert}
               onClick={() => props.onSpeichern(b.belegung_id, mitglieder, gaeste)}
             >
-              <KnopfInhalt laedt={props.laeuft} ladetext="Wird gespeichert…">Mitspieler speichern</KnopfInhalt>
+              <KnopfInhalt laedt={props.laeuft} erfolg={props.meldung} ladetext="Wird gespeichert…">Mitspieler speichern</KnopfInhalt>
             </button>
             <button type="button" className="textknopf zurueck" onClick={() => setAnsicht("haupt")}>Zurück</button>
           </div>
@@ -876,7 +897,6 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
       : darfVerwalten
         ? "Buchung stornieren"
         : "Mich austragen";
-  const darfGefahr = darfVerwalten || darf.leave;
 
   if (serie && !stornoOffen) {
     const WOCHE = ["sonntags", "montags", "dienstags", "mittwochs", "donnerstags", "freitags", "samstags"];
@@ -902,8 +922,8 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
             Zur Serienliste
           </a>
           <div className="blatt-fuss">
-            <Fehler text={props.fehler} />
-            <button data-laden type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
+            <Fehler {...props} />
+            <button type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setAnsicht("storno")}>
               Nur diesen Termin absagen
             </button>
             <p className="fussnote">Die Serie läuft danach weiter.</p>
@@ -1050,14 +1070,14 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         )}
 
         <div className="blatt-fuss">
-          <Fehler text={props.fehler} />
+          <Fehler {...props} />
 
           {stornoOffen ? (
             <div className="knopf-paar">
-              <button type="button" className="knopf leise" disabled={props.laeuft} onClick={() => setStornoOffen(false)}>
+              <button type="button" className="knopf leise" disabled={props.laeuft} onClick={() => setAnsicht("haupt")}>
                 Doch nicht
               </button>
-              <button data-laden
+              <button
                 type="button"
                 className={`knopf gefahr${istSerientermin ? " rand" : ""}`}
                 disabled={props.laeuft || grundFehlt}
@@ -1071,15 +1091,21 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                         : props.onStornieren(b.belegung_id, grund)
                 }
               >
-                {!darfVerwalten
-                  ? "Wirklich austragen"
-                  : istSerientermin ? "Termin wirklich absagen" : nurStorno ? "Wirklich aufheben" : "Wirklich stornieren"}
+                <KnopfInhalt
+                  laedt={props.laeuft}
+                  erfolg={props.meldung}
+                  ladetext={!darfVerwalten ? "Wird ausgetragen…" : istSerientermin ? "Wird abgesagt…" : nurStorno ? "Wird aufgehoben…" : "Wird storniert…"}
+                >
+                  {!darfVerwalten
+                    ? "Wirklich austragen"
+                    : istSerientermin ? "Termin wirklich absagen" : nurStorno ? "Wirklich aufheben" : "Wirklich stornieren"}
+                </KnopfInhalt>
               </button>
             </div>
           ) : (
             <>
               {darfGefahr && (!laeuftGerade || platzrechte) && (
-                <button data-laden type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setStornoOffen(true)}>
+                <button type="button" className="knopf gefahr-sanft gross block" disabled={props.laeuft} onClick={() => setAnsicht("storno")}>
                   {gefahrText}
                 </button>
               )}
@@ -1090,7 +1116,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                   disabled={props.laeuft}
                   onClick={() => props.onBeitreten(b.belegung_id)}
                 >
-                  <KnopfInhalt laedt={props.laeuft} ladetext="Wird eingetragen…">Mitspielen</KnopfInhalt>
+                  <KnopfInhalt laedt={props.laeuft} erfolg={props.meldung} ladetext="Wird eingetragen…">Mitspielen</KnopfInhalt>
                 </button>
               )}
               {laeuftGerade && !nurStorno && (
@@ -1184,10 +1210,6 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
     };
   }
 
-  async function speichern(verdraengen: boolean) {
-    setKollisionen(await props.onSperreAendern(b.belegung_id, plaetze, vonMin, bisMin, art, grund, verdraengen));
-  }
-
   const platzName = props.plaetze.find((p) => p.id === b.platz_id)?.name ?? "Platz";
 
   return (
@@ -1216,21 +1238,17 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
 
         <div className="blatt-fuss">
-          <Fehler text={props.fehler} />
-          {kollisionen === null ? (
-            <button
-              type="button"
-              className="knopf haupt gross block"
-              disabled={props.laeuft || plaetze.length === 0 || !zeitOk}
-              onClick={() => void speichern(false)}
-            >
-              <KnopfInhalt laedt={props.laeuft} ladetext="Wird gespeichert…">Änderungen speichern</KnopfInhalt>
-            </button>
-          ) : (
-            <button data-laden type="button" className="knopf gefahr gross block" disabled={props.laeuft} onClick={() => void speichern(true)}>
-              {kollisionen} {kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen
-            </button>
-          )}
+          <Fehler {...props} />
+          <SperrKnopf
+            zahl={kollisionen}
+            laeuft={props.laeuft}
+            aus={plaetze.length === 0 || !zeitOk}
+            erfolg={props.meldung}
+            ladetext="Wird gespeichert…"
+            onKlick={() => props.onSperreAendern(b.belegung_id, plaetze, vonMin, bisMin, art, grund, kollisionen !== null, setKollisionen)}
+          >
+            Änderungen speichern
+          </SperrKnopf>
           <button type="button" className="textknopf zurueck" onClick={props.onZu}>Doch nicht</button>
           {kollisionen === null && !props.laeuft && (
             <SperrGrund
@@ -1269,10 +1287,8 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
   if (!tage.includes(props.datum)) tage.unshift(props.datum);
 
   const [tag, setTag] = useState(props.datum);
-  const [andererTag, setAndererTag] = useState<{ tag: string; belegung: TagesBelegung[] } | null>(null);
+  const [andererTag, setAndererTag] = useState<{ tag: string; belegung: Belegung[] } | null>(null);
   const [ladeFehler, setLadeFehler] = useState<string | null>(null);
-  const [platzWahl, setPlatzWahl] = useState<string | null>(null);
-  const [minuteWahl, setMinuteWahl] = useState<number | null>(null);
   const [grund, setGrund] = useState("");
   // Nur die letzte Anfrage zaehlt: wer schnell durch die Tage klickt, soll
   // nicht die Belegung von Mittwoch unter dem Donnerstag sehen.
@@ -1282,47 +1298,48 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
     setTag(neu);
     setLadeFehler(null);
     angefragt.current = neu;
-    if (neu === props.datum || !neu) return;
-    const r = await props.onTagLaden(neu);
+    if (neu === props.datum) return setWahl(vorschlag(zieleAm(neu, props.belegungen)));
+    // Auch beim zweiten Besuch: Bis die Belegung da ist, gilt keine Zeit. Sonst ginge eine andere hinaus, als gleich dasteht.
+    setAndererTag(null);
+    setWahl(undefined);
+    const r = await props.onTagLaden(neu).catch(() => ({ ok: false, meldung: VERBINDUNGSFEHLER_TEXT, belegung: undefined }));
     if (angefragt.current !== neu) return;
-    if (r.ok) setAndererTag({ tag: neu, belegung: r.belegung ?? [] });
-    else setLadeFehler(r.meldung);
+    if (!r.ok || !r.belegung) return setLadeFehler(r.meldung);
+    setAndererTag({ tag: neu, belegung: r.belegung });
+    setWahl(vorschlag(zieleAm(neu, r.belegung)));
   }
 
-  const belegung: readonly TagesBelegung[] | null =
+  const belegung: readonly Belegung[] | null =
     tag === props.datum ? props.belegungen : andererTag?.tag === tag ? andererTag.belegung : null;
 
-  const ziele = useMemo(
-    () =>
-      belegung
-        ? umsetzZiele({
-            booking: b,
-            day: tag,
-            courtIds: props.plaetze.map((p) => p.id),
-            openingMinutes: props.oeffnungMinuten,
-            closingMinutes: props.schlussMinuten,
-            slotMinutes: props.rasterMinuten,
-            occupied: belegung,
-            now: props.jetzt,
-          })
-        : [],
-    [b, belegung, tag, props.plaetze, props.oeffnungMinuten, props.schlussMinuten, props.rasterMinuten, props.jetzt],
-  );
+  const zieleAm = (day: string, occupied: readonly Belegung[]) => umsetzZiele({
+    booking: b,
+    day,
+    courtIds: props.plaetze.map((p) => p.id),
+    openingMinutes: props.oeffnungMinuten,
+    closingMinutes: props.schlussMinuten,
+    slotMinutes: props.rasterMinuten,
+    occupied,
+    now: props.jetzt,
+  });
+  const ziele = belegung ? zieleAm(tag, belegung) : [];
 
-  // Die Wahl bleibt, solange sie noch ein Ziel ist; sonst rueckt die naechste
-  // nach. Vorgewaehlt wird ein anderer Platz zur selben Zeit - der Regelfall,
-  // wenn ein Platz unter Wasser steht.
-  const mitZiel = props.plaetze.filter((p) => ziele.some((z) => z.courtId === p.id));
-  const platz =
-    mitZiel.find((p) => p.id === platzWahl) ??
-    mitZiel.find((p) => p.id !== b.platz_id) ??
-    mitZiel[0];
-  const zeiten = ziele.filter((z) => z.courtId === platz?.id).map((z) => z.minute);
+  // Vorgewaehlt wird ein anderer Platz zur selben Zeit - der Regelfall, wenn ein Platz unter Wasser steht.
   const eigeneMinute = lokaleMinuten(b.beginn);
-  const minute =
-    minuteWahl !== null && zeiten.includes(minuteWahl)
-      ? minuteWahl
-      : zeiten.includes(eigeneMinute) ? eigeneMinute : (zeiten[0] ?? null);
+  // Was jemand selbst gewaehlt hat, gilt auf dem naechsten Platz und Tag weiter, solange es dort frei ist.
+  const gewuenscht = useRef<Partial<UmsetzZiel>>({});
+  function vorschlag(alle: UmsetzZiel[]) {
+    const { courtId, minute } = gewuenscht.current;
+    const platzId = (alle.find((z) => z.courtId === courtId) ?? alle.find((z) => z.courtId !== b.platz_id) ?? alle[0])?.courtId;
+    const dort = alle.filter((z) => z.courtId === platzId);
+    return dort.find((z) => z.minute === minute) ?? dort.find((z) => z.minute === eigeneMinute) ?? dort[0];
+  }
+  // Die Wahl aendert nur, wer sie trifft. Ist das Ziel inzwischen belegt, fehlt sie: Sonst laege die Buchung ploetzlich woanders als gelesen.
+  const [wahl, setWahl] = useState(() => vorschlag(ziele));
+  const mitZiel = props.plaetze.filter((p) => ziele.some((z) => z.courtId === p.id));
+  const platz = mitZiel.find((p) => p.id === wahl?.courtId);
+  const zeiten = ziele.filter((z) => z.courtId === platz?.id).map((z) => z.minute);
+  const minute = wahl && zeiten.includes(wahl.minute) ? wahl.minute : null;
   const grundNoetig = !b.ist_eigene;
   const bereit = platz !== undefined && minute !== null && !(grundNoetig && grund.trim() === "");
 
@@ -1397,7 +1414,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
                         checked={platz?.id === p.id}
                         disabled={!frei}
                         aria-label={p.name}
-                        onChange={() => setPlatzWahl(p.id)}
+                        onChange={() => { gewuenscht.current.courtId = p.id; setWahl(vorschlag(ziele)); }}
                       />
                       <span>{p.kurzname.replace(/^P/, "")}</span>
                     </label>
@@ -1406,7 +1423,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
               </div>
             </fieldset>
 
-            <fieldset className="blatt-gruppe umsetz-zeiten">
+            {platz && <fieldset className="blatt-gruppe umsetz-zeiten">
               <legend className="blatt-abschnitt">Beginn</legend>
               <div className="wahl-raster vier">
                 {zeiten.map((m) => (
@@ -1416,13 +1433,13 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
                       name={`${kennung}-beginn`}
                       value={m}
                       checked={minute === m}
-                      onChange={() => setMinuteWahl(m)}
+                      onChange={() => { gewuenscht.current.minute = m; setWahl({ courtId: platz.id, minute: m }); }}
                     />
                     <span className="tnum">{alsUhrzeit(m)}</span>
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </fieldset>}
           </>
         )}
 
@@ -1436,7 +1453,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
         </BlattFeld>
 
         <div className="blatt-fuss">
-          <Fehler text={props.fehler} />
+          <Fehler {...props} />
           <button
               type="button"
               className="knopf haupt gross block"
@@ -1446,7 +1463,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
                 props.onUmsetzen(b.belegung_id, platz.id, berlinTime(tag, minute).toISOString(), grund);
               }}
             >
-              <KnopfInhalt laedt={props.laeuft} ladetext="Wird umgesetzt…">Hierhin umsetzen</KnopfInhalt>
+              <KnopfInhalt laedt={props.laeuft} erfolg={props.meldung} ladetext="Wird umgesetzt…">Hierhin umsetzen</KnopfInhalt>
             </button>
           <p className="fussnote">Die Mitspieler bekommen Bescheid.</p>
           <button type="button" className="textknopf zurueck" onClick={props.onZu}>Doch nicht</button>

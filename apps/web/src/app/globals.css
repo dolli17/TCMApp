@@ -271,7 +271,7 @@ body :is(
   background: color-mix(in srgb, var(--green) 12%, transparent); color: var(--green-ink);
 }
 
-/* Rueckmeldung nach einer Aktion (components/Toast.tsx, U16): unten ueber der
+/* Rueckmeldung nach einer Aktion (ToastOrt in components/Rueckmeldung.tsx, U16): unten ueber der
    schwebenden Leiste, wo der Daumen gerade war - nicht oben ausser Sicht.
    Steht eine Leiste zum Buchen oder Eintragen da, liegt der Toast darueber. */
 .toast-ort {

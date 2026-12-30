@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { partnerFilterAusEingabe, translateDbError, type PartnerFilter } from "@tcm/core";
+import { partnerFilterAusEingabe, type PartnerFilter } from "@tcm/core";
+import type { Belegung } from "@/components/Belegungsplan";
+import type { Ergebnis } from "@/components/Rueckmeldung";
+import { absage } from "@/lib/absage";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-export interface AktionsErgebnis {
-  ok: boolean;
-  meldung: string;
-}
+export type AktionsErgebnis = Ergebnis;
 
 export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
@@ -41,7 +41,7 @@ export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
     filter = e.filter;
   }
 
-  const { error } = await supabase.rpc("buchung_anlegen", {
+  const { data, error } = await supabase.rpc("buchung_anlegen", {
     p_platz: courtId,
     p_beginn: startsAt,
     p_art: typ,
@@ -51,9 +51,7 @@ export async function buchen(formData: FormData): Promise<AktionsErgebnis> {
     ...filterParameter(filter, "p_lk_von", "p_lk_bis", "p_fuer"),
   });
 
-  if (error) {
-    return { ok: false, meldung: translateDbError(error) };
-  }
+  if (error || !data) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
@@ -80,9 +78,7 @@ export async function mitspielerAendern(
     p_gaeste: gaeste.map((g) => g.trim()).filter((g) => g.length > 0),
   });
 
-  if (error) {
-    return { ok: false, meldung: translateDbError(error) };
-  }
+  if (error) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
@@ -108,9 +104,7 @@ export async function stornieren(
     p_grund: grund?.trim() || undefined,
   });
 
-  if (error) {
-    return { ok: false, meldung: translateDbError(error) };
-  }
+  if (error) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
@@ -136,26 +130,35 @@ export async function serienterminAbsagen(
     p_grund: grund?.trim() || undefined,
   });
 
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/admin/plaetze");
   return { ok: true, meldung: "Der Termin ist abgesagt." };
 }
 
-/** "3 Buchungen liegen in diesem Zeitraum ..." - die Zahl fuer die Rueckfrage. */
-function kollisionenAus(meldung: string): number | undefined {
-  const treffer = /^(\d+) Buchungen liegen/.exec(meldung);
-  return treffer ? Number(treffer[1]) : undefined;
+/** Zwei Stufen: Liegen Buchungen im Weg, kommt ihre Zahl zurueck, und erst mit `verdraengen` werden sie abgesagt. */
+export type SperrErgebnis = Ergebnis & { kollisionen?: number };
+
+/** Was eine Sperr-RPC sagt: "3 Buchungen liegen in diesem Zeitraum ..." als Zahl fuer die Rueckfrage, sonst, was verdraengt wurde. */
+function sperrErgebnis(
+  { data, error }: { data: { angelegt: number; verdraengt: number }[] | null; error: { code?: string; message: string } | null },
+  was: (angelegt: number) => string,
+): SperrErgebnis {
+  const zeile = data?.[0];
+  if (error || !zeile) {
+    const n = Number(/^(\d+) Buchungen liegen/.exec(error?.message ?? "")?.[1] ?? 0);
+    return n > 0 ? { ok: false, kollisionen: n, meldung: `Noch nichts geändert. ${n} ${n === 1 ? "Buchung liegt" : "Buchungen liegen"} im Weg.` } : absage(error);
+  }
+  revalidatePath("/plan");
+  revalidatePath("/admin/plaetze");
+  const n = zeile.verdraengt;
+  return n > 0
+    ? { ok: true, mehr: true, meldung: `${was(zeile.angelegt)}, ${n} ${n === 1 ? "Buchung" : "Buchungen"} verdrängt.` }
+    : { ok: true, meldung: `${was(zeile.angelegt)}.` };
 }
 
-/**
- * Eine einzelne Stunde direkt aus dem Belegungsplan sperren.
- *
- * Dieselbe RPC wie in der Platzverwaltung, nur mit genau einem Platz und einer
- * Stunde. Wer bei Regen am Platz steht, tippt auf die Stunde statt sich durch
- * das Verwaltungsmenue zu suchen. Die Kategorie ist Pflicht, der Grund nicht.
- */
+/** Einen Zeitraum direkt aus dem Belegungsplan sperren, mit derselben RPC wie die Platzverwaltung. Die Kategorie ist Pflicht, der Grund nicht. */
 export async function stundeSperren(daten: {
   platzIds: string[];
   von: string;
@@ -163,28 +166,17 @@ export async function stundeSperren(daten: {
   artSchluessel: string;
   grund: string;
   verdraengen: boolean;
-}): Promise<AktionsErgebnis & { kollisionen?: number }> {
+}): Promise<SperrErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("sperrung_anlegen", {
+  return sperrErgebnis(await supabase.rpc("sperrung_anlegen", {
     p_plaetze: daten.platzIds,
     p_von: daten.von,
     p_bis: daten.bis,
     p_art: daten.artSchluessel,
     p_titel: daten.grund.trim(),
     p_verdraengen: daten.verdraengen,
-  });
-
-  if (error) {
-    return { ok: false, meldung: translateDbError(error), kollisionen: kollisionenAus(error.message) };
-  }
-
-  revalidatePath("/plan");
-  revalidatePath("/admin/plaetze");
-  return {
-    ok: true,
-    meldung: daten.platzIds.length === 1 ? "Der Platz ist gesperrt." : `${daten.platzIds.length} Plätze sind gesperrt.`,
-  };
+  }), (angelegt) => `${angelegt} ${angelegt === 1 ? "Platz" : "Plätze"} gesperrt`);
 }
 
 /**
@@ -201,10 +193,10 @@ export async function sperreAendern(daten: {
   artSchluessel: string;
   grund: string;
   verdraengen: boolean;
-}): Promise<AktionsErgebnis & { kollisionen?: number }> {
+}): Promise<SperrErgebnis> {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("sperrung_aendern", {
+  return sperrErgebnis(await supabase.rpc("sperrung_aendern", {
     p_id: daten.belegungId,
     p_plaetze: daten.platzIds,
     p_von: daten.von,
@@ -212,21 +204,7 @@ export async function sperreAendern(daten: {
     p_art: daten.artSchluessel,
     p_titel: daten.grund.trim(),
     p_verdraengen: daten.verdraengen,
-  });
-
-  if (error) {
-    return { ok: false, meldung: translateDbError(error), kollisionen: kollisionenAus(error.message) };
-  }
-
-  revalidatePath("/plan");
-  revalidatePath("/admin/plaetze");
-  const verdraengt = data?.[0]?.verdraengt ?? 0;
-  return {
-    ok: true,
-    meldung: verdraengt > 0
-      ? `Sperrung geändert, ${verdraengt} ${verdraengt === 1 ? "Buchung" : "Buchungen"} verdrängt.`
-      : "Sperrung geändert.",
-  };
+  }), () => "Sperrung geändert");
 }
 
 /** Eine Sperrung aufheben (sperrung_aufheben). */
@@ -234,7 +212,7 @@ export async function sperreAufheben(belegungId: string): Promise<AktionsErgebni
   const supabase = await createServerSupabase();
 
   const { error } = await supabase.rpc("sperrung_aufheben", { p_id: belegungId });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/admin/plaetze");
@@ -255,13 +233,11 @@ export async function austragen(belegungId: string): Promise<AktionsErgebnis> {
 
   const { error } = await supabase.rpc("buchung_austragen", { p_id: belegungId });
 
-  if (error) {
-    return { ok: false, meldung: translateDbError(error) };
-  }
+  if (error) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
-  return { ok: true, meldung: "Du bist ausgetragen. Die Buchung ist storniert." };
+  return { ok: true, mehr: true, meldung: "Du bist ausgetragen. Die Buchung ist storniert." };
 }
 
 /**
@@ -302,7 +278,7 @@ export async function mitspielerSuchen(
     ...filterParameter(gesucht ? (filter ?? null) : null, "p_lk_von", "p_lk_bis", "p_fuer"),
   });
 
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
@@ -328,7 +304,7 @@ export async function mitspielen(belegungId: string): Promise<AktionsErgebnis> {
 
   const { error } = await supabase.rpc("buchung_mitspielen", { p_id: belegungId });
 
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
 
   revalidatePath("/plan");
   revalidatePath("/plan/spiele");
@@ -358,7 +334,7 @@ export async function umsetzen(
     p_grund: grund?.trim() || undefined,
   });
 
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error) return absage(error);
 
   // Die Buchung taucht womoeglich an einem anderen Tag wieder auf - und bei
   // Bucher und Mitspielern in deren Listen.
@@ -369,36 +345,17 @@ export async function umsetzen(
   return { ok: true, meldung: "Die Buchung ist umgesetzt." };
 }
 
-/** Was an einem Tag belegt ist - fuer das Umsetzen auf einen anderen Tag. */
-export interface TagesBelegung {
-  belegung_id: string;
-  platz_id: string;
-  beginn: string;
-  ende: string;
-}
-
 /**
- * Die Belegung eines anderen Tages nachladen.
- *
- * Der Plan kennt nur den Tag, der gerade zu sehen ist. Wer eine Buchung auf
- * Donnerstag legen will, braucht dessen Belegung, sonst boete das Blatt Zeiten
- * an, die die Datenbank abweist.
+ * Die Belegung eines Tages, ohne die Seite neu zu laden: fuer das Umsetzen auf
+ * einen anderen Tag, dessen freie Zeiten der Plan nicht kennt, und zum
+ * Nachsehen, wenn eine Antwort ausblieb.
  */
-export async function belegungAm(tag: string): Promise<AktionsErgebnis & { belegung?: TagesBelegung[] }> {
+export async function belegungAm(tag: string): Promise<AktionsErgebnis & { belegung?: Belegung[] }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(tag)) return { ok: false, meldung: "Ungültiger Tag." };
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("tagesplan", { p_tag: tag });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  if (error || !data) return absage(error);
 
-  return {
-    ok: true,
-    meldung: "",
-    belegung: (data ?? []).map((b) => ({
-      belegung_id: b.belegung_id,
-      platz_id: b.platz_id,
-      beginn: b.beginn,
-      ende: b.ende,
-    })),
-  };
+  return { ok: true, meldung: "", belegung: data };
 }

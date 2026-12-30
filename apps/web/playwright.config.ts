@@ -91,7 +91,9 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
     locale: "de-DE",
     timezoneId: "Europe/Berlin",
-    trace: "retain-on-failure",
+    // Die Aufzeichnung kostet Laufzeit, und der e2e-Job hat in der CI nur 45 Minuten. Dort läuft sie erst beim zweiten
+    // Versuch mit: Ein echter Fehler scheitert auch da und hat dann den vollen Trace.
+    trace: process.env.CI ? "on-first-retry" : "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

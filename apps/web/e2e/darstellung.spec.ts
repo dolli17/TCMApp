@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
  * wieder, ohne dass etwas kaputt wäre.
  */
 
-import { anmelden as anmeldenAls, freieStunde, mitspielerWaehlen, MITSPIELER, NUTZER, tagIn, waehleUndBuche } from "./hilfen";
+import { anmelden as anmeldenAls, freieStunde, NUTZER, tagIn, waehleUndBuche } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 
 /** Der Tag nach heute in Europe/Berlin, JJJJ-MM-TT. 11–15 Uhr hält der Seed dort frei. */
@@ -219,36 +219,6 @@ test.describe("Layout", () => {
         expect(ueberbreite, `${pfad} ist ${ueberbreite}px zu breit`).toBeLessThanOrEqual(0);
       });
     }
-
-    test("nach dem Buchen steht die Bestätigung im Blatt, nach „Fertig“ ist die Zeile markiert (U16)", async ({ page }) => {
-      // Fester Termin: Tag +3, Platz 7, 14:00 - im Fenster, das der Seed frei
-      // hält, und von keinem anderen Test belegt (siehe ablaeufe.spec.ts).
-      await anmelden(page);
-      await page.goto(`/plan?tag=${tagIn(3)}`);
-      const eigen = page.locator('.spalte[aria-label="Platz 7"] .beleg.eigen');
-      await waehleUndBuche(page, page.getByRole("button", { name: "Platz 7 um 14:00 wählen" }));
-      const fenster = page.locator("dialog.fenster");
-      await expect(fenster).toBeVisible();
-      await mitspielerWaehlen(fenster, MITSPIELER.clara);
-      await fenster.getByRole("button", { name: /buchen/i }).click();
-
-      // Das Blatt zeigt die Bestätigung im Bild, „Fertig“ steht unten am Daumen.
-      const fertig = fenster.getByRole("button", { name: "Fertig", exact: true });
-      await expect(fenster.getByRole("heading", { name: "Platz 7 ist gebucht" })).toBeInViewport({ timeout: 15_000 });
-      await expect(fertig).toBeInViewport();
-      expect((await fertig.boundingBox())!.y).toBeGreaterThan(844 / 2);
-      await fertig.click();
-      await expect(eigen).toHaveClass(/markiert/);
-      // Der Fokus steht auf der neuen Buchung, nicht auf body (TCM-40).
-      await expect(eigen).toBeFocused();
-
-      // Aufräumen
-      await eigen.click();
-      await fenster.getByRole("button", { name: "Buchung stornieren" }).click();
-      await fenster.getByRole("button", { name: "Wirklich stornieren" }).click();
-      await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("storniert", { timeout: 15_000 });
-      await expect(eigen).toHaveCount(0);
-    });
 
     test("die schwebende Leiste eines Admins sprengt die Breite nicht", async ({ page }) => {
       // Ein Admin hat die vier Haupteinträge und dazu den Tab „Verwaltung“
