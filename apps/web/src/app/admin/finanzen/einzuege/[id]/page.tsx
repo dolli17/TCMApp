@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { einzugLesen, klaerungenLesen, ohneMandatLesen, translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { LastschriftLauf, type NichtDabei } from "@/components/LastschriftLauf";
 
 export const dynamic = "force-dynamic";
@@ -31,14 +30,6 @@ export default async function EinzugSeite({ params }: { params: Promise<{ id: st
 
   // no_data_found: „Diesen Einzug gibt es nicht.“
   if (einzugRes.error?.code === "P0002") notFound();
-  if (einzugRes.error) {
-    return (
-      <div className="verwaltung">
-        <Fehlerzustand titel="Der Einzug ließ sich nicht laden." text={translateDbError(einzugRes.error)} />
-      </div>
-    );
-  }
-  const einzug = einzugLesen(einzugRes.data);
 
   const ohne = ohneRes.error ? [] : ohneMandatLesen(ohneRes.data);
   const klaerungen = klaerungRes.error ? [] : klaerungenLesen(klaerungRes.data);
@@ -61,7 +52,9 @@ export default async function EinzugSeite({ params }: { params: Promise<{ id: st
 
   return (
     <LastschriftLauf
-      einzug={einzug}
+      id={id}
+      fehler={einzugRes.data ? undefined : translateDbError(einzugRes.error)}
+      einzug={einzugRes.data ? einzugLesen(einzugRes.data) : null}
       heute={BERLIN.format(new Date())}
       eingezogenNachTagen={Number.isFinite(nachTagen) ? nachTagen : EINGEZOGEN_NACH_TAGEN}
       nichtDabei={nichtDabei}

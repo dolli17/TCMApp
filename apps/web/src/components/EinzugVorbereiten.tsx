@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CHARGE_KIND_LABEL, chargeKindsText, formatCents, isoDateLabel, type Forderungsart } from "@tcm/core";
 import {
   einzugVorbereiten, einzugVorschau,
@@ -12,7 +12,10 @@ import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { mitNeuemStand } from "@/lib/finanzen";
+import { weitergegangen } from "@/instrumentation-client";
 
 /** Was je Art gerade einziehbar ist (offen oder Rückläufer), zur Orientierung. */
 export interface ArtZeile {
@@ -21,6 +24,9 @@ export interface ArtZeile {
   personen: number;
   summe_cent: number;
 }
+
+/** Für useGehalten: festhalten, auch wenn der Haken schon weg ist. */
+const BLEIBT: Meldung = { ok: true, text: "", danach: () => {} };
 
 /**
  * Das Formular zu „Einzug vorbereiten“ (Entwurf Kasse neu, Ansicht 2).
@@ -31,11 +37,14 @@ export interface ArtZeile {
  * bekommt keine Lastschrift und keine Ankündigung.
  *
  * Ankündigen schickt jeder Person eine Nachricht, mit E-Mail-Adresse auch per E-Mail. Deshalb
- * erst nach einer Rückfrage mit Anzahl, Summe und Abbuchungstag (U10).
+ * erst nach einer Rückfrage mit Anzahl, Summe und Abbuchungstag (U10). Hinaus geht nur, was darin stand; ändert sich
+ * daneben etwas, lehnt die Aktion ab, und mit der neuen Vorschau fragt es noch einmal.
  */
 export function EinzugVorbereiten({
-  arten, vorgewaehlt, vorschlag, frueheste, vorlaufTage,
+  fehlt, vorgewaehlt, vorschlag, ...geladen
 }: {
+  /** Die Seite ließ sich nicht laden. Was vorher dastand, bleibt: Ohne Arten hieße es „nichts einzuziehen“. */
+  fehlt: boolean;
   arten: ArtZeile[];
   /** Vorgewählte Arten (?art=…); leer heißt alle */
   vorgewaehlt: Forderungsart[];
@@ -46,9 +55,13 @@ export function EinzugVorbereiten({
   vorlaufTage: number;
 }) {
   const router = useRouter();
-  const [gewaehlt, setGewaehlt] = useState<Set<Forderungsart>>(
-    () => new Set(vorgewaehlt.length > 0 ? vorgewaehlt : arten.map((a) => a.art)),
-  );
+  const { meldung, laeuft, abschicken } = useAbschluss("Einzug vorbereiten");
+  /** Der neue Einzug. Angekündigt fallen seine Forderungen aus dem Formular: Bis zu seiner Seite bleibt es, wie es war. */
+  const [angelegt, setAngelegt] = useState<{ id: string; bei: number } | null>(null);
+  const ruht = laeuft || !!angelegt;
+  const { arten, frueheste, vorlaufTage } = useGehalten(geladen, angelegt || fehlt ? BLEIBT : null);
+  /** null heißt alle Arten, die dastehen. Kommt eine dazu, ist sie angehakt; hinaus geht sie erst, wenn die Seite sie zeigt (`auswahl`). */
+  const [gewaehlt, setGewaehlt] = useState(vorgewaehlt.length > 0 ? vorgewaehlt : null);
   const [abbuchung, setAbbuchung] = useState(vorschlag < frueheste ? frueheste : vorschlag);
   const [bezeichnung, setBezeichnung] = useState("");
   const [antwort, setAntwort] = useState<{
@@ -56,18 +69,14 @@ export function EinzugVorbereiten({
     ergebnis: Awaited<ReturnType<typeof einzugVorschau>>;
   } | null>(null);
   const [versuch, setVersuch] = useState(0);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [frage, setFrage] = useState(false);
-  const [sendet, starteSenden] = useTransition();
+  /** Was in der offenen Rückfrage steht, geht auch hinaus: Eine Vorschau, die erst danach ankommt, ändert daran nichts mehr. */
+  const [frage, setFrage] = useState<Omit<Parameters<typeof einzugVorbereiten>[0], "bezeichnung"> | null>(null);
 
-  const auswahl = useMemo(() => arten.filter((a) => gewaehlt.has(a.art)).map((a) => a.art), [arten, gewaehlt]);
-  // Alle Arten gewählt: ohne Einschränkung, dann zieht der Einzug auch eine
-  // Art ein, die zwischen Laden und Ankündigen neu dazukam.
-  const artenFuerRpc = auswahl.length === arten.length ? null : auswahl;
+  const auswahl = useMemo(() => arten.filter((a) => gewaehlt?.includes(a.art) ?? true).map((a) => a.art), [arten, gewaehlt]);
   const datumOk = abbuchung !== "" && abbuchung >= frueheste;
 
   // Im ersten Render nach jeder Änderung müssen auch die alten Beträge verschwinden.
-  const schluessel = datumOk && auswahl.length ? JSON.stringify([abbuchung, artenFuerRpc, versuch]) : null;
+  const schluessel = datumOk && auswahl.length ? JSON.stringify([abbuchung, auswahl, versuch]) : null;
   const aktuell = antwort?.schluessel === schluessel ? antwort.ergebnis : null;
   const laedt = schluessel !== null && !aktuell;
   const vorschau = aktuell?.ok ? aktuell.zeilen : null;
@@ -75,7 +84,9 @@ export function EinzugVorbereiten({
   useEffect(() => {
     if (!schluessel) return;
     let aktiv = true;
-    void einzugVorschau(abbuchung, artenFuerRpc).then(
+    // Aus dem Schlüssel: Lädt die Seite dieselben Arten neu, bleibt die Vorschau stehen.
+    const [tag, was] = JSON.parse(schluessel) as [string, Forderungsart[]];
+    void einzugVorschau(tag, was).then(
       (ergebnis) => {
         if (aktiv) setAntwort({ schluessel, ergebnis });
       },
@@ -84,21 +95,17 @@ export function EinzugVorbereiten({
       },
     );
     return () => { aktiv = false; };
-  }, [schluessel, abbuchung, artenFuerRpc]);
+  }, [schluessel]);
 
   function zuruecksetzen() {
     setAntwort(null);
-    setFrage(false);
+    setFrage(null);
   }
 
   function umschalten(k: Forderungsart) {
     zuruecksetzen();
-    setGewaehlt((alt) => {
-      const neu = new Set(alt);
-      if (neu.has(k)) neu.delete(k);
-      else neu.add(k);
-      return neu;
-    });
+    const neu = auswahl.includes(k) ? auswahl.filter((a) => a !== k) : [...auswahl, k];
+    setGewaehlt(neu.length === arten.length ? null : neu);
   }
 
   const dabei = (vorschau ?? []).filter((z) => !z.grund);
@@ -121,9 +128,29 @@ export function EinzugVorbereiten({
     return `${dabei.length} ${dabei.length === 1 ? "Ankündigung" : "Ankündigungen"} · ${formatCents(summe)} · Abbuchung ${isoDateLabel(abbuchung)}`;
   }
 
+  const zu = () => setFrage(null);
+  function ankuendigen(was: NonNullable<typeof frage>) {
+    let id: string | undefined;
+    const vorher = weitergegangen;
+    abschicken(async () => {
+      const e = await mitNeuemStand(
+        einzugVorbereiten({ ...was, bezeichnung })
+          .then((antwort) => { id = antwort.id; return antwort; }),
+        "Sieh unter „Einzüge“ nach, ob der Einzug schon da ist, bevor du es noch einmal versuchst.",
+      );
+      if (id) setAngelegt({ id, bei: vorher });
+      else setVersuch((alt) => alt + 1); // die Vorschau ist womöglich von vorher
+      return e.ok ? e : { ...e, meldung: `Einzug am ${isoDateLabel(was.einzugstag)}: ${e.meldung}` };
+    }, zu, undToast(zu));
+  }
+  // Zum neuen Einzug, sobald die Rückfrage zu ist: nach dem Haken, oder weil sie jemand vorher schloss. Wer weiterging, bleibt dort.
+  useEffect(() => {
+    if (angelegt && !frage && weitergegangen === angelegt.bei) router.push(`/admin/finanzen/einzuege/${angelegt.id}`);
+  }, [angelegt, frage, router]);
+
   return (
     <>
-      {meldung && <Rueckmeldung meldung={meldung} />}
+      <Rueckmeldung meldung={meldung} />
 
       <section className="karte gross einzug-schritt" aria-labelledby="h-was">
         <div className="einzug-kopf">
@@ -135,10 +162,10 @@ export function EinzugVorbereiten({
             Gerade ist nichts einzuziehen. Neue Forderungen entstehen unter Finanzen → Forderungen.
           </p>
         ) : (
-          <fieldset className="einzug-gruppen" disabled={sendet}>
+          <fieldset className="einzug-gruppen" disabled={ruht}>
             <legend className="sr-only">Arten</legend>
             {arten.map((a) => {
-              const an = gewaehlt.has(a.art);
+              const an = auswahl.includes(a.art);
               return (
                 <label key={a.art} className={`einzug-gruppe${an ? " an" : ""}`}>
                   <input type="checkbox" checked={an} onChange={() => umschalten(a.art)} />
@@ -169,7 +196,7 @@ export function EinzugVorbereiten({
               type="date"
               min={frueheste}
               value={abbuchung}
-              disabled={sendet}
+              disabled={ruht}
               onChange={(e) => { zuruecksetzen(); setAbbuchung(e.target.value); }}
             />
           </label>
@@ -178,7 +205,7 @@ export function EinzugVorbereiten({
               <input
                 {...angaben}
                 type="text"
-                disabled={sendet}
+                disabled={ruht}
                 value={bezeichnung}
                 onChange={(e) => setBezeichnung(e.target.value)}
               />
@@ -251,7 +278,7 @@ export function EinzugVorbereiten({
                   <b>Lastschrift am {isoDateLabel(abbuchung)}</b>
                   <p>
                     Am {isoDateLabel(abbuchung)} ziehen wir {formatCents(beispiel.summe_cent)} von deinem Konto
-                    ein: <i>die Forderungen ({chargeKindsText(artenFuerRpc)})</i>, dazu Mandat und
+                    ein: <i>die Forderungen ({chargeKindsText(auswahl)})</i>, dazu Mandat und
                     Gläubiger-ID. Bitte sorge für Deckung.
                   </p>
                 </div>
@@ -267,11 +294,14 @@ export function EinzugVorbereiten({
           {bereit && <p>Danach kannst du die Bankdatei sofort erzeugen.</p>}
         </div>
         {!frage && (
-          <button data-laden type="button" className="knopf haupt" disabled={!bereit || sendet} onClick={() => setFrage(true)}>
+          <button
+            data-laden type="button" className="knopf haupt" disabled={!bereit || ruht}
+            onClick={() => setFrage({ einzugstag: abbuchung, arten: auswahl, gezeigt: { anzahl: dabei.length, summe_cent: summe } })}
+          >
             Ankündigen und Einzug anlegen
           </button>
         )}
-        {!frage && !sendet && (
+        {!frage && !ruht && (
           <SperrGrund
             grund={
               auswahl.length === 0
@@ -285,31 +315,17 @@ export function EinzugVorbereiten({
           />
         )}
         {frage && (
-          <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(false)}>
+          <Rueckfrage name="Rückfrage" onAbbrechen={zu}>
             <span>
-              {dabei.length} {dabei.length === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(summe)}, Abbuchung
-              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, mit E-Mail-Adresse
+              {frage.gezeigt.anzahl} {frage.gezeigt.anzahl === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(frage.gezeigt.summe_cent)}, Abbuchung
+              am {isoDateLabel(frage.einzugstag)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, mit E-Mail-Adresse
               auch per E-Mail.
             </span>
             <span className="knopfreihe">
-              <button
-                type="button"
-                className="knopf haupt klein"
-                disabled={!bereit || sendet}
-                onClick={() =>
-                  starteSenden(async () => {
-                    const e = await einzugVorbereiten({ einzugstag: abbuchung, arten: artenFuerRpc, bezeichnung });
-                    setMeldung({ ok: e.ok, text: e.meldung });
-                    setFrage(false);
-                    if (e.ok && e.id) router.push(`/admin/finanzen/einzuege/${e.id}`);
-                  })
-                }
-              >
-                <KnopfInhalt laedt={sendet} ladetext="Wird angekündigt…">Ja, ankündigen</KnopfInhalt>
+              <button type="button" className="knopf haupt klein" disabled={laeuft} onClick={() => ankuendigen(frage)}>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird angekündigt…">Ja, ankündigen</KnopfInhalt>
               </button>
-              <button type="button" className="knopf leise klein" disabled={sendet} onClick={() => setFrage(false)}>
-                Abbrechen
-              </button>
+              <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft, meldung)}>Abbrechen</button>
             </span>
           </Rueckfrage>
         )}
