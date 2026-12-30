@@ -185,6 +185,29 @@ class PlaetzeAblaufTest {
     private fun zaehle(text: String) = compose.onAllNodes(hasText(text, substring = true))
     private fun ansage(text: String) = compose.onAllNodes(hasContentDescription(text))
 
+    // ---- Auswaehlen -----------------------------------------------------------------
+
+    /** Zwischen Finger und Markierung steht sonst die Rechnung fuer alle Plaetze. */
+    @Test
+    fun einTippRechnetDenPlanNichtNeu() {
+        var gelesen = 0
+        val q = Gehalten()
+        val plan = q.innen.belegung
+        q.innen.belegung = object : AbstractList<TagesBelegung>() {
+            override val size = plan.size
+            override fun get(index: Int) = plan[index].also { gelesen++ }
+        }
+        val m = zeige(q) {}
+        assertTrue(gelesen > 0)
+        gelesen = 0
+        for (platz in listOf("p2", "p4")) {
+            tippe(compose.onAllNodes(hasContentDescription("Platz ${platz.drop(1)}, frei von", substring = true))[0])
+            warte(500)
+            assertEquals(platz, m.auswahl?.platzId)
+        }
+        assertEquals(0, gelesen)
+    }
+
     // ---- Buchen ---------------------------------------------------------------------
 
     private val buchen = "Platz 2 buchen"
