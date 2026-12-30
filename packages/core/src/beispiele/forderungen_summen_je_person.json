@@ -1,0 +1,22 @@
+[
+  {
+    "stand": "angekuendigt",
+    "person_id": "00000000-0000-4000-a000-000000000005",
+    "summe_cent": 2850
+  },
+  {
+    "stand": "offen",
+    "person_id": "00000000-0000-4000-a000-000000000006",
+    "summe_cent": 8400
+  },
+  {
+    "stand": "angekuendigt",
+    "person_id": "00000000-0000-4000-a000-000000000008",
+    "summe_cent": 6000
+  },
+  {
+    "stand": "offen",
+    "person_id": "00000000-0000-4000-a000-000000000011",
+    "summe_cent": 12500
+  }
+]

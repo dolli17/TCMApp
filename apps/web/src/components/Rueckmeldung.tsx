@@ -1,6 +1,6 @@
 "use client";
 
-import { VERBINDUNGSFEHLER_TEXT } from "@tcm/core";
+import { OHNE_ANTWORT_TEXT, VERBINDUNGSFEHLER_TEXT } from "@tcm/core";
 import { useEffect, useRef, useState, type Ref } from "react";
 
 export interface Meldung {
@@ -163,7 +163,7 @@ export async function mitAntwort<E extends Ergebnis>(
   pruefen?: string,
 ): Promise<E | Ergebnis> {
   const e = await aktion.catch(() => null);
-  if (e && !(pruefen && e.meldung === VERBINDUNGSFEHLER_TEXT)) return e;
+  if (e && !(pruefen && (e.meldung === VERBINDUNGSFEHLER_TEXT || e.meldung === OHNE_ANTWORT_TEXT))) return e;
   return { ok: false, meldung: `Es kam keine Antwort. ${pruefen ?? "Bitte lade die Seite neu und prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst."}` };
 }
 

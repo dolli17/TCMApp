@@ -68,6 +68,10 @@ const VERBINDUNG = /fetch failed|failed to fetch|networkerror|network request fa
 export const VERBINDUNGSFEHLER_TEXT =
   "Keine Verbindung zum Server. Bitte prüfe die Internetverbindung und versuche es erneut.";
 
+/** Die Zeit ist um, geschehen sein kann es trotzdem: erst nachsehen, dann noch einmal. */
+export const OHNE_ANTWORT_TEXT =
+  "Es kam keine Antwort. Es kann trotzdem geklappt haben: Lade die Seite neu und sieh nach, bevor du es noch einmal versuchst.";
+
 /** Was übrig bleibt, wenn keine Regel greift: kein englischer Rohtext. */
 export const ALLGEMEINER_FEHLER_TEXT = "Das hat nicht geklappt. Bitte versuche es erneut.";
 

@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  mandatVorschauLesen, meinBeitragLesen, meineForderungenLesen, meineLastschriftenLesen, meinMandatLesen,
+  mandatVorschauLesen, meinBeitragLesen, meineForderungenLesen, meineLastschriftenLesen, meinMandatLesen, offenJePersonLesen,
 } from "./abrechnung";
 import {
   beitraegeVorschauLesen, forderungAkteLesen, forderungenUebersichtLesen, klaerungenLesen, ohneMandatLesen,
@@ -35,6 +35,7 @@ const LESER: Record<string, (json: unknown) => unknown> = {
   einzug: einzugLesen,
   einzug_datei_daten: einzugDateiDatenLesen,
   forderung_akte: forderungAkteLesen,
+  forderungen_summen_je_person: offenJePersonLesen,
   forderungen_uebersicht: forderungenUebersichtLesen,
   ich: ichLesen,
   klaerungen: klaerungenLesen,

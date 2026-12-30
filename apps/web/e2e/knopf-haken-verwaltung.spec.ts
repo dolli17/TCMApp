@@ -525,11 +525,15 @@ test.describe("Knopf: Haken bei Zugang und Konto löschen", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`${adresse}?teil=zugang`);
     const karte = page.getByRole("region", { name: "Zugang" });
-    // Der Anmeldedienst antwortet gar nicht mehr, auch nicht mit dem Stand für die Karte.
+    // Nur der Anmeldedienst antwortet nicht mehr. Den Stand liest die Karte aus der Datenbank.
     abriss.verliere("member-login");
     await knopf(karte, "Einladen").click();
-    await expect(page.getByText("Der Stand des Zugangs ließ sich nicht laden.")).toBeVisible();
+    await expect(karte.locator(".marke-klein.gruen")).toHaveText("aktiv");
     await expect(toast(page)).toContainText("Es kam keine Antwort. Die Mail kann trotzdem unterwegs sein");
+
+    abriss.verliere("anmeldungen_stand");
+    await page.reload();
+    await expect(page.getByText("Der Stand des Zugangs ließ sich nicht laden.")).toBeVisible();
 
     abriss.verliere("person_sperren");
     await page.reload();

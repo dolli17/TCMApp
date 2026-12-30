@@ -77,7 +77,7 @@ export function LoginKarte({
       // Es gab schon einen Zugang, oder an eine Testadresse geht keine Mail.
       const sofort = aktion === "einladung_erneut" || (aktion === "einladen" && e.meldung !== anmeldedienstSatz.eingeladen(zustand.email ?? ""));
       return { ...e, meldung: `${name}: ${e.meldung}`, sofort };
-    }, frageZu, undToast(frageZu)); // immer als Toast: Ist der Anmeldedienst weg, geht auch die Karte
+    }, frageZu, undToast(frageZu)); // immer als Toast: Lädt danach der Stand nicht, geht auch die Karte
   }
 
   const zu = zustand.gesperrt;

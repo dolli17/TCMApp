@@ -20,6 +20,7 @@
 import {
   ALLGEMEINER_FEHLER_TEXT,
   ANMELDEDIENST_TEXT,
+  OHNE_ANTWORT_TEXT,
   VERBINDUNGSFEHLER_TEXT,
   translateDbError,
   type AnmeldedienstAnfrage,
@@ -39,11 +40,7 @@ const ZEITLIMIT_MS = 30_000;
  */
 function ohneAntwort(fehler?: unknown): AnmeldedienstAntwort {
   return fehler instanceof Error && fehler.name === "TimeoutError"
-    ? {
-        ok: false,
-        teilweise: true,
-        meldung: "Es kam keine Antwort. Es kann trotzdem geklappt haben: Lade die Seite neu und sieh nach, bevor du es noch einmal versuchst.",
-      }
+    ? { ok: false, teilweise: true, meldung: OHNE_ANTWORT_TEXT }
     : { ok: false, meldung: VERBINDUNGSFEHLER_TEXT };
 }
 
