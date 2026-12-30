@@ -32,15 +32,15 @@ final class Theke: @unchecked Sendable {
         buche(anfrage.text("p_getraenk")!, menge: anfrage.werte["p_menge"] as! Int)
     }
 
-    /// `bis`: So lange laesst sie sich zuruecknehmen.
+    /// Wie lange sich eine Entnahme zuruecknehmen laesst, haengt am Getraenk.
     @discardableResult
-    func buche(_ getraenk: String, menge: Int = 1, bis: Date = Date() + 900) -> String {
+    func buche(_ getraenk: String, menge: Int = 1) -> String {
         let (name, preis) = [Self.still: ("Wasser still", 150), Self.spritzig: ("Wasser spritzig", 150), Self.schorle: ("Apfelschorle", 180)][getraenk]!
         let id = UUID().uuidString.lowercased()
         schloss.withLock {
             zeilen.insert([
                 "id": id, "getraenk_name": name, "menge": menge, "einzelpreis_cent": preis, "summe_cent": preis * menge, "quelle": "app",
-                "angelegt_am": Zeit.iso(Date()), "storniert_am": NSNull(), "stornierbar_bis": Zeit.iso(bis),
+                "angelegt_am": Zeit.iso(Date()), "storniert_am": NSNull(), "stornierbar_bis": Zeit.iso(Date() + (getraenk == Self.still ? 600 : 900)),
             ], at: 0)
         }
         return id
