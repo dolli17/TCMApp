@@ -1,32 +1,12 @@
 import Link from "next/link";
-import { TagImBlick } from "@/components/TagImBlick";
 import { berlinDay, buchungsregelnLesen, hatPlatzRechte, translateDbError } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
-import { Belegungsplan, Legende } from "@/components/Belegungsplan";
-import { PlanAbo } from "@/components/PlanAbo";
 import { PlanSegmente } from "@/components/PlanSegmente";
+import { TagesPlan } from "@/components/TagesPlan";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
-
-function verschiebe(datum: string, tage: number): string {
-  const [j, m, t] = datum.split("-").map(Number);
-  const d = new Date(Date.UTC(j!, (m ?? 1) - 1, t));
-  d.setUTCDate(d.getUTCDate() + tage);
-  return d.toISOString().slice(0, 10);
-}
-
-const KURZ = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
-
-function lesbaresDatum(datum: string): string {
-  const [j, m, t] = datum.split("-").map(Number);
-  return new Intl.DateTimeFormat("de-DE", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-  }).format(new Date(j!, (m ?? 1) - 1, t));
-}
 
 export default async function PlanSeite({
   searchParams,
@@ -106,11 +86,6 @@ export default async function PlanSeite({
   const jetzt = Date.now();
   const aktiv = (meineRes.data ?? []).filter((b) => new Date(b.ende).getTime() > jetzt).length;
 
-  // Die Kacheln reichen von heute bis zum letzten buchbaren Tag - dieselbe
-  // Zahl, gegen die buchung_anlegen prueft. Ein Tag ausserhalb (ueber die
-  // Adresse erreicht) kommt dazu, damit die Auswahl sichtbar bleibt.
-  const tage = Array.from({ length: einstellungen.leadDays + 1 }, (_, i) => verschiebe(heute, i));
-  if (!tage.includes(datum)) tage.unshift(datum);
   const dauer = artenRes.data?.[0]?.dauer_minuten ?? 60;
   const anzahlPlaetze = plaetzeRes.data?.length ?? 0;
   const oeffnet = einstellungen.openingTime.slice(0, 5).replace(/:00$/, "");
@@ -147,64 +122,11 @@ export default async function PlanSeite({
         <PlanSegmente aktiv="plan" />
       </header>
 
-      <div className="plan-leiste">
-      <div className="tag-wahl">
-        {datum > heute ? (
-          <Link className="tag-pfeil" href={verschiebe(datum, -1) === heute ? "/plan" : `/plan?tag=${verschiebe(datum, -1)}`} aria-label="Vorheriger Tag">
-            <Pfeil links />
-          </Link>
-        ) : (
-          <span className="tag-pfeil" aria-hidden="true"><Pfeil links /></span>
-        )}
-      <nav className="datums-kacheln" aria-label="Tag wählen">
-        {tage.map((t) => {
-          const [j, m, d] = t.split("-").map(Number);
-          const tag = new Date(j!, (m ?? 1) - 1, d);
-          return (
-            <Link
-              key={t}
-              href={t === heute ? "/plan" : `/plan?tag=${t}`}
-              aria-current={t === datum ? "date" : undefined}
-              className={t === heute ? "heute" : undefined}
-            >
-              {/* Vorgelesen wird das ganze Datum statt „DO 22“ - als Text und
-                  nicht als aria-label, sonst weicht der Name vom Sichtbaren ab. */}
-              <small aria-hidden="true">{KURZ.format(tag).replace(".", "")}</small>
-              <b className="tnum" aria-hidden="true">{tag.getDate()}</b>
-              <span className="sr-only">{lesbaresDatum(t)}{t === heute ? ", heute" : ""}</span>
-            </Link>
-          );
-        })}
-      </nav>
-      <TagImBlick datum={datum} />
-        {datum < verschiebe(heute, einstellungen.leadDays) ? (
-          <Link className="tag-pfeil" href={`/plan?tag=${verschiebe(datum, 1)}`} aria-label="Nächster Tag">
-            <Pfeil />
-          </Link>
-        ) : (
-          <span className="tag-pfeil" aria-hidden="true"><Pfeil /></span>
-        )}
-      </div>
-      <div className="plan-gross plan-legende"><Legende /></div>
-      </div>
-
-      <PlanAbo datum={datum} />
-
-      {!unbegrenzt && (
-        <p className="unterzeile plan-kontingent plan-klein">
-          Kontingent: {belegt} von {erlaubt} offenen Buchungen.
-          Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit.
-        </p>
-      )}
-
-      {!unbegrenzt && belegt >= erlaubt && (
-        <div className="hinweis fehler">
-          Dein Kontingent ist ausgeschöpft. Storniere eine Buchung, um neu zu buchen.
-          Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit.
-        </div>
-      )}
-
-      <Belegungsplan
+      <TagesPlan
+        // Ein anderes Konto fängt von vorn an, auch wenn die Seite stehen bleibt.
+        key={ich.person?.id}
+        heute={heute}
+        meine={meineRes.data ?? undefined}
         datum={datum}
         jetzt={new Date().toISOString()}
         plaetze={plaetzeRes.data ?? []}
@@ -222,15 +144,21 @@ export default async function PlanSeite({
         kontingentFrei={unbegrenzt ? null : Math.max(erlaubt - belegt, 0)}
         gastgebuehrCents={einstellungen.gastgebuehrCent}
         darfPlaetze={hatPlatzRechte(ich.rollen)}
-      />
-    </div>
-  );
-}
+      >
+        {!unbegrenzt && (
+          <p className="unterzeile plan-kontingent plan-klein">
+            Kontingent: {belegt} von {erlaubt} offenen Buchungen.
+            Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit.
+          </p>
+        )}
 
-function Pfeil({ links }: { links?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d={links ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+        {!unbegrenzt && belegt >= erlaubt && (
+          <div className="hinweis fehler">
+            Dein Kontingent ist ausgeschöpft. Storniere eine Buchung, um neu zu buchen.
+            Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit.
+          </div>
+        )}
+      </TagesPlan>
+    </div>
   );
 }

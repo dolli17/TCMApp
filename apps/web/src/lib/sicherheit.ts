@@ -29,7 +29,7 @@ export function neueNonce(): string {
  * Die Richtlinie für eine Seite.
  *
  * - connect-src: Supabase per fetch (REST, Auth, Functions) und per
- *   WebSocket (Realtime im Belegungsplan, components/PlanAbo.tsx).
+ *   WebSocket (Realtime im Belegungsplan, components/TagesPlan.tsx).
  * - Bilder und Schriften kommen vom eigenen Server (next/image, @fontsource).
  * - style-src braucht 'unsafe-inline': React schreibt style-Attribute ins
  *   HTML (Balken, Zeitleiste). Das öffnet keine Skripte.

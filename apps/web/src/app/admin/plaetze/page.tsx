@@ -3,23 +3,14 @@ import { berlinDay, buchungsregelnLesen, hatPlatzRechte, translateDbError } from
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { PlatzSperren } from "@/components/PlatzVerwaltung";
-import { Belegungsplan, Legende } from "@/components/Belegungsplan";
-import { PlanAbo } from "@/components/PlanAbo";
 import { SerienFormular } from "@/components/SerienFormular";
 import { SerienListe, type SerienZeile } from "@/components/SerienListe";
 import { SperrungenListe, type SperrungGruppe } from "@/components/SperrungenListe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { PlaetzeSegmente } from "@/components/PlaetzeSegmente";
+import { TagesPlan } from "@/components/TagesPlan";
 
 export const dynamic = "force-dynamic";
-
-function verschiebe(datum: string, tage: number): string {
-  const [j, m, t] = datum.split("-").map(Number);
-  const d = new Date(Date.UTC(j!, (m ?? 1) - 1, t! + tage));
-  return d.toISOString().slice(0, 10);
-}
-
-const LANG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /**
  * Plätze in der Verwaltung (Boards VwBelegung und VwSerien).
@@ -116,8 +107,6 @@ export default async function PlaetzeSeite({
     return <Fehlerzustand titel="Die Belegung ließ sich nicht laden." text={fehler ? translateDbError(fehler) : undefined} />;
   }
   const { openingTime: oeffnung, closingTime: schluss } = regeln;
-  const tagLink = (t: string) => (t === heute ? "/admin/plaetze" : `/admin/plaetze?tag=${t}`);
-  const [j, m, d] = datum.split("-").map(Number);
 
   return (
     <div className="verwaltung belegung-seite plaetze neu">
@@ -138,19 +127,9 @@ export default async function PlaetzeSeite({
       </header>
       <PlaetzeSegmente aktiv="belegung" />
 
-      <div className="belegung-leiste">
-        <div className="tag-schieber">
-          <Link href={tagLink(verschiebe(datum, -1))} aria-label="Vorheriger Tag"><Symbol d="m15 6-6 6 6 6" /></Link>
-          <b>{LANG.format(new Date(Date.UTC(j!, m! - 1, d)))}</b>
-          <Link href={tagLink(verschiebe(datum, 1))} aria-label="Nächster Tag"><Symbol d="m9 6 6 6-6 6" /></Link>
-        </div>
-        {datum !== heute && <Link className="knopf leise klein heute-knopf" href="/admin/plaetze">Heute</Link>}
-        <div className="plan-legende"><Legende verwaltung /></div>
-      </div>
-
-      <PlanAbo datum={datum} />
-
-      <Belegungsplan
+      <TagesPlan
+        key={angemeldet?.ich.person?.id}
+        heute={heute}
         datum={datum}
         jetzt={new Date().toISOString()}
         plaetze={plaetzeRes.data ?? []}

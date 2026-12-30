@@ -103,6 +103,8 @@ interface Props {
   verwaltung?: boolean;
   /** Serien für das Blatt eines Serientermins in der Verwaltung */
   serien?: SerieKurz[];
+  /** Meldet, wann eine eigene Aktion beginnt, und ihr Ende, sobald auch der neue Plan da ist (TagesPlan). */
+  beiVorgang?: (laeuft: boolean) => void;
 }
 
 // Die Zeitrechnung kommt aus @tcm/core: dieselben Funktionen benutzt die
@@ -213,6 +215,7 @@ export function Belegungsplan(props: Props) {
   /** Nach dem Buchen: die Bestätigung im Blatt (iOS: GebuchtAnsicht). */
   const [gebucht, setGebucht] = useState<Gebucht | null>(null);
   const rasterRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { props.beiVorgang?.(laeuft); }, [laeuft]);
   useEffect(() => {
     setAuswahl(null);
     setFenster(null);
