@@ -132,6 +132,24 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         }
     }
 
+    /// Eine Liste, die waehrend des Sendens kommt, kennt die Buchung vielleicht schon: Sie zaehlt nicht doppelt.
+    func testListeWaehrendDesSendens() async {
+        let z = await modell([Theke.still: 1])
+        let antwort = warteschlange("entnahme_buchen", .json("\"\(theke.buche(Theke.still))\""))
+        z.trageEin(z.auswahl, s)
+        await erreicht("unterwegs") { self.a.aufrufe("entnahme_buchen").count == 1 }
+        await z.laden(s)
+        XCTAssertEqual(summe(z), 150)
+        a.setze("meine_entnahmen", Theke.gekappt)
+        antwort.leave()
+        await fertig(z)
+        XCTAssertNotNil(z.angebot)
+        XCTAssertNil(z.entnahmen)
+        a.setze("meine_entnahmen") { [theke] _ in theke.liste }
+        z.takt(s)
+        await erreicht("Summe") { self.summe(z) == 150 }
+    }
+
     /// Der Stand ueberdauert die Ansicht. Frueher ging er mit ihr: Wer waehrend des Sendens den Reiter wechselte und danach
     /// noch einmal tippte, buchte doppelt.
     func testReiterwechselBuchtNichtDoppelt() async {
@@ -408,6 +426,20 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         z = await dreiEingetragen()
         await rueckgaengig(z, zweite: Theke.gekappt)
         XCTAssertEqual(z.zurueck.fehler?.text, "Nicht zurückgenommen: 1× Wasser spritzig (Keine Antwort erhalten), 1× Apfelschorle. Zurückgenommen: 1× Wasser still.")
+    }
+
+    /// Solange es laeuft, bleibt "Rückgängig" stehen, auch wenn eine Liste einen Teil davon schon zurueckgenommen zeigt.
+    func testRueckgaengigStehtBisZumSchluss() async {
+        let z = await dreiEingetragen()
+        let antwort = warteschlange("entnahme_stornieren")
+        z.macheRueckgaengig(s)
+        await erreicht("unterwegs") { self.a.aufrufe("entnahme_stornieren").count == 1 }
+        theke.nimmZurueck(z.angebot!.entnahmen[0].id)
+        await z.laden(s)
+        XCTAssertNotNil(z.angebot)
+        antwort.leave()
+        await fertig(z)
+        XCTAssertNil(z.angebot)
     }
 
     /// Der Bericht stimmt auch noch, wenn sich spaeter zeigt, was gewirkt hat, und geht, wenn nichts mehr aussteht.

@@ -124,7 +124,7 @@ final class GetraenkeZustand {
         guard !laeuft, !amKnopf.isEmpty, let lauf = eintragen.starte() else { return }
         (laeuft, meldung) = (true, nil)
         gelesen(zurueck)
-        let vorher = liste.map { Set($0.entnahmen.map(\.id)) }
+        let (vorher, stand) = (liste.map { Set($0.entnahmen.map(\.id)) }, liste?.von)
         sitzung.imKonto { [self] in
             let grund = await karteGeaendert(amKnopf, sitzung)
             // Abgemeldet: Die Seite blendet nur noch aus und meldet nichts mehr.
@@ -162,9 +162,10 @@ final class GetraenkeZustand {
             }
             (laeuft, rueckgaengig, gueltigAb) = (false, nil, anfrage + 1)
             if unklar || !neue.isEmpty { markiert = vorher.map { .neu(vorher: $0) } }
-            // Bestaetigtes zaehlt sofort mit, auch wenn das Nachladen scheitert. Ist etwas offen, gibt es bis dahin keine Summe.
+            // Bestaetigtes zaehlt sofort mit, auch wenn das Nachladen scheitert. Ist etwas offen oder kam inzwischen eine
+            // Liste, die einen Teil davon schon kennt, gibt es bis dahin keine Summe.
+            if unklar || liste?.von != stand { liste = nil }
             liste?.entnahmen.insert(contentsOf: dazu, at: 0)
-            if unklar { liste = nil }
             // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             korb = Getraenke.basketAfterBatch(ergebnisse)
             fehlgeschlagen = Set(korb.keys)
@@ -218,7 +219,7 @@ final class GetraenkeZustand {
         gelesen(eintragen)
         sitzung.imKonto { [self] in
             abbruch = nil
-            for e in r.entnahmen where abbruch == nil {
+            for e in r.entnahmen where abbruch == nil && !Task.isCancelled {
                 if let nein = await storniere(e.id, sitzung) { abbruch = (r.entnahmen, e.id, nein.ohneAntwort ? nil : nein.text) }
             }
             if Task.isCancelled { return }
@@ -352,7 +353,7 @@ final class GetraenkeZustand {
     func takt(_ sitzung: Sitzung) {
         jetzt = uhr()
         // Ein neues Laden ueberholte sonst jedes, das noch haengt, und dessen Fehler kaeme nie an.
-        if unterwegs == 0, !laeuft, liste?.monat != VereinLogik.monat(jetzt) { ladeNeu(sitzung) }
+        if unterwegs == 0, !laeuft, !frisch { ladeNeu(sitzung) }
     }
 
     func ladeNeu(_ sitzung: Sitzung, vonHand: Bool = false) {
@@ -410,7 +411,7 @@ final class GetraenkeZustand {
         erledige(Set(neu.filter { $0.storniertAm != nil }.map(\.id)))
         if zeile.fehler?.ohneAntwort == true, neu.contains(where: { $0.id == zeileZu }) { zeile.vergiss() }
         if let r = rueckgaengig {
-            let fristen = neu.filter { b in r.entnahmen.contains { $0.id == b.id } }.map { $0.stornierbarBis.flatMap(Zeit.datum) ?? .distantPast }
+            let fristen = neu.filter { b in b.storniertAm == nil && r.entnahmen.contains { $0.id == b.id } }.map { $0.stornierbarBis.flatMap(Zeit.datum) ?? .distantPast }
             if let bis = fristen.min() { rueckgaengig?.bis = bis }
         }
         berichtige()
