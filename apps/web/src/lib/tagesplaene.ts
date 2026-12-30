@@ -71,7 +71,8 @@ export class Tagesplaene {
 
   constructor(
     private frage: (tag: string) => Promise<Belegung[] | string>,
-    private geaendert: () => void,
+    /** Nach jeder Antwort, die zählt; bei einem Fehler ohne Plan */
+    private geaendert: (tag: string, antwort?: Belegung[]) => void,
     ziel: string,
   ) {
     this.ziel = ziel;
@@ -92,16 +93,16 @@ export class Tagesplaene {
   /**
    * Der Plan, der mit der Seite kam. `stand` ist die Zeit des Servers: Zeigt Next beim Zurückblättern eine alte Seite
    * noch einmal, zählt sie nicht. Eine neue kommt nach jeder eigenen Aktion, danach gilt kein anderer Tag mehr.
-   * `seit`: wann sie frühestens losging, nach der Uhr hier. Infinity, wenn das niemand weiß.
+   * `seit`: wann sie frühestens losging, nach der Uhr hier. 0, wenn das niemand weiß.
    */
-  vomServer(tag: string, belegungen: Belegung[], stand: string, seit = Infinity) {
+  vomServer(tag: string, belegungen: Belegung[], stand: string, seit = 0) {
     if (stand <= this.server) return;
     this.server = stand;
     this.veraltet();
     const t = this.tag(tag) as Tag;
     // Kam seither auch von hier eine Antwort, oder kommt sie noch: Welche die neuere ist, weiß niemand. Dann entscheidet
     // eine dritte. Eine Seite kann auch lange liegen bleiben, bis Next sie zeigt.
-    const unklar = t.gefragt > t.beantwortet || t.antwortUm > (seit < Infinity ? seit : Date.now() - FRISCH_MS);
+    const unklar = t.gefragt > t.beantwortet || t.antwortUm > seit;
     t.beantwortet = ++t.gefragt;
     t.gueltigAb = t.gefragt + (unklar ? 1 : 0);
     t.um = Date.now();
@@ -146,7 +147,7 @@ export class Tagesplaene {
         t.gueltigAb = nr + 1;
         t.fehler = tag === this.ziel ? antwort : undefined;
       }
-      this.geaendert();
+      this.geaendert(tag, typeof antwort === "string" ? undefined : antwort);
     }));
   }
 }

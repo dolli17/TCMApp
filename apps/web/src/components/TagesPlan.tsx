@@ -8,7 +8,7 @@ import { Belegungsplan, Legende } from "@/components/Belegungsplan";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { meldungZeigen } from "@/components/Rueckmeldung";
 import { TagImBlick } from "@/components/TagImBlick";
-import { onRouterTransitionStart, weitergegangen } from "@/instrumentation-client";
+import { onRouterTransitionStart } from "@/instrumentation-client";
 import { createClient } from "@/lib/supabase/client";
 import { andereEigene, ereignisAus, FRISCH_MS, Tagesplaene, verschiebe, type Ereignis } from "@/lib/tagesplaene";
 
@@ -53,8 +53,9 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   const heute = heuteHier > heuteServer ? heuteHier : heuteServer;
   const adresse = useSearchParams().get("tag");
   /** Beim Zurückblättern holt Next oft erst die ganze Seite und meldet die neue Adresse danach. So lange gilt diese. */
-  const [geblaettert, setGeblaettert] = useState<{ von: string | null; auf: string | null } | null>(null);
-  const parameter = geblaettert?.von === adresse ? geblaettert.auf : adresse;
+  const [unterwegs, setUnterwegs] = useState<{ von: string | null; auf: string | null } | null>(null);
+  useEffect(() => setUnterwegs(null), [adresse]);
+  const parameter = unterwegs?.von === adresse ? unterwegs.auf : adresse;
   const ziel = parameter && /^\d{4}-\d{2}-\d{2}$/.test(parameter) ? parameter : heute;
 
   /** Next zeigt beim Zurückblättern die alte Seite noch einmal. */
@@ -64,31 +65,34 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   const geholt = useRef(0);
   const vorgang = useRef(0);
   const beendet = useRef(false);
+  /** Wie oft hier schon der Tag wechselte. */
+  const wechsel = useRef(0);
   const gemeldet = useRef("");
   const seiteHolen = async (hoechstens = 0) => {
     if (Date.now() - seiteUm.current < hoechstens) return;
     seiteUm.current = Date.now();
     geholt.current ||= Date.now();
-    const vorher = weitergegangen, kam = await finanzenNeuLaden().catch(() => false);
+    const vorher = wechsel.current, kam = await finanzenNeuLaden().catch(() => false);
     if (beendet.current) return;
     // Wechselt derweil der Tag, verwirft Next die Seite.
-    if (weitergegangen > vorher) return void seiteHolen();
+    if (wechsel.current > vorher) return void seiteHolen();
     if (!kam) { seiteUm.current = 0; gemeldet.current = ""; }
   };
 
   const aktuell = useRef({ meine, heute, ziel, adresse });
-  const [plaene] = useState(() => new Tagesplaene(async (tag) => {
-    const antwort = await tagHolen(tag), { meine: m, heute: h } = aktuell.current;
+  const [plaene] = useState(() => new Tagesplaene(tagHolen, (tag, antwort) => {
+    zeichne();
+    const { meine: m, heute: h } = aktuell.current;
+    if (beendet.current || !antwort || !m || tag < h || !andereEigene(tag, antwort, m)) return;
     // Je Abweichung einmal: Bleibt sie danach bestehen, hilft auch die nächste Seite nicht.
-    if (typeof antwort !== "string" && m && tag >= h && andereEigene(tag, antwort, m)) {
-      const was = JSON.stringify([tag, antwort.filter((b) => b.ist_eigene || b.bin_dabei).map((b) => b.belegung_id), m]);
-      if (gemeldet.current !== was) void seiteHolen();
-      gemeldet.current = was;
-    }
-    return antwort;
-  }, zeichne, ziel));
+    const was = JSON.stringify([tag, antwort.filter((b) => b.ist_eigene || b.bin_dabei).map((b) => b.belegung_id), m]);
+    if (gemeldet.current === was) return;
+    gemeldet.current = was;
+    void seiteHolen();
+  }, ziel));
   // Beim Zeichnen und nicht danach: Mit dem Ende einer eigenen Aktion muss auch der neue Plan dastehen.
-  plaene.vomServer(datum, plan.belegungen, jetzt, Math.min(geholt.current || Infinity, vorgang.current || Infinity));
+  const seit = Math.min(geholt.current || Infinity, vorgang.current || Infinity);
+  plaene.vomServer(datum, plan.belegungen, jetzt, seit < Infinity ? seit : 0);
 
   const zuletzt = useRef(datum);
   const da = (tag: string) => plaene.tag(tag).belegungen || plaene.tag(tag).fehler;
@@ -105,8 +109,8 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
     if (jetzt > neuesteSeite) {
       neuesteSeite = jetzt;
       seiteUm.current = Date.now();
+      geholt.current = 0;
     }
-    geholt.current = 0;
   }, [jetzt]);
 
   useLayoutEffect(() => {
@@ -141,7 +145,7 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
   useEffect(() => {
     const supabase = createClient();
     let offen: Ereignis[] = [], uhr: ReturnType<typeof setTimeout> | undefined;
-    let geladen = 0, gezeigt = 0, selbst = 0, verborgen = 0;
+    let geladen = 0, gezeigt = 0, selbst = 0, verborgen = 0, weg = false;
     beendet.current = false;
 
     // Nach der eigenen Aktion kommt der Plan ohnehin neu. Erst danach zeigt sich, ob ein Ereignis noch etwas ändert.
@@ -176,7 +180,10 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
     };
     const merke = () => { selbst = Date.now(); };
     const blaettern = () => {
-      if (window.location.pathname === pfad) setGeblaettert({ von: aktuell.current.adresse, auf: new URLSearchParams(window.location.search).get("tag") });
+      const suche = new URLSearchParams(window.location.search);
+      if (window.location.pathname !== pfad || suche.has("ansicht")) return; // Serien und Sperrungen
+      wechsel.current++;
+      setUnterwegs({ von: aktuell.current.adresse, auf: suche.get("tag") });
     };
 
     // Ein Kanal für alle Tage. Jeder heißt anders: Sonst nähme der alte beim Abmelden den neuen mit.
@@ -192,14 +199,14 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       });
     // Erst mit der Anmeldung beitreten: Sonst gilt der Kanal als anonym, und die Ereignisse kommen ohne Kennung und Zeit.
     void supabase.realtime.setAuth().catch(() => {}).then(() => {
-      if (!beendet.current) kanal.subscribe();
+      if (!weg) kanal.subscribe();
     });
     document.addEventListener("visibilitychange", sichtbar);
     window.addEventListener("popstate", blaettern);
     window.addEventListener("pointerdown", merke, true);
     window.addEventListener("keydown", merke, true);
     return () => {
-      beendet.current = true;
+      beendet.current = weg = true;
       clearTimeout(uhr);
       void supabase.removeChannel(kanal);
       document.removeEventListener("visibilitychange", sichtbar);
@@ -216,8 +223,9 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       setHeute(berlinDay(new Date()));
-      setGeblaettert(null);
       if (t === ziel) return void plaene.hole(t, 0);
+      wechsel.current++;
+      setUnterwegs({ von: adresse, auf: t === heute ? null : t });
       onRouterTransitionStart(); // Next meldet nur eigene Wechsel
       window.history.pushState(null, "", e.currentTarget.href);
     },

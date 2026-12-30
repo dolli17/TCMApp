@@ -131,6 +131,7 @@ test("ein bekannter Tag steht ohne Netz da, eine späte Antwort landet nie an ei
   await page.waitForTimeout(300);
   await gewaehlt(page, erster);
   expect(await page.locator("[data-belegung]").evaluateAll((els) => els.map((e) => e.getAttribute("data-belegung")))).toEqual(uebermorgens);
+  expect(uebermorgens).not.toEqual([]); // die feste fremde Buchung
 
   // Zurück und vor im Browser, und beim Neuladen kommt derselbe Tag vom Server.
   await page.goBack();
@@ -195,6 +196,13 @@ test("nach der eigenen Buchung lädt der Plan nicht noch einmal, nach einer frem
     weiter();
     await page.goForward();
     await gewaehlt(page, tag);
+    // Und nach dem Zurückblättern führt der Link auf den Plan wieder auf heute.
+    await kachel(page, tagIn(0)).click();
+    await gewaehlt(page, tagIn(0));
+    await page.goBack();
+    await gewaehlt(page, tag);
+    await page.getByRole("link", { name: "Belegung", exact: true }).click();
+    await gewaehlt(page, tagIn(0));
   } finally {
     if (fremd) await bernd("buchung_stornieren", { p_id: fremd });
     const anna = await als(NUTZER.mitglied);
@@ -202,6 +210,7 @@ test("nach der eigenen Buchung lädt der Plan nicht noch einmal, nach einer frem
       if (b.platz_name === "Platz 7" && Date.parse(b.beginn) === Date.parse(beginn(tag, "13:00"))) await anna("buchung_stornieren", { p_id: b.belegung_id });
     }
   }
+  await kachel(page, tag).click();
   await expect(freieStunde(page, "Platz 7", "13:00")).toBeVisible();
 });
 
