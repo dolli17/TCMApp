@@ -347,7 +347,7 @@ private struct ZuletztSeite: View {
         .task { await z.takte(sitzung) }
         // Beim Gehen steht die Seite noch da, aber niemand liest sie mehr.
         .beimSeitenwechsel { geht, _ in vorn = !geht }
-        .onChange(of: vorn && z.frisch) { if vorn, z.frisch { z.gesehen() } }
+        .onChange(of: vorn && z.frisch && !z.laeuft) { if $1 { z.gesehen() } }
         .navigationTitle(Zeit.monatLang(jetzt))
         .entwurfSeite()
         .navigationBarBackButtonHidden(true)

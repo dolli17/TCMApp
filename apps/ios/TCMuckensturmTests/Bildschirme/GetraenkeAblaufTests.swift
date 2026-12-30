@@ -129,6 +129,64 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         }
     }
 
+    /// Der Stand ueberdauert die Ansicht. Frueher ging er mit ihr: Wer waehrend des Sendens den Reiter wechselte und danach
+    /// noch einmal tippte, buchte doppelt.
+    func testReiterwechselBuchtNichtDoppelt() async {
+        _ = theke
+        let v = VereinZustand()
+        await v.getraenke.laden(s)
+        v.getraenke.korb = [Theke.still: 1]
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("entnahme_buchen", .unterwegs(antwort) { [theke] in .json("\"\(theke.buche(Theke.still))\"") })
+        v.getraenke.trageEin(v.getraenke.auswahl, s)
+        await erreicht("unterwegs") { self.a.aufrufe("entnahme_buchen").count == 1 }
+        v.wechsle(zu: .veranstaltungen)
+        v.wechsle(zu: .getraenke)
+        v.getraenke.trageEin(v.getraenke.auswahl, s)
+        antwort.leave()
+        await fertig(v.getraenke)
+        XCTAssertEqual(a.aufrufe("entnahme_buchen").count, 1)
+        XCTAssertEqual(v.getraenke.korb, [:])
+        XCTAssertEqual(v.getraenke.angebot?.text, "Eingetragen: 1× Wasser still.")
+    }
+
+    // MARK: - Oberflaeche
+
+    /// Verlassen waehrend des Sendens: Beim Wiederkommen steht der Grund da, und er geht, wenn man nachgesehen hat.
+    func testWegWaehrendDesSendens() async {
+        _ = theke
+        let v = VereinZustand()
+        buehne.zeige(VereinBildschirm().environment(v).environment(s))
+        a.setze("entnahme_stornieren", Self.zuSpaet)
+        let karte = { self.buehne.enthaelt("Wasser still: eins mehr") }
+        await erreicht("Karte", karte)
+        XCTAssertTrue(buehne.tippe("Wasser still: eins mehr"))
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("entnahme_buchen", .unterwegs(antwort) { [theke] in theke.buche(Theke.still); return Theke.gekappt })
+        await erreicht("Eintragen") { self.buehne.tippe("noch nicht eingetragen. Eintragen", genau: false) }
+        await erreicht("unterwegs") { self.a.aufrufe("entnahme_buchen").count == 1 }
+        v.wechsle(zu: .veranstaltungen)
+        await erreicht("Veranstaltungen") { !karte() }
+        v.erinnerung = nil
+        v.wechsle(zu: .getraenke)
+        await erreicht("Karte danach", karte)
+        buehne.tippe("noch nicht eingetragen. Eintragen", genau: false)
+        antwort.leave()
+        await sieht("Keine Antwort erhalten. 1× Wasser still ist vielleicht schon eingetragen. \(Self.pruefe)")
+        XCTAssertEqual(theke.gebucht.count, 1)
+
+        await erreicht("Entnahmen") { self.buehne.tippe("Entnahmen ansehen") }
+        await erreicht("Zeile") { self.buehne.tippe("Wasser still zurücknehmen") }
+        await uhr.ablauf(220)
+        await sieht("Zu spät.")
+        await erreicht("nachgesehen") { v.getraenke.eintragen.fehler == nil }
+        XCTAssertTrue(buehne.tippe("Zurück"))
+        await erreicht("Karte zuletzt", karte)
+        XCTAssertFalse(buehne.enthaelt("Keine Antwort erhalten"), "\(buehne.texte())")
+    }
+
     // MARK: - Preis
 
     func testNurZumPreisAmKnopf() async {
