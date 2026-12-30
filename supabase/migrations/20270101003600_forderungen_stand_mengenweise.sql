@@ -35,9 +35,10 @@
  * Die erste zutreffende Zeile gilt.
  *
  * laufend: die geplante oder eingereichte Lastschrift, höchstens eine
- * (lastschrift_posten_forderung_gilt). Zahlungen stehen als lateral da, damit
- * auch eine einzelne Forderung oder Person nur ihre eigenen liest.
- * einzugstag und zeile kosten nichts, wenn sie niemand abfragt.
+ * (lastschrift_posten_forderung_gilt). Eine Bedingung auf id, person_id, art,
+ * zeitraum oder faellig_ab wirkt schon vor dem Gruppieren: Eine einzelne
+ * Forderung liest nur ihre eigenen Zahlungen. Was niemand abfragt (zeile),
+ * kostet nichts.
  */
 create view private.forderungen_mit_stand as
 select s.id, s.person_id, s.art, s.zeitraum, s.betrag_cent, s.faellig_ab, s.angelegt_am, s.storniert_am, s.stand,
@@ -57,12 +58,11 @@ select s.id, s.person_id, s.art, s.zeitraum, s.betrag_cent, s.faellig_ab, s.ange
          'storno_grund', s.storno_grund,
          'einzugstag', s.einzugstag) as zeile
 from (
-  select f.id, f.person_id, f.art, f.zeitraum, f.bezeichnung, f.betrag_cent, f.faellig_ab, f.angelegt_am,
-         f.storniert_am, f.storno_grund, p.vorname, e.einzugstag,
+  select f.*, p.vorname, e.einzugstag,
          case
            when f.storniert_am is not null then 'storniert'
-           when z.erlass = f.betrag_cent then 'erlassen'
-           when z.summe = f.betrag_cent then 'bezahlt'
+           when f.erlassen_cent = f.betrag_cent then 'erlassen'
+           when f.gezahlt_cent = f.betrag_cent then 'bezahlt'
            when laufend.stand = 'eingereicht' then 'im_einzug'
            when laufend.stand = 'geplant' then 'angekuendigt'
            -- Die jüngste Rückgabe zählt.
@@ -77,11 +77,15 @@ from (
              order by g.angelegt_am desc, g.id desc
              limit 1), 'offen')
          end as stand
-  from public.forderungen f
-  cross join lateral (
-    select coalesce(sum(x.betrag_cent), 0) as summe,
-           coalesce(sum(x.betrag_cent) filter (where x.weg = 'erlass'), 0) as erlass
-    from public.zahlungen x where x.forderung_id = f.id) z
+  from (
+    select o.id, o.person_id, o.art, o.zeitraum, o.bezeichnung, o.betrag_cent, o.faellig_ab, o.angelegt_am,
+           o.storniert_am, o.storno_grund,
+           coalesce(sum(z.betrag_cent), 0) as gezahlt_cent,
+           coalesce(sum(z.betrag_cent) filter (where z.weg = 'erlass'), 0) as erlassen_cent
+    from public.forderungen o
+    left join public.zahlungen z on z.forderung_id = o.id
+    group by o.id
+  ) f
   left join public.lastschrift_posten y on y.forderung_id = f.id and y.gilt
   left join public.lastschriften laufend on laufend.id = y.lastschrift_id and laufend.stand in ('geplant', 'eingereicht')
   left join public.einzuege e on e.id = laufend.einzug_id
@@ -95,39 +99,48 @@ revoke all on private.forderungen_mit_stand from public, anon, authenticated, se
 
 -- ---------------------------------------------------------------------------
 -- 2. Eine einzelne Forderung
+--
+-- plpgsql statt sql: Der Plan bleibt in der Sitzung liegen. Eine SQL-Funktion
+-- plant neu, sobald eine andere Funktion sie je Zeile aufruft.
 -- ---------------------------------------------------------------------------
 
 /** Stand einer Forderung. Die Regel steht in private.forderungen_mit_stand. */
 create or replace function private.forderung_stand(p_id uuid)
 returns text
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select f.stand from private.forderungen_mit_stand f where f.id = p_id;
+begin
+  return (select f.stand from private.forderungen_mit_stand f where f.id = p_id);
+end;
 $$;
 
 /** Einziehbar: Stand offen oder Rückläufer, und fällig. */
 create or replace function private.forderung_einziehbar(p_id uuid)
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce((select f.einziehbar from private.forderungen_mit_stand f where f.id = p_id), false);
+begin
+  return coalesce((select f.einziehbar from private.forderungen_mit_stand f where f.id = p_id), false);
+end;
 $$;
 
 /** Eine Zeile wie in 8.1: Person, Art, Zeitraum, Bezeichnung, Betrag, fällig ab, Stand, Storno-Grund, Einzugstag. */
 create or replace function private.forderung_zeile(p_forderung uuid)
 returns jsonb
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select f.zeile from private.forderungen_mit_stand f where f.id = p_forderung;
+begin
+  return (select f.zeile from private.forderungen_mit_stand f where f.id = p_forderung);
+end;
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -141,16 +154,20 @@ $$;
  */
 create or replace function private.braucht_mandat(p_person uuid)
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-  select exists (select 1 from public.mitgliedschaften m
-                  where m.person_id = p_person
-                    and (m.ende is null or m.ende >= private.heute()))
-      or exists (select 1 from private.forderungen_mit_stand f
+begin
+  if exists (select 1 from public.mitgliedschaften m
+              where m.person_id = p_person
+                and (m.ende is null or m.ende >= private.heute())) then
+    return true;
+  end if;
+  return exists (select 1 from private.forderungen_mit_stand f
                   where f.person_id = p_person and f.einziehbar);
+end;
 $$;
 
 /**
@@ -307,11 +324,15 @@ declare
   v_anzahl integer := 0;
 begin
   for v_z in
+    with x as materialized (
+      -- Materialisiert: sonst sucht Postgres das Mandat je Forderung statt je Person.
+      select f.person_id, sum(f.betrag_cent) as summe
+      from private.forderungen_mit_stand f
+      where f.einziehbar
+      group by f.person_id
+    )
     select x.person_id, x.summe
-    from (select f.person_id, sum(f.betrag_cent) as summe
-          from private.forderungen_mit_stand f
-          where f.einziehbar
-          group by f.person_id) x
+    from x
     join public.personen p on p.id = x.person_id and p.geloescht_am is null
     where private.gueltiges_mandat(x.person_id, private.heute()) is null
       and not exists (select 1 from public.mandate m where m.person_id = x.person_id and m.stand = 'gesperrt')
@@ -330,6 +351,10 @@ $$;
 
 -- ---------------------------------------------------------------------------
 -- 4. Lesen
+--
+-- force_custom_plan bei den beiden Funktionen mit wahlfreien Filtern: Ein Plan
+-- für alle Filter zugleich schätzt eine Zeile, wo tausende kommen, und ist
+-- doppelt so langsam.
 -- ---------------------------------------------------------------------------
 
 /** Forderungen der handelnden Person (8.1). */
@@ -361,6 +386,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set plan_cache_mode = 'force_custom_plan'
 as $$
 declare
   v_filter jsonb := coalesce(p_filter, '{}'::jsonb);
@@ -431,6 +457,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+set plan_cache_mode = 'force_custom_plan'
 as $$
 declare
   v_filter jsonb := coalesce(p_filter, '{}'::jsonb);
@@ -487,18 +514,24 @@ as $$
 begin
   perform private.pruefe_volle_rechte();
   return coalesce((
+    with x as materialized (
+      -- Materialisiert: sonst sucht Postgres das Mandat je Forderung statt je Person.
+      select f.person_id, sum(f.betrag_cent) as summe, count(*)::integer as anzahl, min(f.faellig_ab) as aelteste
+      from private.forderungen_mit_stand f
+      where f.einziehbar
+      group by f.person_id
+    ), n as materialized (
+      select x.*, private.person_name(x.person_id) as name
+      from x
+      where private.gueltiges_mandat(x.person_id, private.heute()) is null
+    )
     select jsonb_agg(jsonb_build_object(
-             'person_id', x.person_id, 'name', private.person_name(x.person_id), 'summe_cent', x.summe, 'anzahl', x.anzahl,
-             'aelteste_faelligkeit', x.aelteste,
-             'mandat', coalesce((select m.stand::text from public.mandate m where m.person_id = x.person_id
+             'person_id', n.person_id, 'name', n.name, 'summe_cent', n.summe, 'anzahl', n.anzahl,
+             'aelteste_faelligkeit', n.aelteste,
+             'mandat', coalesce((select m.stand::text from public.mandate m where m.person_id = n.person_id
                                  order by (m.stand in ('aktiv', 'gesperrt')) desc, m.angelegt_am desc, m.id limit 1), 'keins'))
-           order by private.person_name(x.person_id), x.person_id)
-    from (select f.person_id, sum(f.betrag_cent) as summe, count(*)::integer as anzahl,
-                 min(f.faellig_ab) as aelteste
-          from private.forderungen_mit_stand f
-          where f.einziehbar
-          group by f.person_id) x
-    where private.gueltiges_mandat(x.person_id, private.heute()) is null), '[]'::jsonb);
+           order by n.name, n.person_id)
+    from n), '[]'::jsonb);
 end;
 $$;
 
