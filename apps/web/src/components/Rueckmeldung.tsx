@@ -77,6 +77,7 @@ export function ToastOrt() {
   useEffect(() => {
     const h = (e: Eintrag | number) => {
       if (typeof e === "number") return setEintrag((steht) => (steht?.id === e ? null : steht));
+      clearTimeout(uhr.current); // die Uhr des alten: Blendet er gerade aus, nähme sie sonst den neuen mit
       setGeht(false); setAktionLaeuft(false); setEintrag(e);
     };
     hoerer.add(h);

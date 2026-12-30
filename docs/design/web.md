@@ -44,9 +44,11 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
   Platzwart auf der Anlage arbeiten kann (`.ueberall` in `VerwaltungRahmen`).
   Mit einer Buchung können Vorstand und Platzwart dort nur, was jedes Mitglied
   kann, auch unter `/plan`: Umsetzen und fremde Buchungen ändern oder
-  stornieren geht erst ab 1024 px (`lib/breite.ts`, 29.12.2026). Ein offenes
-  Blatt behält, was es beim Öffnen konnte. Das ist nur Darstellung; die Rechte
-  prüft die Datenbank.
+  stornieren geht erst ab 1024 px (`lib/breite.ts`, 29.12.2026). Eigene
+  Buchungen lassen sich dort nach Spielbeginn deshalb nicht mehr öffnen, wie bei
+  jedem Mitglied. Ein offenes Blatt behält, was es beim Öffnen konnte. Das ist
+  nur Darstellung; die Rechte prüft die Datenbank. Blöcke, die sich nicht öffnen
+  lassen, zeigen die Namen umbrochen statt gekürzt.
 - **Einstellungen** sind ein eigener Bereich mit zweiter Spalte
   (`EinstellungenNav`), Gruppen Verein, Plätze, Geld, Kommunikation, System
   (`EINSTELLUNGEN` in `EinstellungenNav.tsx`). „Thekengeräte“ steht unter
@@ -259,11 +261,33 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     die Knöpfe gesperrt, auch wenn es eine andere ist: Sonst entstünde eine zweite Veranstaltung. Ein Fehler steht unter
     dem langen Formular. Er kommt deshalb ins Bild und nimmt den Fokus: Enter im Titelfeld schickte sonst ungelesen noch
     einmal ab.
+  - **Platzplan** (`Belegungsplan`, `BuchungsFenster`): Mitspieler speichern, Stornieren, Termin absagen, Umsetzen, Mitspielen,
+    Suche anpassen, Sperren, Ändern und Aufheben zeigen den Haken. Dann geht das Blatt zu, der Block leuchtet auf und
+    bekommt den Fokus. Einen Toast danach gibt es, wenn er mehr sagt: Austragen (die Buchung ist storniert), verdrängte
+    Buchungen (Zahl aus der Datenbank), Umsetzen auf einen anderen Tag. Buchen hat keinen Haken, dort kommt die
+    Bestätigung. Der Schalter „Mitspieler gesucht“ ist kein Knopf: Das Blatt geht gleich zu, der Toast sagt es.
+    - Alle gehen durch `sende` mit einem `Auftrag`. Jede Meldung beginnt mit Platz und Zeit, weil sie nach dem
+      Weiterklicken neben einer anderen Buchung steht; im eigenen Blatt fällt das weg. Während gesendet wird, geht dieselbe
+      Buchung nicht noch einmal auf, jede andere schon. Vom Klick bis zum Haken sieht das Blatt den Plan und die Uhr von
+      vorher.
+    - Verlegt oder storniert jemand die Buchung derweil, sagt es das Blatt, und nach dem Verlegen beginnt eine offene
+      Rückfrage zum Stornieren von vorn. Steht sie gar nicht mehr im Plan, ändert kein Klick mehr etwas: Vielleicht liegt
+      sie an einem anderen Tag, und den sieht hier niemand. Ist das Ziel beim Umsetzen inzwischen belegt, fehlt die Wahl,
+      statt von selbst weiterzuspringen.
+    - **Sperren in zwei Stufen** (`SperrKnopf`): Liegen Buchungen im Weg, ist das weder Haken noch Fehler. Derselbe Knopf
+      heißt dann „2 Buchungen verdrängen“; der zweite Klick eines Doppelklicks und eine gehaltene Enter-Taste
+      (`nichtGehalten`) zählen nicht. Ändert sich Platz oder Zeit, beginnt es von vorn. Das Fenster „Plätze sperren“ zeigt
+      sein Ergebnis noch oben im Fenster.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
   prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag, Veranstaltung, Getränk). Der
   Satz kommt dann auch, wenn die Verbindung erst zwischen Server und Datenbank abreißt, in den Finanzen, bei Anträgen,
   Veranstaltungen und Getränken auch bei einer Absage von unterwegs (502).
+  - Im Platzplan holt `belegungAm` zuerst den Tag. Steht dort, was abgeschickt wurde, gilt es als geklappt, beim Buchen kommt
+    die Bestätigung. Neu lädt die Seite nur, wenn sich dort etwas geändert hat, nie nach einem Nein: Reißt das ab, kommt die
+    Fehlerseite, und die Eingaben sind weg. Zeigt es erst der nächste neue Plan, geht das Blatt dann zu, mit Toast oder der
+    Bestätigung. Hat jemand inzwischen etwas darin geändert, bleibt es offen und sagt es. Was der Plan nicht beweist
+    (stornieren, austragen, absagen, aufheben, Sperrung ändern), sagt nur der Satz.
   - Danach muss der neue Stand her, sonst baut der nächste Schritt auf dem alten auf. Ohne Eingaben lädt die Aktion gleich
     neu, und der Grund kommt als Toast: Der übersteht auch die Fehlerseite (`LoginKarte`). Steht ein Entwurf im Blatt,
     lädt die Seite erst, wenn es zugeht, und bis dahin geht keines auf (`RechtstextePflege`). Steht das Formular in der
@@ -580,7 +604,8 @@ global auf Elemente.
   und Zeit nutzen `KapselFeld` mit dem bisherigen Halbstundenraster.
   Schmale Platzköpfe zeigen die freien Stunden als „13,5h“, „×“ bedeutet
   ganztägig gesperrt. Die Legende erklärt beide Zeichen. Unter 560 px
-  stehen die Aktionen einer Sperrung unter dem Text und dürfen umbrechen.
+  stehen die Aktionen einer Sperrung unter dem Text und dürfen umbrechen, ihr
+  Text nicht. „Wirklich aufheben“ bekommt den Fokus und rückt über die Navigation.
 - **17.12.2026 (Verwaltung):** Dringende Aufgaben stehen im Eingang zuerst.
   In der Akte führen kurze Links oben zu Telefon, Geld und Zugang. Die
   Verlaufsreiter dürfen umbrechen. Bei bis zu 650 px Tabellenbreite im
