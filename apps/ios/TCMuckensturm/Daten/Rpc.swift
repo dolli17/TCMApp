@@ -32,10 +32,10 @@ struct Rpc: Sendable {
     private func sitzungAbwarten() async throws {
         do {
             _ = try await laengstens(Self.frist) { try await client.auth.session }
-        } catch let fehler as AuthError {
-            // Der Server ist gestoert oder ueberlastet: Das ist keine Absage.
-            if case let .api(_, _, _, antwort) = fehler, antwort.statusCode >= 500 || antwort.statusCode == 429 { throw fehler }
-            throw PostgrestError(code: "42501", message: "permission denied")
+        } catch {
+            guard let da = client.auth.currentSession else { throw PostgrestError(code: "42501", message: "permission denied") }
+            // Hat das Widget sie inzwischen erneuert, geht es damit weiter. Sonst ist es eine Stoerung, keine Absage.
+            if da.isExpired { throw error }
         }
     }
 

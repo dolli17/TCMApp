@@ -101,7 +101,7 @@ struct HomeBildschirm: View {
                 try? await Task.sleep(for: .seconds(60))
                 guard !Task.isCancelled else { return }
                 // Ist das Netz zurueck, kommt das Neue von selbst.
-                if Zeit.berlinDay(jetzt) != Zeit.berlinDay(Date()) || inhalt?.ohneAntwort == true { await laden(.still) }
+                if Zeit.berlinDay(jetzt) != Zeit.berlinDay(Date()) || inhalt?.ohneAntwort == true || sitzung.vorlaeufig { await laden(.still) }
                 jetzt = Date()
             }
         }
@@ -133,17 +133,16 @@ struct HomeBildschirm: View {
         aktualisiert = false
     }
 
-    /// Fragt alles zugleich. Ob man Mitglied ist, sagt zuerst `bekannt`; antwortet ich() anders, gilt das.
+    /// Fragt alles zugleich, wenn `bekannt` ein Mitglied ist; sonst sagt das erst ich() (TCM-97). Antwortet es anders, gilt das.
     nonisolated static func lade(
         _ d: Startdaten, bekannt: Ich?, vorab: Task<HomeInhalt, Never>? = nil, ich fragen: @escaping @Sendable () async -> Ich?
     ) async -> HomeInhalt {
-        let vermutet = bekannt?.mitglied ?? true
         let (ich, da) = await gleichzeitig(fragen, { () async -> HomeInhalt? in
-            if let vorab { return await vorab.value }
-            return vermutet ? await teile(d) : nil
+            if let vorab { return await withTaskCancellationHandler { await vorab.value } onCancel: { vorab.cancel() } }
+            return bekannt?.mitglied == true ? await teile(d) : nil
         })
         let name = (ich ?? bekannt)?.name
-        if ich?.mitglied ?? vermutet {
+        if (ich ?? bekannt)?.mitglied ?? true {
             var inhalt = if let da { da } else { await teile(d) }
             (inhalt.name, inhalt.ich) = (name, ich)
             return inhalt

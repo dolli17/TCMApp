@@ -59,7 +59,7 @@ Baut aktuell die Prod-Bundle-ID gegen Dev (`Konfiguration/TestFlight.xcconfig`),
 
 ## Letzter Stand
 
-Beim Start steht Home sofort mit dem letzten bekannten Stand da, das Neue kommt still nach. Die Regeln gelten wie bei Android (`docs/native/app-api.md`, „Letzter Stand“). Auf iOS liegt er in `Application Support/LetzterStand`, ohne Backup und geschützt wie der `WidgetSchnappschuss` (`Daten/LetzterStand.swift`). Gelöscht wird nur über `Sitzung.standVergessen()`.
+Beim Start steht Home sofort mit dem letzten bekannten Stand da, das Neue kommt still nach. Die Regeln gelten wie bei Android (`docs/native/app-api.md`, „Letzter Stand“). Auf iOS liegt er in `Application Support/LetzterStand`, ohne Backup und geschützt wie der `WidgetSchnappschuss` (`Daten/LetzterStand.swift`). Gelöscht wird er über `Sitzung.standVergessen()`, eine unbrauchbare Datei schon beim Lesen.
 
 ## Aufbau
 

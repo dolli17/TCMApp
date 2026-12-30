@@ -279,6 +279,31 @@ final class LetzterStandStartTests: XCTestCase {
         XCTAssertFalse(ablage.da)
     }
 
+    /// Haengt das Netz, kommt man trotzdem sofort zur Anmeldung.
+    func testAbmeldenWartetNichtAufDenStart() async {
+        a.setze("ich", .haengt)
+        let s = gestartet()
+        await warte { !self.a.aufrufe("ich").isEmpty }
+        a.setze("/auth/v1/logout", .haengt)
+        let abmelden = Task { await s.abmelden(uebergang: false) }
+        let da = await warte(hoechstens: 3) { s.ziel == .anmelden }
+        XCTAssertTrue(da, "Ziel: \(s.ziel)")
+        XCTAssertFalse(ablage.da)
+        await abmelden.value
+    }
+
+    /// Ohne Stand und ohne Netz geht es in die Tabs. Die erste Antwort danach entscheidet noch.
+    func testAuchOhneStandEntscheidetDieNaechsteAntwort() async {
+        ablage.loeschen()
+        a.setze("ich", .netzfehler(.notConnectedToInternet))
+        let s = gestartet()
+        await warte { s.ziel == .tabs }
+        XCTAssertTrue(s.vorlaeufig)
+        a.setze("ich", json: ich { $0["onboarding_offen"] = true })
+        await s.ladeIch()
+        XCTAssertEqual(s.ziel, .onboarding)
+    }
+
     /// Gesperrtes oder geloeschtes Konto, beendete Sitzung: Der Server nimmt das Token nicht mehr an.
     func testBeendeteSitzungLoeschtIhn() async {
         a.setze("/auth/v1/token", .authFehler("refresh_token_not_found", "Invalid Refresh Token: Refresh Token Not Found"))
@@ -368,7 +393,7 @@ final class LetzterStandStartTests: XCTestCase {
 
     /// Laesst sich das Token nicht erneuern, fragte supabase-swift ohne Anmeldung, und es hiesse "keine Berechtigung".
     func testOhneTokenGehtNichtsHinaus() async {
-        for ausfall in [Attrappe.Antwort.netzfehler(.notConnectedToInternet), .authFehler("unexpected_failure", "Oops", status: 500)] {
+        for ausfall in [Attrappe.Antwort.netzfehler(.notConnectedToInternet), .authFehler("unexpected_failure", "Oops", status: 500), .json("<html>Anmelden im WLAN</html>", status: 403)] {
             a.setze("/auth/v1/token", ausfall)
             do {
                 _ = try await Startdaten(Rpc(client: a.client(.abgelaufen))).meineBuchungen()
@@ -378,6 +403,21 @@ final class LetzterStandStartTests: XCTestCase {
             }
         }
         XCTAssertEqual(a.rpcs, [])
+    }
+
+    /// Das Widget teilt den Schluesselbund: Hat es die Sitzung zuerst erneuert, verwirft supabase-swift die eigene Antwort.
+    func testVomWidgetErneuerteSitzungGilt() async throws {
+        let client = a.client(.abgelaufen)
+        let speicher = a.speicher
+        a.setze("/auth/v1/token") { _ in
+            var vomWidget = Beispiel.sitzung()
+            vomWidget.refreshToken = "vom-widget"
+            speicher.lege(vomWidget, unter: Attrappe.speicherSchluessel)
+            return .json(Beispiel.anmeldung("zu-spaet"))
+        }
+        let termine = try await Startdaten(Rpc(client: client)).meineBuchungen()
+        XCTAssertEqual(termine.count, 2)
+        XCTAssertEqual(a.aufrufe("meine_buchungen").first?.kopf["Authorization"], "Bearer \(Beispiel.sitzung().accessToken)")
     }
 
     func testLaengstensWartetNichtAufUnabbrechbares() async {

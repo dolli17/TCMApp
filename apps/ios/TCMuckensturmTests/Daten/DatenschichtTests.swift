@@ -195,7 +195,8 @@ final class DatenschichtTests: XCTestCase {
         a.setze("/auth/v1/token", .authFehler("validation_failed", "Refresh token is not valid", status: 400))
         let client = a.client(.abgelaufen)
         let text = await meldung { try await Startdaten(client: client).meineBuchungen() }
-        XCTAssertEqual(text, "Dafür fehlt dir die Berechtigung.")
+        // Die Sitzung ist noch da: eine Stoerung, keine Absage der Datenbank.
+        XCTAssertEqual(text, DbFehler.allgemeinerFehlerText)
         // supabase-swift fragte sonst mit dem oeffentlichen Schluessel.
         XCTAssertEqual(a.rpcs, [])
     }

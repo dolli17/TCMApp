@@ -43,7 +43,7 @@ extension HomeInhalt {
             return alt
         }
         var gesamt = HomeInhalt(
-            name: name, termine: bleibt(termine, alt.termine), frei: frei, offen: bleibt(offen, alt.offen),
+            name: name ?? alt.name, termine: bleibt(termine, alt.termine), frei: frei, offen: bleibt(offen, alt.offen),
             events: bleibt(events, alt.events), mitglied: mitglied, ich: ich, geladen: geladen
         )
         gesamt.veraltet = ausfall.map { Veraltet(seit: alt.veraltet?.seit ?? alt.geladen, fehler: $0) }

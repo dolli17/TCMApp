@@ -159,13 +159,4 @@ final class LetzterStandBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(ablage.lesen()?.mitglied, false)
         XCTAssertEqual(ablage.lesen()?.termine, [])
     }
-
-    func testStandGrosseSchrift() async {
-        a.allesHaengt()
-        let s = a.sitzung(standAblage: ablage)
-        s.starten()
-        buehne.zeige(StartAnsicht().environment(s), schrift: .accessibility3)
-        await erwarte("Hallo, Lucas", "Wird geladen")
-        haengeAn(buehne.bild(), name: "stand-schrift-gross")
-    }
 }

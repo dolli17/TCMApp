@@ -126,8 +126,11 @@ final class Sitzung {
                 guard let self else { return }
                 switch ereignis {
                 case .initialSession, .signedIn:
-                    // Die Frage vom Start gilt nur der gespeicherten Sitzung.
-                    if ereignis == .signedIn { (self.startFrage, self.startHome) = (nil, nil) }
+                    // Die Fragen vom Start und der Stand gelten nur der gespeicherten Sitzung.
+                    if ereignis == .signedIn {
+                        self.startFragenAbbrechen()
+                        if let stand = self.letzterStand, stand.nutzer != sitzung?.user.id { self.standVergessen() }
+                    }
                     await self.entscheiden(angemeldet: sitzung != nil)
                 case .signedOut:
                     self.abgemeldet()
@@ -145,10 +148,7 @@ final class Sitzung {
         WidgetBruecke.vergessen(umgebung: umgebung)
         standVergessen()
         beendeVorgaenge()
-        // Haengt das Netz, wartete der Beobachter sonst noch auf sie, und das naechste Konto auf ihn.
-        startFrage?.cancel()
-        startHome?.cancel()
-        (startFrage, startHome) = (nil, nil)
+        startFragenAbbrechen()
         vorlaeufig = false
         ich = nil
         runde += 1
@@ -169,6 +169,12 @@ final class Sitzung {
         if ziel == .onboarding || ziel == .tabs { abgemeldet() }
     }
 
+    private func startFragenAbbrechen() {
+        startFrage?.cancel()
+        startHome?.cancel()
+        (startFrage, startHome) = (nil, nil)
+    }
+
     private func entscheiden(angemeldet: Bool) async {
         runde += 1
         let meine = runde
@@ -184,7 +190,7 @@ final class Sitzung {
         let frage = startFrage ?? Task { await ladeIch() }
         startFrage = frage
         let ich = await frage.value
-        guard meine == runde else { return }
+        guard meine == runde, !frage.isCancelled else { return }
         startFrage = nil
         anmeldungLaeuft = false
         // Die Tabs stehen schon; was fehlt, sagt die Startseite. Die naechste Antwort entscheidet (`ladeIch`).
@@ -195,7 +201,8 @@ final class Sitzung {
     /// Waehlt den Bildschirm. Gibt das Abmelden zurueck, wenn es keinen Zugang gibt.
     @discardableResult
     private func weiche(_ ich: Ich?) -> Task<Void, Never>? {
-        vorlaeufig = false
+        // Fiel sie aus, entscheidet die naechste Antwort (`uebernimm`).
+        vorlaeufig = ich == nil
         let neu = StartLogik.ziel(angemeldet: true, ich: ich)
         ziel = neu
         guard case .keinZugang = neu else { return nil }
@@ -236,7 +243,7 @@ final class Sitzung {
 
     /// Haengt das Netz, geht es angemeldet auch ohne Antwort in die Tabs, wie wenn ich() ausfaellt. Kommt sie noch, entscheidet sie.
     private func nichtLaengerWarten() {
-        guard ziel == .laden, client.auth.currentSession != nil else { return }
+        guard ziel == .laden, !sperre.offen, client.auth.currentSession != nil else { return }
         vorlaeufig = true
         ziel = .tabs
     }
@@ -298,8 +305,7 @@ final class Sitzung {
     private func frageIch() -> Task<(UUID, Ich), any Error> {
         Task.detached(priority: .userInitiated) { [client, rpc, frist] in
             try await laengstens(frist) {
-                // Erneuert eine abgelaufene Sitzung, bevor gefragt wird.
-                let nutzer = try await client.auth.session.user.id
+                guard let nutzer = client.auth.currentSession?.user.id else { throw AuthError.sessionMissing }
                 return (nutzer, try await Startdaten(rpc).ich())
             }
         }
@@ -393,6 +399,8 @@ final class Sitzung {
             withAnimation(.easeIn(duration: 0.35)) { abmeldenBlende = true }
             try? await Task.sleep(for: .milliseconds(380))
         }
+        // Der Beobachter wartet noch auf sie und kaeme erst danach zum signedOut. Ohne Tabs wartet die Weiche darauf.
+        if ziel == .tabs { startFragenAbbrechen() }
         // Erst das Geraet abmelden, solange die Sitzung noch gilt - sonst bekommt es
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         // Die laengere Frist: bricht sie ab, versucht es niemand noch einmal.

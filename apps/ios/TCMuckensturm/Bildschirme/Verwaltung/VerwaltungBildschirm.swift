@@ -19,8 +19,8 @@ import Supabase
 // MARK: - Zugang
 
 /**
- * Ob der Tab sichtbar ist und ob mit vollen Rechten. HauptTabs fragt beim
- * Start ich(); ein Fehler zaehlt als "keine Rechte", der Tab bleibt dann weg.
+ * Ob der Tab sichtbar ist und ob mit vollen Rechten. HauptTabs uebernimmt es
+ * aus Sitzung.ich; ohne Antwort bleibt der Tab weg.
  */
 @MainActor @Observable
 final class VerwaltungZugang {
