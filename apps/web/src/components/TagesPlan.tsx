@@ -189,6 +189,7 @@ export function TagesPlan({ heute: heuteServer, meine, children, ...plan }: Plan
     const blaettern = () => {
       // Mit `ansicht` sind es Serien oder Sperrungen.
       if (window.location.pathname !== pfad || window.location.search.includes("ansicht=")) return;
+      setHeute(berlinDay(new Date()));
       wechsel.current++;
       setUnterwegs({ von: aktuell.current.adresse, auf: tagDerAdresse() });
     };
