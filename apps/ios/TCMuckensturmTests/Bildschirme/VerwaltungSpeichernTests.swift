@@ -55,6 +55,8 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
 
     // MARK: - Hilfen
 
+    private var gross = false
+
     private nonisolated static func termine(frei: Int, imWeg: Int = 0) -> Attrappe.Antwort {
         let termine = (0..<(frei + imWeg)).map { i in
             let beginn = Zeit.berlinTime(day: Beispiel.tag(7 * (i + 1)), minutes: 1110)
@@ -70,7 +72,9 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         a.setze("ich", json: Beispiel.text("ich-admin")!)
         let zugang = VerwaltungZugang()
         (zugang.sichtbar, zugang.admin) = (true, true)
-        buehne.zeige(VerwaltungBildschirm(start: start).environment(zugang).environment(a.sitzung()))
+        // Am Fenster: Ein Blatt uebernimmt die Schriftgroesse der Ansicht darunter nicht.
+        buehne.fenster.traitOverrides.preferredContentSizeCategory = gross ? .accessibilityExtraExtraExtraLarge : .large
+        buehne.zeige(VerwaltungBildschirm(start: start).environment(zugang).environment(a.sitzung()), schrift: gross ? .accessibility5 : nil)
         await sieht(eintrag, line: line)
         await buehne.atme(0.3)
         XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
@@ -118,12 +122,10 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         }
     }
 
-    /// Als Erfolg zaehlt nur, was die Datenbank wirklich antwortet.
+    /// Was sonst noch keine Antwort ist, steht in DatenschichtTests.
     func testOhneAntwort() async {
         for weg in Self.wege {
-            var antworten: [(String, Attrappe.Antwort)] = [("gekappt", Self.ohneNetz), ("HTML", Self.html), ("leer", .json("[]"))]
-            if weg.dialog == nil { antworten.append(("eine Zahl", .json(#"[{"angelegt":1}]"#))) }
-            for (fall, antwort) in antworten {
+            for (fall, antwort) in [("gekappt", Self.ohneNetz), ("HTML", Self.html)] {
                 let bisher = haptik.count
                 a.setze(weg.rpc, antwort)
                 await weg.vorbereiten(self)
@@ -172,14 +174,31 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         }
     }
 
-    /// Der Grund steht am Knopf und ganz im Bild, auch in grosser Schrift.
+    /// Der Grund steht ganz im Bild. Ist er mit dem Knopf in der groessten Schrift hoeher als das Blatt, beginnt er dort,
+    /// und der Rest laesst sich heranrollen.
     func testGrundImBild() async {
-        for weg in Self.wege {
-            a.setze(weg.rpc, Self.ohneNetz)
-            await weg.vorbereiten(self)
-            await sende(weg)
-            await bisZumGrund()
-            await imBild(weg.offen, "verwaltung-\(weg.rpc)")
+        for gross in [false, true] {
+            self.gross = gross
+            for weg in Self.wege {
+                a.setze(weg.rpc, Self.ohneNetz)
+                await weg.vorbereiten(self)
+                await sende(weg)
+                await bisZumGrund()
+                await sieht(weg.offen)
+                await buehne.atme(0.5)
+                if gross, lage(weg.offen) == nil {
+                    let beginn = buehne.knoten().last { $0.label == weg.offen }?.objekt.accessibilityFrame.minY
+                    XCTAssertLessThan(beginn ?? .infinity, Buehne.groesse.height - 200, weg.rpc)
+                    let blatt = rolle(buehne.fenster.rootViewController?.presentedViewController?.view)
+                    blatt?.setContentOffset(CGPoint(x: 0, y: blatt!.contentSize.height - blatt!.bounds.height + blatt!.adjustedContentInset.bottom), animated: false)
+                    await buehne.atme(0.3)
+                    let ende = buehne.knoten().last { $0.label == weg.offen }?.objekt.accessibilityFrame.maxY
+                    XCTAssertLessThanOrEqual(ende ?? .infinity, Buehne.groesse.height, weg.rpc)
+                    buehne.raeumeAb()
+                } else {
+                    await imBild(weg.offen, "verwaltung-\(weg.rpc)\(gross ? "-gross" : "")")
+                }
+            }
         }
     }
 
@@ -324,6 +343,11 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         await bisZumGrund()
         await sieht(inzwischen)
         XCTAssertEqual(enden, [neu])
+        // "Bitte öffne sie noch einmal": Dort steht dann das neue.
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await blattZu()
+        XCTAssertTrue(buehne.tippe("Jugendtraining", genau: false))
+        await sieht(VerwaltungLogik.isoZuDeutsch(fremd))
         buehne.raeumeAb()
 
         // Verlaengert, waehrend die Rueckfrage offen stand: Dort lagen andere Buchungen im Weg.

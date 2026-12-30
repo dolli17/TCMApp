@@ -117,6 +117,9 @@ final class PlaetzeModell {
     @ObservationIgnored private var nachladenWartet = false
     /// Was ohne Antwort blieb, je Inhalt, und woran man sie im Plan erkennt.
     @ObservationIgnored private var unbeantwortet: [[AnyHashable]: ([TagesBelegung]) -> Bool] = [:]
+    /// Seit das Blatt offen ist, ging eine Sperrung fuer mehrere Plaetze ohne Antwort hinaus. Vielleicht gibt es dort schon je eine
+    /// eigene: Ein zweiter Versuch ohne einen davon liesse sie stehen.
+    @ObservationIgnored private var vielleichtGesperrt: Set<String> = []
 
     init(_ sitzung: Sitzung, _ zustand: PlaetzeZustand = PlaetzeZustand()) {
         (self.sitzung, self.zustand) = (sitzung, zustand)
@@ -308,6 +311,7 @@ final class PlaetzeModell {
 
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.platzId) else { return }
+        vielleichtGesperrt = []
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
     }
 
@@ -572,7 +576,7 @@ final class PlaetzeModell {
             let r = await versuche(["sperren", courtId, beginn, ende, typ, titel], tag: tag, erfolg: Platzdaten.gesperrt) {
                 await daten.sperre(platzId: courtId, von: beginn, bis: ende, typCode: typ, grund: grund, verdraengen: verdraengen)
             } steht: { b, neu in
-                neu && ziel.trifft(b) && Zeit.datum(b.ende) == ende && b.sorte == "sperrung" && b.artSchluessel == typ
+                neu && ziel.trifft(b) && Zeit.datum(b.ende) == ende && b.sorte == "sperrung" && b.serieId == nil && b.artSchluessel == typ
                     && Platzplan.nichtLeer(b.titel) == titel
             }
             // Ohne Antwort nur die Auswahl, von der aus gesperrt wurde.
@@ -586,11 +590,13 @@ final class PlaetzeModell {
         frage: @escaping (Int) -> Bool
     ) {
         sende(v, ziel: .buchung(id), "Die Änderung ist vielleicht schon gespeichert.", imKopf: true, frage: frage) { [self] in
+            guard vielleichtGesperrt.isSubset(of: platzIds) else { return PlatzErgebnis(ok: false, meldung: "", ohneAntwort: true) }
             let r = await daten.aendereSperre(
                 bookingId: id, platzIds: platzIds, von: Zeit.berlinTime(day: tag, minutes: von),
                 bis: Zeit.berlinTime(day: tag, minutes: bis), typCode: typ, grund: grund, verdraengen: verdraengen
             )
             if r.ok { platzIds.forEach { raeumeAuswahl($0, tag: tag, von: von, dauer: bis - von) } }
+            if r.ohneAntwort, platzIds.count > 1 { vielleichtGesperrt.formUnion(platzIds) }
             return r
         }
     }

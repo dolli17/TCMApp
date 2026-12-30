@@ -130,8 +130,7 @@ final class VerwaltungModell {
                 }
                 r = PlatzErgebnis(ok: false, meldung: PlaetzeLogik.imWegNein(n))
             }
-            let geaendert = r.ok || r.ohneAntwort
-            if geaendert { veraltet = true }
+            if r.ok || r.ohneAntwort { veraltet = true }
             if r.ok {
                 v.gelungen(lauf) { [self] haken in
                     if haken.schliesst, blatt == offen { blatt = nil }
@@ -139,12 +138,15 @@ final class VerwaltungModell {
                 }
             } else {
                 func text(imBlatt: Bool) -> String { r.ohneAntwort ? Fehlschlag.ohneAntwort(vielleicht, imBlatt: imBlatt) : r.meldung }
-                if !v.gescheitert(lauf, Fehlschlag(text: text(imBlatt: true), ohneAntwort: r.ohneAntwort), dahinter: true) {
+                // Wer weggerollt hat, saehe ihn am Knopf nicht.
+                let grund = Fehlschlag(text: text(imBlatt: true), feld: v.knopfImBild ? nil : Fehlschlag.unten, ohneAntwort: r.ohneAntwort)
+                if !v.gescheitert(lauf, grund, dahinter: true) {
                     ErgebnisHaptik.senden(.error)
                     melde(PlatzErgebnis(ok: false, meldung: text(imBlatt: false)))
                 }
             }
-            if geaendert { await laden() }
+            // Auch nach einem Nein: Vielleicht zeigt die Liste noch einen alten Stand.
+            await laden()
         }
     }
 
@@ -235,7 +237,8 @@ private struct VerwaltungInhalt: View {
                             .padding(.bottom, 14)
                     }
                     if serien {
-                        SerienListe(serien: s.serien) { m.blatt = .serie($0) }.disabled(m.laeuft || m.veraltet)
+                        let ruht = m.laeuft || m.veraltet
+                        SerienListe(serien: s.serien) { m.blatt = .serie($0) }.disabled(ruht).opacity(ruht ? 0.5 : 1)
                     } else {
                         PlatzListe(plaetze: s.plaetze, zustand: s.zustand)
                     }

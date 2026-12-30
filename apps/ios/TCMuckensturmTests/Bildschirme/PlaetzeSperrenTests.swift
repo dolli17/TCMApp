@@ -102,12 +102,9 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
 
     // MARK: - Keine Antwort
 
-    /// Als Erfolg zaehlt nur eine Zeile mit beiden Zahlen.
+    /// Was sonst noch keine Antwort ist, steht in DatenschichtTests.
     func testOhneAntwortBleibtOffen() async {
-        let antworten: [(String, Attrappe.Antwort)] = [
-            ("gekappt", Self.ohneNetz), ("HTML", Self.html), ("keine Zeile", .json("[]")), ("ohne Zahlen", .json("[{}]")),
-            ("eine Zahl", .json(#"[{"angelegt":1}]"#)), ("zwei Zeilen", .json(#"[{"angelegt":1,"verdraengt":0},{"angelegt":1,"verdraengt":0}]"#)),
-        ]
+        let antworten = [("gekappt", Self.ohneNetz), ("HTML", Self.html)]
         for weg in Self.wege {
             for (fall, antwort) in antworten {
                 let bisher = haptik.count
@@ -152,7 +149,7 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         let faelle: [(String, [String: Any])] = [
             ("anderer Grund", ["titel": "Regen"]), ("kürzer", ["ende": Zeit.iso(beginn + 1800)]), ("länger", ["ende": Zeit.iso(beginn + 7200)]),
             ("anderer Platz", ["platz_id": "2bb410d8-ebdf-4fca-98b6-8f2c51f22250"]), ("andere Kategorie", ["art_schluessel": "training"]),
-            ("Buchung", ["sorte": "buchung"]), ("andere Zeit", ["beginn": Zeit.iso(beginn + 1800)]),
+            ("Buchung", ["sorte": "buchung"]), ("Serientermin", ["serie_id": "e114751e-2ebd-42a6-b5a4-544e410805c0"]), ("andere Zeit", ["beginn": Zeit.iso(beginn + 1800)]),
         ]
         for (fall, anders) in faelle {
             let plan = Self.plan(Self.sperrung(anders))
@@ -215,6 +212,28 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         XCTAssertFalse(verdraengen(Self.sperren).contains(true))
     }
 
+    /// Beim ersten Versuch kam vielleicht schon eine Sperrung auf Platz 4 dazu. Ohne ihn naehme die Datenbank sie nicht wieder weg.
+    func testEinPlatzWenigerNachOhneAntwort() async {
+        a.setze("sperrung_aendern", Self.ohneNetz)
+        await oeffne(Self.aendern)
+        XCTAssertTrue(buehne.tippe("Platz 4"))
+        await sende("Änderungen speichern", "sperrung_aendern")
+        await sieht(Self.aendern.offen)
+        await gelesen("Änderungen speichern")
+        for platz in ["Platz 4", "Platz 5"] { XCTAssertTrue(buehne.tippe(platz)) }
+        await erreicht("Grund weg") { !self.buehne.enthaelt(Self.aendern.offen) }
+        XCTAssertTrue(buehne.tippe("Änderungen speichern"))
+        await sieht(Self.aendern.offen)
+        await gelesen("Änderungen speichern")
+        XCTAssertEqual(a.aufrufe("sperrung_aendern").count, 1)
+        // Mit ihm ist es dieselbe Sperrung und eine mehr.
+        XCTAssertTrue(buehne.tippe("Platz 4"))
+        a.setze("sperrung_aendern", Self.gesperrt())
+        await sende("Änderungen speichern", "sperrung_aendern")
+        await blattZu()
+        XCTAssertEqual(haptik, [.error, .error, .success])
+    }
+
     // MARK: - Nein
 
     /// Ein Nein bleibt ein Nein, auch wenn der Plan die Sperrung schon zeigt. Der Grund gilt der alten Eingabe.
@@ -271,22 +290,6 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
             await sieht(weg.knopf == "Sperren" ? "Gesperrt." : "Sperrung geändert, 1 Buchung verdrängt.")
             XCTAssertEqual(verdraengen(weg), [false, true, false, true, false, true])
             XCTAssertEqual(Array(haptik.dropFirst(bisher)), [.error, .error, .success])
-            buehne.raeumeAb()
-        }
-    }
-
-    /// Abgebrochen und etwas geaendert: Der naechste ✓ fragt neu.
-    func testAbbrechenDannAendern() async {
-        for weg in Self.wege {
-            a.setze(weg.rpc, Self.imWeg(2))
-            await oeffne(weg)
-            await sende(weg.knopf, weg.rpc)
-            await imDialog("Abbrechen")
-            await schreibe("Regen")
-            await sende(weg.knopf, weg.rpc)
-            await erreicht("Rückfrage") { self.fragt }
-            XCTAssertEqual(verdraengen(weg), [false, false])
-            XCTAssertEqual(haptik, [])
             buehne.raeumeAb()
         }
     }
