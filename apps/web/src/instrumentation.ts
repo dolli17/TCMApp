@@ -1,6 +1,7 @@
 /**
  * Next ruft das einmal beim Start auf. Node schließt ungenutzte Verbindungen
- * sonst nach 4 s, und die nächste Seite baut alle zu Supabase neu auf.
+ * sonst nach 4 s, und die nächste Seite baut alle zu Supabase neu auf. Gilt
+ * für jedes `fetch` des Servers, auch in der Middleware.
  *
  * 60 s liegen unter der Frist der Gegenseite (lokales Gateway 75 s, Supabase
  * länger). Schließt sie zuerst, kann eine Buchung auf eine tote Leitung treffen.
