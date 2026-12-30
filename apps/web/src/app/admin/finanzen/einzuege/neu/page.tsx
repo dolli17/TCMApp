@@ -79,6 +79,7 @@ export default async function EinzugVorbereitenSeite({
       {ladefehler && <div className="hinweis fehler">Die Forderungen ließen sich nicht laden. {translateDbError(ladefehler)}</div>}
 
       <EinzugVorbereiten
+        fehlt={!!ladefehler}
         arten={arten}
         vorgewaehlt={vorgewaehlt}
         vorschlag={vorschlag}
