@@ -309,8 +309,7 @@ test.describe("Veranstaltungen: Entwurf, Veröffentlichen, Abmelden", () => {
     await expect(zurueck).toHaveAttribute("href", "/admin/veranstaltungen?reiter=entwuerfe");
     await page.getByLabel("Mitglieder benachrichtigen").uncheck();
     await page.getByRole("button", { name: "Veröffentlichen" }).click();
-    await expect(page.getByRole("status")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("Anmeldung offen")).toBeVisible();
+    await expect(page.getByText("Anmeldung offen")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Veröffentlichen" })).toHaveCount(0);
     // Der Rückweg führt dorthin, wo die Veranstaltung jetzt steht: Kommend.
     await expect(zurueck).toHaveAttribute("href", "/admin/veranstaltungen");
@@ -323,10 +322,9 @@ test.describe("Veranstaltungen: Entwurf, Veröffentlichen, Abmelden", () => {
     await page.goto(adresse);
     await page.getByLabel("Mitglied nachtragen").fill("Cross, Clara");
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Angemeldet", { timeout: 20_000 });
     const liste = page.getByRole("list", { name: "Teilnehmer" });
     const zeile = liste.locator("> li").filter({ hasText: "Clara Cross" });
-    await expect(zeile).toHaveCount(1);
+    await expect(zeile).toHaveCount(1, { timeout: 20_000 });
 
     await zeile.getByLabel("Aktionen für Cross, Clara").click();
     await zeile.getByRole("menuitem", { name: "Cross, Clara abmelden" }).click();
