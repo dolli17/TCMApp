@@ -347,10 +347,13 @@ struct GetraenkeAnsicht: View {
         let nummer = anfrage
         if art == .nachladen { aktualisiert = true }
         let d = daten
-        async let karte = d.getraenkekarte()
-        async let buchungen = d.eigeneGetraenke()
+        // Ohne `async let` (Daten/Gleichzeitig.swift, TCM-107).
+        let (karte, buchungen) = await gleichzeitig(
+            { await Result.von { try await d.getraenkekarte() } },
+            { await Result.von { try await d.eigeneGetraenke() } }
+        )
         do {
-            let neu = try await GetraenkeInhalt(karte: karte, buchungen: buchungen)
+            let neu = GetraenkeInhalt(karte: try karte.get(), buchungen: try buchungen.get())
             guard nummer == anfrage else { return }
             inhalt = neu
             zustand.karte = neu.karte
