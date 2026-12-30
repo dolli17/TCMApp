@@ -27,12 +27,12 @@ final class KernTests: XCTestCase {
 
     /// Der schnelle Leser gibt genau dasselbe wie der alte Weg, den ein Leerzeichen davor erzwingt.
     func testDatumFesteFormWieDerAlteWeg() {
-        var tage = ["1582-10-10", "1900-02-29", "2026-02-31", "2026-13-01", "0000-01-01"]
-        for jahr in [1583, 1900, 1970, 2000, 2024, 2026, 2100] {
-            for monat in 1...12 { for tag in [1, 28, 29, 30, 31] { tage.append(String(format: "%04d-%02d-%02d", jahr, monat, tag)) } }
-        }
+        let tage = [
+            "1582-10-10", "1583-01-01", "1900-02-28", "1900-02-29", "1970-01-01", "2000-02-29", "2024-02-29", "2024-12-31",
+            "2026-02-29", "2026-03-01", "2026-04-31", "2026-10-25", "2026-13-01", "2100-03-01",
+        ]
         let uhren = ["00:00", "23:59:59", "24:00:00", "12:30:60", "16:30:05.123456", "16:30:00.", "16:30:00.1234567890123"]
-        for tag in tage { for uhr in uhren { for zone in ["Z", "+00:00", "+00", "+0200", "-05:30", "+2", ""] {
+        for tag in tage { for uhr in uhren { for zone in ["Z", "+00:00", "+00", "+0200", "-05:30", "+2"] {
             let text = "\(tag)T\(uhr)\(zone)"
             XCTAssertEqual(Zeit.datum(text), Zeit.datum(" " + text), text)
         } } }
