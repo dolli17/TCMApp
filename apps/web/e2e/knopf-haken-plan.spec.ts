@@ -43,7 +43,9 @@ const WEG = `
 const PLATZRECHTE = `insert into public.rollen (person_id, rolle, erteilt_von) values ('${PERSON_ID.platzwart}', 'platzwart', '${PERSON_ID.vorstand}') on conflict do nothing;`;
 const OHNE_PLATZRECHTE = `delete from public.rollen where person_id = '${PERSON_ID.platzwart}'`;
 
-test.beforeEach(() => {
+let draht: Awaited<ReturnType<typeof live>>;
+test.beforeEach(async ({ page }) => {
+  draht = await live(page);
   abriss.verliere("");
   sqlLokal(`${WEG} ${PLATZRECHTE}
     insert into public.belegungen (id, platz_id, zeit, sorte, belegungsart_id, person_id, titel, sucht_mitspieler, serie_id)
@@ -76,7 +78,7 @@ const blatt = (page: Page) => page.locator("dialog.fenster");
 const block = (page: Page, welche: string) => page.locator(`[data-belegung="${welche}"]`);
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
 const lage = (k: Locator) => k.evaluate((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
-const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:is(.erfolg, .fehler, .toast-ort *):visible, .blatt-fehler:visible").count()).toBe(0);
+const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:is(.erfolg, .fehler, .toast-ort *):visible, .blatt-fehler:visible").allInnerTexts()).toEqual([]);
 const groesse = (page: Page, width: number) => page.setViewportSize({ width, height: width < 1024 ? 844 : 900 });
 /** „Platz 3 am 2.1. um 12:00“ */
 const ort = (platz: number, tag = TAG, uhr = "12:00") => `Platz ${platz} am ${Number(tag.slice(8))}.${Number(tag.slice(5, 7))}. um ${uhr}`;
@@ -128,12 +130,17 @@ async function sperrenOeffnen(page: Page, grund: string, platz: string, ...weite
 }
 
 /**
- * Der Draht für Änderungen von anderen, vor dem Seitenaufruf aufrufen. `steht` wartet, bis der Plan sie wirklich
- * erfährt, das dauert nach einem Neustart. Von den Änderungen selbst erfährt er erst nach `los`, nach `halt` wieder nicht.
+ * Der Draht für Änderungen von anderen. Jeder Test hat ihn: Was `beforeEach` anlegt, meldete der Plan sonst manchmal erst,
+ * wenn die Seite schon offen ist. `steht` wartet, bis er Änderungen wirklich erfährt, das dauert nach einem Neustart.
+ * Von den Änderungen selbst erfährt er erst nach `los`, nach `halt` wieder nicht.
+ * Was in derselben Sekunde kommt, fasst der Plan zusammen und lädt am Ende noch einmal: Darauf wartet `halt`. Sonst zeigte
+ * der Plan im nächsten Schritt je nach Tempo schon den neuen Stand.
  */
 async function live(page: Page) {
   const warten: (() => void)[] = [];
-  let frei = false, abonniert = false;
+  let frei = false, abonniert = false, laedt = 0;
+  page.on("request", (r) => { if (r.headers().rsc) laedt++; });
+  for (const fertig of ["requestfinished", "requestfailed"] as const) page.on(fertig as "requestfinished", (r) => { if (r.headers().rsc) laedt--; });
   await page.routeWebSocket(/realtime/, (ws) => {
     ws.connectToServer().onMessage((m) => {
       abonniert ||= String(m).includes("Subscribed to PostgreSQL");
@@ -143,7 +150,11 @@ async function live(page: Page) {
   return {
     steht: () => expect.poll(() => abonniert, { timeout: 30_000 }).toBe(true),
     los: () => { frei = true; warten.splice(0).forEach((sende) => sende()); },
-    halt: () => { frei = false; },
+    halt: async () => {
+      frei = false;
+      await page.waitForTimeout(1100); // DROSSEL_MS in PlanAbo
+      await expect.poll(() => laedt).toBe(0);
+    },
   };
 }
 
@@ -159,9 +170,6 @@ interface Schritt {
   /** Was in der Datenbank steht, und was dort stehen soll */
   steht: () => string;
   soll: string;
-  /** Welche Antwort verloren geht, und was das Blatt dann sagt; ohne Satz beweist der Plan, dass es geklappt hat */
-  rpc?: string;
-  satz?: string;
 }
 const aufPlatz = (page: Page, platz: number, was: string) => page.locator(`.spalte[aria-label="Platz ${platz}"] ${was}`);
 const zielWaehlen = async (b: Locator, platz: string) => {
@@ -194,26 +202,6 @@ async function bisZumHaken(page: Page, haken: Awaited<ReturnType<typeof hakenHal
     if (s.toast) await expect(toast(page)).toHaveText(s.toast);
     else await keineMeldung(page);
     expect([s.steht(), aktion.anzahl() - bisher, absturz]).toEqual([s.soll, 1, []]);
-  });
-}
-
-/** Die Datenbank hat geschrieben, aber die Antwort kommt nie an. */
-async function ohneAntwort(page: Page, schritte: Omit<Schritt & { hin: () => Promise<unknown> }, "toast">[]) {
-  for (const s of schritte) await test.step(s.was, async () => {
-    await s.hin();
-    const b = blatt(page), k = knopf(b, s.knopf);
-    abriss.verliere(`rpc/${s.rpc}`);
-    await k.click();
-    if (s.satz) {
-      await expect(b.locator(".blatt-fehler")).toHaveText(s.satz);
-      expect(s.steht()).toBe(s.soll);
-      abriss.verliere("");
-      await k.click(); // ein zweites Mal schadet nicht
-    }
-    await expect(b).toHaveCount(0);
-    await keineMeldung(page);
-    if (s.ziel) await expect(s.ziel).toHaveClass(/markiert/);
-    expect(s.steht()).toBe(s.soll);
   });
 }
 
@@ -293,14 +281,30 @@ test("Platzrechte am Rechner: erst der Haken, dann geht das Blatt zu", async ({ 
 
 test("Die Antwort bleibt aus: Der Plan beweist es, oder das Blatt sagt, was zu prüfen ist", async ({ page }) => {
   await plan(page, "platzwart", 1280);
-  await ohneAntwort(page, [
-    { was: "Mitspielen", rpc: "buchung_mitspielen", hin: () => oeffne(page, OFFEN), knopf: "Mitspielen", ziel: block(page, OFFEN), steht: () => stand(OFFEN), soll: `6 ${TAG} 16:00-17:00 Paul 1` },
-    {
-      was: "Stornieren", rpc: "buchung_stornieren", satz: `${NACHSEHEN("Die Buchung ist vielleicht schon storniert.")} Diese Buchung steht nicht mehr im Plan.`,
-      hin: () => oeffne(page, FREMD, "Buchung stornieren").then((b) => b.getByLabel("Grund", { exact: true }).fill("ZZPlan Regen")), knopf: "Wirklich stornieren",
-      steht: () => stand(FREMD), soll: `5 ${TAG} 12:00-13:00 Clara storniert 2`,
-    },
-  ]);
+  let gesendet = 0;
+  page.on("request", (r) => { if (r.headers()["next-action"]) gesendet++; });
+
+  await test.step("Mitspielen", async () => {
+    const b = await oeffne(page, OFFEN);
+    abriss.verliere("rpc/buchung_mitspielen");
+    await knopf(b, "Mitspielen").click();
+    await expect(b).toHaveCount(0);
+    await keineMeldung(page);
+    await expect(block(page, OFFEN)).toHaveClass(/markiert/);
+    expect(stand(OFFEN)).toBe(`6 ${TAG} 16:00-17:00 Paul 1`);
+  });
+  await test.step("Stornieren: Steht die Buchung nicht mehr im Plan, geht aus dem Blatt nichts mehr hinaus", async () => {
+    const b = await oeffne(page, FREMD, "Buchung stornieren"), k = knopf(b, "Wirklich stornieren"), fehler = b.locator(".blatt-fehler");
+    await b.getByLabel("Grund", { exact: true }).fill("ZZPlan Regen");
+    abriss.verliere("rpc/buchung_stornieren");
+    await k.click();
+    await expect(fehler).toHaveText(`${NACHSEHEN("Die Buchung ist vielleicht schon storniert.")} Diese Buchung steht nicht mehr im Plan.`);
+    abriss.verliere("");
+    const bisher = gesendet;
+    await k.click();
+    await expect(fehler).toHaveText("Hier lässt sich nichts mehr ändern. Diese Buchung steht nicht mehr im Plan.");
+    expect([gesendet - bisher, stand(FREMD)]).toEqual([0, `5 ${TAG} 12:00-13:00 Clara storniert 2`]);
+  });
 });
 
 /** Gilt auf Platz 7: so viele Buchungen von Anna um diese Zeit */
@@ -314,7 +318,6 @@ async function buchen(page: Page, uhr: string) {
 }
 
 test("Buchen, die Antwort bleibt aus: Es entsteht nichts doppelt, und mit dem neuen Plan kommt die Bestätigung", async ({ page }) => {
-  const draht = await live(page);
   await plan(page, "mitglied", 390, BUCHTAG);
   await draht.steht();
   const aktion = await aktionenHalten(page);
@@ -333,6 +336,7 @@ test("Buchen, die Antwort bleibt aus: Es entsteht nichts doppelt, und mit dem ne
     await aktion.verliere();
     await expect(b.locator(".blatt-fehler")).toHaveText("Dieser Platz ist zu der Zeit bereits belegt.");
     await aktion.laufen();
+    await page.keyboard.press("Shift"); // Wer 8 s nichts tut, liest sonst: „Der Plan wurde aktualisiert.“
     draht.los();
     await expect(fertig).toBeInViewport({ timeout: 20_000 });
     await keineMeldung(page);
@@ -373,7 +377,7 @@ test("Buchen und weiterklicken: Das Ergebnis kommt als Toast mit Platz und Zeit,
     await knopf(b, "Schließen").click();
   });
 
-  await test.step("das Blatt schließen, danach gleich die nächste Zeit wählen", async () => {
+  await test.step("das Blatt beim Senden schließen", async () => {
     const { b, k } = await buchen(page, "15:00");
     await k.click();
     await aktion.unterwegs();
@@ -421,6 +425,8 @@ test("Weiterklicken: Jede Meldung nennt ihre Buchung, keine landet im falschen B
     await expect(toast(page)).toHaveText(new RegExp(`^${ort(5)}: `));
     await expect(toast(page)).toHaveClass(/fehler/);
     await expect(b.locator(".blatt-fehler")).toHaveCount(0);
+    await toast(page).click(); // Der nächste Schritt erwartet denselben Satz.
+    await expect(toast(page)).toHaveCount(0);
   });
   await test.step("ein Nein beim Tageswechsel", async () => {
     await stornieren();
@@ -599,6 +605,7 @@ test("Sperren in zwei Stufen: Erst fragen, und weder Doppelklick noch gehaltene 
   });
 
   await test.step("verdrängen", async () => {
+    await page.waitForTimeout(500); // Auch nach dem zweiten Klick eines Doppelklicks gilt kurz keiner (RUHE_MS).
     await k.click();
     await aktion.antworte();
     await expect(toast(page)).toHaveText(`${wo}: 2 Plätze gesperrt, 1 Buchung verdrängt.`);
@@ -623,38 +630,54 @@ test("Sperren in zwei Stufen: Erst fragen, und weder Doppelklick noch gehaltene 
 });
 
 test("Es klappt nicht: Der Grund steht im Blatt, die Eingaben bleiben, und der neue Plan entscheidet", async ({ page }) => {
-  const draht = await live(page);
+  fremdSperren(8, "17:00"); // Um diese Zeit geht es nur am Tag danach.
   await plan(page, "platzwart", 1280);
   await draht.steht();
   const aktion = await aktionenHalten(page), b = blatt(page), fehler = b.locator(".blatt-fehler"), grund = b.getByLabel("Grund", { exact: true });
   const k = knopf(b, "Hierhin umsetzen"), tag = (t: string) => b.locator(`fieldset.umsetz-tage input[value="${t}"]`);
+  const neu = b.locator(".umsetz-karte.neu"), nach = (uhr: string) => new RegExp(`Platz 8 · \\S+ ${uhr}`);
   const nochDa = async () => {
     await expect(grund).toHaveValue("ZZPlan nass");
     await expect(b.getByRole("radio", { name: "Platz 8" })).toBeChecked();
     await expect(k).toBeEnabled();
   };
 
-  await test.step("ohne Netz lädt der andere Tag nicht ewig", async () => {
+  await test.step("beim zweiten Besuch des anderen Tags gilt keine Zeit, bis er da ist, und dann die gewählte", async () => {
     await oeffne(page, FREMD, "Umsetzen");
     await tag(TAG_DANACH).check();
+    await aktion.antworte();
+    await zielWaehlen(b, "Platz 8");
+    await b.locator(`fieldset.umsetz-zeiten input[value="${17 * 60}"]`).check();
+    await tag(TAG).check();
+    await expect(neu).toContainText(nach("12:00"));
+    await tag(TAG_DANACH).check();
+    await aktion.unterwegs();
+    await expect(neu).toContainText("noch wählen");
+    await expect(k).toBeDisabled();
     await aktion.verliere();
     await expect(b.locator(".hinweis.fehler")).toContainText("Keine Verbindung zum Server.");
+    await expect(k).toBeDisabled();
     await tag(TAG).check();
+    await tag(TAG_DANACH).check();
+    await aktion.antworte();
+    await expect(neu).toContainText(nach("17:00"));
+    await nochDa();
   });
   await test.step("ist das Ziel inzwischen belegt, sagt es das Blatt", async () => {
-    await zielWaehlen(b, "Platz 8");
     await k.click();
     await aktion.unterwegs();
-    fremdSperren(8, "12:00");
+    fremdSperren(8, "17:00", TAG_DANACH);
     await aktion.antworte();
     await expect(fehler).toHaveText(/bereits belegt/);
     await expect(fehler).not.toContainText("Platz 5"); // Platz und Zeit stehen schon oben
     await expect(fehler).toBeInViewport({ ratio: 1 });
     await expect(k).toBeFocused();
+    await expect(neu).toContainText(nach("17:00"));
     await nochDa();
-    sqlLokal("delete from public.belegungen where titel = 'ZZPlan Fremd'", "Ziel wieder frei");
+    expect(stand(FREMD)).toBe(`5 ${TAG} 12:00-13:00 Clara 0`);
   });
   await test.step("zeigt erst der nächste Plan, dass es geklappt hat, geht das Blatt zu", async () => {
+    await tag(TAG).check();
     abriss.verliere("rpc/buchung_umsetzen");
     await k.click();
     await aktion.antworte();
@@ -668,7 +691,7 @@ test("Es klappt nicht: Der Grund steht im Blatt, die Eingaben bleiben, und der n
     expect(stand(FREMD)).toBe(`8 ${TAG} 12:00-13:00 Clara 2`);
   });
   await test.step("was inzwischen geändert ist, bleibt auch dann stehen", async () => {
-    draht.halt();
+    await draht.halt();
     await sperrenOeffnen(page, "ZZPlan Regen", "Platz 6");
     abriss.verliere("rpc/sperrung_anlegen");
     await knopf(b, "Sperren").click();
@@ -682,10 +705,36 @@ test("Es klappt nicht: Der Grund steht im Blatt, die Eingaben bleiben, und der n
     await expect(anders).toHaveValue("ZZPlan Sturm");
     expect(gesperrte()).toBe("6");
   });
+  await test.step("liegt sie vielleicht schon an einem anderen Tag, storniert sie das alte Blatt nicht", async () => {
+    await draht.halt();
+    await oeffne(page, OFFEN, "Umsetzen");
+    await tag(TAG_DANACH).check();
+    await aktion.antworte();
+    await zielWaehlen(b, "Platz 8");
+    abriss.verliere("rpc/buchung_umsetzen");
+    await k.click();
+    await aktion.antworte();
+    await aktion.verliere(); // das Nachsehen im Plan
+    await expect(fehler).toHaveText(NACHSEHEN("Die Buchung ist vielleicht schon umgesetzt."));
+    abriss.verliere("");
+    await aktion.laufen();
+    const verlegt = `8 ${TAG_DANACH} 16:00-17:00 1`, wirklich = knopf(b, "Wirklich stornieren");
+    await knopf(b, "Doch nicht").click();
+    await knopf(b, "Buchung stornieren").click();
+    await grund.fill("ZZPlan Regen");
+    await wirklich.click(); // Der Plan zeigt noch den alten Stand.
+    await expect(fehler).toHaveText("Die Buchung ist vielleicht schon umgesetzt. Lade neu und sieh zuerst im Plan nach.");
+    expect(stand(OFFEN)).toBe(verlegt);
+    fremdSperren(8, "09:00"); // Das betrifft diesen Tag sicher.
+    draht.los();
+    await expect(fehler).toContainText("Diese Buchung steht nicht mehr im Plan.", { timeout: 20_000 });
+    await wirklich.click();
+    await expect(fehler).toHaveText("Hier lässt sich nichts mehr ändern. Diese Buchung steht nicht mehr im Plan.");
+    expect(stand(OFFEN)).toBe(verlegt);
+  });
 });
 
 test("Ändert jemand anders den Plan, sagt es das offene Blatt, und kein Klick trifft, was hier niemand sieht", async ({ page }) => {
-  const draht = await live(page);
   draht.los();
   await plan(page, "platzwart", 1280);
   await draht.steht();
@@ -714,7 +763,7 @@ test("Ändert jemand anders den Plan, sagt es das offene Blatt, und kein Klick t
     await oeffne(page, OFFEN, "Umsetzen");
     await zielWaehlen(b, "Platz 8");
     const k = knopf(b, "Hierhin umsetzen"), neu = b.locator(".umsetz-karte.neu");
-    await expect(neu).toContainText("Platz 8 · Mi 16:00");
+    await expect(neu).toContainText(/Platz 8 · \S+ 16:00/); // Der Tag hängt davon ab, wann der Test läuft.
     fremdSperren(8, "16:00");
     await expect(neu).toContainText("noch wählen", { timeout: 20_000 });
     await expect(k).toBeDisabled();
@@ -742,11 +791,19 @@ test("Verwaltung am Telefon: ganze Namen im Plan, „Wirklich aufheben“ ganz i
       return [...text.getClientRects()].every((r) => r.left >= wo.left && r.right <= wo.right && r.top >= wo.top - 2 && r.bottom <= wo.bottom + 2)
         && t.scrollWidth <= t.clientWidth && t.scrollHeight <= t.clientHeight + 1;
     })).toBe(true);
+    // Was auch umgebrochen nicht passt, beginnt oben und endet unten im Abschnitt, statt an beiden Enden.
+    expect(await titel.evaluate((t) => {
+      const kurz = t.textContent;
+      t.textContent = "Mustermann / Doppel +2";
+      const oben = t.getBoundingClientRect().top - t.parentElement!.getBoundingClientRect().top;
+      t.textContent = kurz;
+      return oben;
+    })).toBeGreaterThanOrEqual(0);
   });
 
   await test.step("Sperrungen bei 320 px", async () => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto("/admin/plaetze?ansicht=sperrungen");
+    await page.goto("/admin/plaetze?ansicht=sperrungen&zeit=alle");
     const zeile = page.getByRole("listitem").filter({ hasText: "ZZPlan Linien" });
     const auf = knopf(zeile, "ZZPlan Linien aufheben"), ja = knopf(zeile, "Wirklich aufheben");
     // Ganz unten im Fenster, wie es ein Finger gerade noch trifft
@@ -775,7 +832,7 @@ test("Verwaltung am Telefon: ganze Namen im Plan, „Wirklich aufheben“ ganz i
     expect(stand(SPERRE)).toBe(`7 ${TAG} 12:00-13:00 0`);
     abriss.verliere("rpc/sperrung_aufheben");
     await ja.click();
-    await expect(toast(page)).toHaveText("ZZPlan Linien: Es kam keine Antwort. Die Sperrung ist vielleicht schon aufgehoben. Lade neu und sieh zuerst in der Liste nach.");
+    await expect(toast(page)).toHaveText(/^ZZPlan Linien \(Platz 7 · \S+ \d+\.\d+\. · 12:00–13:00\): Es kam keine Antwort. Die Sperrung ist vielleicht schon aufgehoben. Lade neu und sieh zuerst in der Liste nach\.$/);
     await expect(zeile).toHaveCount(0);
     expect(stand(SPERRE)).toBe(`7 ${TAG} 12:00-13:00 storniert 0`);
   });

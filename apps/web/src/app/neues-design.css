@@ -2309,9 +2309,10 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 }
 @media (max-width: 1023px) {
   /* Nur Anzeige: Hier geht kein Blatt mit dem ganzen Namen auf, also bricht er um. */
-  .belegung-seite.plaetze.neu div.beleg { padding-inline: 0; }
+  .belegung-seite.plaetze.neu div.beleg { padding-inline: 0; justify-content: flex-start; }
   .belegung-seite.plaetze.neu div.beleg .v-titel {
-    padding: 0 1px 0 5px; font-size: 12px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; hyphens: auto;
+    /* Mittig, aber was nicht passt, beginnt oben */
+    margin-block: auto; padding: 0 1px 0 5px; font-size: 12px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; hyphens: auto;
   }
 }
 @media (min-width: 1024px) {

@@ -64,13 +64,13 @@ function zeige(knopf: HTMLButtonElement | null) {
 function SperrungEintrag({ z }: { z: SperrungZeile }) {
   const [gefragt, setGefragt] = useState(false);
   const [laeuft, starte] = useTransition();
-  const tag = SCHLUESSEL.format(new Date(z.von));
+  const tag = SCHLUESSEL.format(new Date(z.von)), wo = `${plaetzeText(z.plaetze)} · ${zeitraum(z.von, z.bis)}`;
 
   return (
     <li className="sperr-zeile">
       <div className="sperr-text">
         <b>{z.titel}</b>
-        <small>{plaetzeText(z.plaetze)} · {zeitraum(z.von, z.bis)}</small>
+        <small>{wo}</small>
       </div>
       <div className="sperr-knoepfe">
         {gefragt ? (
@@ -84,7 +84,7 @@ function SperrungEintrag({ z }: { z: SperrungZeile }) {
               onKeyDown={nichtGehalten}
               onClick={(ev) => ev.detail < 2 && starte(async () => { // nicht mit dem zweiten Klick auf „Aufheben“
                 const r = await mitNeuemStand(sperrungenAufheben(z.ids), "Die Sperrung ist vielleicht schon aufgehoben. Lade neu und sieh zuerst in der Liste nach.");
-                toast({ ok: r.ok, text: `${z.titel}: ${r.meldung}` }); // nicht in der Zeile: Die ist dann oft schon weg
+                toast({ ok: r.ok, text: `${z.titel} (${wo}): ${r.meldung}` }); // nicht in der Zeile: Die ist dann oft schon weg
                 setGefragt(false);
               })}
             >

@@ -303,9 +303,12 @@ export function Belegungsplan(props: Props) {
 
   /** Bis zum Ergebnis, mit Platz und Zeit davor. Den neuen Plan bringt die Antwort mit. */
   async function erledige(a: Auftrag): Promise<SperrErgebnis> {
-    const vorher = weitergegangen, blatt = offen.current, davor = ohneAntwort.current?.a, pruefen = `${a.vielleicht} Lade neu und sieh zuerst im Plan nach.`;
+    const vorher = weitergegangen, blatt = offen.current, davor = ohneAntwort.current?.a;
+    const nachlesen = (was: Auftrag) => `${was.vielleicht} Lade neu und sieh zuerst im Plan nach.`, pruefen = nachlesen(a);
     // Steht sie nicht mehr da, liegt sie vielleicht an einem anderen Tag. Das träfe eine Zeit, die hier niemand sieht.
-    if (a.id && anders && !verlegt && davor?.id !== a.id) return { ok: false, meldung: `${a.wo}: Hier lässt sich nichts mehr ändern.` };
+    if (a.id && anders && !verlegt) return { ok: false, meldung: `${a.wo}: Hier lässt sich nichts mehr ändern.` };
+    // Und ging das Umsetzen dorthin ohne Antwort aus, steht sie hier vielleicht nur noch, weil der Plan alt ist.
+    if (a.id && davor?.id === a.id && davor.vielleicht !== a.vielleicht && davor.tag && davor.tag !== props.datum) return { ok: false, meldung: `${a.wo}: ${nachlesen(davor)}` };
     let e: SperrErgebnis = await mitAntwort(a.aktion(), pruefen), plan: Belegung[] | null | undefined;
     const weiter = weitergegangen > vorher, unklar = !e.ok && e.meldung.endsWith(pruefen);
     const nachsehen = !weiter && (unklar || !e.ok && davor?.wo === a.wo && davor.vielleicht === a.vielleicht);

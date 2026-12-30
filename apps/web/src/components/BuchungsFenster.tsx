@@ -1299,6 +1299,9 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
     setLadeFehler(null);
     angefragt.current = neu;
     if (neu === props.datum) return setWahl(vorschlag(zieleAm(neu, props.belegungen)));
+    // Auch beim zweiten Besuch: Bis die Belegung da ist, gilt keine Zeit. Sonst ginge eine andere hinaus, als gleich dasteht.
+    setAndererTag(null);
+    setWahl(undefined);
     const r = await props.onTagLaden(neu).catch(() => ({ ok: false, meldung: VERBINDUNGSFEHLER_TEXT, belegung: undefined }));
     if (angefragt.current !== neu) return;
     if (!r.ok || !r.belegung) return setLadeFehler(r.meldung);
