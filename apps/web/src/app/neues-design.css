@@ -76,17 +76,17 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
   --glocken-groesse: calc(var(--size-zeile) + var(--space-xs));
   --glocken-platz: calc(var(--glocken-groesse) + var(--space-m));
 }
-.inhalt:has(.neu) { position: relative; min-width: 0; max-width: none; }
-.inhalt:has(.neu) .seitenkopf {
+.inhalt:has(> * > .neu) { position: relative; min-width: 0; max-width: none; }
+.inhalt .seitenkopf:has(~ * > .neu) {
   position: absolute; top: var(--space-gruppen-rand); right: var(--space-rand); margin: 0; z-index: 2;
 }
 @media (min-width: 768px) {
-  .inhalt:has(.neu) {
+  .inhalt:has(> * > .neu) {
     --glocken-platz: calc(var(--glocken-groesse) + var(--space-gruppen-rand));
     --seitenrand: clamp(var(--space-rand), 4vw, 56px);
     padding: 40px var(--seitenrand) 56px;
   }
-  .inhalt:has(.neu) .seitenkopf { top: 40px; right: var(--seitenrand); }
+  .inhalt .seitenkopf:has(~ * > .neu) { top: 40px; right: var(--seitenrand); }
 }
 
 /* .inhalt h1.pagetitle aus ios-stil.css ist spezifischer, daher hier ebenso */
@@ -588,7 +588,6 @@ body .neu .plan-segmente a[aria-current="page"] {
   .verein.neu .verein-segmente { font-size: var(--font-size-rolle-nebentext-klein); }
 }
 @media (768px <= width < 1024px) {
-  .inhalt:has(.verein.neu) { min-width: 0; }
   .verein.neu .plaetze-kopf { padding-right: 0; }
   .verein.neu .kopf-text { padding-right: calc(var(--size-zeile) + var(--space-rand)); }
   .verein.neu .verein-segmente { flex-basis: 100%; max-width: none; }
@@ -859,8 +858,8 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
 .verwaltung-suche-treffer button:hover { background: var(--surf-2); }
 /* In der Verwaltung keine Glocke im Kopf (Board Verwaltung). */
 @media (min-width: 1024px) {
-  .huelle:has(.verwaltung-menue) .seitenkopf .glocke { display: none; }
-  .huelle:has(.verwaltung-menue) .inhalt { --glocken-platz: 0px; }
+  .seitenleiste:has(.verwaltung-menue) ~ .inhalt .glocke { display: none; }
+  .seitenleiste:has(.verwaltung-menue) ~ .inhalt { --glocken-platz: 0px; }
 }
 
 .verwaltung-handy { display: none; }
@@ -1020,8 +1019,6 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
 
 /* Mitglieder: nur das Zeitraster scrollt. Kopf und Körper reservieren
    denselben Platz für die Bildlaufleiste, auch unter Windows. */
-/* Der Inhaltsbereich muss neben der Navigation schmaler als das Zeitraster werden dürfen. */
-.inhalt:has(.mitglieder-plaetze) { min-width: 0; }
 .plaetze.neu.mitglieder-plaetze {
   --vorbei: color-mix(in srgb, var(--ink) 7%, transparent);
   gap: var(--space-m);
@@ -1119,16 +1116,16 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
   .mitglieder-plaetze.neu .plaetze-kopf .plan-anstehend { align-self: flex-start; }
 }
 @media (min-width: 768px) {
-  .inhalt:has(.mitglieder-plaetze .plan-raster) {
+  .inhalt:has(> * > .mitglieder-plaetze > * > .plan-raster) {
     height: 100dvh;
   }
   /* Bei einer Auswahl bleibt der Platz für die feste Buchungsleiste reserviert. */
-  .inhalt:has(.mitglieder-plaetze .plan-raster):not(:has(.buchen-leiste)) {
+  .inhalt:has(> * > .mitglieder-plaetze > * > .plan-raster):not(:has(.buchen-leiste)) {
     padding-bottom: calc(2 * var(--space-m));
   }
-  .inhalt > main:has(.mitglieder-plaetze .plan-raster),
-  .mitglieder-plaetze.neu:has(.plan-raster) { height: 100%; }
-  .mitglieder-plaetze.neu:has(.plan-raster) { gap: var(--space-s); }
+  .inhalt > main:has(> .mitglieder-plaetze > * > .plan-raster),
+  .mitglieder-plaetze.neu:has(> * > .plan-raster) { height: 100%; }
+  .mitglieder-plaetze.neu:has(> * > .plan-raster) { gap: var(--space-s); }
   .mitglieder-plaetze.neu .plan-buehne {
     flex: 1 0 calc(5 * var(--size-zeile)); min-height: 0;
   }
@@ -1160,7 +1157,7 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
 }
 
 /* Freie Zeiten nutzen dieselbe Buchungsleiste wie das Raster. */
-.mitglieder-plaetze.neu .raster[hidden], .mitglieder-plaetze.neu:has(.zeit-liste) .plan-legende { display: none; }
+.mitglieder-plaetze.neu .raster[hidden], .mitglieder-plaetze.neu .plan-leiste:has(~ * .zeit-liste) .plan-legende { display: none; }
 .mitglieder-plaetze.neu .zeiten-filter,
 .mitglieder-plaetze.neu .freie-zeit button {
   display: inline-flex; align-items: center; gap: var(--space-s); align-self: flex-start;
@@ -1920,7 +1917,7 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 
 /* --- Einstellungen (Board VwBuchen) ------------------------------------------ */
 @media (min-width: 1024px) {
-  .inhalt:has(.neu .einstellungen-rahmen) { padding: 0; }
+  .inhalt:has(> * > .neu > .einstellungen-rahmen) { padding: 0; }
 }
 .verwaltung-rahmen.neu:has(.einstellungen-rahmen) { max-width: none; }
 .einstellungen-rahmen {
