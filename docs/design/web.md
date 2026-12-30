@@ -244,9 +244,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     nennen den Einzug mit Tag und Summe, beim Ankündigen mit dem Tag, oder Person und Betrag.
   - **Hinaus geht nur, was in der Rückfrage des Einzugs stand:** Die Aktion bekommt Stand, Bankdatei, Zahl und Summe mit
     und lehnt ab, wenn es inzwischen anders ist. Sonst verwürfe ein altes Fenster die neue Datei. Angekündigt werden nur
-    Arten, die auf der Seite stehen, und nur aus einer vollständigen Vorschau. Scheitert danach nur das
-    Nachladen, bleiben Formular und offenes Blatt mit ihren Eingaben. Erst wenn das Blatt zu ist, steht der Fehler auf
-    der Seite.
+    Arten, die auf der Seite stehen, und nur aus einer vollständigen Vorschau. Kommt bei offener Rückfrage eine neue
+    Vorschau an, ändert das weder den Text der Rückfrage noch das, was hinausgeht. Scheitert danach nur das Nachladen,
+    bleiben Formular und offenes Blatt mit ihren Eingaben. Erst wenn das Blatt zu ist, steht der Fehler auf der Seite.
 - **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
   doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
   prüfen ist (Serie, Rechtstext, Einladung, „Konto löschen“, Forderung, Beitragsart, Antrag). Der Satz kommt dann auch, wenn die

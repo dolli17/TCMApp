@@ -69,7 +69,8 @@ export function EinzugVorbereiten({
     ergebnis: Awaited<ReturnType<typeof einzugVorschau>>;
   } | null>(null);
   const [versuch, setVersuch] = useState(0);
-  const [frage, setFrage] = useState(false);
+  /** Was in der offenen Rückfrage steht, geht auch hinaus: Eine Vorschau, die erst danach ankommt, ändert daran nichts mehr. */
+  const [frage, setFrage] = useState<Omit<Parameters<typeof einzugVorbereiten>[0], "bezeichnung"> | null>(null);
 
   const auswahl = useMemo(() => arten.filter((a) => gewaehlt?.includes(a.art) ?? true).map((a) => a.art), [arten, gewaehlt]);
   const datumOk = abbuchung !== "" && abbuchung >= frueheste;
@@ -98,7 +99,7 @@ export function EinzugVorbereiten({
 
   function zuruecksetzen() {
     setAntwort(null);
-    setFrage(false);
+    setFrage(null);
   }
 
   function umschalten(k: Forderungsart) {
@@ -127,19 +128,19 @@ export function EinzugVorbereiten({
     return `${dabei.length} ${dabei.length === 1 ? "Ankündigung" : "Ankündigungen"} · ${formatCents(summe)} · Abbuchung ${isoDateLabel(abbuchung)}`;
   }
 
-  const zu = () => setFrage(false);
-  function ankuendigen() {
+  const zu = () => setFrage(null);
+  function ankuendigen(was: NonNullable<typeof frage>) {
     let id: string | undefined;
     const vorher = weitergegangen;
     abschicken(async () => {
       const e = await mitNeuemStand(
-        einzugVorbereiten({ einzugstag: abbuchung, arten: auswahl, bezeichnung, gezeigt: { anzahl: dabei.length, summe_cent: summe } })
+        einzugVorbereiten({ ...was, bezeichnung })
           .then((antwort) => { id = antwort.id; return antwort; }),
         "Sieh unter „Einzüge“ nach, ob der Einzug schon da ist, bevor du es noch einmal versuchst.",
       );
       if (id) setAngelegt({ id, bei: vorher });
       else setVersuch((alt) => alt + 1); // die Vorschau ist womöglich von vorher
-      return e.ok ? e : { ...e, meldung: `Einzug am ${isoDateLabel(abbuchung)}: ${e.meldung}` };
+      return e.ok ? e : { ...e, meldung: `Einzug am ${isoDateLabel(was.einzugstag)}: ${e.meldung}` };
     }, zu, undToast(zu));
   }
   // Zum neuen Einzug, sobald die Rückfrage zu ist: nach dem Haken, oder weil sie jemand vorher schloss. Wer weiterging, bleibt dort.
@@ -293,7 +294,10 @@ export function EinzugVorbereiten({
           {bereit && <p>Danach kannst du die Bankdatei sofort erzeugen.</p>}
         </div>
         {!frage && (
-          <button data-laden type="button" className="knopf haupt" disabled={!bereit || ruht} onClick={() => setFrage(true)}>
+          <button
+            data-laden type="button" className="knopf haupt" disabled={!bereit || ruht}
+            onClick={() => setFrage({ einzugstag: abbuchung, arten: auswahl, gezeigt: { anzahl: dabei.length, summe_cent: summe } })}
+          >
             Ankündigen und Einzug anlegen
           </button>
         )}
@@ -313,12 +317,12 @@ export function EinzugVorbereiten({
         {frage && (
           <Rueckfrage name="Rückfrage" onAbbrechen={zu}>
             <span>
-              {dabei.length} {dabei.length === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(summe)}, Abbuchung
-              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, mit E-Mail-Adresse
+              {frage.gezeigt.anzahl} {frage.gezeigt.anzahl === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(frage.gezeigt.summe_cent)}, Abbuchung
+              am {isoDateLabel(frage.einzugstag)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, mit E-Mail-Adresse
               auch per E-Mail.
             </span>
             <span className="knopfreihe">
-              <button type="button" className="knopf haupt klein" disabled={!bereit || laeuft} onClick={ankuendigen}>
+              <button type="button" className="knopf haupt klein" disabled={laeuft} onClick={() => ankuendigen(frage)}>
                 <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird angekündigt…">Ja, ankündigen</KnopfInhalt>
               </button>
               <button type="button" className="knopf leise klein" onClick={zu} {...gesperrt(laeuft, meldung)}>Abbrechen</button>

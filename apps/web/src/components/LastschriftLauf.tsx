@@ -99,8 +99,9 @@ export function LastschriftLauf({
   const letzter = useRef(geladen.einzug), stehtDa = geladen.einzug ?? letzter.current;
   useEffect(() => { letzter.current = stehtDa; });
   useStand(stehtDa ?? letzter);
-  // `laeuft` endet mit dem neuen Stand. Kam er ohne den Einzug, weiß niemand, was inzwischen gilt: Dann passt sie zu keinem mehr.
-  useEffect(() => { if (!laeuft) setZuLesen((z) => z && { fuer: JSON.stringify(geladen.einzug), ...z }); }, [laeuft]);
+  // `laeuft` endet mit dem neuen Stand. Kam er ohne den Einzug, weiß nach einem Erfolg niemand, was inzwischen gilt: Dann
+  // passt sie zu keinem mehr. Nach einem Nein ist er, wie er war, und die Mängel gehören zu ihm.
+  useEffect(() => { if (!laeuft) setZuLesen((z) => z && { fuer: JSON.stringify(geladen.einzug ?? (z.ok ? null : stehtDa)), ...z }); }, [laeuft]);
   const { nichtDabei, hinweis, ...halt } = useGehalten({ ...geladen, einzug: stehtDa, hinweis: zuLesen }, meldung);
 
   // Scheitert nach einem Schritt das Nachladen, bleibt ein offenes Blatt mit seinen Eingaben. Ist es zu, sagt es die Seite.
@@ -224,7 +225,7 @@ export function LastschriftLauf({
       <Geldweg schritte={stand.schritte} />
 
       {/* Angesagt ist es schon mit dem Haken oder als Toast. */}
-      {hinweis?.fuer === JSON.stringify(einzug) && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`} style={{ whiteSpace: "pre-line" }}>{hinweis.text}</div>}
+      {hinweis && hinweis.fuer === JSON.stringify(einzug) && <div className={`hinweis ${hinweis.ok ? "erfolg" : "fehler"} einblenden`} style={{ whiteSpace: "pre-line" }}>{hinweis.text}</div>}
 
       <div className="ez-raster">
         <div className="ez-links">
