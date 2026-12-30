@@ -345,28 +345,33 @@ final class DatenschichtTests: XCTestCase {
 
         // Die RPC gibt die ID der neuen Entnahme zurueck; nur sie nimmt "Rückgängig" zurueck,
         // nicht was in derselben Zeit auf einem anderen Geraet dazukam.
-        a.setze("entnahme_buchen", json: #""p0000000-0000-4000-8000-000000000042""#)
+        let kennung = "e2e00000-0000-4000-8000-000000000042"
+        a.setze("entnahme_buchen", json: "\"\(kennung)\"")
         let gebucht = await d.bucheGetraenk(karte[0].id, menge: 2)
-        XCTAssertEqual(gebucht?.ergebnis, .erfolg("Gebucht."))
-        XCTAssertEqual(gebucht?.id, "p0000000-0000-4000-8000-000000000042")
+        XCTAssertEqual(gebucht, .success(kennung))
         XCTAssertEqual(a.letzte("entnahme_buchen")?["p_getraenk"] as? String, karte[0].id)
         XCTAssertEqual(a.letzte("entnahme_buchen")?["p_menge"] as? Int, 2)
         a.setze("entnahme_buchen", .fehler("P0002", "Artikel nicht verfügbar.", status: 500))
         let gescheitert = await d.bucheGetraenk(karte[0].id, menge: 1)
-        XCTAssertEqual(gescheitert?.ergebnis, .fehler("Artikel nicht verfügbar."))
-        XCTAssertNil(gescheitert?.id)
-        a.setze("entnahme_buchen", .netzfehler(.networkConnectionLost))
-        let unklar = await d.bucheGetraenk(karte[0].id, menge: 1)
-        XCTAssertNil(unklar)
-        a.setze("entnahme_buchen", .json(#"{"message":"The upstream server is timing out"}"#, status: 504))
-        let zeitAbgelaufen = await d.bucheGetraenk(karte[0].id, menge: 1)
-        XCTAssertNil(zeitAbgelaufen)
+        XCTAssertEqual(gescheitert, .failure(Meldung(text: "Artikel nicht verfügbar.")))
         var r = await d.storniereGetraenk("g1")
-        XCTAssertEqual(r, .erfolg("Zurückgenommen."))
+        XCTAssertNil(r)
         XCTAssertEqual(a.letzte("entnahme_stornieren") as? [String: String], ["p_id": "g1", "p_grund": "Fehlbuchung"])
         a.setze("entnahme_stornieren", .fehler("P0001", "Das Zeitfenster zum Zurücknehmen ist vorbei."))
         r = await d.storniereGetraenk("g1")
-        XCTAssertEqual(r, .fehler("Das Zeitfenster zum Zurücknehmen ist vorbei."))
+        XCTAssertEqual(r, Meldung(text: "Das Zeitfenster zum Zurücknehmen ist vorbei."))
+        // Nichts davon kommt sicher von der Datenbank: Es kann gebucht oder zurueckgenommen sein.
+        for fremd in [
+            .netzfehler(.networkConnectionLost), .json(#"{"message":"The upstream server is timing out"}"#, status: 504),
+            .json("<html><body>Bitte anmelden</body></html>"), .json("\"ok\""), .json("null"),
+        ] as [Attrappe.Antwort] {
+            a.setze("entnahme_buchen", fremd)
+            a.setze("entnahme_stornieren", fremd)
+            guard case let .failure(m) = await d.bucheGetraenk(karte[0].id, menge: 1) else { XCTFail("gebucht: \(fremd)"); continue }
+            XCTAssertTrue(m.ohneAntwort, "\(fremd)")
+            r = await d.storniereGetraenk("g1")
+            XCTAssertEqual(r?.ohneAntwort, true, "\(fremd)")
+        }
     }
 
     func testVeranstaltungen() async throws {

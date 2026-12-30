@@ -98,12 +98,6 @@ struct Abschluss: Equatable, Sendable {
 
 // MARK: - Laden und Speichern
 
-private extension Result where Failure == any Error {
-    static func von(_ laden: () async throws -> Success) async -> Self {
-        do { return .success(try await laden()) } catch { return .failure(error) }
-    }
-}
-
 struct Onboardingdaten: Sendable {
     let rpc: Rpc
 

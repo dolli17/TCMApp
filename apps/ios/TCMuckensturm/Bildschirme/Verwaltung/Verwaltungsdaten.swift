@@ -103,19 +103,23 @@ struct Verwaltungsdaten: Sendable {
      * Zustand unbekannt.
      */
     func laden(jetzt: Date = Date()) async throws -> VerwaltungsStand {
-        async let plaetze = plaetze()
-        async let arten = Platzdaten(rpc).sperrarten()
-        async let serien = serien()
-        async let plan = try? start.tagesplan(Zeit.berlinDay(jetzt))
-        async let regeln = start.buchungsregeln()
+        let d = self
+        // Ohne `async let` (Daten/Gleichzeitig.swift, TCM-107).
+        let (plaetze, arten, serien, plan, regeln) = await gleichzeitig(
+            { await Result.von { try await d.plaetze() } },
+            { await Result.von { try await Platzdaten(d.rpc).sperrarten() } },
+            { await Result.von { try await d.serien() } },
+            { try? await d.start.tagesplan(Zeit.berlinDay(jetzt)) },
+            { await Result.von { try await d.start.buchungsregeln() } }
+        )
 
-        let p = try await plaetze
-        let e = try await regeln
+        let p = try plaetze.get()
+        let e = try regeln.get()
         return VerwaltungsStand(
             plaetze: p,
-            blockungsarten: try await arten,
-            serien: try await serien,
-            zustand: await plan.map { VerwaltungLogik.zustandJetzt($0, jetzt: jetzt) },
+            blockungsarten: try arten.get(),
+            serien: try serien.get(),
+            zustand: plan.map { VerwaltungLogik.zustandJetzt($0, jetzt: jetzt) },
             oeffnung: VerwaltungLogik.uhrzeit(e?.oeffnung, ersatz: "08:00"),
             schluss: VerwaltungLogik.uhrzeit(e?.schluss, ersatz: "21:00")
         )

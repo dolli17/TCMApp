@@ -280,19 +280,19 @@ final class VereinLogikTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: VereinZustand.reiterSchluessel)
         let z = VereinZustand()
         XCTAssertEqual(z.reiter, .getraenke)
-        z.karte = try lies(#"[{"id":"bier","name":"Bier","preis_cent":250},{"id":"wasser","name":"Wasser","preis_cent":150}]"#)
+        z.getraenke.karte = try lies(#"[{"id":"bier","name":"Bier","preis_cent":250},{"id":"wasser","name":"Wasser","preis_cent":150}]"#)
 
         z.wechsle(zu: .veranstaltungen)
         XCTAssertNil(z.erinnerung, "leerer Korb: keine Rueckfrage")
 
         z.wechsle(zu: .getraenke)
-        z.korb = ["bier": 2, "wasser": 1, "weg": 3]
+        z.getraenke.korb = ["bier": 2, "wasser": 1, "weg": 3]
         XCTAssertEqual(z.korbSumme.stueck, 3)
         XCTAssertEqual(z.korbSumme.sorten, 2)
         XCTAssertEqual(z.korbSumme.betrag, 650)
         z.wechsle(zu: .veranstaltungen)
         XCTAssertEqual(z.erinnerung, VereinLogik.erinnerung(stueck: 3, betrag: 650))
-        XCTAssertEqual(z.korb["bier"], 2, "der Korb bleibt")
+        XCTAssertEqual(z.getraenke.korb["bier"], 2, "der Korb bleibt")
         XCTAssertEqual(UserDefaults.standard.string(forKey: VereinZustand.reiterSchluessel), "veranstaltungen")
 
         z.erinnerung = nil

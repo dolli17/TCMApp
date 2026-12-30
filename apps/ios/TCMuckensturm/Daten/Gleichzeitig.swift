@@ -53,3 +53,10 @@ func laengstens<T: Sendable>(_ frist: Duration, _ arbeit: @escaping @Sendable ()
     for try await wert in antwort { return wert }
     throw URLError(.cancelled)
 }
+
+extension Result where Failure == any Error {
+    /// Fuer Aufrufe in `gleichzeitig`, die werfen: So entscheidet jede Stelle selbst, welcher Fehler zaehlt.
+    static func von(_ laden: () async throws -> Success) async -> Self {
+        do { return .success(try await laden()) } catch { return .failure(error) }
+    }
+}
