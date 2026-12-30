@@ -103,7 +103,7 @@ class TageswechselTest {
             return test.currentTime - seit
         }
 
-        fun melde(art: Art, id: String, tag: String? = null, sperrung: Boolean = false, warten: Long = 3_000) {
+        fun melde(art: Art, id: String?, tag: String? = null, sperrung: Boolean = false, warten: Long = 3_000) {
             val beginn = tag?.let { Zeit.berlinTime(it, 10 * 60) }
             check(netz.innen.aenderungen.tryEmit(Planmeldung(art, id, beginn, beginn?.plusSeconds(3_600), sperrung)))
             test.warte(warten)
@@ -377,6 +377,19 @@ class TageswechselTest {
         assertEquals(listOf("plan+1"), s.netz.neu())
         warte(120)
         assertEquals(listOf("neu"), s.m.belegung.map { it.belegungId })
+    }
+
+    /** Der Kanal war weg: Was dabei geschah, meldet niemand nach. Der gezeigte Tag laedt einmal, die anderen beim Ansehen. */
+    @Test
+    fun nachEinerUnterbrechungGiltNichtsMehr() = runTest {
+        val s = schirm()
+        s.netz.innen.belegung += buchung("verpasst", tage[0])
+        s.melde(Art.GEAENDERT, null)
+        assertEquals(listOf("plan+0", "kontingent"), s.netz.neu())
+        assertTrue(s.m.belegung.any { it.belegungId == "verpasst" })
+        s.tippe(tage[1])
+        assertEquals("gehalten, aber veraltet", 0, s.bisErSteht())
+        assertTrue("plan+1" in s.netz.neu())
     }
 
     @Test

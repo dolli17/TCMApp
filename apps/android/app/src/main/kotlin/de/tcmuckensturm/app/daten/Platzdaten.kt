@@ -34,6 +34,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -310,12 +312,19 @@ class Platzdaten(private val client: SupabaseClient, private val start: Startdat
      * bestimmt, was ankommt. Gelingt das Abo nicht, kommt einfach nichts -
      * dann bleibt das Nachladen von Hand und beim Zurueckkehren. Endet das
      * Sammeln, wird der Kanal entfernt. Jedes Abo hat seinen eigenen Namen:
-     * Sonst naehme der alte Kanal beim Abmelden den neuen mit.
+     * Sonst naehme der alte Kanal beim Abmelden den neuen mit. Was waehrend
+     * einer Unterbrechung geschah, meldet niemand nach. Ab dem zweiten
+     * Verbinden kommt deshalb eine Meldung ohne id: Alles kann sich geaendert haben.
      */
     override fun aenderungen(): Flow<Planmeldung> = channelFlow {
         val kanal = client.channel("plan-${UUID.randomUUID()}")
         val aenderungen = kanal.postgresChangeFlow<PostgresAction>(schema = "public") { table = "belegungen" }
         launch { aenderungen.collect { send(Planmeldung.aus(it)) } }
+        // Erst mit dieser Meldung des Servers kommen Aenderungen an, SUBSCRIBED steht schon etwas frueher da.
+        launch {
+            kanal.systemFlow().filter { it.extension == "postgres_changes" && it.status == "ok" }.drop(1)
+                .collect { send(Planmeldung(Planmeldung.Art.GEAENDERT, id = null)) }
+        }
         try {
             kanal.subscribe()
             awaitCancellation()
