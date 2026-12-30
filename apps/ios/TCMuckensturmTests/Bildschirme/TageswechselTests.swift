@@ -229,6 +229,13 @@ final class TageswechselTests: XCTestCase {
         server[0] = [Self.buchung("neu", 0)]
         await melde(.neu, "neu", 0)
         XCTAssertEqual(m.belegung.count, 1, "und der Kanal auch nicht")
+        a.setze("mein_kontingent", .haengt)
+        for n in 2...3 {
+            server[0] += [Self.buchung("neu\(n)", 0)]
+            await melde(.neu, "neu\(n)", 0)
+            XCTAssertEqual(m.belegung.count, n, "auch nicht auf das Kontingent")
+        }
+        a.setze("mein_kontingent", json: Beispiel.text("mein_kontingent")!)
         a.setze("verzeichnis", .fehler("P0001", "Kaputt."))
         await m.laden()
         steht(0)
@@ -520,6 +527,13 @@ final class TageswechselTests: XCTestCase {
             await warte { !v.gesperrt && !m.laeuft }
             XCTAssertEqual(v.fehler?.text.contains("inzwischen geändert"), verlegt ? true : nil)
             XCTAssertEqual(a.aufrufe("sperrung_aendern").count, verlegt ? 0 : 1)
+            if verlegt {
+                v.vergiss()
+                m.sperreAufheben(v, "sperre")
+                await warte { v.fehler != nil }
+                XCTAssertEqual(v.fehler?.text.contains("inzwischen geändert"), true)
+                XCTAssertEqual(a.aufrufe("sperrung_aufheben").count, 0)
+            }
             await ruhe()
             m.schliesseFenster()
             tippe(0)

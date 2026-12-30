@@ -146,7 +146,7 @@ final class PlaetzeModell {
     /// Eine Sperrung auf mehreren Plaetzen, geaendert ohne Antwort: Kennung, Plaetze und Zeit. Vielleicht gibt es dort schon je eine eigene,
     /// und eine andere Aenderung liesse sie stehen. Gilt, bis das Blatt neu aufgeht.
     @ObservationIgnored private var offeneSperrung: [AnyHashable]?
-    /// Die offene Karte kam aus einem gehaltenen Plan. Bevor sie eine Sperrung ueberschreibt, zaehlt der frische.
+    /// Die offene Karte kam aus einem gehaltenen Plan. Bevor sie eine Sperrung aendert oder aufhebt, zaehlt der frische.
     @ObservationIgnored private var ungeprueft: TagesBelegung?
 
     /// `uhr`: wie alt gehaltene Daten sind; nur Tests stellen sie.
@@ -311,7 +311,10 @@ final class PlaetzeModell {
         guard runde == sitzung.kontoRunde else { return }
         // Wessen Buchung es ist, sagt die Meldung nicht, und kein Plan weiss, ob man bis eben mitspielte. Eine Frage, die erst
         // danach hinausgeht, kennt die Aenderung.
-        if !meldung.sperrung, meinKontingent.laeuft || kontingent.erlaubt > 0 { meinKontingent.veraltet() }
+        if !meldung.sperrung, meinKontingent.laeuft || kontingent.erlaubt > 0 {
+            meinKontingent.veraltet()
+            setze(\.vollstaendig, allesGilt)
+        }
         meldungen.append(meldung)
         guard !gleichtAb else { return }
         gleichtAb = true
@@ -331,10 +334,8 @@ final class PlaetzeModell {
         while !meldungen.isEmpty {
             try? await Task.sleep(for: .seconds(PlaetzeLogik.drosselWartezeit(jetzt: Date(), letzte: letztesNachladen)))
             // Nach dem eigenen Vorgang laedt der Plan ohnehin, und was unterwegs ist, enthaelt die Aenderung vielleicht schon.
-            while !Task.isCancelled, laeuft || plan(datum).laeuft || meinKontingent.laeuft {
-                if laeuft { try? await Task.sleep(for: .milliseconds(50)) }
-                await plan(datum).abwarten()
-                await meinKontingent.abwarten()
+            while !Task.isCancelled, laeuft || plan(datum).laeuft {
+                if laeuft { try? await Task.sleep(for: .milliseconds(50)) } else { await plan(datum).abwarten() }
             }
             if Task.isCancelled || meldungen.isEmpty { return }
             let (tag, neu) = (datum, meldungen)
@@ -346,8 +347,6 @@ final class PlaetzeModell {
             if plan(tag).gilt, meinKontingent.gilt { continue }
             letztesNachladen = Date()
             fragen()
-            await plan(tag).abwarten()
-            await meinKontingent.abwarten()
         }
     }
 
@@ -639,7 +638,22 @@ final class PlaetzeModell {
     }
 
     func sperreAufheben(_ v: Vorgang, _ id: String) {
-        sende(v, "Die Sperrung ist vielleicht schon aufgehoben.") { [daten] in await daten.hebeSperreAuf(id) }
+        let tag = fenster?.tag ?? datum
+        sende(v, "Die Sperrung ist vielleicht schon aufgehoben.") { [self] in
+            if let nein = await sperreVeraltet(id, tag) { return nein }
+            return await daten.hebeSperreAuf(id)
+        }
+    }
+
+    /// nil: Die Sperrung steht noch so da, wie die offene Karte sie zeigt.
+    private func sperreVeraltet(_ id: String, _ tag: String) async -> PlatzErgebnis? {
+        guard let karte = ungeprueft, karte.belegungId == id else { return nil }
+        guard let plan = await siehNach(tag) else { return PlatzErgebnis(ok: false, meldung: DbFehler.verbindungsfehlerText) }
+        guard plan.contains(karte) else {
+            return PlatzErgebnis(ok: false, meldung: Fehlschlag.erstNeuLaden("Die Sperrung hat sich inzwischen geändert."))
+        }
+        ungeprueft = nil
+        return nil
     }
 
     /**
@@ -753,13 +767,7 @@ final class PlaetzeModell {
             guard offeneSperrung?.first != was.first || offeneSperrung == was else {
                 return PlatzErgebnis(ok: false, meldung: Fehlschlag.erstNeuLaden("Nicht gesendet: Deine vorige Änderung ist vielleicht schon gespeichert."))
             }
-            if let alt = ungeprueft, alt.belegungId == id {
-                guard let plan = await siehNach(kartenTag) else { return PlatzErgebnis(ok: false, meldung: DbFehler.verbindungsfehlerText) }
-                guard plan.contains(alt) else {
-                    return PlatzErgebnis(ok: false, meldung: Fehlschlag.erstNeuLaden("Die Sperrung hat sich inzwischen geändert."))
-                }
-                ungeprueft = nil
-            }
+            if let nein = await sperreVeraltet(id, kartenTag) { return nein }
             let r = await daten.aendereSperre(
                 bookingId: id, platzIds: platzIds, von: Zeit.berlinTime(day: tag, minutes: von),
                 bis: Zeit.berlinTime(day: tag, minutes: bis), typCode: typ, grund: grund, verdraengen: verdraengen
