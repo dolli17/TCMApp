@@ -1,0 +1,479 @@
+import Supabase
+import XCTest
+@testable import TCMuckensturm
+
+/**
+ * Was ein Tageswechsel im Plan kostet und wann etwas neu laedt (TageswechselTest.kt in apps/android). Gezaehlt werden die
+ * Abrufe. Ob ein Tag sofort dasteht, sagt das Modell im selben Augenblick wie der Tipp.
+ */
+@MainActor
+final class TageswechselTests: XCTestCase {
+    private nonisolated static let alles: Set = [
+        "plaetze_aktiv", "buchungsregeln", "belegungsarten_aktiv", "belegungsarten_aktiv sperrung", "verzeichnis", "ich", "mein_kontingent",
+    ]
+    private nonisolated static let platz5 = PlaetzeTestfall.platz5
+
+    /// Was der Server zurzeit weiss: je Tag die Belegungen.
+    private final class Server: @unchecked Sendable {
+        private let schloss = NSLock()
+        private var tage: [Int: [[String: Any]]] = [:]
+
+        subscript(_ n: Int) -> [[String: Any]] {
+            get { schloss.withLock { tage[n] ?? [] } }
+            set { schloss.withLock { tage[n] = newValue } }
+        }
+
+        func plan(_ tag: String) -> Attrappe.Antwort {
+            let n = (-1...20).first { Beispiel.tag($0) == tag } ?? 99
+            return .json(String(decoding: try! JSONSerialization.data(withJSONObject: self[n]), as: UTF8.self))
+        }
+    }
+
+    private let a = Attrappe()
+    private let server = Server()
+    private var m: PlaetzeModell!
+    private var vergangen: TimeInterval = 0
+    private var gelesen = 0
+    private var laden: Task<Void, Never>?
+
+    override func setUp() async throws {
+        try await super.setUp()
+        a.setze("tagesplan") { [server] in server.plan($0.text("p_tag") ?? "") }
+        m = PlaetzeModell(a.sitzung(), uhr: { [unowned self] in Date() + vergangen })
+    }
+
+    // MARK: - Hilfen
+
+    /// Die Abrufe seit dem letzten Mal, der Plan mit seinem Tag ab heute.
+    private func neu() -> [String] {
+        let alle = a.anfragen
+        defer { gelesen = alle.count }
+        return alle.dropFirst(gelesen).compactMap { anfrage in
+            guard let rpc = anfrage.rpc else { return nil }
+            if rpc == "tagesplan" { return "plan+\((-1...20).first { Beispiel.tag($0) == anfrage.text("p_tag") } ?? 99)" }
+            return anfrage.text("p_sorte") == "sperrung" ? "\(rpc) sperrung" : rpc
+        }
+    }
+
+    /// Bis nichts mehr hinausgeht und alles beantwortet ist. `drossel`: auch das Nachladen nach einer Meldung.
+    private func ruhe(drossel: Bool = false) async {
+        var (zuletzt, ruhigSeit) = (-1, Date())
+        while Date().timeIntervalSince(ruhigSeit) < (drossel ? 1.3 : 0.25) {
+            if a.anfragen.count != zuletzt { (zuletzt, ruhigSeit) = (a.anfragen.count, Date()) }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// Wie der Bildschirm: Nach jedem Wechsel laedt er und bricht ab, was fuer den Tag davor noch wartet.
+    private func tippe(_ n: Int) {
+        m.waehleTag(Beispiel.tag(n))
+        laden?.cancel()
+        laden = Task { await m.tagLaden() }
+    }
+
+    private func erscheine() async {
+        await m.tagLaden()
+        await ruhe()
+    }
+
+    private func steht(_ n: Int, line: UInt = #line) {
+        XCTAssertEqual(m.geladenFuer, Beispiel.tag(n), line: line)
+        XCTAssertFalse(m.laedt, line: line)
+    }
+
+    private nonisolated static func buchung(_ id: String, _ tag: Int, _ anders: [String: Any] = [:]) -> [String: Any] {
+        let beginn = Zeit.berlinTime(day: Beispiel.tag(tag), minutes: 600)
+        return PlaetzeTestfall.buchung("ff", [
+            "belegung_id": id, "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600), "ist_eigene": false,
+        ].merging(anders) { $1 })
+    }
+
+    private func melde(_ art: Planmeldung.Art, _ id: String?, _ tag: Int? = nil, sperrung: Bool = false) async {
+        let beginn = tag.map { Zeit.berlinTime(day: Beispiel.tag($0), minutes: 600) }
+        m.melde(Planmeldung(art: art, id: id, beginn: beginn, ende: beginn.map { $0 + 3600 }, sperrung: sperrung))
+        await ruhe(drossel: true)
+    }
+
+    // MARK: - Tageswechsel
+
+    func testBeimErstenMalAllesUndDerNaechsteTag() async {
+        await erscheine()
+        let abrufe = neu()
+        XCTAssertEqual(Set(abrufe), Self.alles.union(["plan+0", "plan+1"]))
+        XCTAssertEqual(abrufe.count, 9)
+    }
+
+    /// Vorher: 16 Abrufe und zweimal ein Ladekreis.
+    func testHinUndZurueck() async {
+        await erscheine()
+        _ = neu()
+        tippe(1)
+        steht(1)
+        await ruhe()
+        tippe(0)
+        steht(0)
+        await ruhe()
+        XCTAssertEqual(neu(), ["plan+2"])
+    }
+
+    func testFuenfTageWeiter() async {
+        await erscheine()
+        _ = neu()
+        for n in 1...5 {
+            tippe(n)
+            steht(n)
+            await ruhe()
+        }
+        XCTAssertEqual(neu(), (2...6).map { "plan+\($0)" })
+    }
+
+    /// Schnelles Tippen fragt nichts doppelt und laedt fuer uebersprungene Tage nichts vor.
+    func testUnbekannterTagHoltNurSeinenPlan() async {
+        await erscheine()
+        _ = neu()
+        tippe(4)
+        XCTAssertTrue(m.laedt)
+        tippe(6)
+        tippe(4)
+        await ruhe()
+        steht(4)
+        XCTAssertEqual(neu().sorted(), ["plan+3", "plan+4", "plan+5"])
+    }
+
+    func testSpaeteAntwortZeigtNichtDenAltenTag() async {
+        await erscheine()
+        (server[4], server[6]) = ([Self.buchung("vier", 4)], [Self.buchung("sechs", 6)])
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("tagesplan") { [server] in
+            let tag = $0.text("p_tag")!
+            return tag == Beispiel.tag(4) ? .unterwegs(antwort) { server.plan(tag) } : server.plan(tag)
+        }
+        tippe(4)
+        await ruhe()
+        tippe(6)
+        await ruhe()
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["sechs"])
+        antwort.leave()
+        await ruhe()
+        steht(6)
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["sechs"])
+        tippe(4)
+        steht(4)
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["vier"], "umsonst war sie nicht")
+    }
+
+    /// Nach zehn Sekunden steht der gehaltene Plan sofort da und laedt dahinter neu.
+    func testGehaltenerPlanFrischtStillAuf() async {
+        await erscheine()
+        _ = neu()
+        vergangen = 20
+        server[1] = [Self.buchung("neu", 1)]
+        tippe(1)
+        steht(1)
+        XCTAssertEqual(m.belegung, [])
+        m.auswahl = Auswahl(courtId: Self.platz5, minute: 600, bis: 1260)
+        await ruhe()
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["neu"])
+        XCTAssertNil(m.auswahl, "Die Zeit ist inzwischen weg.")
+        XCTAssertEqual(m.meldung?.text, PlaetzeModell.nichtFrei)
+        XCTAssertEqual(neu(), ["plan+1", "plan+2"])
+    }
+
+    func testFehlerBeimAuffrischenStehtUeberDemGehaltenenPlan() async {
+        await erscheine()
+        vergangen = 20
+        a.setze("tagesplan", .fehler("P0001", "Der Plan ist gerade nicht lesbar."))
+        tippe(1)
+        await ruhe()
+        steht(1)
+        XCTAssertEqual(m.ladeFehler, "Der Plan ist gerade nicht lesbar.")
+        a.setze("tagesplan", json: "[]")
+        tippe(0)
+        await ruhe()
+        XCTAssertNil(m.ladeFehler)
+    }
+
+    /// Das Vorladen scheiterte still. Waehlt man den Tag, laedt er, und kein alter Fehler steht darueber.
+    func testGescheitertesVorladenIstKeinFehler() async {
+        a.setze("tagesplan") { [server] in
+            let tag = $0.text("p_tag")!
+            return tag == Beispiel.tag(1) ? .fehler("P0001", "Kaputt.") : server.plan(tag)
+        }
+        await erscheine()
+        XCTAssertNil(m.ladeFehler)
+        tippe(1)
+        XCTAssertNil(m.ladeFehler)
+        XCTAssertTrue(m.laedt)
+        await ruhe()
+        XCTAssertEqual(m.ladeFehler, "Kaputt.")
+        tippe(2)
+        XCTAssertNil(m.ladeFehler)
+        await ruhe()
+        steht(2)
+    }
+
+    // MARK: - Stammdaten
+
+    /// Ohne Verzeichnis fehlt nur die Mitspielersuche. Vorher blieb der Plan leer.
+    func testPlanWartetNurAufPlaetzeUndRegeln() async {
+        a.setze("verzeichnis", .haengt)
+        a.setze("ich", .fehler("P0001", "Kaputt."))
+        tippe(0)
+        await ruhe()
+        steht(0)
+        XCTAssertFalse(m.darfPlaetze)
+        a.setze("verzeichnis", .fehler("P0001", "Kaputt."))
+        await m.laden()
+        steht(0)
+        XCTAssertEqual(m.ladeFehler, "Kaputt.")
+        a.setze("verzeichnis", json: "[]")
+        a.setze("ich", json: Beispiel.text("ich-admin")!)
+        _ = neu()
+        await erscheine()
+        XCTAssertNil(m.ladeFehler)
+        XCTAssertTrue(m.darfPlaetze)
+        XCTAssertEqual(Set(neu()), ["verzeichnis", "ich", "plan+1"], "Nur, was fehlt.")
+    }
+
+    func testRechteUndRegelnKommenFrischWieder() async {
+        await erscheine()
+        for (admin, warten) in [(true, false), (false, false), (true, true)] {
+            a.setze("ich", json: Beispiel.text(admin ? "ich-admin" : "ich")!)
+            _ = neu()
+            if warten {
+                vergangen = 5 * 60 + 1
+                tippe(1)
+                steht(1)
+                await ruhe()
+            } else {
+                await m.laden()
+            }
+            XCTAssertEqual(m.darfPlaetze, admin)
+            XCTAssertTrue(Set(neu()).isSuperset(of: Self.alles), "warten: \(warten)")
+        }
+    }
+
+    /// Ohne Kanal hat niemand hingesehen.
+    func testZurueckAufDemTab() async {
+        await erscheine()
+        _ = neu()
+        m.verpasst()
+        steht(0)
+        await erscheine()
+        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0", "plan+1"])
+    }
+
+    /// Mit dem Bildschirm geht das Modell und mit ihm alles Gehaltene.
+    func testNichtsBleibtNachDemModell() async {
+        await erscheine()
+        await melde(.neu, "x", 0)
+        laden = nil
+        weak let rest = m
+        m = nil
+        await ruhe()
+        XCTAssertNil(rest)
+    }
+
+    // MARK: - Realtime
+
+    func testMeldungLaedtNurWasBetroffenIst() async {
+        server[0] = [Self.buchung("eigen", 0, ["ist_eigene": true]), Self.buchung("fremd", 0)]
+        await erscheine()
+        _ = neu()
+        await melde(.neu, "x", 3, sperrung: true)
+        XCTAssertEqual(neu(), [], "ein Tag, den hier niemand haelt")
+        await melde(.neu, "x", 3)
+        XCTAssertEqual(neu(), ["mein_kontingent"], "vielleicht die eigene")
+        await melde(.geaendert, "eigen", 3)
+        XCTAssertEqual(neu(), ["plan+0", "mein_kontingent"], "verlegt: Nur die Kennung verraet den alten Tag.")
+        server[0] += [Self.buchung("x", 0)]
+        await melde(.geaendert, "x", 0)
+        XCTAssertEqual(neu(), ["plan+0"], "hierher verlegt")
+        server[0] += [Self.buchung("neu", 0)]
+        await melde(.neu, "neu", 0)
+        XCTAssertEqual(neu(), ["plan+0"], "fremde Buchung")
+        XCTAssertEqual(m.belegung.count, 4)
+        await melde(.neu, "neu", 0)
+        XCTAssertEqual(neu(), [], "steht schon da")
+        server[0].removeLast()
+        await melde(.weg, "neu")
+        XCTAssertEqual(neu(), ["plan+0"], "geloescht: nur die Kennung")
+        await melde(.weg, "neu")
+        XCTAssertEqual(neu(), ["mein_kontingent"], "fehlt schon: Wem sie gehoerte, sagt niemand mehr.")
+        await melde(.geaendert, "ohne Zeit")
+        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "im Zweifel beides")
+        await melde(.geaendert, nil)
+        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "im Zweifel beides")
+        a.setze("mein_kontingent", json: "[]")
+        await m.laden()
+        _ = neu()
+        await melde(.weg, "neu")
+        XCTAssertEqual(neu(), [], "ohne Grenze kein Kontingent")
+    }
+
+    /// Ein gehaltener Tag laedt erst, wenn man ihn ansieht, dann aber auch in den ersten zehn Sekunden.
+    func testMeldungFuerEinenGehaltenenTag() async {
+        await erscheine()
+        _ = neu()
+        server[1] = [Self.buchung("neu", 1)]
+        await melde(.neu, "neu", 1)
+        XCTAssertEqual(neu(), ["mein_kontingent"], "vielleicht die eigene")
+        tippe(1)
+        steht(1)
+        await ruhe()
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["neu"])
+        XCTAssertEqual(neu(), ["plan+1", "plan+2"])
+    }
+
+    func testKontingentKommtMitDerEigenenBuchung() async {
+        await erscheine()
+        _ = neu()
+        server[0] = [Self.buchung("web", 0, ["ist_eigene": true])]
+        a.setze("mein_kontingent", json: #"[{"belegt":3,"erlaubt":3}]"#)
+        await melde(.neu, "web", 0)
+        XCTAssertEqual(neu(), ["plan+0", "mein_kontingent"])
+        XCTAssertEqual(m.kontingent, Kontingent(belegt: 3, erlaubt: 3))
+        // An einem Tag, den hier niemand haelt, ist gerade eine eigene weggefallen.
+        a.setze("mein_kontingent", json: #"[{"belegt":2,"erlaubt":3}]"#)
+        await melde(.weg, "irgendwo", 6)
+        XCTAssertEqual(neu(), ["mein_kontingent"])
+        XCTAssertEqual(m.kontingent.belegt, 2)
+    }
+
+    /// Eine Serienanlage: hoechstens ein Laden je Sekunde, und keines fuer andere Tage.
+    func testSerieLaedtHoechstensEinmalJeSekunde() async {
+        await erscheine()
+        for (tag, hoechstens) in [(0, 3), (5, 0)] {
+            _ = neu()
+            let beginn = Zeit.berlinTime(day: Beispiel.tag(tag), minutes: 600)
+            let seit = Date()
+            for i in 0..<60 {
+                m.melde(Planmeldung(art: .neu, id: "serie\(i)", beginn: beginn, ende: beginn + 3600, sperrung: true))
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            // Auf einem langsamen Rechner dauert das Melden laenger.
+            let erlaubt = hoechstens == 0 ? 0 : hoechstens + Int(Date().timeIntervalSince(seit))
+            await ruhe(drossel: true)
+            let abrufe = neu()
+            XCTAssertTrue(abrufe.count <= erlaubt && Set(abrufe) == (tag == 0 ? ["plan+0"] : []), "\(abrufe)")
+        }
+    }
+
+    func testMeldungLesen() {
+        let zeit: AnyJSON = #"["2026-10-29 23:30:00+00","2026-10-30 00:30:00+00")"#
+        let neu = Planmeldung(.neu, ["id": "a", "zeit": zeit, "storniert_am": .null, "sorte": "buchung"])
+        XCTAssertEqual(neu, Planmeldung(art: .neu, id: "a", beginn: Zeit.datum("2026-10-29T23:30:00Z"), ende: Zeit.datum("2026-10-30T00:30:00Z")))
+        XCTAssertEqual([neu.liegtAn("2026-10-29"), neu.liegtAn("2026-10-30"), neu.liegtAn("2026-10-31")], [false, true, false], "Berliner Tage")
+        XCTAssertEqual(Planmeldung(.geaendert, ["id": "a", "storniert_am": "2026-10-29 10:00:00+00"]).art, .weg)
+        XCTAssertTrue(Planmeldung(.neu, ["id": "a", "sorte": "sperrung"]).sperrung)
+        XCTAssertEqual(Planmeldung(.weg, ["id": "a"]), Planmeldung(art: .weg, id: "a"))
+        for kaputt: AnyJSON in ["", "empty", #"["2026-10-29 23:30:00+00",)"#, .null, 5] {
+            XCTAssertNil(Planmeldung(.neu, ["id": "a", "zeit": kaputt]).liegtAn("2026-10-29"), "\(kaputt)")
+        }
+        XCTAssertTrue(Planmeldung(.neu, [:]).aendert("2026-10-29", []), "Im Zweifel laden.")
+    }
+
+    // MARK: - Eigene Vorgaenge
+
+    private nonisolated static let kennung = "b0000000-0000-4000-8000-0000000000ff"
+
+    private func buche(_ tag: Int) async -> Vorgang {
+        let v = Vorgang()
+        let bisher = a.aufrufe("buchung_anlegen").count
+        m.gebucht = nil
+        m.buchen(
+            v, courtId: Self.platz5, tag: Beispiel.tag(tag), start: 600, dauer: 60, typ: "einzel", mitglieder: [], gaeste: ["Gast"], suche: nil,
+            bestaetigung: Gebucht(titel: "Platz 5 ist gebucht", zeile: "", art: nil, frei: false)
+        )
+        await warte { a.aufrufe("buchung_anlegen").count > bisher && !m.laeuft }
+        await ruhe()
+        return v
+    }
+
+    /// Die eigene Meldung kommt nach dem neuen Plan oder noch vor der Antwort. Vorher: 16 Abrufe.
+    func testEigeneBuchungLaedtEinmal() async {
+        await erscheine()
+        for waehrenddessen in [false, true] {
+            server[0] = []
+            await m.laden()
+            await ruhe()
+            _ = neu()
+            let beginn = Zeit.berlinTime(day: Beispiel.tag(0), minutes: 600)
+            let meldung = Planmeldung(art: .neu, id: Self.kennung, beginn: beginn, ende: beginn + 3600)
+            a.setze("buchung_anlegen") { [server, m] _ in
+                server[0] = [Self.buchung(Self.kennung, 0, ["ist_eigene": true])]
+                if waehrenddessen { DispatchQueue.main.async { MainActor.assumeIsolated { m!.melde(meldung) } } }
+                return .json("\"\(Self.kennung)\"")
+            }
+            _ = await buche(0)
+            if !waehrenddessen { m.melde(meldung) }
+            await ruhe(drossel: true)
+            let abrufe = neu().filter { $0 != "buchung_anlegen" }
+            XCTAssertEqual(abrufe.sorted(), ["mein_kontingent", "plan+0"], "vor der Antwort: \(waehrenddessen)")
+            XCTAssertEqual(m.belegung.map(\.belegungId), [Self.kennung])
+        }
+    }
+
+    /// Die Buchung gab es schon, nur der gehaltene Plan kennt sie nicht. Bleibt der neue Versuch ohne Antwort, ist sie kein
+    /// Beweis: Sie ist nicht von ihm.
+    func testGehaltenerPlanBeweistNichts() async {
+        a.setze("buchung_anlegen", .netzfehler(.timedOut))
+        for alter in [0.0, 20] {
+            server[1] = []
+            vergangen = 0
+            m = PlaetzeModell(a.sitzung(), uhr: { [unowned self] in Date() + vergangen })
+            await erscheine()
+            vergangen = alter
+            server[1] = [Self.buchung("davor", 1, ["ist_eigene": true])]
+            m.waehleTag(Beispiel.tag(1))
+            XCTAssertEqual(m.belegung, [], "Gezeigt wird noch der gehaltene.")
+            _ = await buche(1)
+            XCTAssertNil(m.gebucht)
+            XCTAssertNotEqual(m.meldung?.ok, true)
+        }
+    }
+
+    /// Ein Beitritt, den der gehaltene Plan nicht kennt: Die Karte darf niemanden austragen, den sie nicht zeigt.
+    func testAlteKarteTraegtNiemandenAus() async throws {
+        server[1] = [Self.buchung("doppel", 1, ["ist_eigene": true, "art_schluessel": "doppel", "frei": 2])]
+        await erscheine()
+        server[1] = [Self.buchung("doppel", 1, ["ist_eigene": true, "art_schluessel": "doppel", "frei": 1, "spieler": ["Erika"], "spieler_ids": ["e1"]])]
+        for warten in [false, true] {
+            tippe(1)
+            let b = try XCTUnwrap(warten ? JSONDecoder().decode([TagesBelegung].self, from: JSONSerialization.data(withJSONObject: [
+                Self.buchung("doppel", 1, ["ist_eigene": true, "art_schluessel": "doppel", "frei": 2]),
+            ])).first : m.belegung.first)
+            m.oeffne(b)
+            // Hinter der Karte laedt der Plan neu und kennt Erika dann.
+            if warten { await ruhe() }
+            let v = Vorgang()
+            m.bearbeitungSpeichern(
+                v, b, alt: Kartenstand(b), neu: Kartenstand(besetzung: Besetzung([], ["Gast", "Gast"]), suche: nil)
+            ) { _ in }
+            await warte { v.fehler != nil }
+            XCTAssertEqual(v.fehler?.text.contains("inzwischen geändert"), true, "\(String(describing: v.fehler))")
+            XCTAssertEqual(a.aufrufe("buchung_mitspieler_setzen").count, 0)
+            m.schliesseFenster()
+            await ruhe()
+        }
+    }
+
+    /// Und umgekehrt: Der gehaltene Plan zeigt sie noch nicht, der frische beweist sie.
+    func testBeweisKommtImmerVomServer() async {
+        await erscheine()
+        tippe(1)
+        await ruhe()
+        _ = neu()
+        m.buchenAuf(m.platz(Self.platz5)!, minute: 600)
+        await ruhe()
+        XCTAssertEqual(neu(), ["plan+1"], "Hinter dem Blatt laedt der gehaltene Plan neu.")
+        a.setze("buchung_anlegen") { [server] _ in
+            server[1] = [Self.buchung(Self.kennung, 1, ["ist_eigene": true, "art_schluessel": "einzel", "spieler_ids": [String](), "gaeste": ["Gast"]])]
+            return .netzfehler(.timedOut)
+        }
+        _ = await buche(1)
+        XCTAssertTrue(m.meldung?.ok == true || m.gebucht != nil)
+        XCTAssertEqual(neu().filter { $0 == "plan+1" }.count, 2, "Nachsehen und danach neu laden.")
+    }
+}

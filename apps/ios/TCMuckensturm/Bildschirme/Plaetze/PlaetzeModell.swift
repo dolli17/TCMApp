@@ -6,6 +6,10 @@
  * Meldung kommt als Toast und die betroffene Belegung ist kurz
  * hervorgehoben (U16). Scheitert sie, bleibt das Blatt offen: Der Grund
  * steht am Knopf (KnopfVorgang), beim ✓ im Kopf fest unten.
+ *
+ * Gesehene Tage bleiben im Arbeitsspeicher und stehen beim Wechsel sofort da,
+ * dahinter laedt der Tagesplan neu (Abruf.swift). Alles andere haengt nicht am
+ * Tag und laedt seltener. Mit dem Modell ist beim Abmelden alles weg.
  */
 
 import Foundation
@@ -97,8 +101,9 @@ final class PlaetzeModell {
     var verzeichnis: [Mitglied] = []
     var kontingent = Kontingent.leer
     var einstellungen: Buchungsregeln?
-    var darfPlaetze = false
-    var meineId: String?
+    private var ich: Ich?
+    var darfPlaetze: Bool { ich?.platzRechte ?? false }
+    var meineId: String? { ich?.person?.id }
 
     var fenster: Fenster?
     var laedt = true
@@ -113,17 +118,45 @@ final class PlaetzeModell {
     /// Nach dem Buchen: die Bestaetigung im Blatt statt einer Meldung.
     var gebucht: Gebucht?
 
+    /// So viele Sekunden gilt ein gehaltener Plan beim Tageswechsel als frisch. Beitritte zu einem Spiel meldet der Kanal nicht.
+    private static let planFrisch: TimeInterval = 10
+    /// So lange gelten Plaetze, Regeln, Arten, Verzeichnis, die eigenen Rechte und das Kontingent.
+    private static let stammdatenFrisch: TimeInterval = 5 * 60
+
+    @ObservationIgnored private let uhr: () -> Date
+    /// Die letzte Antwort je Tag, auch wenn sie nicht mehr gilt.
+    @ObservationIgnored private var gehalten: [String: [TagesBelegung]] = [:]
+    @ObservationIgnored private var plaene: [String: Abruf] = [:]
+    /// Ohne Plaetze und Regeln laesst sich kein Plan zeichnen.
+    @ObservationIgnored private var grundlage: [Abruf] = []
+    /// Was sonst fuer jeden Tag gleich ist, dazu das Kontingent. Darauf wartet der Plan nicht.
+    @ObservationIgnored private var weitere: [Abruf] = []
+    @ObservationIgnored private var meinKontingent: Abruf!
+    /// Die wievielte Antwort es fuer den gezeigten Tag schon gab, als man ihn waehlte.
+    @ObservationIgnored private var beiWahl = 0
+    @ObservationIgnored private var meldungen: [Planmeldung] = []
+    @ObservationIgnored private var gleichtAb = false
     @ObservationIgnored private var letztesNachladen: Date?
-    @ObservationIgnored private var nachladenWartet = false
     /// Was ohne Antwort blieb, je Inhalt, und woran man sie im Plan erkennt.
     @ObservationIgnored private var unbeantwortet: [[AnyHashable]: ([TagesBelegung]) -> Bool] = [:]
     /// Eine Sperrung auf mehreren Plaetzen, geaendert ohne Antwort: Kennung, Plaetze und Zeit. Vielleicht gibt es dort schon je eine eigene,
     /// und eine andere Aenderung liesse sie stehen. Gilt, bis das Blatt neu aufgeht.
     @ObservationIgnored private var offeneSperrung: [AnyHashable]?
 
-    init(_ sitzung: Sitzung, _ zustand: PlaetzeZustand = PlaetzeZustand()) {
-        (self.sitzung, self.zustand) = (sitzung, zustand)
-        daten = Platzdaten(sitzung.rpc)
+    /// `uhr`: wie alt gehaltene Daten sind; nur Tests stellen sie.
+    init(_ sitzung: Sitzung, _ zustand: PlaetzeZustand = PlaetzeZustand(), uhr: @escaping () -> Date = { Date() }) {
+        (self.sitzung, self.zustand, self.uhr) = (sitzung, zustand, uhr)
+        let daten = Platzdaten(sitzung.rpc)
+        self.daten = daten
+        grundlage = [
+            abruf(\.plaetze) { try await daten.start.plaetze() }, abruf(\.einstellungen) { try await daten.start.buchungsregeln() },
+        ]
+        weitere = [
+            abruf(\.arten) { try await daten.start.buchungsarten() }, abruf(\.blockungsarten) { try await daten.sperrarten() },
+            abruf(\.verzeichnis) { try await daten.verzeichnis() }, abruf(\.ich) { try await daten.ich() },
+        ]
+        let kontingent = abruf(\.kontingent) { try await daten.kontingent() }
+        (meinKontingent, weitere) = (kontingent, weitere + [kontingent])
     }
 
     // MARK: - Einstellungen
@@ -140,91 +173,180 @@ final class PlaetzeModell {
 
     // MARK: - Laden
 
-    /**
-     * still: ohne Ladekreis nachladen. Das Nachladen durch Realtime oder durch
-     * Herunterziehen darf den Inhalt nicht gegen einen Ladekreis tauschen.
-     */
-    func laden(_ tag: String? = nil, still: Bool = false) async {
-        let tag = tag ?? datum
-        if !still { laedt = true }
-        let d = daten
-        // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
-        let (p, b, e, a, ba, v, i, k) = await gleichzeitig(
-            { await Abschnitt.von { try await d.start.plaetze() } },
-            { await Abschnitt.von { try await d.start.tagesplan(tag) } },
-            { await Abschnitt.von { try await d.start.buchungsregeln() } },
-            { await Abschnitt.von { try await d.start.buchungsarten() } },
-            { await Abschnitt.von { try await d.sperrarten() } },
-            { await Abschnitt.von { try await d.verzeichnis() } },
-            { await Abschnitt.von { try await d.ich() } },
-            { await Abschnitt.von { try await d.kontingent() } }
-        )
-        // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
-        guard tag == datum else { return }
-        laedt = false
-        guard let pw = p.wert, let bw = b.wert, let ew = e.wert, let aw = a.wert,
-              let baw = ba.wert, let vw = v.wert, let iw = i.wert, let kw = k.wert
-        else {
-            ladeFehler = [p.fehler, b.fehler, e.fehler, a.fehler, ba.fehler, v.fehler, i.fehler, k.fehler]
-                .compactMap { $0 }.first
-            return
+    /// Dasselbe noch einmal zeichnet nichts neu.
+    private func setze<T: Equatable>(_ ziel: ReferenceWritableKeyPath<PlaetzeModell, T>, _ neu: T) {
+        if self[keyPath: ziel] != neu { self[keyPath: ziel] = neu }
+    }
+
+    private func abruf<T: Equatable & Sendable>(
+        _ ziel: ReferenceWritableKeyPath<PlaetzeModell, T>, _ frage: @escaping @Sendable () async throws -> T
+    ) -> Abruf {
+        Abruf(sitzung, uhr: uhr) { [weak self] in
+            let neu = try await frage()
+            return { self?.setze(ziel, neu) }
+        } fertig: { [weak self] in self?.zeige() }
+    }
+
+    private func plan(_ tag: String) -> Abruf {
+        if let da = plaene[tag] { return da }
+        let start = daten.start
+        let neu = Abruf(sitzung, uhr: uhr) { [weak self] in
+            let plan = try await start.tagesplan(tag)
+            return { self?.gehalten[tag] = plan }
+        } fertig: { [weak self] in
+            // Inzwischen auf einen anderen Tag gewechselt: Diese Antwort wird nur gehalten.
+            if let self, tag == datum { zeige() }
         }
-        (plaetze, belegung, einstellungen, arten, blockungsarten, verzeichnis) = (pw, bw, ew, aw, baw, vw)
-        kontingent = kw
-        darfPlaetze = iw.platzRechte
-        meineId = iw.person?.id
-        geladenFuer = tag
-        ladeFehler = nil
-        if let a = auswahl, fenster == nil, !laeuft, !verfuegbar(a.courtId, a.minute) {
+        plaene[tag] = neu
+        return neu
+    }
+
+    /// Seit dem gezeigten Plan hat sich nichts geaendert, soweit man weiss.
+    var planGilt: Bool { plan(datum).gilt }
+
+    /// Er kam ausserdem, seit der Tag gewaehlt ist. Ein gehaltener taugt nicht als Vergleich: Was darin fehlt, ist nicht
+    /// unbedingt neu.
+    private var bestaetigt: Bool { planGilt && plan(datum).beantwortet > beiWahl }
+
+    /// Zeigt, was fuer den gewaehlten Tag da ist, und woran es sonst fehlt.
+    private func zeige() {
+        if let plan = gehalten[datum], grundlage.allSatisfy(\.da) {
+            setze(\.belegung, plan)
+            setze(\.geladenFuer, datum)
+        }
+        let fehler = ([plan(datum)] + grundlage).compactMap(\.fehler).first
+        setze(\.ladeFehler, fehler ?? weitere.compactMap(\.fehler).first)
+        setze(\.laedt, geladenFuer != datum && fehler == nil)
+        if geladenFuer == datum, let a = auswahl, fenster == nil, !laeuft, !verfuegbar(a.courtId, a.minute) {
             auswahl = nil
             if meldung?.ok != false { meldung = ToastMeldung(ok: false, text: Self.nichtFrei) }
         }
     }
 
+    /// Fragt, was fehlt oder nicht mehr gilt. Was schon da ist, bleibt dabei stehen.
+    @discardableResult
+    private func fragen() -> [Task<Void, Never>] {
+        (grundlage + weitere).forEach { $0.altern(Self.stammdatenFrisch) }
+        return ([plan(datum)] + grundlage + weitere).compactMap { $0.holen() }
+    }
+
+    private func holen() async {
+        for aufgabe in fragen() { await aufgabe.value }
+    }
+
+    /// Plaene und Kontingent koennen sich geaendert haben. Sie bleiben stehen und laden beim naechsten Anlass neu.
+    private func veraltet() {
+        plaene.values.forEach { $0.veraltet() }
+        meinKontingent.veraltet()
+    }
+
+    /// Ab jetzt sieht niemand hin, auch der Kanal nicht.
+    func verpasst() {
+        meldungen = []
+        veraltet()
+    }
+
+    /// Alles neu, auch Rechte und Regeln. Was schon da ist, bleibt dabei stehen.
+    func laden() async {
+        veraltet()
+        (grundlage + weitere).forEach { $0.veraltet() }
+        await holen()
+    }
+
+    /// Nach einem eigenen Vorgang: Was davor geladen war, zaehlt nicht mehr.
+    private func nachladen() async {
+        veraltet()
+        await holen()
+    }
+
+    /// Beim Erscheinen und nach jedem Tageswechsel. Danach liegen auch die Tage daneben bereit.
+    func tagLaden() async {
+        await holen()
+        guard !Task.isCancelled, ladeFehler == nil, let i = tage.firstIndex(of: datum) else { return }
+        for n in [i + 1, i - 1] where tage.indices.contains(n) { plan(tage[n]).holen() }
+    }
+
     /// Herunterziehen laedt nach, ohne den Plan gegen einen Ladekreis zu tauschen.
     func vonHand() async {
         aktualisiert = true
-        await laden(still: true)
+        await laden()
         aktualisiert = false
     }
 
-    /**
-     * Der Plan haelt sich selbst aktuell: Kanal plan-<datum> auf belegungen.
-     * Eine Serienanlage mit sechzig Terminen loest sechzig Ereignisse in
-     * Sekunden aus - hoechstens ein Nachladen pro Sekunde. Endet, wenn die
-     * Aufgabe abgebrochen wird (Tageswechsel, Bildschirm weg).
-     */
-    func beobachte(tag: String) async {
+    // MARK: - Realtime
+
+    /// Der Plan haelt sich selbst aktuell, ein Kanal fuer alle Tage. Endet, wenn die Aufgabe abgebrochen wird (Bildschirm weg).
+    func beobachte() async {
         let client = daten.rpc.client
-        let kanal = client.channel("plan-\(tag)")
+        // Jedes Mal ein eigener Name: Sonst naehme der alte Kanal beim Abmelden den neuen mit.
+        let kanal = client.channel("plan-\(UUID().uuidString)")
         let aenderungen = kanal.postgresChange(AnyAction.self, schema: "public", table: "belegungen")
         do {
             try await kanal.subscribeWithError()
         } catch {
             // Ohne Kanal bleibt das Nachladen von Hand und beim Zurueckkehren.
         }
-        for await _ in aenderungen {
+        for await aenderung in aenderungen {
             if Task.isCancelled { break }
-            auffrischen()
+            melde(Planmeldung(aenderung))
         }
         await client.removeChannel(kanal)
     }
 
-    private func auffrischen() {
-        let warten = PlaetzeLogik.drosselWartezeit(jetzt: Date(), letzte: letztesNachladen)
-        if warten <= 0 {
-            letztesNachladen = Date()
-            Task { await laden(still: true) }
-            return
+    func melde(_ meldung: Planmeldung) {
+        meldungen.append(meldung)
+        guard !gleichtAb else { return }
+        gleichtAb = true
+        sitzung.imKonto { [weak self] in
+            await self?.gleicheAb()
+            self?.gleichtAb = false
         }
-        guard !nachladenWartet else { return }
-        nachladenWartet = true
-        Task {
-            try? await Task.sleep(for: .seconds(warten))
-            nachladenWartet = false
-            letztesNachladen = Date()
-            await laden(still: true)
+    }
+
+    /**
+     * Eine Serienanlage mit sechzig Terminen loest sechzig Ereignisse in
+     * Sekunden aus - hoechstens ein Nachladen pro Sekunde, und den Plan nur,
+     * wenn der gezeigte Tag betroffen ist. Andere Tage laden erst, wenn man
+     * sie ansieht.
+     */
+    private func gleicheAb() async {
+        while !meldungen.isEmpty {
+            try? await Task.sleep(for: .seconds(PlaetzeLogik.drosselWartezeit(jetzt: Date(), letzte: letztesNachladen)))
+            // Nach dem eigenen Vorgang laedt der Plan ohnehin, und was unterwegs ist, enthaelt die Aenderung vielleicht schon.
+            while !Task.isCancelled, laeuft || plan(datum).laeuft {
+                if laeuft { try? await Task.sleep(for: .milliseconds(50)) } else { await plan(datum).abwarten() }
+            }
+            if Task.isCancelled || meldungen.isEmpty { return }
+            let (tag, neu) = (datum, meldungen)
+            meldungen = []
+            let (vorher, zaehlt) = (gehalten.values.joined(), neu.filter { zaehltVielleicht($0, tag) })
+            for (t, plan) in plaene where plan.laeuft || gehalten[t].map({ stand in neu.contains { $0.aendert(t, stand) } }) != false {
+                plan.veraltet()
+            }
+            if !plan(tag).gilt {
+                letztesNachladen = Date()
+                await holen()
+            }
+            // Wem eine Buchung gehoert, sagt nur ein Plan, in dem sie steht. Sonst ist es vielleicht die eigene.
+            let bekannt = Array(vorher) + gehalten.values.joined()
+            let eigene = zaehlt.contains { m in
+                let hier = bekannt.filter { $0.belegungId == m.id }
+                return hier.isEmpty || hier.contains { $0.istEigene == true || $0.binDabei == true }
+            }
+            if eigene {
+                letztesNachladen = Date()
+                meinKontingent.veraltet()
+                await holen()
+            }
         }
+    }
+
+    /// Ob die Meldung das Kontingent aendern kann. Nicht, wenn der gezeigte Plan sie schon kennt und es mit ihm kam.
+    private func zaehltVielleicht(_ m: Planmeldung, _ tag: String) -> Bool {
+        guard kontingent.erlaubt > 0, !m.sperrung else { return false }
+        guard let stand = gehalten[tag] else { return true }
+        let erledigt = !m.aendert(tag, stand) && (m.liegtAn(tag) == true || stand.contains { $0.belegungId == m.id })
+        return !erledigt || !meinKontingent.nichtVor(plan(tag))
     }
 
     // MARK: - Tag
@@ -233,7 +355,18 @@ final class PlaetzeModell {
         guard t != datum else { return }
         datum = t
         auswahl = nil
-        laedt = true
+        let plan = plan(t)
+        plan.altern(Self.planFrisch)
+        beiWahl = plan.beantwortet
+        ([plan] + grundlage + weitere).forEach { $0.neuerVersuch() }
+        zeige()
+    }
+
+    /// Fuer die Karte eines Spiels, das woanders angetippt wurde: Sie zeigt nur, was gerade vom Server kam.
+    func frisch(_ t: String) async {
+        waehleTag(t)
+        plan(t).veraltet()
+        await holen()
     }
 
     // MARK: - Blatt oeffnen
@@ -296,6 +429,11 @@ final class PlaetzeModell {
             meldung = ToastMeldung(ok: false, text: PlaetzeLogik.kontingentAusText)
             return
         }
+        // Noch unterwegs oder nicht ladbar: Ohne Spielformen gibt es nichts zu buchen.
+        guard !arten.isEmpty else {
+            meldung = ToastMeldung(ok: false, text: ladeFehler ?? "Die Spielformen laden noch. Versuche es gleich noch einmal.")
+            return
+        }
         guard verfuegbar(platz.id, minute) else {
             auswahl = nil
             meldung = ToastMeldung(ok: false, text: Self.nichtFrei)
@@ -307,12 +445,21 @@ final class PlaetzeModell {
             courtId: platz.id, platzName: platz.name ?? "", tag: datum, stunde: stunde,
             start: minute
         )
+        bestaetige()
     }
 
     func oeffne(_ b: TagesBelegung) {
         guard oeffnebar(b), let platz = platz(b.platzId) else { return }
         offeneSperrung = nil
         fenster = .verwalten(belegung: b, platzName: platz.name ?? "", tag: datum)
+        bestaetige()
+    }
+
+    /// Hinter dem Blatt laedt ein gehaltener Plan neu, damit er bis zum Senden zum Vergleich taugt.
+    private func bestaetige() {
+        guard !bestaetigt else { return }
+        if planGilt { plan(datum).veraltet() }
+        fragen()
     }
 
     func schliesseFenster() {
@@ -369,7 +516,7 @@ final class PlaetzeModell {
                 if haken.schliesst || imKopf, fenster == offen { schliesseFenster() }
                 if let text = haken.leiste(r.meldung) { meldung = ToastMeldung(ok: true, text: text, gespuert: true) }
             }
-            await laden(still: true)
+            await nachladen()
         }
     }
 
@@ -384,7 +531,7 @@ final class PlaetzeModell {
             ErgebnisHaptik.senden(.error)
             meldung = ToastMeldung(ok: false, text: text(imBlatt: false), gespuert: true)
         }
-        await laden(still: true)
+        await nachladen()
     }
 
     /**
@@ -396,12 +543,12 @@ final class PlaetzeModell {
         _ was: [AnyHashable], tag: String, erfolg: String, _ senden: () async -> PlatzErgebnis,
         steht: @escaping (TagesBelegung, _ neu: Bool) -> Bool
     ) async -> PlatzErgebnis {
-        let davor = geladenFuer == tag ? Set(belegung.map(\.belegungId)) : nil
+        let davor = bestaetigt && geladenFuer == tag ? Set(belegung.map(\.belegungId)) : nil
         let nochOffen = unbeantwortet[was]
         let erkannt = nochOffen ?? { plan in plan.contains { steht($0, davor?.contains($0.belegungId) == false) } }
         var r = await senden()
         if !r.ok, r.ohneAntwort || nochOffen != nil {
-            let plan = await self.plan(tag)
+            let plan = await siehNach(tag)
             // Ein Nein nach einem Versuch ohne Antwort, und der Plan laedt nicht: Auch das bleibt offen.
             r = plan.map(erkannt) == true ? PlatzErgebnis(ok: true, meldung: erfolg)
                 : PlatzErgebnis(ok: false, meldung: r.meldung, kollisionen: plan == nil ? nil : r.kollisionen, ohneAntwort: r.ohneAntwort || plan == nil)
@@ -410,8 +557,8 @@ final class PlaetzeModell {
         return r
     }
 
-    /// Zum Nachsehen, nil ohne Antwort. Lange warten darf der Knopf darauf nicht.
-    private func plan(_ tag: String) async -> [TagesBelegung]? {
+    /// Zum Nachsehen immer neu vom Server, nil ohne Antwort. Lange warten darf der Knopf darauf nicht.
+    private func siehNach(_ tag: String) async -> [TagesBelegung]? {
         let start = daten.start
         return try? await mitFrist(.seconds(5)) { try await start.tagesplan(tag) }
     }
@@ -454,7 +601,7 @@ final class PlaetzeModell {
                 ErgebnisHaptik.senden(.success)
                 meldung = ToastMeldung(ok: true, text: r.meldung, gespuert: true)
             }
-            await laden(still: true)
+            await nachladen()
             guard fenster == offen, gebucht != nil else { return }
             gebucht?.ziel = ziel
             if gebucht?.mitspielerVorgemerkt == true { gebuchtOeffnen() }
@@ -527,14 +674,14 @@ final class PlaetzeModell {
 
     /**
      * Die Liste ersetzt die ganze Besetzung. Blieb schon ein Versuch ohne Antwort oder hat diese Karte seit dem Oeffnen
-     * gespeichert, kommt darum erst der Plan: Hat sich dort jemand ein- oder ausgetragen, geht nichts hinaus. Bekannt ist
-     * nur, was die Karte zeigt oder selbst geschickt hat.
+     * gespeichert, kommt darum erst der Plan: Hat sich dort jemand ein- oder ausgetragen, geht nichts hinaus. Ebenso, wenn
+     * die Karte aus einem gehaltenen Plan kam. Bekannt ist nur, was sie zeigt oder selbst geschickt hat.
      */
     private func setzeBesetzung(_ b: TagesBelegung, tag: String, _ neu: Besetzung, _ stand: inout Kartenstand) async -> PlatzErgebnis {
         let (id, bekannt) = (b.belegungId, stand.versucht.union([stand.besetzung]))
         /// nil: Dort steht, was man hier schon kennt.
         func nachsehen() async -> PlatzErgebnis? {
-            let plan = await plan(tag)
+            let plan = await siehNach(tag)
             let jetzt = plan?.first { $0.belegungId == id && !Platzplan.namenVerborgen($0) }.map { Besetzung($0) }
             if jetzt == neu { return PlatzErgebnis(ok: true, meldung: Platzdaten.besetzt) }
             if let jetzt, bekannt.contains(jetzt) { return nil }
@@ -545,7 +692,9 @@ final class PlaetzeModell {
             }
             return PlatzErgebnis(ok: false, meldung: plan == nil ? DbFehler.verbindungsfehlerText : Fehlschlag.erstNeuLaden(geaendert))
         }
-        if zustand.besetzungOffen.contains(id) || stand.besetzung != Besetzung(b), let r = await nachsehen() { return r }
+        let imPlan = bestaetigt ? belegung.first { $0.belegungId == id }.map { Besetzung($0) } : nil
+        let ueberholt = geladenFuer == tag && imPlan.map(bekannt.contains) != true
+        if ueberholt || zustand.besetzungOffen.contains(id) || stand.besetzung != Besetzung(b), let r = await nachsehen() { return r }
         var r = await daten.aendereMitspieler(bookingId: id, mitglieder: neu.mitglieder.sorted(), gaeste: neu.gaeste)
         if r.ohneAntwort {
             zustand.besetzungOffen.insert(id)

@@ -192,12 +192,15 @@ final class Sitzung {
      * bricht erst ab, wenn sich das Konto abmeldet: Jeder Aufruf nimmt den Zugang, der gerade gilt, und traefe sonst das
      * naechste Konto.
      */
-    func imKonto(_ arbeit: @escaping () async -> Void) {
+    @discardableResult
+    func imKonto(_ arbeit: @escaping () async -> Void) -> Task<Void, Never> {
         let id = UUID()
-        vorgaenge[id] = Task {
+        let aufgabe = Task {
             await arbeit()
             vorgaenge[id] = nil
         }
+        vorgaenge[id] = aufgabe
+        return aufgabe
     }
 
     /// Beendet alles aus `imKonto`. Das Onboarding ruft es schon beim Tipp auf "Abmelden": Bis zur Abmeldung selbst vergehen

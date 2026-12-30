@@ -114,7 +114,7 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         await erreicht(weg.rpc) { self.a.aufrufe(weg.rpc).count > bisher }
         dabei()
         await erreicht("Antwort") { !v.laeuft && !m.laeuft }
-        await m.laden(still: true)
+        await m.laden()
         return gefragt
     }
 

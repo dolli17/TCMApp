@@ -189,6 +189,8 @@ private struct PlaetzeInhalt: View {
                             Section {
                                 PlatzRaster(modell: m, breite: breite) { jetztSichtbar = $0 }
                                     .padding(.top, PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) ? -Tokens.Abstand.m : 0)
+                                    // Je Tag ein eigenes Raster, sonst blendeten die Belegungen des alten Tages in die des neuen ueber.
+                                    .id(m.datum)
                             } header: {
                                 if PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) {
                                     PlatzRasterKopf(modell: m, breite: breite)
@@ -237,14 +239,14 @@ private struct PlaetzeInhalt: View {
         .sheet(item: Binding(get: { m.fenster }, set: { if $0 == nil { m.schliesseFenster() } })) { f in
             Buchungsblatt(modell: m, fenster: f)
         }
-        // Erstes Laden und jeder Tageswechsel; der Kanal plan-<datum> wird je Tag neu aufgebaut.
+        // Erstes Laden, Rueckkehr auf den Tab und jeder Tageswechsel.
         .task(id: m.datum) {
             if let wunsch = zustand.wunsch, wunsch.tag != m.datum {
                 m.waehleTag(wunsch.tag)
                 return
             }
             if zustand.wunsch != nil { m.auswahl = nil }
-            await m.laden()
+            await m.tagLaden()
             guard !Task.isCancelled else { return }
             zustand.wunschEinloesen(m)
             zustand.kopfzeile = PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss)
@@ -268,12 +270,15 @@ private struct PlaetzeInhalt: View {
             #endif
         }
         .onChange(of: m.ladeFehler) { _, fehler in
-            if fehler == nil { zustand.wunschEinloesen(m) }
+            // Nicht schon, weil ein neuer Tag den alten Fehler wegnimmt.
+            if fehler == nil, m.planGilt { zustand.wunschEinloesen(m) }
         }
-        .task(id: m.datum) { await m.beobachte(tag: m.datum) }
+        .task { await m.beobachte() }
+        // Nicht am Ende von beobachte: Bis dahin kann der Tab schon wieder da sein.
+        .onDisappear { m.verpasst() }
         // Was waehrend des Schlafs passiert ist, hat der Kanal nicht gesehen.
         .onChange(of: phase) { _, neu in
-            if neu == .active { Task { await m.laden(still: true) } }
+            if neu == .active { Task { await m.laden() } }
         }
         // Die Hervorhebung nach einer Aktion bleibt fuenf Sekunden.
         .task(id: m.markiert) {

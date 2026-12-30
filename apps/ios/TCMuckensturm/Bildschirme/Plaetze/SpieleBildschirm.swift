@@ -206,9 +206,11 @@ struct SpieleBildschirm: View {
         let m = karte ?? PlaetzeModell(sitzung, zustand)
         karte = m
         Task {
-            m.datum = Zeit.berlinDay(beginn)
-            await m.laden()
-            if let b = m.belegung.first(where: { $0.belegungId == t.belegungId }) {
+            let tag = Zeit.berlinDay(beginn)
+            await m.frisch(tag)
+            // Inzwischen wurde ein anderes Spiel angetippt.
+            guard m.datum == tag else { return }
+            if m.planGilt, let b = m.belegung.first(where: { $0.belegungId == t.belegungId }) {
                 m.oeffne(b)
             } else {
                 meldung = ToastMeldung(ok: false, text: m.ladeFehler ?? "Das Spiel konnte nicht geöffnet werden.")

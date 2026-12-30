@@ -93,6 +93,60 @@ extension Buchungsart {
     }
 }
 
+// MARK: - Realtime
+
+/**
+ * Was der Kanal ueber eine geaenderte Zeile in belegungen sagt. Wem sie gehoert,
+ * steht nicht darin (TCM-120), und nach einem DELETE nur die Kennung.
+ */
+struct Planmeldung: Equatable, Sendable {
+    /// weg: geloescht oder storniert.
+    enum Art { case neu, geaendert, weg }
+
+    let art: Art
+    let id: String?
+    var beginn: Date?
+    var ende: Date?
+    var sperrung = false
+
+    /// nil: Die Meldung nennt keine lesbare Zeit.
+    func liegtAn(_ tag: String) -> Bool? {
+        guard let beginn, let ende else { return nil }
+        return beginn < Zeit.berlinTime(day: PlaetzeLogik.verschiebe(tag, um: 1), minutes: 0) && ende > Zeit.berlinTime(day: tag, minutes: 0)
+    }
+
+    /// Ob `plan` fuer diesen Tag nicht mehr stimmt; im Zweifel ja. Bei einer Aenderung zaehlt auch die Kennung: Eine verlegte
+    /// Buchung nennt nur ihren neuen Tag. Was schon drin steht oder schon fehlt, ist erledigt.
+    func aendert(_ tag: String, _ plan: [TagesBelegung]) -> Bool {
+        guard let id else { return true }
+        let drin = plan.contains { $0.belegungId == id }
+        if art == .weg { return drin }
+        return drin ? art == .geaendert : liegtAn(tag) != false
+    }
+}
+
+extension Planmeldung {
+    init(_ aktion: AnyAction) {
+        switch aktion {
+        case let .insert(a): self.init(.neu, a.record)
+        case let .update(a): self.init(.geaendert, a.record)
+        case let .delete(a): self.init(.weg, a.oldRecord)
+        }
+    }
+
+    /// `zeit` ist der Text von tstzrange: ["2026-10-29 15:00:00+00","2026-10-29 16:00:00+00")
+    init(_ art: Art, _ zeile: [String: AnyJSON]) {
+        let grenzen = (zeile["zeit"]?.stringValue ?? "").split(separator: ",").map {
+            Zeit.datum($0.trimmingCharacters(in: CharacterSet(charactersIn: "[]()\" ")))
+        }
+        let zeit = grenzen.count == 2 ? grenzen : [nil, nil]
+        self.init(
+            art: zeile["storniert_am"]?.stringValue == nil ? art : .weg, id: zeile["id"]?.stringValue, beginn: zeit[0], ende: zeit[1],
+            sperrung: zeile["sorte"]?.stringValue == "sperrung"
+        )
+    }
+}
+
 // MARK: - Laden und Schreiben
 
 struct Platzdaten: Sendable {

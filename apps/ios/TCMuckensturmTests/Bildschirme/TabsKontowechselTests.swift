@@ -340,6 +340,19 @@ final class TabsKontowechselTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt("noch nicht eingetragen"), "\(buehne.texte())")
     }
 
+    /// Der gehaltene Plan geht mit Noah, und seine Seite fragt beim Abbau nichts mehr fuer Clara.
+    func testPlanBleibtNichtGehalten() async {
+        a.setze("tagesplan") { $0.kopf["Authorization"] == Self.noah ? PlaetzeTestfall.plan() : .json("[]") }
+        await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Linien erneuern")
+        await claraKommt()
+        await pruefeClara("Plan")
+        a.setze("tagesplan", .haengt)
+        PushZentrale.shared.offenesZiel = .plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1))))
+        await erreicht("Claras Plan laedt") { self.aufrufe(Self.clara, "verzeichnis") > 0 }
+        await buehne.atme(0.5)
+        XCTAssertFalse(buehne.enthaelt("Linien erneuern"), "\(buehne.texte())")
+    }
+
     /// Noahs Sitzung endet ohne "Abmelden", und Claras erstes ich() faellt aus.
     func testNameNachEndeOhneAbmelden() async throws {
         await noah(.tab(.home), sieht: "Hallo, Noah")
