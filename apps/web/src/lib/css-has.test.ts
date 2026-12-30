@@ -28,11 +28,24 @@ function ohneKlammern(glied: string): string {
   return glied;
 }
 
-function breiteAnker(css: string): string[] {
-  return [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)]
-    .flatMap(([, kopf]) => (kopf!.trim().startsWith("@") ? [] : teile(kopf!, /,/)))
-    .filter((s) => teile(s, /[\s>+~]/).slice(0, -1).some((g) => g.includes(":has(") && BREIT.test(ohneKlammern(g))));
+/** Alle Selektoren, verschachtelte ausgeschrieben (`.a { & .b {} }` ist `.a .b`). */
+function selektoren(css: string): string[] {
+  const offen: string[][] = [[""]];
+  const alle: string[] = [];
+  for (const [, kopf, z] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]*)([{};])/g)) {
+    if (z === "}") offen.pop();
+    if (z !== "{") continue;
+    const eltern = offen.at(-1)!;
+    const at = kopf!.trim().startsWith("@");
+    const neu = at ? eltern : teile(kopf!, /,/).flatMap((s) => eltern.map((e) => (s.includes("&") ? s.replaceAll("&", e) : `${e} ${s}`).trim()));
+    if (!at) alle.push(...neu);
+    offen.push(neu);
+  }
+  return alle;
 }
+
+const breiteAnker = (css: string) => selektoren(css)
+  .filter((s) => teile(s, /[\s>+~]/).slice(0, -1).some((g) => g.includes(":has(") && BREIT.test(ohneKlammern(g))));
 
 describe("CSS: kein :has() am Seitenrahmen, das auf etwas darunter zielt", () => {
   it("erkennt breite Anker und lässt schmale durch", () => {
@@ -40,8 +53,9 @@ describe("CSS: kein :has() am Seitenrahmen, das auf etwas darunter zielt", () =>
       body:has(.leiste) .toast-ort, .inhalt:not(:has(.x)) > .kopf { top: 0 }
       @media (min-width: 1px) { .plaetze.neu:has(.liste) .legende { top: 0 } }
       .inhalt:has(> * > .neu), body .toast-ort:has(~ * .leiste) { top: 0 }
+      .inhalt:has(.y) { top: 0; & .kopf { top: 0 } }
       .seitenleiste:has(.menue) ~ .inhalt .glocke { top: 0 }
-    `)).toEqual(["body:has(.leiste) .toast-ort", ".inhalt:not(:has(.x)) > .kopf", ".plaetze.neu:has(.liste) .legende"]);
+    `)).toEqual(["body:has(.leiste) .toast-ort", ".inhalt:not(:has(.x)) > .kopf", ".plaetze.neu:has(.liste) .legende", ".inhalt:has(.y) .kopf"]);
   });
 
   it("in keiner CSS-Datei der App", () => {
