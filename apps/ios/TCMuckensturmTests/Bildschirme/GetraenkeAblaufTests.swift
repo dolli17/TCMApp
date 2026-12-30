@@ -37,7 +37,9 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
     /// Danach ist auch neu geladen oder gescheitert, und jeder Grund steht da und ist gelesen.
     private func fertig(_ z: GetraenkeZustand, gelesen: Bool = true, line: UInt = #line) async {
         XCTAssertTrue(z.laeuft, "nichts unterwegs", line: line)
-        let da = await warte(hoechstens: 20) { !z.laeuft && z.unterwegs == 0 }
+        // Ein aelteres Laden haelt mancher Test absichtlich fest.
+        let aeltere = z.unterwegs
+        let da = await warte(hoechstens: 20) { !z.laeuft && z.unterwegs <= aeltere }
         XCTAssertTrue(da, "keine Antwort", line: line)
         if gelesen { for ms in [220, 320, 400] { await uhr.vor(ms) } }
     }
@@ -56,6 +58,10 @@ final class GetraenkeAblaufTests: PlaetzeTestfall {
         a.setze("meine_entnahmen") { [theke] _ in theke.liste }
         XCTAssertEqual(z.angebot?.text, "Eingetragen: 2× Wasser still, 1× Apfelschorle.")
         XCTAssertEqual(z.korb, [:])
+        XCTAssertEqual(summe(z), 480)
+        // Der Takt holt die Liste nach.
+        z.takt(s)
+        await erreicht("nachgeladen") { z.frisch }
         XCTAssertEqual(summe(z), 480)
         XCTAssertNil(z.eintragen.fehler)
         XCTAssertEqual(z.eintragen.phase, .ruhe)
