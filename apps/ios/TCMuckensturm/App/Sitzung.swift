@@ -280,10 +280,11 @@ final class Sitzung {
     func standMerken(_ neu: HomeInhalt, _ beleg: Beleg) {
         guard let standAblage, beleg.vergessen == vergessen else { return }
         let angemeldet = client.auth.currentSession?.user.id
-        // Was die Datenbank jetzt verweigert, zeigt auch der naechste Start nicht mehr. Ebenso, wenn die Anmeldung fehlt: Das
-        // Widget loescht eine Sitzung, die es nicht mehr erneuern kann, und es kommt kein signedOut.
-        if neu.verweigert, angemeldet == beleg.nutzer || angemeldet == nil, (try? sperre.steht()) != nil { return standVergessen() }
+        // Das Widget loescht eine Sitzung, die es nicht mehr erneuern kann, und es kommt kein signedOut.
+        if angemeldet == nil, (try? sperre.steht()) != nil { return standVergessen() }
         guard let nutzer = beleg.nutzer, angemeldet == nutzer, !sperre.offen else { return }
+        // Was die Datenbank jetzt verweigert, zeigt auch der naechste Start nicht mehr.
+        if neu.verweigert { return standVergessen() }
         guard neu.vollstaendig, let ich = neu.ich,
               let stand = LetzterStand(
                   nutzer: nutzer, ich: ich, termine: neu.termine.wert ?? [], offen: neu.offen.wert ?? [], events: neu.events.wert ?? [],

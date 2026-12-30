@@ -400,7 +400,8 @@ final class LetzterStandStartTests: XCTestCase {
         let s = gestartet()
         await warte { !s.vorlaeufig }
         try? a.speicher.remove(key: Attrappe.speicherSchluessel)
-        s.standMerken(inhalt(.fehler("Dafür fehlt dir die Berechtigung.")), s.beleg())
+        // Wie bei einem Nichtmitglied: Ohne Anmeldung faellt ich() aus, und Home fragt sonst nichts.
+        s.standMerken(inhalt(.fehler("Keine Verbindung", ohneAntwort: true)), s.beleg())
         XCTAssertFalse(ablage.da)
     }
 
