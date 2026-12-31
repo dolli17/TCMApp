@@ -320,8 +320,12 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         case let .json(text, status):
             liefere(text, status: status, pfad: pfad, url: url)
         case let .spaeter(text, status, nach):
-            guard schloss.withLock({ kommtNoch = !gestoppt; return kommtNoch }) else { return }
-            Netzlauf.meldet(offen: 1)
+            let wartet = schloss.withLock {
+                kommtNoch = !gestoppt
+                if kommtNoch { Netzlauf.meldet(offen: 1) }
+                return kommtNoch
+            }
+            guard wartet else { return }
             DispatchQueue.global().asyncAfter(deadline: .now() + nach) {
                 self.liefereNoch(text, status: status, pfad: pfad, url: url)
                 self.kommtNichtMehr()
