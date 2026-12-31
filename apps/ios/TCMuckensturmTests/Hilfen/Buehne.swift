@@ -13,7 +13,7 @@ import XCTest
  * Accessibility-Baum, den auch VoiceOver sieht. Ohne Bildvergleich: die
  * Schrift- und Kantenglaettung des CI-Simulators ist nicht in der Hand.
  *
- * Die Bilder haengen am Testergebnis; mit TEST_RUNNER_TCM_SCREENSHOTS=<ordner>
+ * Die Bilder haengen am Ergebnis roter Tests; mit TEST_RUNNER_TCM_SCREENSHOTS=<ordner>
  * landen sie zusaetzlich als PNG dort.
  */
 @MainActor
@@ -435,6 +435,17 @@ class BildschirmTestfall: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // Bei gruenen Tests wirft Xcode die Bilder wieder weg, und ein PNG zu rechnen kostet auf der CI so viel wie das Bild.
+        if let lauf = testRun, lauf.totalFailureCount > 0 {
+            for (name, bild) in bilder {
+                guard let png = bild.pngData() else { continue }
+                let anhang = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+                anhang.name = name
+                add(anhang)
+            }
+        }
+        // XCTest behaelt jeden Test bis zum Ende des Laufs.
+        bilder = []
         buehne.raeumeAb()
         buehne = nil
         try await super.tearDown()
@@ -511,13 +522,13 @@ class BildschirmTestfall: XCTestCase {
         }
     }
 
+    private var bilder: [(name: String, bild: UIImage)] = []
+
+    /// Das Bild haengt am Testergebnis, wenn der Test scheitert.
     func haengeAn(_ bild: UIImage, name: String) {
-        guard let png = bild.pngData() else { return }
-        let anhang = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
-        anhang.name = name
-        add(anhang)
+        bilder.append((name, bild))
         if let ordner = ProcessInfo.processInfo.environment["TCM_SCREENSHOTS"] {
-            try? png.write(to: URL(fileURLWithPath: ordner).appendingPathComponent("\(name).png"))
+            try? bild.pngData()?.write(to: URL(fileURLWithPath: ordner).appendingPathComponent("\(name).png"))
         }
     }
 }

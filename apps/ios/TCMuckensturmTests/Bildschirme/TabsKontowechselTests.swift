@@ -7,8 +7,6 @@ import XCTest
  * Claras Konto nicht, und sie sieht nichts von ihm. Fuers Onboarding steht das in OnboardingKontowechselTests.
  */
 final class TabsKontowechselTests: BildschirmTestfall {
-    override var tempo: Float { 100 }
-
     private var a: Attrappe!
     private var s: Sitzung!
 
