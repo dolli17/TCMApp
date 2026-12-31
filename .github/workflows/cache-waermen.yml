@@ -50,7 +50,7 @@ jobs:
       matrix:
         include:
           - kennung: verify
-            ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
+            ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime,kong,gotrue,realtime,storage-api,postgrest,postgres-meta
           - kennung: e2e
             ausnahmen: studio,imgproxy,logflare,vector,supavisor
     runs-on: ubuntu-latest
@@ -74,26 +74,31 @@ jobs:
           ausnahmen: ${{ matrix.ausnahmen }}
           nur-nachsehen: 'true'
 
-      # verify braucht zusätzlich pg_prove; die CLI zieht es erst für die
-      # pgTAP-Tests. Rote Tests sind hier egal, es geht nur um das Image. Fehlt
-      # es danach, bricht der Job ab: Ein Cache ohne pg_prove bliebe unter
-      # seinem Schlüssel unvollständig, und dieser Workflow sähe nur den Treffer.
-      - name: pg_prove ziehen
+      # verify braucht zusätzlich pg_prove und postgres-meta; die CLI zieht sie
+      # erst für die pgTAP-Tests und für die Typen. Rote Tests sind hier egal, es
+      # geht nur um die Images. Fehlt danach eins, bricht der Job ab: Der Cache
+      # bliebe unter seinem Schlüssel unvollständig, und dieser Workflow sähe nur
+      # den Treffer.
+      - name: pg_prove und postgres-meta ziehen
         if: matrix.kennung == 'verify' && steps.supabase.outputs.treffer != 'true'
         run: |
           bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase test db \
             || echo "::warning::pgTAP rot oder pg_prove nicht geladen."
-          if ! docker images --format '{{.Repository}}' | grep -qE '(^|/)supabase/pg_prove$'; then
-            echo "::error::pg_prove fehlt, der Cache für verify wird nicht angelegt."
-            exit 1
-          fi
+          bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase gen types typescript --local > /dev/null \
+            || echo "::warning::Typen nicht erzeugt oder postgres-meta nicht geladen."
+          for NAME in pg_prove postgres-meta; do
+            if ! docker images --format '{{.Repository}}' | grep -qE "(^|/)supabase/$NAME\$"; then
+              echo "::error::$NAME fehlt, der Cache für verify wird nicht angelegt."
+              exit 1
+            fi
+          done
 
       - name: Supabase-Images sichern
         if: steps.supabase.outputs.treffer != 'true'
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
-          muss-enthalten: ${{ matrix.kennung == 'verify' && 'pg_prove' || '' }}
+          muss-enthalten: ${{ matrix.kennung == 'verify' && 'pg_prove postgres-meta' || '' }}
 
   android:
     runs-on: ubuntu-latest

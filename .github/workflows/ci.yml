@@ -51,27 +51,27 @@ jobs:
           QUELLE: ${{ github.head_ref }}
         run: bash scripts/ci-lokal.sh ohne-datenbank
 
-      # Lokaler Supabase-Stack im Runner: Migrationen + seed.sql, dagegen
-      # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
+      # Von Supabase nur die Datenbank: Migrationen + seed.sql, dagegen laufen
+      # die pgTAP-Tests. Die übrigen Dienste spricht keine Prüfung an.
       # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-start).
       - name: Supabase starten
         id: supabase
         uses: ./.github/actions/supabase-start
         with:
           kennung: verify
-          ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
+          ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime,kong,gotrue,realtime,storage-api,postgrest,postgres-meta
 
       - name: Prüfungen mit Datenbank (scripts/ci-lokal.sh)
         run: bash scripts/ci-lokal.sh datenbank
 
-      # Erst nach den Prüfungen, damit pg_prove (pgTAP) mit im Cache landet.
-      # Fehlt es, wird nichts gesichert.
+      # Erst nach den Prüfungen, damit pg_prove (pgTAP) und postgres-meta (Typen)
+      # mit im Cache landen. Fehlt eins, wird nichts gesichert.
       - name: Supabase-Images sichern
         if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
-          muss-enthalten: pg_prove
+          muss-enthalten: pg_prove postgres-meta
 
       - name: Auf die Prüfungen ohne Datenbank warten
         wait: ohne-datenbank
