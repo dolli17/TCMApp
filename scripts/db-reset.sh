@@ -44,10 +44,10 @@ if [ "${1:-}" = --voll ]; then
 fi
 [ "$#" = 0 ] || voll "$@"
 # Buckets und Vault-Geheimnisse aus der config.toml behandelt nur die CLI
-# richtig (heute gibt es keine). Und eine Projekt-ID aus der Umgebung gälte für
-# die CLI, aber nicht für die Docker-Befehle hier. Im Zweifel also die CLI.
+# richtig (heute gibt es keine). Und ein anderes Projekt aus der Umgebung gälte
+# für die CLI, aber nicht für die Docker-Befehle hier. Im Zweifel also die CLI.
 if grep -qE '^[^#]*\b(buckets|vault)\b' supabase/config.toml ||
-  grep -qsw SUPABASE_PROJECT_ID <(env) .env* supabase/.env*; then voll; fi
+  grep -qswE 'SUPABASE_(PROJECT_ID|WORKDIR)' <(env) .env* supabase/.env*; then voll; fi
 # Ohne Container sagt die CLI, was fehlt.
 BILD="$(docker inspect "$DB" --format '{{.Image}}' 2>/dev/null)" || voll
 
