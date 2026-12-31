@@ -12,7 +12,9 @@ const ordner = mkdtempSync(join(tmpdir(), "straenge-"));
 process.on("exit", () => rmSync(ordner, { recursive: true, force: true }));
 
 const lauf = (...befehle) =>
-  spawnSync(process.execPath, [join(wurzel, "scripts/straenge.mjs"), ...befehle], { cwd: ordner, encoding: "utf8", timeout: 60_000 });
+  spawnSync(process.execPath, [join(wurzel, "scripts/straenge.mjs"), ...befehle], {
+    cwd: ordner, encoding: "utf8", timeout: 60_000, env: { ...process.env, npm_config_script_shell: "bash" },
+  });
 
 let n = 0;
 const fall = (name, f) => { f(); n += 1; };
@@ -42,12 +44,13 @@ fall("ohne Befehl: Exit 2", () => assert.equal(lauf().status, 2));
 
 // "pnpm -r --no-bail" endet laut Hilfe mit 0, auch wenn ein Paket rot ist. Mit
 // -r stimmt das nicht - bliebe es bei einer neuen pnpm-Version nicht dabei,
-// wären Typecheck und Tests stumm grün.
+// wären Typecheck und Tests stumm grün. Ohne --config.shell-emulator wären sie
+// es, wenn ein Paket an SIGINT stirbt und sh die Bash ist wie auf dem Mac.
 fall("pnpm typecheck und pnpm test: ein rotes Paket hält die anderen nicht auf, Exit nicht 0", () => {
   writeFileSync(join(ordner, "pnpm-workspace.yaml"), 'packages: ["p/*"]\n');
   const { packageManager, scripts } = JSON.parse(readFileSync(join(wurzel, "package.json"), "utf8"));
   writeFileSync(join(ordner, "package.json"), JSON.stringify({ private: true, packageManager, scripts }));
-  const pakete = { rot: "touch SKRIPT; exit 1", spaet: "sleep 0.5; touch SKRIPT" };
+  const pakete = { rot: `touch SKRIPT; node -e "process.kill(process.pid, 'SIGINT')"`, spaet: "sleep 0.5; touch SKRIPT" };
   for (const [name, befehl] of Object.entries(pakete)) {
     mkdirSync(join(ordner, "p", name), { recursive: true });
     const skripte = Object.fromEntries(["typecheck", "test"].map((s) => [s, befehl.replace("SKRIPT", s)]));
