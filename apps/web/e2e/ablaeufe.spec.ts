@@ -869,7 +869,8 @@ test.describe("Plätze und Sperrungen", () => {
     const verdraengen = page.getByRole("button", { name: /verdrängen/ });
     await expect(verdraengen).toBeVisible({ timeout: 15_000 });
     await verdraengen.click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
+    // Im Fenster: Unten kann „Der Plan wurde aktualisiert.“ stehen, wenn die Buchung von eben erst jetzt ankommt.
+    await expect(page.locator("dialog.fenster .hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
 
     // Der Tag ist im Plan durchgehend blockiert.
     await page.goto(`/plan?tag=${tag}`);
