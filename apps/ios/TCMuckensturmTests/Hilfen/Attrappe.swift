@@ -286,7 +286,7 @@ enum Netzlauf {
     }
 
     /// Auch kurz nach einer Antwort: Die App liest sie noch, dann erst aendert sich der Bildschirm.
-    static var laeuft: Bool { schloss.withLock { offen > 0 || Date().timeIntervalSince(zuletzt) < 0.15 } }
+    static var laeuft: Bool { schloss.withLock { offen > 0 || Date().timeIntervalSince(zuletzt) < 0.1 } }
 }
 
 final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {

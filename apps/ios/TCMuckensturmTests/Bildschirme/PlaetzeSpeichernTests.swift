@@ -18,9 +18,10 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
     /// Das Doppel zum Bearbeiten offen, mit einem Gast mehr.
     private func bearbeite(gast: Bool = true, gross: Bool = false, line: UInt = #line) async {
         await karte("Platz 5, 10:00", knopf: "Spielform", gross: gross, line: line)
-        XCTAssertTrue(buehne.tippe("Bearbeiten"), line: line)
-        await erreicht("Fertig", line: line) { self.frei("Fertig") }
-        await buehne.ruhe(0.6)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe("Bearbeiten"), line: line)
+            await erreicht("Fertig", line: line) { self.frei("Fertig") }
+        }
         if gast { await mitGast(line: line) }
     }
 

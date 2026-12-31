@@ -89,9 +89,10 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         buehne.zeige(VerwaltungBildschirm(start: start).environment(zugang).environment(a.sitzung()))
         await sieht(eintrag, line: line)
         await buehne.ruhe(0.3)
-        XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
-        await erreicht("Blatt", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
-        await buehne.ruhe(0.6)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
+            await erreicht("Blatt", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
+        }
     }
 
     private func schreibe(_ text: String, _ feld: String, line: UInt = #line) async {

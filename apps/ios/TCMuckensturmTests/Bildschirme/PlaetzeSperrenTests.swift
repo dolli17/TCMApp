@@ -51,17 +51,18 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         if weg.sperrt {
             a.setze("ich", json: Beispiel.text("ich-admin")!)
             zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
-            zeige()
-            await sieht("10:00 – 11:00", line: line)
-            await buehne.ruhe(0.6)
+            await buehne.ohneBewegung {
+                zeige()
+                await sieht("10:00 – 11:00", line: line)
+            }
             await rolleZu("Stattdessen sperren", line: line)
-            XCTAssertTrue(buehne.tippe("Stattdessen sperren", genau: false), line: line)
         } else {
             await karte("Linien erneuern", platzrechte: true, knopf: "Sperrung aufheben", line: line)
-            XCTAssertTrue(buehne.tippe("Bearbeiten"), line: line)
         }
-        await erreicht(weg.knopf, line: line) { self.frei(weg.knopf) }
-        await buehne.ruhe(0.6)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe(weg.sperrt ? "Stattdessen sperren" : "Bearbeiten", genau: !weg.sperrt), line: line)
+            await erreicht(weg.knopf, line: line) { self.frei(weg.knopf) }
+        }
     }
 
     private func schreibe(_ text: String, line: UInt = #line) async {

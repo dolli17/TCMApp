@@ -4,6 +4,8 @@ import XCTest
 
 /// Basis der Tests, die im Assistenten tippen und warten.
 class OnboardingTestfall: BildschirmTestfall {
+    override var tempo: Float { 100 }
+
     nonisolated static let html = "<html><body>Wartung</body></html>"
     nonisolated static let abgeschlossen = #""2026-12-28T10:00:00+00:00""#
 

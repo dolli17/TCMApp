@@ -22,9 +22,11 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
     /// Das Blatt "Platz 5, morgen 10 Uhr" mit einem Gast.
     private func buchungsblatt(gast: Bool = true, gross: Bool = false, line: UInt = #line) async {
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
-        zeige(gross: gross)
-        await sieht("10:00 – 11:00", line: line)
-        if gast { await mitGast(gross: gross, line: line) } else { await buehne.ruhe(0.6) }
+        await buehne.ohneBewegung {
+            zeige(gross: gross)
+            await sieht("10:00 – 11:00", line: line)
+        }
+        if gast { await mitGast(gross: gross, line: line) }
     }
 
     private func mitGast(gross: Bool = false, line: UInt = #line) async {

@@ -38,7 +38,8 @@ final class Buehne {
         return true
     }()
 
-    init() async throws {
+    /// `tempo`: So viel schneller laufen Bewegungen der Ebenen, etwa das Gleiten eines Blatts. Die Reihenfolge bleibt.
+    init(tempo: Float = 1) async throws {
         XCTAssertTrue(Self.accessibilityAn, "Accessibility liess sich nicht einschalten - Texte sind dann nicht auffindbar.")
         var szene: UIWindowScene?
         for _ in 0..<100 {
@@ -48,6 +49,7 @@ final class Buehne {
         }
         fenster = UIWindow(windowScene: try XCTUnwrap(szene, "Die Test-App hat keine Szene."))
         fenster.frame = CGRect(origin: .zero, size: Self.groesse)
+        fenster.layer.speed = tempo
     }
 
     /// Setzt die Ansicht ins Fenster. `schrift`: etwa .accessibility2 fuer grosse Schrift.
@@ -62,6 +64,14 @@ final class Buehne {
         fenster.isHidden = false
         fenster.makeKeyAndVisible()
         fenster.layoutIfNeeded()
+    }
+
+    /// Fuer den Weg dahin, wo der Test erst beginnt: Blaetter und Seiten stehen gleich da, statt hereinzugleiten.
+    func ohneBewegung(_ weg: () async -> Void) async {
+        UIView.setAnimationsEnabled(false)
+        await weg()
+        await ruhe(0.6)
+        UIView.setAnimationsEnabled(true)
     }
 
     /// Fenster leeren; laufende Aufgaben der Ansicht enden damit.
@@ -118,7 +128,7 @@ final class Buehne {
 
     /**
      * Wartet, bis der Bildschirm steht, laengstens `sekunden` - vor dem naechsten Handgriff, etwa nach dem Oeffnen eines
-     * Blatts. Er steht, wenn rund 100 ms lang kein Uebergang und keine Animation laeuft, keine Antwort unterwegs ist und
+     * Blatts. Er steht, wenn vier Durchlaeufe lang kein Uebergang und keine Animation laeuft, keine Antwort unterwegs ist und
      * sich keine Ebene aendert.
      *
      * Dass etwas ausbleibt, zeigt das nicht: Was die App erst spaeter tut, kaeme nach der Ruhe. Dafuer gibt es `atme`.
@@ -127,7 +137,7 @@ final class Buehne {
         let ende = Date().addingTimeInterval(sekunden)
         var zuletzt: Int?
         var gleich = 0
-        while gleich < 5, Date() < ende {
+        while gleich < 3, Date() < ende {
             try? await Task.sleep(for: .milliseconds(16))
             fenster.layoutIfNeeded()
             let jetzt = Netzlauf.laeuft ? nil : abdruck()
@@ -331,13 +341,17 @@ final class Buehne {
     func rolle(ansEnde: Bool = true) async {
         func rollen(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(rollen) }
         guard let liste = rollen(fenster).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
-        // Mehrmals: beim Rollen legt die Liste neue Zeilen an und waechst.
-        for _ in 0..<(ansEnde ? 5 : 1) {
-            let y = ansEnde
+        func ziel() -> CGFloat {
+            ansEnde
                 ? max(0, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom)
                 : -liste.adjustedContentInset.top
+        }
+        // Mehrmals: beim Rollen legt die Liste neue Zeilen an und waechst.
+        for _ in 0..<5 {
+            let y = ziel()
             liste.setContentOffset(CGPoint(x: 0, y: y), animated: false)
             await ruhe()
+            if y == ziel() { return }
         }
     }
 
@@ -387,11 +401,13 @@ struct Bildwerte {
 @MainActor
 class BildschirmTestfall: XCTestCase {
     private(set) var buehne: Buehne!
+    /// Klassen, in denen es auf das Gleiten selbst nicht ankommt, lassen es schneller laufen.
+    var tempo: Float { 1 }
 
     override func setUp() async throws {
         try await super.setUp()
         continueAfterFailure = true
-        buehne = try await Buehne()
+        buehne = try await Buehne(tempo: tempo)
         // Reste frueherer Laeufe: der Reiter im Verein und das Erscheinungsbild sollen nichts faerben.
         UserDefaults.standard.removeObject(forKey: VereinZustand.reiterSchluessel)
         UserDefaults.standard.removeObject(forKey: Erscheinungsbild.schluessel)

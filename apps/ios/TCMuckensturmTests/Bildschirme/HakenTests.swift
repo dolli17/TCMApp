@@ -4,6 +4,8 @@ import XCTest
 
 /// Gelungen, und danach schliesst sich die Seite (docs/design/bewegung.md, Abschnitt 3): Passwort, Konto und Rueckmeldung.
 final class HakenTests: BildschirmTestfall {
+    override var tempo: Float { 100 }
+
     private lazy var uhr = stelleUhr()
     private let zustand = KontoZustand()
     private var gezeigt: [Bool] = []
@@ -46,6 +48,14 @@ final class HakenTests: BildschirmTestfall {
 
     // MARK: Konto als Seite
 
+    /// Die Seite im Konto, auf der der Test beginnt.
+    private func oeffne(_ pfad: [KontoZiel], zeigt texte: [String], line: UInt = #line) async {
+        await buehne.ohneBewegung {
+            zustand.pfad = pfad
+            await buehne.erwarte(texte, line: line)
+        }
+    }
+
     /// "Meine Daten" im echten Konto. Die Datenbank merkt sich das Telefon.
     private func meineDaten(_ a: Attrappe, tabs: TabWahl? = nil, notfall: Any = "0711 1") async {
         // Im Beispiel fehlt zum Notfallkontakt die Nummer; damit liesse sich nichts speichern.
@@ -58,9 +68,7 @@ final class HakenTests: BildschirmTestfall {
         let konto = KontoBildschirm().environment(zustand).environment(a.sitzung())
         if let tabs { buehne.zeige(ZweiTabs(wahl: tabs, konto: konto)) } else { buehne.zeige(konto) }
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.blatt(.daten)]
-        await buehne.erwarte(["Speichern"])
-        await buehne.ruhe(0.6)
+        await oeffne([.blatt(.daten)], zeigt: ["Speichern"])
         let da = await buehne.tippeText("0711 123", feld: "Telefon")
         XCTAssertTrue(da)
     }
@@ -251,9 +259,7 @@ final class HakenTests: BildschirmTestfall {
             zustand.pfad = []
             buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
             await buehne.erwarte(["Noah Brandt"])
-            zustand.pfad = [.blatt(.notfall)]
-            await buehne.erwarte(["Verhältnis"])
-            await buehne.ruhe(0.6)
+            await oeffne([.blatt(.notfall)], zeigt: ["Verhältnis"])
             a.setze("person_aendern", .netzfehler(.timedOut))
             await buehne.tippeText("x", feld: "Verhältnis")
             await sende("Speichern", "person_aendern", a)
@@ -288,9 +294,7 @@ final class HakenTests: BildschirmTestfall {
         let a = Attrappe()
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.blatt(.tennis)]
-        await buehne.erwarte([TennisLogik.nuligaLabel])
-        await buehne.ruhe(0.6)
+        await oeffne([.blatt(.tennis)], zeigt: [TennisLogik.nuligaLabel])
         a.setze("person_aendern", .netzfehler(.timedOut))
         await buehne.tippeText("7", feld: TennisLogik.nuligaLabel)
         await sende("Speichern", "person_aendern", a)
@@ -365,9 +369,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
         await buehne.ruhe()
         a.setze("meine_merkmale", .haengt)
@@ -423,9 +425,7 @@ final class HakenTests: BildschirmTestfall {
         })
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.blatt(.notfall)]
-        await buehne.erwarte(["Verhältnis"])
-        await buehne.ruhe(0.6)
+        await oeffne([.blatt(.notfall)], zeigt: ["Verhältnis"])
         await buehne.tippeText("B", feld: "Name")
         await buehne.ruhe()
         XCTAssertTrue(buehne.tippe("Speichern"))
@@ -570,9 +570,7 @@ final class HakenTests: BildschirmTestfall {
     }
 
     private func trageMandatEin(_ iban: String = "DE89370400440532013000", _ inhaber: String = "Eva Beispiel") async {
-        zustand.pfad = [.blatt(.mandat)]
-        await buehne.erwarte(["IBAN"])
-        await buehne.ruhe(0.6)
+        await oeffne([.blatt(.mandat)], zeigt: ["IBAN"])
         for (text, feld) in [(iban, "IBAN"), (inhaber, "Kontoinhaber")] {
             let getippt = await buehne.tippeText(text, feld: feld)
             XCTAssertTrue(getippt, "Kein Cursor in \(feld)")
@@ -849,9 +847,7 @@ final class HakenTests: BildschirmTestfall {
         gekuendigt(a)
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.blatt(.daten)]
-        await buehne.erwarte(["Speichern"])
-        await buehne.ruhe(0.6)
+        await oeffne([.blatt(.daten)], zeigt: ["Speichern"])
         await buehne.tippeText("0711 123", feld: "Telefon")
         let antwort = DispatchGroup()
         antwort.enter()
@@ -992,9 +988,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale(["allergien": "Birke", "beruf": "Koch"]))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         func werte() -> [String] { buehne.knoten().map(\.wert) }
         await buehne.tippeText(" und Hasel", feld: "Allergien")
         await buehne.tippeText("in", feld: "Beruf")
@@ -1028,9 +1022,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("merkmal_setzen", .fehler("P0001", "Das ist zu lang."))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
         await buehne.ruhe()
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
@@ -1067,9 +1059,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("merkmal_setzen", .fehler("P0001", "Das ist zu lang."))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         func sichere(_ text: String, _ feld: String) async {
             await buehne.tippeText(text, feld: feld)
             await buehne.ruhe()
@@ -1104,9 +1094,7 @@ final class HakenTests: BildschirmTestfall {
             a.setze("merkmal_setzen", antwort)
             buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
             await buehne.erwarte(["Noah Brandt"])
-            zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-            await buehne.erwarte(["Allergien", "Beruf"])
-            await buehne.ruhe(0.6)
+            await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
             await buehne.tippeText(" und Hasel", feld: "Allergien")
             await buehne.ruhe()
             let neu = DispatchGroup()
@@ -1134,9 +1122,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin ", feld: "Beruf")
         await buehne.ruhe()
         a.setze("merkmal_setzen", .netzfehler(.timedOut))
@@ -1166,9 +1152,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin\u{A0} ", feld: "Beruf")
         await buehne.ruhe()
         a.setze("merkmal_setzen", .netzfehler(.timedOut))
@@ -1188,9 +1172,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("merkmal_setzen", .sobald(antwort, "", status: 204))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Birke", feld: "Allergien")
         await buehne.ruhe()
         a.setze("meine_merkmale", json: merkmale(["allergien": "Birke", "beruf": "Köchin"]))
@@ -1216,9 +1198,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("merkmal_setzen", .sobald(antwort, #"{"code":"P0001","message":"Das ist zu lang."}"#, status: 400))
         buehne.zeige(ZweiTabs(wahl: tabs, konto: KontoBildschirm().environment(zustand).environment(a.sitzung())))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
         await buehne.ruhe()
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
@@ -1245,9 +1225,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Das ist zu lang."}"#, status: 400, nach: 1))
         buehne.zeige(ZweiTabs(wahl: tabs, konto: KontoBildschirm().environment(zustand).environment(a.sitzung())))
         await buehne.erwarte(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.erwarte(["Allergien", "Beruf"])
-        await buehne.ruhe(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
         await buehne.ruhe()
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
@@ -1272,9 +1250,7 @@ final class HakenTests: BildschirmTestfall {
             a.setze("merkmal_setzen", .sobald(antwort, text, status: status))
             buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
             await buehne.erwarte(["Noah Brandt"])
-            zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-            await buehne.erwarte(["Allergien", "Beruf"])
-            await buehne.ruhe(0.6)
+            await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
             await buehne.tippeText("Köchin", feld: "Beruf")
             await buehne.ruhe()
             XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)

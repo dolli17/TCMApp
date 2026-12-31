@@ -4,6 +4,8 @@ import XCTest
 
 /// Der Tab Plaetze ueber die echte Oberflaeche, mit gestellter Uhr. Der Plan steht auf morgen, damit nichts vorbei ist.
 class PlaetzeTestfall: BildschirmTestfall {
+    override var tempo: Float { 100 }
+
     lazy var uhr = stelleUhr()
     let a = Attrappe()
     let zustand = PlaetzeZustand()
@@ -79,9 +81,10 @@ class PlaetzeTestfall: BildschirmTestfall {
         zeige(gross: gross)
         await sieht(eintrag, line: line)
         await buehne.ruhe(0.3)
-        XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
-        await erreicht("Karte", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
-        await buehne.ruhe(0.6)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
+            await erreicht("Karte", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
+        }
         await rolleZu(knopf, line: line)
     }
 
@@ -126,11 +129,14 @@ class PlaetzeTestfall: BildschirmTestfall {
 
     /// Der Grund steht da und ist gelesen, der ✓ nimmt wieder etwas an.
     func gelesen(_ knopf: String, line: UInt = #line) async {
-        for _ in 0..<60 where !frei(knopf) {
+        var da = frei(knopf)
+        for _ in 0..<60 {
+            if da { break }
             await uhr.vor(100)
             await buehne.ruhe(0.05)
+            da = frei(knopf)
         }
-        XCTAssertTrue(frei(knopf), "\(knopf): \(buehne.texte())", line: line)
+        XCTAssertTrue(da, "\(knopf): \(buehne.texte())", line: line)
     }
 
     var blattOffen: Bool { buehne.fenster.rootViewController?.presentedViewController != nil }
