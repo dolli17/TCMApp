@@ -68,10 +68,11 @@ final class Buehne {
 
     /// Fuer den Weg dahin, wo der Test erst beginnt: Blaetter und Seiten stehen gleich da, statt hereinzugleiten.
     func ohneBewegung(_ weg: () async -> Void) async {
+        let vorher = UIView.areAnimationsEnabled
         UIView.setAnimationsEnabled(false)
         await weg()
         await ruhe(0.6)
-        UIView.setAnimationsEnabled(true)
+        UIView.setAnimationsEnabled(vorher)
     }
 
     /// Fenster leeren; laufende Aufgaben der Ansicht enden damit.

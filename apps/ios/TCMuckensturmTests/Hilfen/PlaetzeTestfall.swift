@@ -24,7 +24,7 @@ class PlaetzeTestfall: BildschirmTestfall {
         await uhr.ablauf(220)
         await uhr.vor(320)
         await uhr.vor(400)
-        await buehne.ruhe(0.6)
+        await buehne.atme(0.6)
     }
 
     func frei(_ knopf: String) -> Bool {
@@ -133,7 +133,7 @@ class PlaetzeTestfall: BildschirmTestfall {
         for _ in 0..<60 {
             if da { break }
             await uhr.vor(100)
-            await buehne.ruhe(0.05)
+            await buehne.atme(0.05)
             da = frei(knopf)
         }
         XCTAssertTrue(da, "\(knopf): \(buehne.texte())", line: line)
@@ -161,13 +161,16 @@ class PlaetzeTestfall: BildschirmTestfall {
             leiste = c as? UINavigationController
             offen += c.children
         }
+        buehne.fenster.layer.speed = 1
+        defer { buehne.fenster.layer.speed = tempo }
         XCTAssertNotNil(leiste?.popViewController(animated: animiert), line: line)
         if let dabei {
             // Erst mit der Seite davor im Fenster weiss auch die Unterseite, dass sie geht.
             await erreicht("Seite davor", line: line) { leiste?.topViewController?.viewIfLoaded?.window != nil }
+            XCTAssertNotNil(leiste?.transitionCoordinator, "Die Unterseite ist schon weg.", line: line)
             dabei()
         }
-        await buehne.ruhe(0.8)
+        await buehne.atme(0.8)
     }
 
     /// Der Grund steht fest unten und ganz im Bild. Danach ist die Buehne leer.

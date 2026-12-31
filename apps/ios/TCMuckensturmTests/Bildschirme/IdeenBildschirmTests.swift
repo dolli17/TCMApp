@@ -4,8 +4,6 @@ import XCTest
 
 /// Ideen & Fehler (TCM-102): Liste, Herz, Blatt und die Gruppe „App“ im Konto.
 final class IdeenBildschirmTests: BildschirmTestfall {
-    override var tempo: Float { 100 }
-
     private func ideen(_ a: Attrappe) -> some View {
         NavigationStack { IdeenBildschirm() }.environment(a.sitzung())
     }

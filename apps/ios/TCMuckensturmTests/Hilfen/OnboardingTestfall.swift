@@ -4,8 +4,6 @@ import XCTest
 
 /// Basis der Tests, die im Assistenten tippen und warten.
 class OnboardingTestfall: BildschirmTestfall {
-    override var tempo: Float { 100 }
-
     nonisolated static let html = "<html><body>Wartung</body></html>"
     nonisolated static let abgeschlossen = #""2026-12-28T10:00:00+00:00""#
 
@@ -42,7 +40,7 @@ class OnboardingTestfall: BildschirmTestfall {
         await uhr.ablauf(220)
         await uhr.vor(320)
         await uhr.vor(400)
-        await buehne.ruhe(0.5)
+        await buehne.atme(0.5)
     }
 
     /// Mit der Weiche der App, um zu sehen, wohin es danach geht.

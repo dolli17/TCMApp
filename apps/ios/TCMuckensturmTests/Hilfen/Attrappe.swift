@@ -320,10 +320,11 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         case let .json(text, status):
             liefere(text, status: status, pfad: pfad, url: url)
         case let .spaeter(text, status, nach):
+            schloss.withLock { kommtNoch = true }
             Netzlauf.meldet(offen: 1)
             DispatchQueue.global().asyncAfter(deadline: .now() + nach) {
                 self.liefereNoch(text, status: status, pfad: pfad, url: url)
-                Netzlauf.meldet(offen: -1)
+                self.kommtNichtMehr()
             }
         case let .sobald(gruppe, text, status):
             gruppe.notify(queue: .global()) { self.liefereNoch(text, status: status, pfad: pfad, url: url) }
@@ -347,8 +348,14 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         if !schloss.withLock({ gestoppt }) { liefere(text, status: status, pfad: pfad, url: url) }
     }
 
+    /// Eine Antwort nach Zeit ist da oder abgebrochen - genau einmal.
+    private func kommtNichtMehr() {
+        if schloss.withLock({ defer { kommtNoch = false }; return kommtNoch }) { Netzlauf.meldet(offen: -1) }
+    }
+
     private let schloss = NSLock()
     private var gestoppt = false
+    private var kommtNoch = false
     private var ankunft: (@Sendable () -> Attrappe.Antwort)?
 
     private func liefere(_ text: String, status: Int, pfad: String, url: URL) {
@@ -366,6 +373,7 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {
         schloss.withLock { gestoppt = true }
+        kommtNichtMehr()
         _ = ankommen()
     }
 

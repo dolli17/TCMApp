@@ -524,7 +524,6 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         a.setze("person_aendern", .fehler("P0001", "Das nimmt die Datenbank nicht."))
         XCTAssertTrue(buehne.tippe("Weiter"))
         await bisZumGrund(uhr)
-        await buehne.atme(0.5)
         XCTAssertTrue(buehne.enthaelt("Das nimmt die Datenbank nicht."), "\(buehne.texte())")
         XCTAssertFalse(buehne.enthaelt("Gespeichert."), "\(buehne.texte())")
     }

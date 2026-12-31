@@ -16,7 +16,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
     private func bisZumWechsel() async {
         await uhr.ablauf(340)
         await uhr.ablauf(240)
-        await buehne.ruhe(0.8)
+        await buehne.atme(0.8)
     }
 
     /// Das Blatt "Platz 5, morgen 10 Uhr" mit einem Gast.
@@ -724,14 +724,17 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             // Damit „Noch einmal“ dasteht.
             a.setze("meine_buchungen", nichts)
             let knopf = await liste()
-            let gefragt = a.aufrufe("meine_buchungen").count
+            let gefragt = (a.aufrufe("meine_buchungen").count, a.aufrufe("offene_spiele").count)
             a.setze("buchung_mitspielen") { [a] _ in
                 a.setze("offene_spiele", dabei ? nichts : Self.offene(dabei: true))
                 a.setze("meine_buchungen", .unterwegs(alt) { nichts })
                 return nichts
             }
             await sende(knopf, "buchung_mitspielen")
-            await erreicht("sieht nach") { self.a.aufrufe("meine_buchungen").count > gefragt }
+            // Beides, sonst bekaeme das alte Nachsehen noch die neue Antwort.
+            await erreicht("sieht nach") {
+                self.a.aufrufe("meine_buchungen").count > gefragt.0 && self.a.aufrufe("offene_spiele").count > gefragt.1
+            }
             await buehne.ruhe(0.3)
             a.setze("offene_spiele", Self.offene(dabei: dabei))
             a.setze("meine_buchungen", json: Beispiel.text("meine_buchungen")!)
