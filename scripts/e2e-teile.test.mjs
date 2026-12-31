@@ -24,9 +24,9 @@ const alle = bericht(DATEIEN);
 const teil = (name, dateien) => ({ name, alle, ergebnis: bericht(dateien) });
 const { "a.spec.ts": a, ...rest } = DATEIEN;
 
-fall("jede Datei liegt auf genau einem Teil, auch eine ohne Dauer; eine gelöschte zählt nicht", () => {
-  const teile = verteile(alle, { "a.spec.ts": 100, "b.spec.ts": 50, "weg.spec.ts": 999 }, 2);
-  assert.deepEqual(teile.map((t) => t.dateien), [["a.spec.ts"], ["b.spec.ts", "neu.spec.ts"]]);
+fall("nach Dauer; jede Datei liegt auf genau einem Teil, auch eine ohne Dauer; eine gelöschte zählt nicht", () => {
+  const teile = verteile(alle, { "a.spec.ts": 50, "b.spec.ts": 100, "weg.spec.ts": 999 }, 2);
+  assert.deepEqual(teile.map((t) => t.dateien), [["b.spec.ts"], ["a.spec.ts", "neu.spec.ts"]]);
 });
 fall("ohne Dauer zählt die Zahl der Tests", () =>
   assert.deepEqual(verteile(alle, {}, 2).map((t) => t.dateien), [["a.spec.ts"], ["b.spec.ts", "neu.spec.ts"]]));
