@@ -43,10 +43,8 @@ jobs:
       # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
       # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-start).
       - name: Supabase starten
-        id: supabase
         uses: ./.github/actions/supabase-start
         with:
-          kennung: verify
           ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
 
       # Alle Prüfungen stehen in scripts/ci-lokal.sh - dasselbe Skript läuft
@@ -56,15 +54,6 @@ jobs:
           ZIEL: origin/${{ github.base_ref }}
           QUELLE: ${{ github.head_ref }}
         run: bash scripts/ci-lokal.sh
-
-      # Erst am Ende, damit pg_prove (pgTAP) mit im Cache landet. Bricht
-      # ci-lokal.sh vor pgTAP ab, fehlt pg_prove, und es wird nichts gesichert.
-      - name: Supabase-Images sichern
-        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
-        uses: ./.github/actions/supabase-images-sichern
-        with:
-          schluessel: ${{ steps.supabase.outputs.schluessel }}
-          muss-enthalten: pg_prove
 
   # End-to-End gegen den lokalen Stack im Runner (T2), auf mehrere Rechner
   # verteilt: Jeder hat seinen eigenen Stack und lässt einen Teil der Dateien
@@ -114,7 +103,6 @@ jobs:
         background: true
         uses: ./.github/actions/supabase-start
         with:
-          kennung: e2e
           ausnahmen: studio,imgproxy,logflare,vector,supavisor
 
       # Nur die Headless Shell, damit läuft das Projekt "chromium". Bibliotheken
@@ -178,9 +166,11 @@ jobs:
         if: failure()
         run: tail -n 200 tmp/e2e/web.log tmp/e2e/build.log || true
 
-      # Nur ein Rechner: Alle haben dieselben Images und denselben Schlüssel.
+      # Nur ein Rechner: Alle haben dieselben Images und denselben Schlüssel. Auch
+      # verify nimmt diesen Cache. Klappt das Sichern nicht, bleiben die Tests grün.
       - name: Supabase-Images sichern
         if: ${{ !cancelled() && strategy.job-index == 0 && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
+        continue-on-error: true
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}

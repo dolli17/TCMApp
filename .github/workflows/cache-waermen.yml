@@ -42,17 +42,9 @@ env:
   TZ: Europe/Berlin
 
 jobs:
-  # Dieselben Listen wie in ci.yml; weichen sie ab, entsteht ein anderer
-  # Schlüssel, und der PR findet keinen Cache.
+  # Dieselbe Liste wie im Job e2e in ci.yml; der braucht bis auf pg_prove alle
+  # Images, die in den Cache gehören.
   supabase:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - kennung: verify
-            ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
-          - kennung: e2e
-            ausnahmen: studio,imgproxy,logflare,vector,supavisor
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -70,30 +62,14 @@ jobs:
         id: supabase
         uses: ./.github/actions/supabase-start
         with:
-          kennung: ${{ matrix.kennung }}
-          ausnahmen: ${{ matrix.ausnahmen }}
+          ausnahmen: studio,imgproxy,logflare,vector,supavisor
           nur-nachsehen: 'true'
-
-      # verify braucht zusätzlich pg_prove; die CLI zieht es erst für die
-      # pgTAP-Tests. Rote Tests sind hier egal, es geht nur um das Image. Fehlt
-      # es danach, bricht der Job ab: Ein Cache ohne pg_prove bliebe unter
-      # seinem Schlüssel unvollständig, und dieser Workflow sähe nur den Treffer.
-      - name: pg_prove ziehen
-        if: matrix.kennung == 'verify' && steps.supabase.outputs.treffer != 'true'
-        run: |
-          bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase test db \
-            || echo "::warning::pgTAP rot oder pg_prove nicht geladen."
-          if ! docker images --format '{{.Repository}}' | grep -qE '(^|/)supabase/pg_prove$'; then
-            echo "::error::pg_prove fehlt, der Cache für verify wird nicht angelegt."
-            exit 1
-          fi
 
       - name: Supabase-Images sichern
         if: steps.supabase.outputs.treffer != 'true'
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
-          muss-enthalten: ${{ matrix.kennung == 'verify' && 'pg_prove' || '' }}
 
   android:
     runs-on: ubuntu-latest

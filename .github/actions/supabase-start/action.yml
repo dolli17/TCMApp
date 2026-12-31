@@ -9,20 +9,17 @@
 #      was fehlt, also nichts.
 #   2. Ist er kalt, zieht die CLI wie bisher. Scheitert das an einer Sperre,
 #      wiederholt scripts/ci/bei-sperre-wiederholen.sh den Start mit Wartezeit.
-#   3. Am Ende des Jobs legt ../supabase-images-sichern die Images in den Cache.
+#   3. Am Ende des Jobs e2e legt ../supabase-images-sichern die Images in den
+#      Cache. verify und e2e benutzen denselben, jeder lädt daraus nur seine.
 #
-# Der Schlüssel hängt an der Version der CLI (sie bestimmt die Tags der Images),
-# an supabase/config.toml (etwa die Postgres-Version) und an der Liste der
-# ausgelassenen Dienste. Ein Update der CLI legt damit einen neuen Cache an.
-# Braucht pnpm install vorher.
+# Der Schlüssel hängt an der Version der CLI (sie bestimmt die Tags der Images)
+# und an supabase/config.toml (etwa die Postgres-Version). Ein Update der CLI
+# legt damit einen neuen Cache an. Braucht pnpm install vorher.
 
 name: Supabase starten (Images aus dem Cache)
 description: Lädt die Docker-Images der Supabase-CLI aus dem Cache und startet den Stack, mit Wiederholung bei einer Sperre der Registry.
 
 inputs:
-  kennung:
-    description: Name des Jobs im Schlüssel (verify, e2e). Jeder Job braucht andere Images.
-    required: true
   ausnahmen:
     description: Dienste, die nicht starten (für "supabase start -x").
     required: true
@@ -45,14 +42,11 @@ runs:
       id: schluessel
       shell: bash
       env:
-        KENNUNG: ${{ inputs.kennung }}
-        AUSNAHMEN: ${{ inputs.ausnahmen }}
         KONFIG: ${{ hashFiles('supabase/config.toml') }}
       run: |
         VERSION="$(pnpm exec supabase --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
         [ -n "$VERSION" ] || { echo "::error::Version der Supabase-CLI nicht lesbar."; exit 1; }
-        LISTE="$(printf '%s' "$AUSNAHMEN" | sha256sum | cut -c1-8)"
-        SCHLUESSEL="supabase-images-$KENNUNG-$RUNNER_OS-cli$VERSION-${KONFIG:0:12}-$LISTE"
+        SCHLUESSEL="supabase-images-zstd-$RUNNER_OS-cli$VERSION-${KONFIG:0:12}"
         echo "Supabase-CLI $VERSION, Schlüssel $SCHLUESSEL"
         echo "schluessel=$SCHLUESSEL" >> "$GITHUB_OUTPUT"
 
@@ -60,18 +54,30 @@ runs:
       id: cache
       uses: actions/cache/restore@v6
       with:
-        path: ${{ runner.temp }}/supabase-images.tar.zst
+        path: ${{ runner.temp }}/supabase-images
         key: ${{ steps.schluessel.outputs.schluessel }}
         lookup-only: ${{ inputs.nur-nachsehen }}
 
+    # Alle gleichzeitig. Die Archive heißen wie die Dienste der CLI, deshalb
+    # lässt sich an den Ausnahmen ablesen, welche dieser Job nicht braucht.
     - name: Images laden
       if: steps.cache.outputs.cache-hit == 'true' && inputs.nur-nachsehen != 'true'
       shell: bash
+      env:
+        AUSNAHMEN: ${{ inputs.ausnahmen }}
       run: |
-        DATEI="$RUNNER_TEMP/supabase-images.tar.zst"
-        echo "Aus dem Cache: $(du -h "$DATEI" | cut -f1)"
-        zstd -dc "$DATEI" | docker load
-        rm -f "$DATEI"
+        declare -A LAEDT
+        for DATEI in "$RUNNER_TEMP"/supabase-images/*.tar; do
+          NAME="$(basename "$DATEI" .tar)"
+          case ",$AUSNAHMEN," in *",$NAME,"*) continue ;; esac
+          docker load --quiet --input "$DATEI" & LAEDT[$!]="$NAME"
+        done
+        FEHLER=0
+        for PID in "${!LAEDT[@]}"; do
+          wait "$PID" || { echo "::error::Image ${LAEDT[$PID]} aus dem Cache lässt sich nicht laden."; FEHLER=1; }
+        done
+        rm -rf "$RUNNER_TEMP/supabase-images"
+        exit "$FEHLER"
 
     - name: Stack starten
       if: steps.cache.outputs.cache-hit != 'true' || inputs.nur-nachsehen != 'true'
