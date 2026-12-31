@@ -113,8 +113,11 @@ jobs:
           EOF
           grep -v KEY apps/web/.env.local
 
+      # Nur die Headless Shell, damit läuft das Projekt "chromium". Bibliotheken
+      # und Schriften bringt der Runner mit; "--with-deps" holte sie per apt noch
+      # einmal, meist in 10 s, manchmal in über 75 s.
       - name: Playwright-Browser installieren
-        run: pnpm --filter @tcm/web exec playwright install --with-deps chromium
+        run: pnpm --filter @tcm/web exec playwright install --only-shell chromium
 
       # Jeder Rechner teilt dieselbe Liste aller Tests auf und nimmt seinen Teil.
       - name: Dateien dieses Teils
