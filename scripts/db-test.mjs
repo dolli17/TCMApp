@@ -154,14 +154,17 @@ const ort = (f) => `supabase/tests/${f.datei}:${f.zeile}`;
 /**
  * Läuft als postgres im Container der laufenden Datenbank: Online-Sicherung
  * als tar auf die Ausgabe. Der Slot hält das WAL fest, bis es gelesen ist, und
- * endet mit der Sitzung. "head" nimmt den ersten beiden Archiven das Ende-Zeichen
- * (bei busybox 1024 Byte), damit alle drei zusammen eines ergeben. Der
- * Schlüssel des Vault liegt außerhalb des Datenordners.
+ * endet mit der Sitzung. Es gibt nur fünf, und Realtime belegt auch welche; die
+ * Sperre lässt deshalb eine Sicherung nach der anderen laufen. "head" nimmt den
+ * ersten beiden Archiven das Ende-Zeichen (bei busybox 1024 Byte), damit alle
+ * drei zusammen eines ergeben. Der Schlüssel des Vault liegt außerhalb des
+ * Datenordners.
  */
 const SICHERUNG = `set -euo pipefail
 cd /var/lib/postgresql/data; N=$(mktemp -d); trap 'rm -rf $N' EXIT; exec 3>&1
 cp /etc/postgresql-custom/pgsodium_root.key $N/
 psql -h 127.0.0.1 -U supabase_admin -d template1 -XqAt -v ON_ERROR_STOP=1 >&2 <<SQL
+select pg_advisory_lock(hashtext('db:test')) \\g /dev/null
 select pg_create_physical_replication_slot('abzug_' || pg_backend_pid(), true, true) \\g /dev/null
 select pg_walfile_name(pg_backup_start('db:test', true)) as von \\gset
 \\! tar -c --exclude=./pg_wal --exclude=./pg_replslot --exclude=./postmaster.pid . | head -c -1024 >&3
