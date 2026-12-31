@@ -152,6 +152,7 @@ test.describe("Mandat im Konto", () => {
       await anmelden(page, NUTZER.clara);
       for (const pfad of ["/konto", "/konto/abrechnung", "/konto/bank", "/konto/bank?mandat=neu"]) {
         await ladeGanz(page, pfad);
+        if (pfad.endsWith("?mandat=neu")) await expect(blatt(page, "Mandat hinzufügen")).toBeVisible(); // sonst prüfte axe nur die Seite dahinter
         const ergebnis = await axe(page).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
         const schwer = ergebnis.violations
           .filter((v) => v.impact === "critical" || v.impact === "serious")

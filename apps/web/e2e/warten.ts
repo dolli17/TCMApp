@@ -12,9 +12,9 @@ import { expect, type Locator, type Page, type Request } from "@playwright/test"
  */
 export async function uebernommen(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => new Promise<string[]>((fertig) => requestIdleCallback(() => fertig(
-    [...document.querySelectorAll("main, nav, a, button, input, select, textarea, .ladebalken")]
-      .filter((el) => !Object.keys(el).some((n) => n.startsWith("__reactProps")))
-      .map((el) => el.outerHTML.slice(0, 100)),
+    [document.querySelector(".ladebalken"), ...document.querySelectorAll("main, nav, a, button, input, select, textarea")]
+      .filter((el) => !el || !Object.keys(el).some((n) => n.startsWith("__reactProps")))
+      .map((el) => el?.outerHTML.slice(0, 100) ?? "kein Ladebalken"),
   )))), { timeout: 20_000, intervals: [20], message: "Noch nicht von React übernommen" }).toEqual([]);
 }
 
@@ -39,8 +39,8 @@ export async function ladeGanz(page: Page, pfad: string): Promise<void> {
  * Gerollt wird vorher und ein Bild lang gewartet: Rollt erst `hover`, nimmt KnopfBewegung die Maus gleich wieder weg.
  */
 export async function gestartet(k: Locator, maus = k): Promise<void> {
+  await k.waitFor({ state: "attached" });
   await uebernommen(k.page());
-  await expect(k).toBeAttached();
   await expect(async () => {
     await maus.scrollIntoViewIfNeeded();
     await maus.evaluate(() => new Promise((f) => requestAnimationFrame(f)));
