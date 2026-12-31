@@ -3,6 +3,8 @@ package de.tcmuckensturm.app.daten
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.daten.Planmeldung.Art
 import io.github.jan.supabase.annotations.SupabaseInternal
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.minimalConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
@@ -85,6 +87,7 @@ class PlatzkanalTest {
         private val client = createSupabaseClient("https://tcm.test", Serverattrappe.SCHLUESSEL) {
             httpEngine = Serverattrappe()
             coroutineDispatcher = StandardTestDispatcher(test.testScheduler)
+            install(Auth) { minimalConfig() }
             install(Postgrest)
             install(Realtime) {
                 accessToken = { null }
