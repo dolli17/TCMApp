@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, EINZUG_PERSON, erfolgIn, wechseltOhneDruck } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
-  alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
+  alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedWegraeumen, zeileIn,
 } from "./verwaltung-hilfen";
 
 /**
@@ -212,7 +212,7 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     await expect(fenster.locator(".statusmarke").first()).toHaveText("Bezahlt");
     await expect(fenster.getByRole("radio")).toHaveCount(0);
     await expect(fenster.getByRole("button", { name: "Übernehmen" })).toHaveCount(0);
-    await mitgliedBeenden(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 });
 
@@ -328,7 +328,7 @@ test.describe("Arbeitsdienst", () => {
     await expect(page.getByRole("region", { name: `Jahresausgleich ${jahr}` })).toContainText(`Das Jahr ${jahr} endet in`);
 
     // Aufräumen: Mitglied beenden, Soll zurück auf 0.
-    await mitgliedBeenden(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
     await sollSetzen(page, jahr, "0");
   });
 
