@@ -27,6 +27,7 @@ const strang = (befehl) => new Promise((fertig) => {
   const kind = spawn("sh", ["-c", `exec 2>&1\n${befehl}`], { stdio: ["ignore", "pipe", "inherit"] });
   let ausgabe = "";
   kind.stdout.setEncoding("utf8").on("data", (teil) => { ausgabe += teil; });
+  kind.on("error", (fehler) => { ausgabe += `${fehler.message}\n`; }); // danach folgt "close"
   kind.on("close", (code, signal) => {
     const rot = code === 0 ? null : signal ?? `Exit ${code}`;
     process.stdout.write(`\n== ${befehl}: ${rot ? `ROT (${rot})` : "grün"} nach ${sekunden()} ==\n${ausgabe}`);

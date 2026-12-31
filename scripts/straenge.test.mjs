@@ -1,7 +1,7 @@
 // Fälle für scripts/straenge.mjs:  node scripts/straenge.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
@@ -43,19 +43,20 @@ fall("ohne Befehl: Exit 2", () => assert.equal(lauf().status, 2));
 // "pnpm -r --no-bail" endet laut Hilfe mit 0, auch wenn ein Paket rot ist. Mit
 // -r stimmt das nicht - bliebe es bei einer neuen pnpm-Version nicht dabei,
 // wären Typecheck und Tests stumm grün.
-fall("pnpm typecheck und pnpm test: alle roten Pakete, Exit nicht 0", () => {
+fall("pnpm typecheck und pnpm test: ein rotes Paket hält die anderen nicht auf, Exit nicht 0", () => {
   writeFileSync(join(ordner, "pnpm-workspace.yaml"), 'packages: ["p/*"]\n');
-  const { scripts } = JSON.parse(readFileSync(join(wurzel, "package.json"), "utf8"));
-  writeFileSync(join(ordner, "package.json"), JSON.stringify({ private: true, scripts }));
-  for (const [name, befehl] of [["a", "echo aus-a; exit 1"], ["b", "sleep 0.3; echo aus-b; exit 1"], ["c", "echo aus-c"]]) {
+  const { packageManager, scripts } = JSON.parse(readFileSync(join(wurzel, "package.json"), "utf8"));
+  writeFileSync(join(ordner, "package.json"), JSON.stringify({ private: true, packageManager, scripts }));
+  const pakete = { rot: "touch SKRIPT; exit 1", spaet: "sleep 0.5; touch SKRIPT" };
+  for (const [name, befehl] of Object.entries(pakete)) {
     mkdirSync(join(ordner, "p", name), { recursive: true });
-    writeFileSync(join(ordner, "p", name, "package.json"), JSON.stringify({ name, scripts: { typecheck: befehl, test: befehl } }));
+    const skripte = Object.fromEntries(["typecheck", "test"].map((s) => [s, befehl.replace("SKRIPT", s)]));
+    writeFileSync(join(ordner, "p", name, "package.json"), JSON.stringify({ name, scripts: skripte }));
   }
   for (const skript of ["typecheck", "test"]) {
     const r = lauf(`pnpm ${skript}`);
     assert.equal(r.status, 1, r.stdout);
-    assert.match(r.stdout, /: aus-a\n[^]*: aus-b\n/);
-    assert.match(r.stdout, /2 fails, 1 passes/);
+    for (const name of Object.keys(pakete)) assert.ok(existsSync(join(ordner, "p", name, skript)), `${name} ${skript}\n${r.stdout}`);
   }
 });
 
