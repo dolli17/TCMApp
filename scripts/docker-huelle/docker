@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#
+# Reicht jeden Aufruf an das echte docker weiter und gibt dem Auth-Container
+# beim Anlegen einen Vorrat an Datenbankverbindungen mit.
+#
+# Warum: Die Supabase-CLI startet Auth bis Version 2.120 ohne diesen Vorrat.
+# Auth baut dann für jeden SQL-Befehl eine neue Verbindung zu Postgres auf, fünf
+# je auth.getUser(). Das kostet lokal rund 100 statt 7 ms je Aufruf, bei rund
+# 14.000 Aufrufen je E2E-Lauf. Der Hersteller setzt ab 2.121.0 dieselben beiden
+# Werte (supabase/cli PR 7080). Mit dem Update dorthin kann dieser Ordner weg.
+#
+# "pnpm db:start" (package.json) stellt diesen Ordner im PATH nach vorn. Die CLI
+# ruft docker darüber auf. Täte sie das einmal nicht mehr, bliebe alles wie ohne
+# diese Datei.
+
+set -euo pipefail
+
+docker=""
+while IFS= read -r pfad; do
+  [ "$pfad" -ef "$0" ] && continue
+  docker="$pfad"
+  break
+done < <(type -ap docker)
+[ -n "$docker" ] || { echo "docker: Befehl nicht gefunden" >&2; exit 127; }
+
+if [ "${1:-}" = create ]; then
+  for wort in "$@"; do
+    case "$wort" in
+      */gotrue:*)
+        shift
+        exec "$docker" create -e GOTRUE_DB_MAX_POOL_SIZE=10 -e GOTRUE_DB_MAX_IDLE_POOL_SIZE=10 "$@"
+        ;;
+    esac
+  done
+fi
+
+exec "$docker" "$@"
