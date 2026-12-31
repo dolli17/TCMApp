@@ -63,3 +63,5 @@ Maßstab ist die PR-Beschreibung: Was dort als Ziel oder Abnahmekriterium steht,
 - **App `tcm-pruefer`** (ID `6022947`): Checks/Pull requests/Issues Read & Write, Actions/Contents/Metadata Read-only.
 - **Secrets/Variablen:** `PRUEFER_APP_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `LINEAR_API_KEY` (read-only, nur noch Altbestand), `PRUEFER_APP_ID` (`6022947`), optional `PRUEFER_MODELL` und `PRUEFUNG_FREIGEBER`.
 - **Ruleset `main`:** Pflicht-Checks `verify`, `e2e` (GitHub Actions) und `pruefung` (App `tcm-pruefer`). *(Falls `pruefung-gemini` dort noch eingetragen ist, aus dem Ruleset entfernen.)*
+
+<!-- Messung: Zeile ohne Wirkung, kommt nicht nach main. -->
