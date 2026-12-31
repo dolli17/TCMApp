@@ -8,7 +8,7 @@ Jeder PR nach `main` bekommt nach grüner CI (`verify`, `e2e`) eine unabhängige
 
 ```text
 Push auf einen PR
- └─ CI (verify, e2e, …)                       Schicht 1: deterministisch
+ └─ CI (verify, e2e, …)                       Schicht 1: deterministisch (e2e: siehe „Merker für e2e“)
      └─ grün → Workflow „Prüfung“ (aus main)
          1. Einordnung (scripts/pruefung/risiko.mjs)
               gruen  nur Doku und Bilder (ohne Schwerpunkte) → sofort success, kein KI-Prüfer
@@ -21,6 +21,18 @@ Push auf einen PR
 Sensible Bereiche (`SCHWERPUNKT` in `risiko.mjs`: `.github/`, `.agents/`, `AGENTS.md`, `scripts/pruefung/`, `deploy/`, `supabase/migrations/`, Auth/Middleware, `feature/`-Branches, >1000 Zeilen) werden als Prüfschwerpunkte an Claude übergeben und verhindern, dass solche PRs als `gruen` übersprungen werden – ohne blockierenden Befund wird der Check aber trotzdem **grün**.
 
 Entwürfe, PRs aus Forks und PRs nach `production` prüft der Workflow nicht.
+
+## Merker für `e2e`
+
+Der Pflicht-Check `e2e` lässt die E2E-Tests aus, wenn **genau dieser Stand** schon grün war (`scripts/ci/e2e-merker.mjs`). Im Zweifel laufen sie.
+
+- **Schlüssel:** Hash über alle Dateien des geprüften Merge-Stands außer der kurzen Liste `NEUTRAL` (`apps/ios`, `apps/android`, `docs`, `.agents`, `AGENTS.md`, `CONTRIBUTING.md`, `README.md`). Alles andere zählt, auch jede neue Datei.
+- **Warum das reicht:** Der Job `e2e-teil` löscht die neutralen Dateien vor den Tests. Ein grünes `e2e` hat sie also nie gesehen, und eine Änderung an ihnen kann sein Ergebnis nicht ändern. Liest neuer Code trotzdem eine davon, wird `verify` rot (`scripts/ci/e2e-merker.test.mjs`).
+- **Merker:** ein Artefakt `e2e-gruen-<schlüssel>`, das `e2e` nach grünen Tests ablegt. Er zählt nur aus `ci.yml` in diesem Repo (nie aus einem Fork), höchstens 24 Stunden, und nur, solange `e2e` dort im letzten Versuch grün ist. Ein übersprungener Lauf legt keinen neuen ab.
+- **Immer voll** laufen PRs nach `production`, ein neu gestarteter ganzer Lauf und der Nachtlauf auf `main` (`nachtlauf.yml`). War der letzte Nachtlauf nicht grün, zählen Merker von davor nicht.
+- **Kein stilles Durchrutschen:** GitHub wertet einen übersprungenen Pflicht-Check als bestanden. Deshalb läuft der Job `e2e` immer (`always()`) und ist nur grün, wenn die Tests grün sind oder `e2e-noetig` erfolgreich „nicht nötig“ gemeldet hat. Scheitert `e2e-noetig` oder die API, laufen die Tests.
+
+`verify` läuft bei jedem PR, denn Vitest liest auch neutrale Dateien.
 
 ## Was blockiert
 
