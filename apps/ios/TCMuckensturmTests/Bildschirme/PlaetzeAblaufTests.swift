@@ -179,6 +179,35 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         XCTAssertEqual(haptik, [.success, .error])
     }
 
+    /// Beim Wechsel sind kurz zwei Bildschirme da, und der alte laedt nach seiner Buchung noch nach. Der Wunsch gehoert dem
+    /// neuen: Der alte oeffnete das Blatt dort, wo es niemand mehr sieht.
+    func testDerBildschirmDavorNimmtDenWunschNicht() async throws {
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("buchung_anlegen", .sobald(antwort, Self.kennung))
+        await buchungsblatt()
+        await sende("Platz 5 buchen", "buchung_anlegen")
+        buehne.tippe("Abbrechen")
+        await blattZu()
+        let bisher = a.aufrufe("tagesplan").count
+        let nachgeladen = warteschlange("tagesplan", Self.plan())
+        antwort.leave()
+        await erreicht("Nachladen") { self.a.aufrufe("tagesplan").count > bisher }
+        let geladen = warteschlange("tagesplan", Self.plan())
+
+        let naechster = try await Buehne()
+        defer { naechster.raeumeAb() }
+        zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
+        naechster.zeige(PlaetzeBildschirm().environment(zustand).environment(a.sitzung()))
+        nachgeladen.leave()
+        await buehne.atme(1)
+        XCTAssertNotNil(zustand.wunsch, "Der Bildschirm davor hat ihn genommen.")
+        XCTAssertFalse(blattOffen)
+        geladen.leave()
+        let da = await naechster.warte { naechster.enthaelt("10:00 – 11:00") }
+        XCTAssertTrue(da, "\(naechster.texte())")
+    }
+
     /// Wer nach dem Schliessen schon etwas anderes ausgewaehlt hat, behaelt es.
     func testNeueAuswahlBleibt() async {
         let x = Self.absagen[0]
