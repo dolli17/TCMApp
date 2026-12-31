@@ -46,7 +46,7 @@ Stand: 23.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 | **Zurückgebucht** | Teilbetrag unter „Gesamt offen“ im Konto. Er fasst die offenen Forderungen mit den Ständen „Rückläufer“ und „Zur Klärung“ zusammen. Die Einzelposten behalten ihre jeweilige Bezeichnung. Ein früherer Einzugstag gilt für diesen Betrag nicht mehr. | Als Stand einer einzelnen Forderung |
 | **Abrechnen** | Aus einer Quelle (Getränkemonat, Jahresbeiträge, Arbeitsdienst) Forderungen erzeugen. Bucht noch nichts ab. | Forderungen erzeugen, Monat schließen |
 | **Einzug** | Ein Lauf mit Abbuchungstag, von „Angekündigt“ bis „Abgeschlossen“. Auch der Reiter und die Liste in den Finanzen heißen „Einzüge“. Die einzelne Abbuchung darin bleibt eine „Lastschrift“. | Batch, Lastschriftlauf, Lastschriften (als Name eines Reiters) |
-| **bisheriges Vereinsprogramm eBuSy** | Woher Gläubiger-ID und alte Mandate stammen. | eBuSy-Backend |
+| **bisheriges Vereinsprogramm** | Woher Gläubiger-ID und alte Mandate stammen. | Name des Programms |
 | **Person** (bei Forderungen) | Feld und Suche in „Forderung anlegen“ und in der Tabelle der Forderungen: Forderungen gehen an jede Person, auch ohne Mitgliedschaft. | Mitglied |
 | **Stand der Beiträge** | Die Karte unter „Beitragslauf …“: was zum heutigen Tag an Beiträgen fehlt, mit „Jetzt nachziehen“. | Forderungen erzeugen |
 | **Monatslauf jetzt starten** | Notweg in den Getränkemonaten, mit Rückfrage: startet von Hand, was sonst nachts läuft. | Monatslauf ausführen, Cron |

@@ -359,7 +359,7 @@ async function kontoAnlegen(alsDienst: Client, email: string): Promise<Konto> {
   }
 
   // Gibt es das Konto schon, aber ohne Person? Dann übernehmen statt neu
-  // einzuladen; das ist der häufigste Fall beim Umzug von eBuSy.
+  // einzuladen; das ist der häufigste Fall beim Umzug in die App.
   const vorhanden = vorher ?? await findeBenutzer(alsDienst, email);
   if (vorhanden) return { id: vorhanden, neu: false, meldung: T.zugangUebernommen };
 

@@ -185,7 +185,7 @@ describe("buildPain008", () => {
 
   it("uebernimmt Mandatsreferenz und Mandatsdatum unveraendert", () => {
     // Daran haengt die Gueltigkeit der Bestandsmandate: Glaeubiger-ID,
-    // Referenz und Datum muessen exakt so bleiben wie in eBuSy.
+    // Referenz und Datum muessen exakt so bleiben wie im bisherigen Vereinsprogramm.
     const xml = buildPain008(
       lauf({
         items: [posten({ mandate: mandat({ reference: "SEPA-0005", signedOn: "2023-04-11" }) })],
@@ -218,7 +218,7 @@ describe("Abbruchbedingungen", () => {
   });
 
   it("bricht bei doppelter Mandatsreferenz ab", () => {
-    // Genau der Fall, den der eBuSy-Bestand 113 mal enthaelt.
+    // Kommt im uebernommenen Bestand vor.
     expect(() =>
       buildPain008(
         lauf({

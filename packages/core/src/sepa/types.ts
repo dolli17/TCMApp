@@ -5,8 +5,8 @@
  *
  * - Glaeubiger-ID (Creditor Identifier): identifiziert den Verein, wird bei der
  *   Bundesbank beantragt und gilt dauerhaft. Aendert sie sich, verlieren alle
- *   Mandate ihre Gueltigkeit - deshalb wird sie beim Umzug von eBuSy
- *   unveraendert uebernommen.
+ *   Mandate ihre Gueltigkeit - deshalb wird sie beim Umzug in
+ *   die App unveraendert uebernommen.
  * - Mandatsreferenz: vergibt der Verein selbst, muss zusammen mit der
  *   Glaeubiger-ID eindeutig sein.
  * - Mandatsdatum: Tag der Unterschrift. Wird bei jedem Einzug mitgeschickt.

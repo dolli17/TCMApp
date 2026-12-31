@@ -12,7 +12,6 @@ Vereins-App des TC Muckensturm (Plätze, Getränke, Beiträge/SEPA, Veranstaltun
 | `packages/core` | TS-Logik, Zod, `database.types.ts`, Golden Files |
 | `packages/ui` | Design-Tokens (`tokens.ts` → CSS, Swift, Kotlin) |
 | `supabase` | Migrationen, RPCs, Edge Functions, pgTAP → `supabase/AGENTS.md` |
-| `tools/import` | Import aus eBuSy |
 | `docs` | `begriffe.md` (UI-Texte), `design/` (Web & iOS-Stil), `native/` (App-API), `pruefung.md` (PR-Prüfer), `goLive.md` (Prod-Checkliste) |
 
 Skills liegen unter `.agents/skills/` (alle LLMs erkennen sie automatisch). Externe Supabase-Skills bei Bedarf via `npx skills add supabase/agent-skills` (`skills-lock.json`).
