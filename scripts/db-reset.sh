@@ -159,9 +159,12 @@ fi
 # "healthy" führt, verlangen "supabase status" und damit "pnpm verify:ci".
 gesund() { [ "$(docker inspect "$DB" --format '{{.State.Health.Status}}')" = healthy ]; }
 warten "die Datenbank" gesund
+# Realtime antwortet kurz auch, während die Bash mit run.sh noch Tabellen füllt, und ist danach
+# noch einmal für Sekunden weg.
+antwortet() { [[ "$(docker top "$1")" != *"bash "*"/run.sh"* ]] && docker exec "$1" sh -c "$2"; }
 for DIENST in $DIENSTE; do
   PRUEFUNG="$(docker inspect "$DIENST" --format '{{with .Config.Healthcheck}}{{index .Test 1}}{{end}}')"
-  [ -z "$PRUEFUNG" ] || warten "$DIENST" docker exec "$DIENST" sh -c "$PRUEFUNG"
+  [ -z "$PRUEFUNG" ] || warten "$DIENST" antwortet "$DIENST" "$PRUEFUNG"
 done
 # PostgREST hat keine eigene Prüfung, es antwortet nur über Kong.
 PORT="$(docker port "$KONG" 8000/tcp 2>/dev/null | sed -n '1s/.*://p')" || true
