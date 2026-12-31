@@ -24,6 +24,6 @@ Nach jeder Migration: `pnpm db:reset && pnpm db:types && pnpm --filter @tcm/core
 
 ## Tests & Sonstiges
 
-- **pgTAP (`supabase/tests/`):** Dateien definieren nur `tests.test_…`-Funktionen; `99_runtests.sql` führt jede in eigener Transaktion aus. Jede neue Regel braucht Normalfall + abgelehnten Fall als betroffene Rolle.
+- **pgTAP (`supabase/tests/`):** Dateien definieren nur `tests.test_…`-Funktionen; `scripts/db-test.mjs` führt sie gleichzeitig auf Kopien der Datenbank aus und rollt jede zurück. Einzeln: `pnpm db:test 26_theke` (Datei) oder `pnpm db:test test_austritt` (Funktion). Jeder Name nur einmal, auch über Dateien hinweg. Jede neue Regel braucht Normalfall + abgelehnten Fall als betroffene Rolle.
 - **Edge Functions (`functions/_tests/`):** Laufen ohne Stack über `attrappe.ts`. Secrets gehören nie ins Repo oder in `config.toml`.
 - **`seed.sql`** enthält nur lokale Testdaten; manuelle Cloud-Skripte gehören nach **`snippets/`** (derzeit keine; nicht ausführen); **`config.toml`** gilt nur lokal (gelockerte E2E-Rate-Limits).

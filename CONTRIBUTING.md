@@ -62,7 +62,7 @@ Die Env-Dateien (`.env`, `apps/web/.env.local`) sind gitignored. Ein neuer Workt
 
 Worauf es dabei ankommt:
 
-- **Die lokale Supabase gibt es nur einmal** für alle Worktrees (Ports 54321–54327). `db reset`, pgTAP und E2E in einem Worktree stören jeden anderen, der gerade die Datenbank nutzt. Branches mit eigenen Migrationen überschreiben sich gegenseitig den lokalen Stand. Faustregel: **höchstens ein Feature mit Migrationen gleichzeitig**. UI, Web, Doku und Tests laufen gut daneben. Die vollständige Prüfung macht ohnehin die CI, mit frischer Datenbank pro PR.
+- **Die lokale Supabase gibt es nur einmal** für alle Worktrees (Ports 54321–54327). `db reset` und E2E in einem Worktree stören jeden anderen, der gerade die Datenbank nutzt. `pnpm db:test` stört niemanden, es arbeitet auf Kopien, prüft aber den Stand, der gerade in der Datenbank steht. Branches mit eigenen Migrationen überschreiben sich gegenseitig den lokalen Stand. Faustregel: **höchstens ein Feature mit Migrationen gleichzeitig**. UI, Web, Doku und Tests laufen gut daneben. Die vollständige Prüfung macht ohnehin die CI, mit frischer Datenbank pro PR.
 - **Zeitstempel von Migrationen:** Eine neue Migration muss jünger sein als die neueste schon gemergte. Sonst lehnt `supabase db push` sie in Dev oder Prod ab, weil sie vor einer bereits eingespielten Migration läge. Die CI prüft das. Schlägt die Prüfung fehl, die Datei vor dem Merge mit aktuellem Zeitstempel umbenennen (`date -u +%Y%m%d%H%M%S`).
 - **Ports:** Web (3000) gibt es nur einmal. Für einen zweiten Server einen eigenen Port nehmen: `pnpm dev -- -p 3001`.
 - **Konfliktträchtige Dateien:** `pnpm-lock.yaml` und `packages/core/src/database.types.ts`. Neue Pakete und Typ-Generierung möglichst nicht in mehreren Branches gleichzeitig.
