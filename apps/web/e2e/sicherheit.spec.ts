@@ -159,6 +159,24 @@ test.describe("CSP auf allen Seitenarten", () => {
   });
 });
 
+/**
+ * Die Bildumrechnung von Next (`/_next/image`) ist abgeschaltet: Bricht der
+ * erste Aufruf eines Bildes ab, antwortete der Server darauf nie wieder, und
+ * jede Seite mit dem Logo lud endlos (next.config.ts, `images`).
+ */
+test("Logos kommen als fertige Dateien, nicht aus der Bildumrechnung", async ({ page, request }) => {
+  const geladen: string[] = [];
+  page.on("request", (r) => geladen.push(new URL(r.url()).pathname));
+  await page.goto("/satzung");
+  await page.waitForLoadState("networkidle");
+
+  const logos = geladen.filter((pfad) => /^\/_next\/static\/media\/logo[.-].*\.png$/.test(pfad));
+  expect(logos.length).toBeGreaterThan(0);
+  expect(geladen).not.toContain("/_next/image");
+  const direkt = await request.get(`/_next/image?url=${encodeURIComponent(logos[0]!)}&w=128&q=75`);
+  expect(direkt.status()).toBe(404);
+});
+
 test.describe("Fehlerdarstellung", () => {
   test("eine unbekannte Adresse zeigt die eigene 404-Seite", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
