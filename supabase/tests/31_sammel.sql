@@ -343,8 +343,8 @@ declare a record; m record; v jsonb;
 begin
   select * into a from tests.person('Admin', 'vorstand') limit 1;
   select * into m from tests.person('Mona') limit 1;
-  update public.personen set import_hinweise = 'aus eBuSy' where id = m.person_id;
-  update public.mitgliedschaften set import_hinweise = 'aus eBuSy', notizen = 'Vereinsnotiz' where person_id = m.person_id;
+  update public.personen set import_hinweise = 'aus dem Import' where id = m.person_id;
+  update public.mitgliedschaften set import_hinweise = 'aus dem Import', notizen = 'Vereinsnotiz' where person_id = m.person_id;
 
   perform tests.act_as(a.auth_id);
   v := public.person_akte(m.person_id);

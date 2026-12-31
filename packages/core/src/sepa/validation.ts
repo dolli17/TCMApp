@@ -49,7 +49,7 @@ export function validateBatch(
     add(
       "error",
       "Die Gläubiger-Identifikationsnummer fehlt. Sie steht im bisherigen " +
-        "Vereinsprogramm eBuSy und muss unverändert übernommen werden, damit " +
+        "Vereinsprogramm und muss unverändert übernommen werden, damit " +
         "die bestehenden Mandate gültig bleiben.",
     );
   } else if (!/^[A-Z]{2}\d{2}[A-Z0-9]{3}[A-Z0-9]{1,28}$/.test(

@@ -293,7 +293,7 @@ describe("Felder der Änderung", () => {
   it("beschriftet häufige Felder, die übrigen mit ihrem Namen", () => {
     expect(protokollFeld("betrag_cent")).toBe("Betrag");
     expect(protokollFeld("storno_grund")).toBe("Grund der Stornierung");
-    expect(protokollFeld("ebusy_id")).toBe("ebusy_id");
+    expect(protokollFeld("nuliga_id")).toBe("nuliga_id");
     expect(protokollFeld("constructor")).toBe("constructor");
   });
 

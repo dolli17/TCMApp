@@ -1,6 +1,6 @@
 # TCM App – Vereins-App des TC Muckensturm
 
-Eigene Vereins-App für iOS, Android und Web (Ablösung von eBuSy) für rund 300 Mitglieder und 8 Sandplätze.
+Eigene Vereins-App für iOS, Android und Web für rund 300 Mitglieder und 8 Sandplätze.
 
 ## Module
 
@@ -29,7 +29,6 @@ apps/android     Kotlin/Compose – Android-App + Widgets
 packages/core    Geschäftslogik, Zod-Schemas, database.types.ts, Golden Files
 packages/ui      Design-Tokens (CSS für Web, Swift/Kotlin für die Apps), Logo
 supabase/        Migrationen, RLS-Policies, RPCs, Edge Functions, pgTAP-Tests
-tools/import     eBuSy-Import für den Cutover
 docs/            Begriffe, Design-System, App-API-Vertrag, PR-Prüfung, Go-Live
 ```
 
