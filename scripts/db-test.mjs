@@ -154,8 +154,8 @@ const ort = (f) => `supabase/tests/${f.datei}:${f.zeile}`;
 /**
  * Läuft als postgres im Container der laufenden Datenbank: Online-Sicherung
  * als tar auf die Ausgabe. Der Slot hält das WAL fest, bis es gelesen ist, und
- * endet mit der Sitzung. Es gibt nur fünf, und Realtime belegt auch welche; die
- * Sperre lässt deshalb eine Sicherung nach der anderen laufen. "head" nimmt den
+ * endet spätestens mit der Sitzung. Es gibt nur fünf, und Realtime belegt auch
+ * welche; die Sperre lässt deshalb eine nach der anderen laufen. "head" nimmt den
  * ersten beiden Archiven das Ende-Zeichen (bei busybox 1024 Byte), damit alle
  * drei zusammen eines ergeben. Der Schlüssel des Vault liegt außerhalb des
  * Datenordners.
@@ -173,8 +173,9 @@ select labelfile, pg_walfile_name(lsn) as bis from pg_backup_stop(false) \\gset
 select 'pg_wal/' || name from pg_ls_waldir() where name between :'von' and :'bis' \\g |xargs tar -c | head -c -1024 >&3
 select :'labelfile' \\g $N/backup_label
 select pg_read_file(current_setting('config_file')) \\g $N/abzug.conf
-\\! tar -c -C $N pgsodium_root.key abzug.conf backup_label >&3
-SQL`;
+select pg_drop_replication_slot('abzug_' || pg_backend_pid()) \\g /dev/null
+SQL
+tar -c -C $N pgsodium_root.key abzug.conf backup_label >&3`;
 
 /**
  * Läuft als postgres im zweiten Container: packt die Sicherung von der Eingabe
@@ -187,7 +188,7 @@ SQL`;
 const KOPIE = `set -euo pipefail
 Z=/tmp/abzug; mkdir -m 700 $Z $Z/pg_replslot
 tar -x -C $Z <&0 & TAR=$!
-until [ -s $Z/backup_label ]; do kill -0 $TAR; sleep 0.02; done
+until [ -s $Z/backup_label ]; do kill -0 $TAR; [ $SECONDS -lt 600 ]; sleep 0.02; done
 cp $Z/pgsodium_root.key /etc/postgresql-custom/
 postgres -c config_file=$Z/abzug.conf -c data_directory=$Z -c listen_addresses= -c fsync=off -c full_page_writes=off \\
   -c cron.database_name=template1 -c pg_net.database_name=template1 >&2 &
