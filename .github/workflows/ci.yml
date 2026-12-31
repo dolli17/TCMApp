@@ -169,7 +169,7 @@ jobs:
       - name: Ergebnis für den Sammel-Job
         run: cp apps/web/playwright-report/ergebnis.json tmp/e2e-teil/
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: e2e-teil-${{ matrix.teil }}
           path: tmp/e2e-teil/
@@ -193,7 +193,7 @@ jobs:
 
       - name: Bericht und Traces hochladen
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-bericht-${{ matrix.teil }}
           path: |
@@ -236,7 +236,7 @@ jobs:
       - uses: actions/checkout@v7
         if: needs.e2e-teil.result == 'success'
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         if: needs.e2e-teil.result == 'success'
         with:
           pattern: e2e-teil-*
