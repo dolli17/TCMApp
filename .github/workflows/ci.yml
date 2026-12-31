@@ -202,16 +202,18 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # Pflicht-Check. "always()" muss bleiben: Sonst übergeht GitHub den Job bei
-  # einem roten oder abgebrochenen Vorgänger, und ein übergangener Pflicht-Check
-  # gilt als bestanden. Grün nur, wenn "e2e-noetig" erfolgreich gesagt hat, dass
-  # dieser Stand schon grün war, oder wenn jeder Teil grün ist und jeder Test
-  # genau einmal lief. Den Abgleich mit der Liste braucht es zusätzlich: Bekommt
-  # ein Teil nie einen Rechner, kann GitHub für die Matrix trotzdem "success"
-  # melden (https://github.com/orgs/community/discussions/211624).
+  # Pflicht-Check. Die Bedingung muss bleiben: Ohne sie übergeht GitHub den Job
+  # bei einem roten Vorgänger, und ein übergangener Pflicht-Check gilt als
+  # bestanden. Grün nur, wenn "e2e-noetig" erfolgreich gesagt hat, dass dieser
+  # Stand schon grün war, oder wenn jeder Teil grün ist und jeder Test genau
+  # einmal lief. Den Abgleich mit der Liste braucht es zusätzlich: Bekommt ein
+  # Teil nie einen Rechner, kann GitHub für die Matrix trotzdem "success" melden
+  # (https://github.com/orgs/community/discussions/211624).
+  # Nicht "always()": Sonst wartet ein abgebrochener Lauf noch auf einen Rechner
+  # für diesen Job und hält so lange den Lauf des nächsten Pushs auf.
   e2e:
     needs: [e2e-noetig, e2e-teil]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
