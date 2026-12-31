@@ -23,7 +23,7 @@ import {
   EINZUG_PERSON,
   aktionenHalten, erfolgIn, gebuchtFertig } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
-import { alsKonto } from "./verwaltung-hilfen";
+import { alsKonto, forderungErledigen, forderungOeffnen } from "./verwaltung-hilfen";
 
 /*
  * Feste Termine (T3): jeder Buchungstest hat seinen eigenen Platz und Tag im
@@ -1408,6 +1408,7 @@ test.describe("Verwaltung", () => {
 
   test("ein Einzug kündigt an und legt die Lastschrift in einem Schritt an", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
+    const beschreibung = `ZZTest Sonstiges Einzug ${Date.now().toString().slice(-6)}`;
 
     // Eine eigene Forderung, damit der Test nicht vom Bestand abhängt. Pfand
     // entsteht seit dem Umbau nur mit dem Schlüssel, nicht von Hand.
@@ -1417,13 +1418,14 @@ test.describe("Verwaltung", () => {
     await fenster.getByLabel("Person").fill(EINZUG_PERSON);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("12,50");
-    await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Einzug");
+    await fenster.getByLabel("Beschreibung").fill(beschreibung);
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    // „Einzug vorbereiten“ bietet sie als eigene Gruppe an
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    // „Einzug vorbereiten“ bietet sie als eigene Gruppe an. Ohne `art` wären alle Arten gewählt, und offene
+    // Beiträge aus anderen Dateien kämen mit: Der Einzug bräche dann mit der letzten Lastschrift hier nicht ab.
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
 
     // Ein Tag, ein Name, eine Vorschau
     // Für „Sonstiges“ schlägt die Seite keinen Namen vor.
@@ -1446,6 +1448,11 @@ test.describe("Verwaltung", () => {
     await page.locator("dialog.fenster").getByRole("button", { name: "Lastschrift verwerfen" }).click();
     await expect(page.locator(".hinweis.erfolg").last()).toContainText("wieder offen", { timeout: 20_000 });
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen", { timeout: 20_000 });
+
+    // Aufräumen: Sonst nähme sie der nächste Einzug mit, auch der in knopf-haken-einzug.spec.ts.
+    const forderung = await forderungOeffnen(page, { art: "sonstiges", stand: "offen" }, beschreibung);
+    await forderungErledigen(forderung, "erlassen");
+    await expect(forderung.locator(".statusmarke").first()).toHaveText("Erlassen", { timeout: 20_000 });
   });
 
   test("eine Forderung im Einzugsentwurf erlassen nimmt sie aus dem Einzug (B1)", async ({ page }) => {
@@ -1462,8 +1469,8 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
@@ -1496,6 +1503,7 @@ test.describe("Verwaltung", () => {
   test("Ankündigen, Datei und Einreichen fragen nach; abschließen erst nach der Frist", async ({ page }) => {
     // Die Gläubiger-IBAN setzt der Seed (sepa.glaeubiger_iban).
     await anmelden(page, NUTZER.admin);
+    const beschreibung = `ZZTest Sonstiges Rückfrage ${Date.now().toString().slice(-6)}`;
 
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
@@ -1503,12 +1511,12 @@ test.describe("Verwaltung", () => {
     await fenster.getByLabel("Person").fill(EINZUG_PERSON);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("7,50");
-    await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Rückfrage");
+    await fenster.getByLabel("Beschreibung").fill(beschreibung);
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const abbuchung = tag.split("-").reverse().join(".");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
@@ -1559,6 +1567,11 @@ test.describe("Verwaltung", () => {
     await blatt.getByLabel("Grund der Rückgabe").fill("ZZTest Konto nicht gedeckt");
     await blatt.getByRole("button", { name: "Rückgabe erfassen" }).click();
     await expect(page.locator(".hinweis.erfolg").last()).toContainText("Rückgabe erfasst", { timeout: 20_000 });
+
+    // Aufräumen, wie oben.
+    const forderung = await forderungOeffnen(page, { art: "sonstiges", stand: "ruecklaeufer" }, beschreibung);
+    await forderungErledigen(forderung, "erlassen");
+    await expect(forderung.locator(".statusmarke").first()).toHaveText("Erlassen", { timeout: 20_000 });
   });
 
   test("die Lastschriftdatei ist keinem normalen Mitglied zugänglich", async ({ page }) => {
