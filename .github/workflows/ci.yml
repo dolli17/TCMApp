@@ -125,7 +125,10 @@ jobs:
         background: true
         run: pnpm --filter @tcm/web exec playwright install --only-shell chromium
 
+      # TCM_BAU=e2e: ohne Typen, Lint und "standalone" (apps/web/next.config.ts).
       - name: Web bauen
+        env:
+          TCM_BAU: e2e
         run: bash scripts/e2e.sh bauen
 
       # Jeder Rechner teilt dieselbe Liste aller Tests auf und nimmt seinen Teil.
