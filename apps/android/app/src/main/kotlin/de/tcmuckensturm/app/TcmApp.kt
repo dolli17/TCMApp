@@ -68,3 +68,5 @@ class TcmApp : Application() {
         fun aus(context: Context): TcmApp = context.applicationContext as TcmApp
     }
 }
+
+// Messung: Zeile ohne Wirkung, kommt nicht nach main.
