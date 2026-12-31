@@ -1,0 +1,26 @@
+# Lässt die Pflicht-Prüfungen jede Nacht voll auf main laufen, ohne Merker.
+#
+# In PRs entfallen die E2E-Tests, wenn genau dieser Stand schon grün war
+# (docs/pruefung.md, „Merker für e2e“). Wacklige Tests und Änderungen von außen
+# (Rechner von GitHub, Datum, fremde Pakete) fallen dadurch seltener auf; das
+# holt dieser Lauf nach. Ist er rot, gelten alle älteren Merker nicht mehr, und
+# jeder PR zeigt eine Warnung mit dem Link. GitHub schickt dazu eine Mail an das
+# Konto, das den Zeitplan zuletzt geändert hat.
+#
+# Eigene Datei, nicht "schedule" in ci.yml: Der Lauf hängt am Kopf von main, und
+# das ist auch der Kopf jedes Release-PRs. Von hier heißen die Checks "ci / e2e"
+# usw. und können dort keinen Pflicht-Check ersetzen.
+
+name: Nachtlauf
+
+on:
+  schedule:
+    - cron: '41 2 * * *'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml

@@ -112,6 +112,13 @@ node scripts/pruefung/ablauf.test.mjs
 abschnitt "Wackelnde E2E-Tests (scripts/e2e-flaky.mjs)"
 node scripts/e2e-flaky.test.mjs
 
+# --- Was die CI überspringen darf --------------------------------------------
+# e2e entfällt, wenn derselbe Stand schon grün war; android und ios laufen nur,
+# wenn der PR etwas ändert, das die Apps einbinden (.github/workflows/ci.yml).
+abschnitt "Merker für e2e, Pfade der nativen Apps (scripts/ci)"
+node scripts/ci/e2e-merker.test.mjs
+node scripts/ci/native-pfade.test.mjs
+
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
 abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"
 pnpm verify

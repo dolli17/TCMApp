@@ -3,12 +3,15 @@
 # Die Jobnamen "verify", "e2e" und "release-check" sind in den Rulesets als
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
+# Die E2E-Tests ("e2e-teil") entfallen, wenn genau dieser Stand schon grün war.
+# nachtlauf.yml ruft diese Datei jede Nacht für main auf, dann läuft alles voll.
 
 name: CI
 
 on:
   pull_request:
     branches: [main, production]
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
@@ -53,7 +56,7 @@ jobs:
       # lokal mit "pnpm verify:ci". Neue Prüfungen dort ergänzen, nicht hier.
       - name: Prüfungen (scripts/ci-lokal.sh)
         env:
-          ZIEL: origin/${{ github.base_ref }}
+          ZIEL: origin/${{ github.base_ref || 'main' }}
           QUELLE: ${{ github.head_ref }}
         run: bash scripts/ci-lokal.sh
 
@@ -66,14 +69,47 @@ jobs:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
           muss-enthalten: pg_prove
 
-  # End-to-End gegen den lokalen Stack im Runner (T2). Pflicht-Check wie verify.
+  # War genau dieser Stand schon grün? Verglichen wird der Hash aller Dateien
+  # außer denen, die e2e nicht sieht (scripts/ci/e2e-merker.mjs, docs/pruefung.md
+  # „Merker für e2e“). "actions: read" braucht nur dieser Job, für den Merker.
+  e2e-noetig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      noetig: ${{ steps.merker.outputs.noetig }}
+      grund: ${{ steps.merker.outputs.grund }}
+      schluessel: ${{ steps.merker.outputs.schluessel }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Merker suchen
+        id: merker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.base_ref }}
+        run: node scripts/ci/e2e-merker.mjs pruefen
+
+  # End-to-End gegen den lokalen Stack im Runner (T2). Der Pflicht-Check ist
+  # der Job "e2e" darunter.
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
   # (Einladungsmails) mit. Der Ablauf selbst ist scripts/e2e.sh wie lokal.
-  e2e:
+  # Entfällt nur bei einem klaren "false": Scheitert "e2e-noetig", laufen die Tests.
+  e2e-teil:
+    needs: e2e-noetig
+    if: ${{ !cancelled() && needs.e2e-noetig.outputs.noetig != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+
+      # Gleich nach dem Checkout: Was nicht im Schlüssel steckt, dürfen die Tests
+      # nicht sehen. Sonst könnte der Merker für einen anderen Stand gelten.
+      - name: Neutrale Dateien entfernen
+        run: node scripts/ci/e2e-merker.mjs entfernen
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -135,11 +171,55 @@ jobs:
             apps/web/test-results/
           retention-days: 14
 
+  # Pflicht-Check. "always()" muss bleiben: Sonst übergeht GitHub den Job bei
+  # einem roten oder abgebrochenen Vorgänger, und ein übergangener Pflicht-Check
+  # gilt als bestanden. Grün nur, wenn die Tests grün sind oder "e2e-noetig"
+  # erfolgreich gesagt hat, dass dieser Stand schon grün war.
+  e2e:
+    needs: [e2e-noetig, e2e-teil]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: E2E-Tests grün?
+        env:
+          VORJOB: ${{ needs.e2e-noetig.result }}
+          NOETIG: ${{ needs.e2e-noetig.outputs.noetig }}
+          GRUND: ${{ needs.e2e-noetig.outputs.grund }}
+          TESTS: ${{ needs.e2e-teil.result }}
+        run: |
+          if [ "$TESTS" = success ]; then
+            echo "Die E2E-Tests sind grün."
+          elif [ "$TESTS/$VORJOB/$NOETIG" = skipped/success/false ]; then
+            echo "::notice::E2E-Tests übersprungen. $GRUND"
+          else
+            echo "::error::Die E2E-Tests sind nicht grün (e2e-teil: $TESTS, e2e-noetig: $VORJOB)."
+            exit 1
+          fi
+
+      # Nur nach grünen Tests, nie nach einem Überspringen: Sonst würde ein
+      # Merker älter als 24 Stunden. Scheitert das Hochladen, läuft e2e das
+      # nächste Mal eben wieder.
+      - name: Merker schreiben
+        id: merker
+        if: github.event_name == 'pull_request' && needs.e2e-teil.result == 'success' && needs.e2e-noetig.outputs.schluessel != ''
+        run: echo "$GITHUB_SHA" > e2e-gruen.txt
+      - uses: actions/upload-artifact@v5
+        if: steps.merker.outcome == 'success'
+        continue-on-error: true
+        with:
+          name: e2e-gruen-${{ needs.e2e-noetig.outputs.schluessel }}
+          path: e2e-gruen.txt
+          retention-days: 1
+          overwrite: true
+
   # Welche nativen Apps berührt der PR? Die Apps binden Dateien von außerhalb
-  # ihres Ordners ein: die Golden Files (Vertrag mit @tcm/core, als
-  # Testressource) und die erzeugten Tokens (als Quelltext). Ändert sich dort
-  # etwas, müssen die nativen Tests ebenfalls laufen.
+  # ihres Ordners ein: die Golden Files und Beispiel-Antworten (Vertrag mit
+  # @tcm/core, als Testressource), die erzeugten Tokens (als Quelltext) und die
+  # Panoramen. Ändert sich dort etwas, müssen die nativen Tests ebenfalls laufen.
+  # Ob die Liste vollständig ist, prüft scripts/ci/native-pfade.test.mjs.
   native-aenderungen:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       android: ${{ steps.pfade.outputs.android }}
@@ -155,14 +235,12 @@ jobs:
           ZIEL: origin/${{ github.base_ref }}
         run: |
           DATEIEN="$(git diff --name-only "$ZIEL"...HEAD)"
-          GEMEINSAM='^(packages/core/golden/|packages/ui/generated/|\.github/workflows/ci\.yml$)'
-          for APP in android ios; do
-            if grep -qE "^apps/$APP/|$GEMEINSAM" <<< "$DATEIEN"; then
-              echo "$APP=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "$APP=false" >> "$GITHUB_OUTPUT"
-            fi
-          done
+          GEMEINSAM='^(packages/core/(golden|src/beispiele)/|packages/ui/(generated|assets/panoramen)/|\.github/workflows/ci\.yml$)'
+          ANDROID='^(apps/android/|docs/native/app-api\.json$|scripts/ci/(bei-sperre-wiederholen|maven-spiegel)\.sh$)'
+          IOS='^apps/ios/'
+          betrifft() { if grep -qE "$GEMEINSAM|$1" <<< "$DATEIEN"; then echo true; else echo false; fi; }
+          echo "android=$(betrifft "$ANDROID")" >> "$GITHUB_OUTPUT"
+          echo "ios=$(betrifft "$IOS")" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   # JVM-Tests der Android-App: :kern gegen die Golden Files (JUnit 5), :app mit
