@@ -66,6 +66,13 @@ jobs:
           kennung: verify
           ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime,kong,gotrue,realtime,storage-api,postgrest,postgres-meta
 
+      # Fehlt der Image-Cache, zieht "gen types" sein Image selbst, anders als
+      # "supabase start" ohne zweiten Versuch. Eine Sperre der Registry machte
+      # sonst die Prüfung der Typen rot.
+      - name: Image für die Typen holen
+        if: steps.supabase.outputs.treffer != 'true'
+        run: bash scripts/ci/bei-sperre-wiederholen.sh docker -- sh -c 'pnpm exec supabase gen types typescript --local > /dev/null'
+
       - name: Prüfungen mit Datenbank (scripts/ci-lokal.sh)
         run: bash scripts/ci-lokal.sh datenbank
 
