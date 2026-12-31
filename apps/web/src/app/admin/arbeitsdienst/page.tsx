@@ -246,3 +246,5 @@ export default async function ArbeitsdienstSeite({
     </div>
   );
 }
+
+// Messung: Zeile ohne Wirkung, kommt nicht nach main.
