@@ -91,33 +91,42 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Dieselben Werte wie lokal. Auch der Schlüssel steht fest: Die CLI gibt jedem
+      # lokalen Stack denselben, er ist öffentlich und kein Geheimnis. So kann der
+      # Build beginnen, bevor der Stack läuft; "Passt der Stack zum Build?"
+      # vergleicht danach. Die Konten stammen aus supabase/seed.sql.
+      - name: apps/web/.env.local erzeugen
+        run: |
+          cat > apps/web/.env.local <<'EOF'
+          NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+          NEXT_PUBLIC_SITE_URL=http://localhost:3000
+          SUPABASE_FUNCTIONS_URL=http://127.0.0.1:54321/functions/v1
+          MAILPIT_URL=http://127.0.0.1:54324
+          DEV_PASSWORD=tcm-lokal-2026
+          EOF
+
+      # Stack und Browser laufen im Hintergrund, während der Build läuft: Keiner
+      # braucht den anderen. Scheitert einer, wird der Job beim Warten rot. Der
+      # Build steht vorn, damit ein roter Build sofort auffällt.
       - name: Supabase starten
         id: supabase
+        background: true
         uses: ./.github/actions/supabase-start
         with:
           kennung: e2e
           ausnahmen: studio,imgproxy,logflare,vector,supavisor
 
-      # Dieselben Schlüssel wie lokal, nur aus dem Stack im Runner gelesen.
-      # Die Konten stammen aus supabase/seed.sql.
-      - name: apps/web/.env.local erzeugen
-        run: |
-          eval "$(pnpm exec supabase status -o env | grep -E '^(API_URL|ANON_KEY|INBUCKET_URL|MAILPIT_URL)=')"
-          cat > apps/web/.env.local <<EOF
-          NEXT_PUBLIC_SUPABASE_URL=$API_URL
-          NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY
-          NEXT_PUBLIC_SITE_URL=http://localhost:3000
-          SUPABASE_FUNCTIONS_URL=$API_URL/functions/v1
-          MAILPIT_URL=${MAILPIT_URL:-${INBUCKET_URL:-http://127.0.0.1:54324}}
-          DEV_PASSWORD=tcm-lokal-2026
-          EOF
-          grep -v KEY apps/web/.env.local
-
       # Nur die Headless Shell, damit läuft das Projekt "chromium". Bibliotheken
       # und Schriften bringt der Runner mit; "--with-deps" holte sie per apt noch
       # einmal, meist in 10 s, manchmal in über 75 s.
       - name: Playwright-Browser installieren
+        id: browser
+        background: true
         run: pnpm --filter @tcm/web exec playwright install --only-shell chromium
+
+      - name: Web bauen
+        run: bash scripts/e2e.sh bauen
 
       # Jeder Rechner teilt dieselbe Liste aller Tests auf und nimmt seinen Teil.
       - name: Dateien dieses Teils
@@ -130,8 +139,23 @@ jobs:
           node scripts/e2e-teile.mjs liste tmp/e2e-teil/alle.json "$TEIL" > tmp/e2e-teil/dateien.txt
           cat tmp/e2e-teil/dateien.txt
 
-      - name: End-to-End (Build, Server auf Port 3000, Playwright)
-        run: bash scripts/e2e.sh --project=chromium --test-list "$PWD/tmp/e2e-teil/dateien.txt"
+      - name: Auf Stack und Browser warten
+        wait: [supabase, browser]
+
+      # Adresse und Schlüssel stecken fest im Build. Weicht der Stack davon ab,
+      # etwa nach einem Update der CLI, wäre jeder Test aus dem falschen Grund rot.
+      - name: Passt der Stack zum Build?
+        run: |
+          eval "$(pnpm exec supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
+          source apps/web/.env.local
+          if [ "${API_URL:-} ${ANON_KEY:-}" != "$NEXT_PUBLIC_SUPABASE_URL $NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Der Stack hat eine andere Adresse oder einen anderen Schlüssel (${API_URL:-?} ${ANON_KEY:-?}) als der Build. Beides in ci.yml, Schritt „apps/web/.env.local erzeugen“, anpassen."
+            exit 1
+          fi
+          echo "Ja: $API_URL, derselbe Schlüssel."
+
+      - name: End-to-End (Server auf Port 3000, Playwright)
+        run: bash scripts/e2e.sh testen --project=chromium --test-list "$PWD/tmp/e2e-teil/dateien.txt"
 
       - name: Ergebnis für den Sammel-Job
         run: cp apps/web/playwright-report/ergebnis.json tmp/e2e-teil/
