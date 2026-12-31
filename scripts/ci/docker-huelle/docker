@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#
+# Nur für die CI: Reicht jeden Aufruf an docker weiter und lässt es neue
+# Container in der Startphase öfter prüfen.
+#
+# Warum: Die Supabase-CLI gibt jedem Dienst eine Gesundheitsprüfung mit 10 s
+# Abstand mit und wartet, bis alle "gesund" melden. Docker prüft aber auch das
+# erste Mal erst nach diesen 10 s, so lange wartet die CLI umsonst. Es bleibt
+# dieselbe Prüfung, sie läuft bis zum ersten Erfolg nur alle 0,5 s.
+#
+# .github/actions/supabase-start stellt diesen Ordner im PATH nach vorn, die CLI
+# ruft docker darüber auf. Täte sie das einmal nicht mehr, bliebe alles wie ohne
+# diese Datei.
+
+if [ "${1:-}" = create ] && [[ " $* " == *" --health-cmd"* ]]; then
+  shift
+  set -- create --health-start-period 60s --health-start-interval 500ms "$@"
+fi
+exec /usr/bin/docker "$@"
