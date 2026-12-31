@@ -11,10 +11,9 @@
 #
 # Alle Prüfungen laufen gleichzeitig (scripts/straenge.mjs), am Ende stehen alle
 # roten. Die CI ruft die Listen einzeln auf: Was keine Datenbank braucht, läuft
-# dort schon, während der Stack noch startet. Einzeln geht auch lokal:
-#
-#   bash scripts/ci-lokal.sh ohne-datenbank | datenbank
-#   bash scripts/ci-lokal.sh zeitstempel | typen | web-bauen | skript-tests
+# dort schon, während der Stack noch startet. Einzeln geht auch lokal, etwa
+# "bash scripts/ci-lokal.sh typen". Die Teile: ohne-datenbank, datenbank,
+# zeitstempel, typen, web-bauen, skript-tests.
 #
 # Braucht die lokale Datenbank (pnpm db:start). Ihr Stand muss zu den
 # Migrationen passen, sonst schlägt die Typen-Prüfung fehl: vorher
@@ -100,9 +99,8 @@ typen() {
 
 # --- Tests zu scripts/ --------------------------------------------------------
 skript-tests() {
-  TESTS="$(find scripts -name '*.test.mjs')"
-  [ -n "$TESTS" ] || { echo "Abbruch: keine Tests unter scripts/ gefunden." >&2; exit 1; }
-  node --test --test-reporter=spec $TESTS
+  [ -n "$(find scripts -name '*.test.mjs')" ] || { echo "Abbruch: keine Tests unter scripts/ gefunden." >&2; exit 1; }
+  find scripts -name '*.test.mjs' -exec node --test --test-reporter=spec {} +
 }
 
 # --- Web bauen ----------------------------------------------------------------
