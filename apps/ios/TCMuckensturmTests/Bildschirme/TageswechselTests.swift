@@ -461,6 +461,68 @@ final class TageswechselTests: XCTestCase {
         await beobachtet.value
     }
 
+    /// supabase-swift gibt den Beitritt irgendwann auf. Was bis zum naechsten geschah, meldet niemand nach.
+    func testKommtDerKanalErstSpaeterLaedtDerPlanEinmal() async throws {
+        let kanal = try Realtimeserver()
+        kanal.lehntAb = true
+        s = a.sitzung(realtime: kanal.adresse)
+        m = PlaetzeModell(s, uhr: { [jetzt = Date()] in jetzt })
+        await erscheine()
+        _ = neu()
+        let beobachtet = Task { [m] in await m!.beobachte(pause: .milliseconds(100)) }
+        await warte(hoechstens: 20) { kanal.beitritte >= 3 }
+        XCTAssertGreaterThanOrEqual(kanal.beitritte, 3)
+        await ruhe(drossel: true)
+        XCTAssertEqual(neu(), [], "Ein gescheiterter Beitritt laedt nichts.")
+
+        server[0] = [Self.buchung("verpasst", 0)]
+        kanal.lehntAb = false
+        await warte(hoechstens: 20) { a.anfragen.count > gelesen }
+        await ruhe(drossel: true)
+        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"])
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["verpasst"])
+        XCTAssertEqual(kanal.abonniert, 1)
+        XCTAssertEqual(s.client.channels.count, 1)
+
+        let heute = Zeit.berlinTime(day: Beispiel.tag(0), minutes: 600)
+        kanal.neueZeile("heute", Zeit.iso(heute), Zeit.iso(heute + 3600))
+        await warte(hoechstens: 20) { a.anfragen.count > gelesen }
+        await ruhe(drossel: true)
+        XCTAssertEqual(neu(), ["plan+0"])
+        beobachtet.cancel()
+        await beobachtet.value
+        XCTAssertEqual(s.client.channels.count, 0)
+    }
+
+    /// Bildschirm weg, waehrend der naechste Versuch oder die Anmeldung noch aussteht: Danach tritt niemand mehr bei.
+    func testOhneBildschirmKeinKanal() async throws {
+        let kanal = try Realtimeserver()
+        kanal.lehntAb = true
+        s = a.sitzung(realtime: kanal.adresse)
+        let wartet = Task { [m = PlaetzeModell(s)] in await m.beobachte(pause: .seconds(60)) }
+        await warte(hoechstens: 20) { kanal.beitritte == 1 && s.client.channels.isEmpty }
+        XCTAssertEqual(kanal.beitritte, 1)
+        XCTAssertEqual(s.client.channels.count, 0, "Vor dem naechsten Versuch ist der alte Kanal weg.")
+        let geht = Date()
+        wartet.cancel()
+        await wartet.value
+        XCTAssertLessThan(Date().timeIntervalSince(geht), 10)
+
+        kanal.lehntAb = false
+        let anmeldung = DispatchGroup()
+        anmeldung.enter()
+        a.setze("/auth/v1/token", .sobald(anmeldung, Beispiel.text("auth-token")!))
+        s = a.sitzung(.abgelaufen, realtime: kanal.adresse)
+        let ohneAnmeldung = Task { [m = PlaetzeModell(s)] in await m.beobachte() }
+        await warte(hoechstens: 20) { a.anfragen.contains { $0.pfad == "/auth/v1/token" } }
+        ohneAnmeldung.cancel()
+        anmeldung.leave()
+        await ohneAnmeldung.value
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(kanal.beitritte, 1)
+        XCTAssertEqual(s.client.channels.count, 0)
+    }
+
     func testMeldungLesen() {
         let zeit: AnyJSON = #"["2026-10-29 23:30:00+00","2026-10-30 00:30:00+00")"#
         let neu = Planmeldung(.neu, ["id": "a", "zeit": zeit, "storniert_am": .null, "sorte": "buchung"])

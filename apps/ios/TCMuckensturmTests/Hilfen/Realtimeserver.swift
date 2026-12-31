@@ -15,6 +15,8 @@ final class Realtimeserver: @unchecked Sendable {
     private var leitung: NWConnection?
     private var thema = ""
     private var gemeldet = 0
+    private var versucht = 0
+    private var schliesst = false
 
     init() throws {
         let tcp = NWParameters.tcp
@@ -51,6 +53,15 @@ final class Realtimeserver: @unchecked Sendable {
     /// Wie oft der Server schon gesagt hat, dass er Aenderungen schickt.
     var abonniert: Int { schloss.withLock { gemeldet } }
 
+    /// Wie oft jemand beitreten wollte.
+    var beitritte: Int { schloss.withLock { versucht } }
+
+    /// Schliesst jeden Kanal, statt ihn beitreten zu lassen. Dann gibt supabase-swift sofort auf, nicht erst nach fuenf Versuchen.
+    var lehntAb: Bool {
+        get { schloss.withLock { schliesst } }
+        set { schloss.withLock { schliesst = newValue } }
+    }
+
     /// Die Leitung reisst, ohne dass sich jemand verabschiedet.
     func reisst() { schloss.withLock { leitung }?.forceCancel() }
 
@@ -84,7 +95,11 @@ final class Realtimeserver: @unchecked Sendable {
             if let teile = (try? JSONSerialization.jsonObject(with: daten)) as? [Any], teile.count == 5,
                let ref = teile[1] as? String, let ziel = teile[2] as? String {
                 let beitritt = teile[3] as? String == "phx_join"
-                if beitritt { schloss.withLock { thema = ziel } }
+                if beitritt { schloss.withLock { (thema, versucht) = (ziel, versucht + 1) } }
+                if beitritt, lehntAb {
+                    schicke("phx_close", "{}", thema: ziel)
+                    return lies(verbindung)
+                }
                 let abo = beitritt ? #""postgres_changes":[{"id":7,"schema":"public","table":"belegungen","event":"*"}]"# : ""
                 schicke("phx_reply", #"{"status":"ok","response":{\#(abo)}}"#, ref: ref, thema: ziel)
                 // Ohne das Schliessen wartete der Client beim Abmelden zehn Sekunden.
