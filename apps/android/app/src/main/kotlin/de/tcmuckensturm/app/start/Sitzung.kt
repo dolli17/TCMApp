@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -163,8 +163,16 @@ class Sitzung(
     fun starten() {
         if (beobachter != null) return
         beobachter = scope.launch {
+            var zuletzt: String? = null
             client.auth.sessionStatus
-                .mapNotNull(::angemeldet)
+                .transform { status ->
+                    val angemeldet = angemeldet(status) ?: return@transform
+                    val nutzer = (status as? SessionStatus.Authenticated)?.session?.user?.id
+                    // Folgt ein Konto direkt auf ein anderes, kam die Abmeldung dazwischen hier nur nicht an.
+                    if (nutzer != null && zuletzt != null && nutzer != zuletzt) emit(false)
+                    zuletzt = if (angemeldet) nutzer ?: zuletzt else null
+                    emit(angemeldet)
+                }
                 // Token erneuert, Nutzer geaendert usw.: kein Wechsel des Bildschirms.
                 .distinctUntilChanged()
                 .collect { angemeldet ->
