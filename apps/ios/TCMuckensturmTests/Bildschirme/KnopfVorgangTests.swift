@@ -1048,8 +1048,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
     }
 
     private func rollflaeche() throws -> UIScrollView {
-        func suche(_ v: UIView) -> UIScrollView? { v as? UIScrollView ?? v.subviews.lazy.compactMap(suche).first }
-        return try XCTUnwrap(suche(buehne.fenster))
+        try XCTUnwrap(Buehne.erste(in: buehne.fenster) { $0 as? UIScrollView })
     }
 
     /// Rotanteil links und rechts im Knopf und ueber dem Text in der Mitte.

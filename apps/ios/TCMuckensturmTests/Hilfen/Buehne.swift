@@ -203,13 +203,17 @@ final class Buehne {
         suche(fenster)
     }
 
+    /// Der erste Treffer unter `v`, von oben gesucht. Nicht mit `subviews.lazy.compactMap(…).first`: Das wertet den Treffer
+    /// auf jeder Ebene noch einmal aus. In einem Tab dauerte ein Feld so 12 Sekunden.
+    static func erste<T>(in v: UIView, _ passt: (UIView) -> T?) -> T? {
+        if let treffer = passt(v) { return treffer }
+        for unter in v.subviews { if let treffer = erste(in: unter, passt) { return treffer } }
+        return nil
+    }
+
     /// Das Eingabefeld, in dem gerade der Cursor steht.
     var aktivesFeld: (UIView & UITextInput)? {
-        func suche(_ v: UIView) -> (UIView & UITextInput)? {
-            if v.isFirstResponder, let feld = v as? (UIView & UITextInput) { return feld }
-            return v.subviews.lazy.compactMap(suche).first
-        }
-        return suche(fenster)
+        Self.erste(in: fenster) { $0.isFirstResponder ? $0 as? (UIView & UITextInput) : nil }
     }
 
     /// Schreibt in das Eingabefeld, das VoiceOver mit diesem Namen vorliest. false, wenn es keins gibt oder es den Cursor
@@ -218,14 +222,11 @@ final class Buehne {
     func tippeText(_ text: String, feld name: String) async -> Bool {
         func feld() -> (UIView & UITextInput)? {
             let rahmen = knoten().filter { $0.label == name }.map(\.objekt.accessibilityFrame)
-            func suche(_ v: UIView) -> (UIView & UITextInput)? {
-                if let feld = v as? (UIView & UITextInput) {
-                    let mitte = feld.convert(CGPoint(x: feld.bounds.midX, y: feld.bounds.midY), to: nil)
-                    if rahmen.contains(where: { $0.contains(mitte) }) { return feld }
-                }
-                return v.subviews.lazy.compactMap(suche).first
+            return Self.erste(in: fenster) { v in
+                guard let feld = v as? (UIView & UITextInput) else { return nil }
+                let mitte = feld.convert(CGPoint(x: feld.bounds.midX, y: feld.bounds.midY), to: nil)
+                return rahmen.contains { $0.contains(mitte) } ? feld : nil
             }
-            return suche(fenster)
         }
         let ende = Date().addingTimeInterval(20)
         repeat {
@@ -256,13 +257,12 @@ final class Buehne {
 
     /// Waehlt im offenen Kalender einen Tag, wie der Finger.
     func stelleWaehler(auf datum: Date) {
-        func suche(_ v: UIView) -> UIDatePicker? {
-            if let p = v as? UIDatePicker, p.datePickerStyle == .inline || p.datePickerStyle == .wheels { return p }
-            return v.subviews.lazy.compactMap(suche).first
+        func waehler(_ v: UIView) -> UIDatePicker? {
+            (v as? UIDatePicker).flatMap { $0.datePickerStyle == .inline || $0.datePickerStyle == .wheels ? $0 : nil }
         }
         var controller = fenster.rootViewController
         while let c = controller {
-            if let v = c.viewIfLoaded, let p = suche(v) {
+            if let v = c.viewIfLoaded, let p = Self.erste(in: v, waehler) {
                 p.date = datum
                 p.sendActions(for: .valueChanged)
             }
