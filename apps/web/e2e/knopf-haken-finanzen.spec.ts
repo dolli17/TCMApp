@@ -21,13 +21,10 @@ const toast = (page: Page) => page.locator(".toast-ort .hinweis");
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
 /**
- * Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. Nur ein Blatt, das gerade
- * hinausgleitet, ist erst weg (höchstens 240 ms): Sein Abbild zeigt noch die Meldung, die darin stand.
+ * Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. Das Abbild eines Blatts, das
+ * gerade hinausgleitet, zählt nicht: Darin steht noch bis zu 240 ms die alte Meldung.
  */
-const keineMeldung = async (page: Page) => {
-  await expect(page.locator(".blatt-geist")).toHaveCount(0);
-  expect(await page.locator(".hinweis:visible").count()).toBe(0);
-};
+const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible:not(.blatt-geist *)").count()).toBe(0);
 /** Der nächste Klick auf einer alten Seite bucht, öffnet und exportiert nichts, sondern holt die ganze Seite. */
 async function holtDieSeite(page: Page, k: Locator, aktion: Awaited<ReturnType<typeof aktionenHalten>>) {
   const vorher = aktion.anzahl(), neu = page.waitForEvent("load"), dateien: string[] = [];
