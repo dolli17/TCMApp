@@ -29,8 +29,9 @@ export function tests(bericht) {
       id: spec.id,
       datei: spec.file,
       ort: `${spec.file}:${spec.line} ${spec.title}`,
-      stand: t.status, // expected, unexpected, flaky oder skipped
-      absichtlich: t.expectedStatus === "skipped", // test.skip, im Unterschied zu "kam nicht mehr dran"
+      // Playwright nennt auch "erst rot, dann test.skip" flaky. Bestanden hat so ein Test nie.
+      bestanden: t.status === "expected" || (t.status === "flaky" && t.expectedStatus !== "skipped"),
+      ausgelassen: t.status === "skipped" && t.expectedStatus === "skipped", // test.skip, nicht "kam nicht mehr dran"
       sekunden: (t.results.at(-1)?.duration ?? 0) / 1000,
     }))),
     ...(suite.suites ?? []).flatMap(geh),
@@ -52,7 +53,7 @@ export function verteile(alle, dauern, n) {
   return teile;
 }
 
-/** Lief jeder Test, den irgendein Teil kennt, genau einmal und mit einem Ergebnis? teile: [{ name, alle, ergebnis }]. */
+/** Lief jeder Test, den irgendein Teil kennt, genau einmal, und hat er bestanden? teile: [{ name, alle, ergebnis }]. */
 export function pruefe(teile) {
   const soll = new Map(teile.flatMap((t) => tests(t.alle)).map((t) => [t.id, t]));
   const lief = new Map();
@@ -62,8 +63,8 @@ export function pruefe(teile) {
     for (const t of tests(ergebnis)) {
       lief.set(t.id, [...(lief.get(t.id) ?? []), name]);
       if (!soll.has(t.id)) fehler.push(`steht nicht in der Liste: ${t.ort}`);
-      if (t.stand === "unexpected") fehler.push(`rot: ${t.ort}`);
-      if (t.stand === "skipped") (t.absichtlich ? ausgelassen : fehler).push(`kam nicht dran: ${t.ort}`);
+      if (t.ausgelassen) ausgelassen.push(`übersprungen: ${t.ort}`);
+      else if (!t.bestanden) fehler.push(`nicht bestanden: ${t.ort}`);
     }
   }
   for (const [id, t] of soll) {
@@ -100,12 +101,13 @@ function haupt([befehl, pfad, teil]) {
     name, alle: lies(join(pfad, name, "alle.json")), ergebnis: lies(join(pfad, name, "ergebnis.json")),
   }));
   const { jeTeil, jeDatei } = gemessen(teile);
+  const { zahl, fehler, ausgelassen } = pruefe(teile);
   if (befehl === "dauern") {
+    if (fehler.length) throw new Error(`Der Lauf ist nicht vollständig grün: ${fehler[0]}`);
     const zeilen = Object.keys(jeDatei).sort().map((d) => `  ${JSON.stringify(d)}: ${Math.max(1, Math.round(jeDatei[d]))}`);
     return sage(`{\n${zeilen.join(",\n")}\n}`);
   }
   if (befehl !== "pruefen") throw new Error("Aufruf: e2e-teile.mjs liste|pruefen|dauern …");
-  const { zahl, fehler, ausgelassen } = pruefe(teile);
   for (const [name, s] of Object.entries(jeTeil)) sage(`${name}: ${Math.round(s)} s`);
   const laengster = Math.max(...Object.values(jeTeil)), mittel = Object.values(jeTeil).reduce((a, b) => a + b, 0) / teile.length;
   if (laengster > SCHIEF * mittel) {
@@ -115,7 +117,7 @@ function haupt([befehl, pfad, teil]) {
   for (const f of [...ausgelassen, ...fehler]) sage(f);
   if (ausgelassen.length) sage(`::warning::${ausgelassen.length} Tests haben sich selbst übersprungen (test.skip).`);
   if (fehler.length) {
-    sage(`::error::Nicht jeder E2E-Test lief genau einmal mit Ergebnis: ${fehler.length} Befunde, der erste: ${fehler[0]}`);
+    sage(`::error::Nicht jeder E2E-Test lief genau einmal und bestand: ${fehler.length} Befunde, der erste: ${fehler[0]}`);
     process.exitCode = 1;
   } else sage(`Alle ${zahl} Tests liefen genau einmal, auf ${teile.length} Rechnern.`);
 }

@@ -44,6 +44,7 @@ Lokal gibt es die Prüfungen in drei Stufen:
 Eine neue Spec-Datei braucht keinen Eintrag, sie landet von selbst auf einem der Rechner. Meldet `e2e` „Die Teile sind ungleich lang“, die Dauern aus einem grünen Lauf übernehmen und einchecken:
 
 ```bash
+rm -rf tmp/e2e-teile
 gh run download <lauf-id> --pattern 'e2e-teil-*' --dir tmp/e2e-teile
 node scripts/e2e-teile.mjs dauern tmp/e2e-teile > scripts/e2e-dauern.json
 ```

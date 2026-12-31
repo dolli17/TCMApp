@@ -29,7 +29,7 @@ export const SCHWERPUNKT = [
   [/^\.github\//, "Workflows und PR-Vorlage (der Prüfer selbst)"],
   [/^\.agents\//, "Skills und Helfer der Agenten"],
   [/^scripts\/(claude|pruefung)\//, "Sitzungsstart und Prüfer"],
-  [/^scripts\/(ci\/|(ci-lokal|e2e)\.sh$)/, "Ablauf der CI"],
+  [/^scripts\/(ci\/|(ci-lokal|e2e)\.sh$|e2e-teile\.mjs$)/, "Ablauf der CI"],
   [/^deploy\//, "Deploy auf den Server"],
   [/(^|\/)AGENTS\.md$/, "Regeln für die Agenten"],
   [/^(CONTRIBUTING\.md|\.mcp\.json|skills-lock\.json)$/, "Regeln und Werkzeuge der Agenten"],

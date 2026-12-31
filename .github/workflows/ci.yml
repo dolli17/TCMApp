@@ -169,7 +169,9 @@ jobs:
   # Pflicht-Check. Grün nur, wenn jeder Teil grün ist und jeder Test genau einmal
   # lief. "always()" muss bleiben: Sonst übergeht GitHub den Job bei einem roten,
   # abgebrochenen oder ausgelassenen Teil, und ein übergangener Pflicht-Check gilt
-  # als bestanden.
+  # als bestanden. Den Abgleich mit der Liste braucht es zusätzlich: Bekommt ein
+  # Teil nie einen Rechner, kann GitHub für die Matrix trotzdem "success" melden
+  # (https://github.com/orgs/community/discussions/211624).
   e2e:
     needs: e2e-teil
     if: always()
