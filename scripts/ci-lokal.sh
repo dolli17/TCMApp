@@ -102,6 +102,10 @@ if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
 fi
 echo "ok"
 
+# --- Gleichzeitige Stränge ----------------------------------------------------
+abschnitt "Gleichzeitige Stränge (scripts/straenge.mjs)"
+node scripts/straenge.test.mjs
+
 # --- Prüfschicht --------------------------------------------------------------
 # Risikoklassen und Ablauf der Prüfung (scripts/pruefung, docs/pruefung.md).
 abschnitt "Prüfschicht (scripts/pruefung)"
@@ -111,10 +115,6 @@ node scripts/pruefung/ablauf.test.mjs
 # --- Meldung wackelnder E2E-Tests --------------------------------------------
 abschnitt "Wackelnde E2E-Tests (scripts/e2e-flaky.mjs)"
 node scripts/e2e-flaky.test.mjs
-
-# --- Gleichzeitige Stränge ----------------------------------------------------
-abschnitt "Gleichzeitige Stränge (scripts/straenge.mjs)"
-node scripts/straenge.test.mjs
 
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
 abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"
