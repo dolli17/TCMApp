@@ -34,11 +34,16 @@ export async function ladeGanz(page: Page, pfad: string): Promise<void> {
   page.off("request", los).off("requestfinished", da).off("requestfailed", da);
 }
 
-/** Ein Klick wirkt und zeigt den Haken: KnopfBewegung hört auf die Maus. `maus` nimmt, wer selbst gesperrt ist. */
+/**
+ * Ein Klick wirkt und zeigt den Haken: KnopfBewegung hört auf die Maus. `maus` nimmt, wer selbst gesperrt ist.
+ * Gerollt wird vorher und ein Bild lang gewartet: Rollt erst `hover`, nimmt KnopfBewegung die Maus gleich wieder weg.
+ */
 export async function gestartet(k: Locator, maus = k): Promise<void> {
   await uebernommen(k.page());
   await expect(k).toBeAttached();
   await expect(async () => {
+    await maus.scrollIntoViewIfNeeded();
+    await maus.evaluate(() => new Promise((f) => requestAnimationFrame(f)));
     await k.page().mouse.move(0, 0);
     await maus.hover();
     await expect(maus).toHaveAttribute("data-maus", "", { timeout: 1000 });
