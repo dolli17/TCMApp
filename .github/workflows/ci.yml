@@ -172,13 +172,15 @@ jobs:
             apps/web/test-results/
           retention-days: 14
 
-  # Pflicht-Check. "always()" muss bleiben: Sonst übergeht GitHub den Job bei
-  # einem roten oder abgebrochenen Vorgänger, und ein übergangener Pflicht-Check
-  # gilt als bestanden. Grün nur, wenn die Tests grün sind oder "e2e-noetig"
-  # erfolgreich gesagt hat, dass dieser Stand schon grün war.
+  # Pflicht-Check. Die Bedingung muss bleiben: Ohne sie übergeht GitHub den Job
+  # bei einem roten Vorgänger, und ein übergangener Pflicht-Check gilt als
+  # bestanden. Grün nur, wenn die Tests grün sind oder "e2e-noetig" erfolgreich
+  # gesagt hat, dass dieser Stand schon grün war.
+  # Nicht "always()": Sonst wartet ein abgebrochener Lauf noch auf einen Rechner
+  # für diesen Job und hält so lange den Lauf des nächsten Pushs auf.
   e2e:
     needs: [e2e-noetig, e2e-teil]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
