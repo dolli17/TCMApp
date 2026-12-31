@@ -1,0 +1,9 @@
+// Typecheck ohne die Dateien, die next build und next dev erzeugen: Die beiden
+// können gerade laufen, und ein alter Bau meldet Fehler aus gelöschten Seiten.
+// So prüft der Typecheck lokal dasselbe wie in der CI, wo es noch keinen Bau
+// gibt. Die erzeugten Typen prüft next build selbst.
+{
+  "extends": "./tsconfig.json",
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "e2e", "next-env.d.ts"]
+}

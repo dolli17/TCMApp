@@ -112,6 +112,10 @@ node scripts/pruefung/ablauf.test.mjs
 abschnitt "Wackelnde E2E-Tests (scripts/e2e-flaky.mjs)"
 node scripts/e2e-flaky.test.mjs
 
+# --- Gleichzeitige Stränge ----------------------------------------------------
+abschnitt "Gleichzeitige Stränge (scripts/straenge.mjs)"
+node scripts/straenge.test.mjs
+
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
 abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"
 pnpm verify
