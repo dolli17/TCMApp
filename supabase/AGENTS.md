@@ -13,7 +13,7 @@ pnpm db:types          # packages/core/src/database.types.ts erzeugen
 pnpm test:functions    # Edge Functions unter Deno (ohne Stack)
 ```
 
-`db:reset` behält nichts aus der Datenbank, auch keine Rollen oder Tabellen eines anderen Branches. Der leere Grundstand (Postgres, Auth, Storage, Realtime) liegt als Docker-Volume `supabase_db_<projekt>_vorlage` bereit und wird bei neuer CLI oder geänderter `config.toml` von selbst neu gebaut (`scripts/db-reset.sh`).
+`db:reset` behält nichts aus der Datenbank, auch keine Rollen oder Tabellen eines anderen Branches. Der leere Grundstand (Postgres, Auth, Storage, Realtime) liegt als Docker-Volume `supabase_vorlage_<projekt>` bereit und wird bei neuer CLI oder geänderter `config.toml` von selbst neu gebaut (`scripts/db-reset.sh`).
 
 Nach jeder Migration: `pnpm db:reset && pnpm db:types && pnpm --filter @tcm/core build:app-api` und geänderte Dateien einchecken.
 

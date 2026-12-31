@@ -8,7 +8,7 @@
 # Den Grundstand (leeres Postgres plus die Tabellen von Auth, Storage und
 # Realtime) baut "supabase db reset" jedes Mal neu, obwohl er nur von der CLI
 # und ihrer Konfiguration abhängt. Hier liegt er als Kopie des ganzen
-# Datenverzeichnisses im Docker-Volume supabase_db_<projekt>_vorlage. Mit ihm
+# Datenverzeichnisses im Docker-Volume supabase_vorlage_<projekt>. Mit ihm
 # verschwindet alles, was in der Datenbank stand, auch Rollen und Rechte aus
 # den Migrationen eines anderen Branches.
 #
@@ -26,12 +26,14 @@ WURZEL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$WURZEL"
 
 # Sonst schreibt die CLI nach jedem Reset einen Katalog der Datenbank für
-# "supabase db diff" (45 bis 80 s). Fehlt er, baut "db diff" ihn selbst.
+# "supabase db diff" (45 bis 80 s). Fehlt er, baut "db diff" ihn selbst. Ein
+# alter könnte von einem anderen Grundstand stammen.
 export SUPABASE_EXPERIMENTAL_PGDELTA_ENABLED=false
+rm -f supabase/.temp/pgdelta/catalog-local-migrations-*
 
 PROJEKT="$(sed -n 's/^project_id = "\(.*\)"$/\1/p' supabase/config.toml)"
 DB="supabase_db_$PROJEKT"
-VORLAGE="${DB}_vorlage"
+VORLAGE="supabase_vorlage_$PROJEKT"
 
 voll() { exec pnpm exec supabase db reset "$@"; }
 
@@ -41,8 +43,11 @@ if [ "${1:-}" = --voll ]; then
   voll "$@"
 fi
 [ "$#" = 0 ] || voll "$@"
-# Buckets aus der config.toml legt nur die CLI an (heute gibt es keine).
-if grep -qE '^\[storage\.([a-z]+\.)?buckets\.' supabase/config.toml; then voll; fi
+# Buckets und Vault-Geheimnisse aus der config.toml behandelt nur die CLI
+# richtig (heute gibt es keine). Und eine Projekt-ID aus der Umgebung gälte für
+# die CLI, aber nicht für die Docker-Befehle hier.
+if grep -qE '^\[(storage\.([a-z]+\.)?buckets\.|db\.vault\])' supabase/config.toml ||
+  grep -qsE '^(export )?SUPABASE_PROJECT_ID=' <(env) .env* supabase/.env*; then voll; fi
 # Ohne Container sagt die CLI, was fehlt.
 BILD="$(docker inspect "$DB" --format '{{.Image}}' 2>/dev/null)" || voll
 
@@ -111,8 +116,9 @@ vorlage_einspielen() {
     return 1
   }
   anhalten "$DB"
-  im_container "$DB:/daten" "$VORLAGE:/vorlage:ro" \
-    '[ -d /vorlage/daten ] && find /daten -mindepth 1 -delete && cp -a /vorlage/daten/. /daten/' &&
+  [ "$(docker inspect "$DB" --format '{{.State.Running}}')" = false ] &&
+    im_container "$DB:/daten" "$VORLAGE:/vorlage:ro" \
+      '[ -d /vorlage/daten ] && find /daten -mindepth 1 -delete && cp -a /vorlage/daten/. /daten/' &&
     db_starten
 }
 
@@ -141,9 +147,14 @@ fi
 # "supabase db reset" spielt Migrationen und Seed mit dem Go-Teil der CLI ein.
 # "db push --local" tut dasselbe, aber nur dort so schnell: Die TypeScript-
 # Fassung, die "pnpm exec supabase" startet, braucht viermal so lange.
-# shellcheck disable=SC2012,SC2086
-CLI="$(ls "$(cd node_modules/supabase && pwd -P)"/../@supabase/cli-*/bin/supabase-go 2>/dev/null | head -1)" || true
-${CLI:-pnpm exec supabase} db push --local --include-seed --yes
+CLI=(pnpm exec supabase)
+for GO in "$(cd node_modules/supabase && pwd -P)"/../@supabase/cli-*/bin/supabase-go; do
+  if [ -x "$GO" ]; then
+    CLI=("$GO")
+    break
+  fi
+done
+"${CLI[@]}" db push --local --include-seed --yes
 
 dienste_starten
 
