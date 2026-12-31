@@ -206,6 +206,19 @@ jobs:
             break
           done
 
+      # Gradle und der Kotlin-Compiler laufen hier nur kurz. Dafür rechnet sich der
+      # C2-Compiler der JVM nicht: Er kostet mehr Zeit, als er einspielt.
+      # Der Build-Cache bleibt aus: Kotlin übersieht manche Änderung an
+      # inline-Funktionen in :kern, und Gradle nähme für :app die alte Übersetzung.
+      # Auch Testergebnisse kämen daraus, ohne dass ein Test läuft.
+      # In cache-waermen.yml gleich halten, sonst passt die Konfiguration nicht.
+      - name: Gradle für die CI einstellen
+        run: |
+          mkdir -p ~/.gradle
+          KURZ="-Xmx4g -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m"
+          printf '%s\n' "org.gradle.jvmargs=$KURZ -Dfile.encoding=UTF-8" "kotlin.daemon.jvmargs=$KURZ" \
+            "org.gradle.caching=false" >> ~/.gradle/gradle.properties
+
       # Lädt, was die Tests brauchen, darunter die Android-Laufzeit von
       # Robolectric (app/build.gradle.kts, robolectricLaden). Alles landet im
       # Gradle-Cache von setup-java; dessen Schlüssel hängt an

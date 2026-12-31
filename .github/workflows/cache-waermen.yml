@@ -127,6 +127,15 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
+      # Wie in ci.yml.
+      - name: Gradle für die CI einstellen
+        if: steps.java.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.gradle
+          KURZ="-Xmx4g -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m"
+          printf '%s\n' "org.gradle.jvmargs=$KURZ -Dfile.encoding=UTF-8" "kotlin.daemon.jvmargs=$KURZ" \
+            "org.gradle.caching=false" >> ~/.gradle/gradle.properties
+
       # Wie in ci.yml, dazu die Tests, damit auch ihre Laufzeit-Abhängigkeiten
       # (testRuntimeOnly) im Cache landen, ebenfalls mit Wiederholung und
       # Spiegel. Ein roter Test verhindert den Cache nicht. Bleibt eine Sperre
