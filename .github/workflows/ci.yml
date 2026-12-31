@@ -33,10 +33,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Supabase-Images laden
+      - name: Supabase-Images holen
         uses: ./.github/actions/supabase-images
-        with:
-          ausnahmen: ${{ env.OHNE_DIENSTE }}
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -79,18 +77,20 @@ jobs:
         # 8 Teilen laufen zwei PRs zugleich, ohne aufeinander zu warten.
         teil: [1, 2, 3, 4, 5, 6, 7, 8]
     # Der Vorlauf bis zum ersten Test zählt auf jedem der Rechner. Deshalb läuft
-    # im Hintergrund, was nicht warten muss: die Images schon vor pnpm, Browser und
-    # Build neben dem Start des Stacks. Scheitert etwas davon, wird der Job rot,
-    # sobald ein "wait" darauf wartet; Tests laufen dann keine.
+    # im Hintergrund, was nicht warten muss: die Images schon neben pnpm, Browser,
+    # Build und Testliste neben dem Start des Stacks. Scheitert etwas davon, wird der
+    # Job rot, sobald ein "wait" darauf wartet; Tests laufen dann keine.
     steps:
       - uses: actions/checkout@v7
 
-      - name: Supabase-Images laden
+      # Nur holen, nicht schon in Docker laden: Der Runner schreibt event.json bei
+      # jedem Schritt neu, auch bei denen in einer Action. Beginnt einer im
+      # Hintergrund, während setup-node die Datei liest, bricht setup-node ab
+      # (Lauf 53043173477, https://github.com/actions/runner/pull/4675).
+      - name: Supabase-Images holen
         id: images
         background: true
         uses: ./.github/actions/supabase-images
-        with:
-          ausnahmen: ${{ env.OHNE_DIENSTE }}
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -133,6 +133,8 @@ jobs:
 
       # Jeder Rechner teilt dieselbe Liste aller Tests auf und nimmt seinen Teil.
       - name: Dateien dieses Teils
+        id: liste
+        background: true
         env:
           TEIL: ${{ matrix.teil }}/${{ strategy.job-total }}
         run: |
@@ -151,8 +153,8 @@ jobs:
         with:
           ausnahmen: ${{ env.OHNE_DIENSTE }}
 
-      - name: Auf Build und Browser warten
-        wait: [bau, browser]
+      - name: Auf Build, Browser und Testliste warten
+        wait: [bau, browser, liste]
 
       # Adresse und Schlüssel stecken fest im Build. Weicht der Stack davon ab,
       # etwa nach einem Update der CLI, wäre jeder Test aus dem falschen Grund rot.

@@ -1,6 +1,6 @@
-# Startet den lokalen Supabase-Stack im Runner. Die Docker-Images hat vorher
-# ../supabase-images aus dem Actions-Cache geladen; fehlt eins, zieht die CLI es
-# aus der Registry. Scheitert das an einer Sperre, wiederholt
+# Startet den lokalen Supabase-Stack im Runner, mit den Docker-Images, die
+# ../supabase-images vorher aus dem Actions-Cache geholt hat. Fehlt eins, zieht die
+# CLI es aus der Registry. Scheitert das an einer Sperre, wiederholt
 # scripts/ci/bei-sperre-wiederholen.sh den Start mit Wartezeit.
 # Braucht pnpm install vorher.
 
@@ -15,6 +15,27 @@ inputs:
 runs:
   using: composite
   steps:
+    # Alle Archive aus ../supabase-images gleichzeitig. Sie heißen wie die Dienste
+    # der CLI, deshalb lässt sich an den Ausnahmen ablesen, welche dieser Job nicht braucht.
+    - name: Images laden
+      shell: bash
+      env:
+        AUSNAHMEN: ${{ inputs.ausnahmen }}
+      run: |
+        [ -d "$RUNNER_TEMP/supabase-images" ] || { echo "Kein Cache, die CLI zieht die Images selbst."; exit 0; }
+        declare -A LAEDT
+        for DATEI in "$RUNNER_TEMP"/supabase-images/*.tar; do
+          NAME="$(basename "$DATEI" .tar)"
+          case ",$AUSNAHMEN," in *",$NAME,"*) continue ;; esac
+          docker load --quiet --input "$DATEI" & LAEDT[$!]="$NAME"
+        done
+        FEHLER=0
+        for PID in "${!LAEDT[@]}"; do
+          wait "$PID" || { echo "::error::Image ${LAEDT[$PID]} aus dem Cache lässt sich nicht laden. Bleibt es dabei, den Cache löschen (gh cache list)."; FEHLER=1; }
+        done
+        rm -rf "$RUNNER_TEMP/supabase-images"
+        exit "$FEHLER"
+
     - name: Stack starten
       shell: bash
       env:

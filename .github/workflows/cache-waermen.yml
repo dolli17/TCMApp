@@ -56,7 +56,6 @@ jobs:
         id: images
         uses: ./.github/actions/supabase-images
         with:
-          ausnahmen: ${{ env.OHNE_DIENSTE }}
           nur-nachsehen: 'true'
 
       - uses: pnpm/action-setup@v6

@@ -1,12 +1,12 @@
-# Lädt die Docker-Images der Supabase-CLI aus dem Actions-Cache statt aus der
-# Registry. Danach startet ../supabase-start den Stack.
+# Holt die Docker-Images der Supabase-CLI aus dem Actions-Cache statt aus der
+# Registry. Danach lädt ../supabase-start sie in Docker und startet den Stack.
 #
 # Die CLI zieht ihre Images von public.ecr.aws (Ausweich: ghcr.io, Docker Hub).
 # Ohne Anmeldung sperrt ECR Public bei Last mit "error from registry: Rate
 # exceeded" (Lauf 49118264539, 13.12.2026), dann startet der Stack nicht.
 # Deshalb:
-#   1. Ist der Cache warm, lädt "docker load" die Images; die CLI zieht nur,
-#      was fehlt, also nichts.
+#   1. Ist der Cache warm, liegen die Images danach als Archive bereit; die CLI
+#      zieht nur, was fehlt, also nichts.
 #   2. Ist er kalt, zieht die CLI beim Start wie sonst auch.
 #   3. Am Ende des Jobs e2e legt ../supabase-images-sichern die Images in den
 #      Cache. verify und e2e benutzen denselben, jeder lädt daraus nur seine.
@@ -16,14 +16,11 @@
 # legt damit einen neuen Cache an. Braucht nur den Checkout, kein pnpm install.
 
 name: Supabase-Images aus dem Cache
-description: Lädt die Docker-Images der Supabase-CLI aus dem Actions-Cache.
+description: Holt die Docker-Images der Supabase-CLI aus dem Actions-Cache.
 
 inputs:
-  ausnahmen:
-    description: Dienste, die nicht starten, wie bei ../supabase-start. Ihre Images bleiben liegen.
-    required: true
   nur-nachsehen:
-    description: "'true': bei einem Treffer nichts laden (für cache-waermen.yml)"
+    description: "'true': nur prüfen, ob es den Cache gibt (für cache-waermen.yml)"
     default: 'false'
 
 outputs:
@@ -58,25 +55,3 @@ runs:
         path: ${{ runner.temp }}/supabase-images
         key: ${{ steps.schluessel.outputs.schluessel }}
         lookup-only: ${{ inputs.nur-nachsehen }}
-
-    # Alle gleichzeitig. Die Archive heißen wie die Dienste der CLI, deshalb
-    # lässt sich an den Ausnahmen ablesen, welche dieser Job nicht braucht.
-    - name: Images laden
-      if: steps.cache.outputs.cache-hit == 'true' && inputs.nur-nachsehen != 'true'
-      shell: bash
-      env:
-        AUSNAHMEN: ${{ inputs.ausnahmen }}
-        SCHLUESSEL: ${{ steps.schluessel.outputs.schluessel }}
-      run: |
-        declare -A LAEDT
-        for DATEI in "$RUNNER_TEMP"/supabase-images/*.tar; do
-          NAME="$(basename "$DATEI" .tar)"
-          case ",$AUSNAHMEN," in *",$NAME,"*) continue ;; esac
-          docker load --quiet --input "$DATEI" & LAEDT[$!]="$NAME"
-        done
-        FEHLER=0
-        for PID in "${!LAEDT[@]}"; do
-          wait "$PID" || { echo "::error::Image ${LAEDT[$PID]} aus dem Cache lässt sich nicht laden. Bleibt es dabei, den Cache $SCHLUESSEL löschen."; FEHLER=1; }
-        done
-        rm -rf "$RUNNER_TEMP/supabase-images"
-        exit "$FEHLER"
