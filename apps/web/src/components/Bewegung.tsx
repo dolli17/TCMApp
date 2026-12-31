@@ -284,7 +284,8 @@ function ListenBewegung() {
           { height: `${h}px`, opacity: 1 },
           { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginTop: "0px", marginBottom: "0px", borderWidth: "0px" },
         ],
-        { duration: 220, easing: EASE },
+        // Ohne `forwards` wäre die Zeile bis zu `onfinish` noch einmal ganz da: Alles darunter rutschte weg, und ein Klick ginge daneben.
+        { duration: 220, easing: EASE, fill: "forwards" },
       );
       a.onfinish = a.oncancel = () => geist.remove();
     };
