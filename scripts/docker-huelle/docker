@@ -6,7 +6,7 @@
 # Warum: Die Supabase-CLI startet Auth bis Version 2.120 ohne diesen Vorrat.
 # Auth baut dann für jeden SQL-Befehl eine neue Verbindung zu Postgres auf, fünf
 # je auth.getUser(). Das kostet lokal rund 100 statt 7 ms je Aufruf, bei rund
-# 14.000 Aufrufen je E2E-Lauf. Der Hersteller setzt ab 2.121.0 dieselben beiden
+# 22.000 Aufrufen je E2E-Lauf. Der Hersteller setzt ab 2.121.0 dieselben beiden
 # Werte (supabase/cli PR 7080). Mit dem Update dorthin kann dieser Ordner weg.
 #
 # "pnpm db:start" (package.json) stellt diesen Ordner im PATH nach vorn. Die CLI
