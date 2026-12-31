@@ -29,6 +29,11 @@ fall("findet Testfunktionen mit Ort und Mindestzahl der Prüfungen", () => {
   assert.deepEqual(rest, []);
 });
 
+fall("zählt eine Schleife einmal und den Fehlerzweig nicht", () => {
+  const rumpf = "begin for i in 1..2 loop return next ok(true); end loop; begin perform 1; exception when others then return next fail(); end; return next ok(true); end;";
+  assert.equal(funktionen("07_x.sql", `create function tests.test_c() returns setof text language plpgsql as $$ ${rumpf} $$;`)[0].mindestens, 2);
+});
+
 fall("erkennt andere Schreibweisen und lädt ohne or replace, damit Postgres doppelte Namen ablehnt", () => {
   const anders = '  CREATE OR\nREPLACE FUNCTION "tests".test_a() returns setof text language sql as $$ select 1; $$;\n';
   assert.equal(funktionen("07_x.sql", anders)[0].name, "test_a");

@@ -142,6 +142,7 @@ function optionen(argumente) {
     const a = argumente[i];
     if (a === "--zufall") o.zufall = true;
     else if (a === "--teile") o.teile = Number(argumente[(i += 1)]);
+    else if (a === "--") continue; // pnpm reicht es durch
     else if (a.startsWith("-")) throw new Abbruch(`Unbekannte Option ${a}. Siehe Kopf von scripts/db-test.mjs.`);
     else o.muster.push(a);
   }
@@ -155,7 +156,8 @@ const ort = (f) => `supabase/tests/${f.datei}:${f.zeile}`;
  * Läuft als postgres im Container der laufenden Datenbank: Online-Sicherung
  * als tar auf die Ausgabe. Der Slot hält das WAL fest, bis es gelesen ist, und
  * endet spätestens mit der Sitzung. Es gibt nur fünf, und Realtime belegt auch
- * welche; die Sperre lässt deshalb eine nach der anderen laufen. "head" nimmt den
+ * welche; die Sperre lässt deshalb eine nach der anderen laufen. Hängt eine,
+ * beendet Postgres ihre Sitzung nach zwei Minuten Leerlauf. "head" nimmt den
  * ersten beiden Archiven das Ende-Zeichen (bei busybox 1024 Byte), damit alle
  * drei zusammen eines ergeben. Der Schlüssel des Vault liegt außerhalb des
  * Datenordners.
@@ -164,7 +166,7 @@ const SICHERUNG = `set -euo pipefail
 cd /var/lib/postgresql/data; N=$(mktemp -d); trap 'rm -rf $N' EXIT; exec 3>&1
 cp /etc/postgresql-custom/pgsodium_root.key $N/
 psql -h 127.0.0.1 -U supabase_admin -d template1 -XqAt -v ON_ERROR_STOP=1 >&2 <<SQL
-set lock_timeout = '5min';
+set lock_timeout = '5min'; set idle_session_timeout = '2min';
 select pg_advisory_lock(hashtext('db:test')) \\g /dev/null
 select pg_create_physical_replication_slot('abzug_' || pg_backend_pid(), true, true) \\g /dev/null
 select pg_walfile_name(pg_backup_start('db:test', true)) as von \\gset
