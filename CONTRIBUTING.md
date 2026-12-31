@@ -27,7 +27,7 @@ Ein eigenes Staging gibt es bewusst nicht: Dev mit den Testern ist die Abnahme, 
 Die CI (`.github/workflows/ci.yml`) läuft bei jedem PR auf `main` oder `production`:
 
 - **`verify`** führt `scripts/ci-lokal.sh` aus – dasselbe Skript läuft lokal mit `pnpm verify:ci`. Es prüft zuerst, ob neue Migrationen jünger sind als die neueste im Ziel-Branch (siehe „Parallel arbeiten“), und ob `packages/core/src/database.types.ts` zu den Migrationen passt (sonst lokal `pnpm db:reset && pnpm db:types`). Dann führt es `pnpm verify` aus (Typecheck, Lint, Vitest, pgTAP gegen einen lokalen Supabase-Stack), danach `pnpm test:functions` (Deno-Tests der Edge Functions, ohne Stack) und baut das Web mit `next build`. Neue Prüfungen gehören in das Skript, nicht in die Workflow-Datei.
-- **`e2e`** lässt Playwright (Chromium) gegen einen eigenen lokalen Stack im Runner laufen, mit Edge Runtime und Mailpit. Der Ablauf ist `scripts/e2e.sh` wie lokal (`pnpm e2e`). Die Tests laufen im Job `e2e-teil`, der Pflicht-Check `e2e` wertet ihn aus. **War genau dieser Stand schon grün, entfallen die Tests** (`docs/pruefung.md`, „Merker für e2e“). Verglichen wird der Hash aller Dateien außer `apps/ios`, `apps/android`, `docs`, `.agents` und den Regeln und Texten in der Wurzel. Ein reiner iOS-, Android- oder Doku-PR braucht deshalb meist kein eigenes `e2e`. Wer die Tests trotzdem will, startet auf GitHub den ganzen Lauf neu („Re-run all jobs“).
+- **`e2e`** lässt Playwright (Chromium) gegen einen eigenen lokalen Stack im Runner laufen, mit Edge Runtime und Mailpit. Der Ablauf ist `scripts/e2e.sh` wie lokal (`pnpm e2e`). In der CI verteilen sich die Dateien auf acht Rechner (`e2e-teil`), jeder mit eigenem Stack; `scripts/e2e-teile.mjs` teilt sie nach gemessener Dauer auf (`scripts/e2e-dauern.json`). Der Pflicht-Check `e2e` sammelt die Ergebnisse und ist nur grün, wenn alle Teile grün sind und jeder Test genau einmal lief. Ein Test darf sich deshalb nie darauf verlassen, was eine andere Datei vorher angelegt hat. **War genau dieser Stand schon grün, entfallen die Tests** (`docs/pruefung.md`, „Merker für e2e“). Verglichen wird der Hash aller Dateien außer `apps/ios`, `apps/android`, `docs`, `.agents` und den Regeln und Texten in der Wurzel. Ein reiner iOS-, Android- oder Doku-PR braucht deshalb meist kein eigenes `e2e`. Wer die Tests trotzdem will, startet auf GitHub den ganzen Lauf neu („Re-run all jobs“).
 - **`android`** (`./gradlew test`) und **`ios`** (`xcodebuild test`, Unit-Tests im Simulator, macOS-Runner) laufen nur, wenn der PR `apps/android` bzw. `apps/ios` ändert oder etwas, das die App von außerhalb einbindet: die Golden Files (`packages/core/golden`), die Beispiel-Antworten (`packages/core/src/beispiele`), die erzeugten Tokens (`packages/ui/generated`), die Panoramen (`packages/ui/assets/panoramen`), bei Android auch `docs/native/app-api.json`, oder `ci.yml` selbst. Ob die Liste vollständig ist, prüft `scripts/ci/native-pfade.test.mjs`. Die UI-Tests der iOS-App brauchen den lokalen Stack und laufen weiter nur lokal.
 - **`release-check`** läuft nur bei PRs nach `production`. Er prüft zwei Dinge: Die Quelle ist `main` oder `hotfix/*`, und den Tag `v<version>` gibt es noch nicht.
 
@@ -42,6 +42,16 @@ Lokal gibt es die Prüfungen in drei Stufen:
 | `pnpm verify:ci` | alles, was der CI-Job `verify` prüft | lokalen Stack mit frischem Stand (`pnpm db:reset`) |
 
 `pnpm e2e` ruft `scripts/e2e.sh` auf, Argumente gehen an Playwright weiter (`pnpm e2e --project=chromium`). Das Skript beendet nur den Server, den es in diesem Worktree selbst gestartet hat. Ist Port 3000 anders belegt, bricht es ab; `E2E_PORT_FREIMACHEN=1` beendet den fremden Prozess ausdrücklich. Logs liegen unter `tmp/e2e/`.
+
+Eine neue Spec-Datei braucht keinen Eintrag, sie landet von selbst auf einem der Rechner. Meldet `e2e` „Die Teile sind ungleich lang“, die Dauern aus einem grünen Lauf übernehmen und einchecken:
+
+```bash
+rm -rf tmp/e2e-teile
+gh run download <lauf-id> --pattern 'e2e-teil-*' --dir tmp/e2e-teile
+node scripts/e2e-teile.mjs dauern tmp/e2e-teile > scripts/e2e-dauern.json
+```
+
+Wird ein Test nur in der CI rot, liegen Bericht und Trace beim Lauf unter `e2e-bericht-<teil>`. Welche Dateien davor liefen, steht im Schritt „Dateien dieses Teils“.
 
 **Fremde Dienste:** Die Docker-Images der Supabase-CLI (`verify`, `e2e`) und der Gradle-Cache samt der Android-Laufzeit von Robolectric (`android`) kommen aus dem Actions-Cache. Die Schlüssel hängen an der Version der Supabase-CLI bzw. an `gradle/libs.versions.toml`. Weil die CI fast nur für PRs läuft und ein PR-Cache nur im eigenen PR gilt, legt `.github/workflows/cache-waermen.yml` die Caches auf `main` an (bei Änderungen an den Versionen, wöchentlich und von Hand). Bei kaltem Cache wiederholt `scripts/ci/bei-sperre-wiederholen.sh` einen Download, der an einer Sperre scheitert (HTTP 429, „Rate exceeded“), mit wachsender Wartezeit; Gradle geht ab der ersten Wiederholung über Googles Spiegel von Maven Central (`scripts/ci/maven-spiegel.sh`). Robolectric lädt zur Testzeit nichts mehr selbst nach (`robolectricLaden` in `apps/android/app/build.gradle.kts`).
 
