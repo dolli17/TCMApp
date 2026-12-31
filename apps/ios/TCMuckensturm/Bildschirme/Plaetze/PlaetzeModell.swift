@@ -341,9 +341,8 @@ final class PlaetzeModell {
         while !meldungen.isEmpty {
             try? await Task.sleep(for: .seconds(PlaetzeLogik.drosselWartezeit(jetzt: Date(), letzte: letztesNachladen)))
             // Nach dem eigenen Vorgang laedt der Plan ohnehin, und was unterwegs ist, enthaelt die Aenderung vielleicht schon.
-            while !Task.isCancelled, laeuft || plan(datum).laeuft {
-                if laeuft { try? await Task.sleep(for: .milliseconds(50)) } else { await plan(datum).abwarten() }
-            }
+            // Nicht auf die Antwort selbst warten: Wechselt man inzwischen den Tag, zaehlt sie nicht mehr.
+            while !Task.isCancelled, laeuft || plan(datum).laeuft { try? await Task.sleep(for: .milliseconds(50)) }
             if Task.isCancelled || meldungen.isEmpty { return }
             let (tag, neu) = (datum, meldungen)
             meldungen = []

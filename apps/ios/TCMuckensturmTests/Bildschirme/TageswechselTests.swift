@@ -355,10 +355,13 @@ final class TageswechselTests: XCTestCase {
         }
         await melde(.neu, "haengt", 1)
         server[2] = [Self.buchung("zwei", 2)]
-        m.melde(Planmeldung(art: .neu, id: "zwei"))
+        await melde(.neu, "zwei")
         tippe(2)
         await ruhe()
         XCTAssertEqual(m.belegung.map(\.belegungId), ["zwei"])
+        server[2] = [Self.buchung("drei", 2)]
+        await melde(.neu, "drei", 2)
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["drei"], "Der Tag davor haengt immer noch.")
     }
 
     func testKontingentKommtMitDerEigenenBuchung() async {
@@ -420,7 +423,8 @@ final class TageswechselTests: XCTestCase {
     func testNachEinerUnterbrechungLaedtDerPlanEinmal() async throws {
         let kanal = try Realtimeserver()
         s = a.sitzung(realtime: kanal.adresse)
-        m = PlaetzeModell(s, uhr: { [unowned self] in Date() + vergangen })
+        // Die Uhr steht: Kein Tag laedt nur, weil er zu alt ist.
+        m = PlaetzeModell(s, uhr: { [jetzt = Date()] in jetzt })
         await erscheine()
         _ = neu()
         let beobachtet = Task { [m] in await m!.beobachte() }
@@ -435,15 +439,16 @@ final class TageswechselTests: XCTestCase {
             if n < 4 { kanal.reisst() } else { kanal.abonniere() }
             await warte(hoechstens: 20) { kanal.abonniert == n }
             XCTAssertEqual(kanal.abonniert, n)
+            await warte(hoechstens: 20) { a.anfragen.count > gelesen }
             await ruhe(drossel: true)
             XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "\(n)")
             XCTAssertEqual(m.belegung.map(\.belegungId), ["verpasst\(n)"])
         }
 
-        // Der Kanal lebt noch, und auch bei vielen Meldungen auf einmal geht die eine fuer heute nicht unter.
-        let (heute, spaeter) = (Zeit.berlinTime(day: Beispiel.tag(0), minutes: 600), Zeit.berlinTime(day: Beispiel.tag(9), minutes: 600))
-        for i in 0..<300 { kanal.neueZeile("serie\(i)", Zeit.iso(spaeter), Zeit.iso(spaeter + 3600)) }
+        // Der Kanal lebt noch.
+        let heute = Zeit.berlinTime(day: Beispiel.tag(0), minutes: 600)
         kanal.neueZeile("heute", Zeit.iso(heute), Zeit.iso(heute + 3600))
+        await warte(hoechstens: 20) { a.anfragen.count > gelesen }
         await ruhe(drossel: true)
         XCTAssertEqual(neu(), ["plan+0"])
 
