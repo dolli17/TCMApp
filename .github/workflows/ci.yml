@@ -39,6 +39,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Alle Prüfungen stehen in scripts/ci-lokal.sh - dasselbe Skript läuft
+      # lokal mit "pnpm verify:ci". Neue Prüfungen dort ergänzen, nicht hier.
+      # Was keine Datenbank braucht, läuft im Hintergrund, während sie startet.
+      # Ist etwas davon rot, wird der Job beim "wait" unten rot.
+      - name: Prüfungen ohne Datenbank (scripts/ci-lokal.sh)
+        id: ohne-datenbank
+        background: true
+        env:
+          ZIEL: origin/${{ github.base_ref }}
+          QUELLE: ${{ github.head_ref }}
+        run: bash scripts/ci-lokal.sh ohne-datenbank
+
       # Lokaler Supabase-Stack im Runner: Migrationen + seed.sql, dagegen
       # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
       # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-start).
@@ -49,22 +61,20 @@ jobs:
           kennung: verify
           ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
 
-      # Alle Prüfungen stehen in scripts/ci-lokal.sh - dasselbe Skript läuft
-      # lokal mit "pnpm verify:ci". Neue Prüfungen dort ergänzen, nicht hier.
-      - name: Prüfungen (scripts/ci-lokal.sh)
-        env:
-          ZIEL: origin/${{ github.base_ref }}
-          QUELLE: ${{ github.head_ref }}
-        run: bash scripts/ci-lokal.sh
+      - name: Prüfungen mit Datenbank (scripts/ci-lokal.sh)
+        run: bash scripts/ci-lokal.sh datenbank
 
-      # Erst am Ende, damit pg_prove (pgTAP) mit im Cache landet. Bricht
-      # ci-lokal.sh vor pgTAP ab, fehlt pg_prove, und es wird nichts gesichert.
+      # Erst nach den Prüfungen, damit pg_prove (pgTAP) mit im Cache landet.
+      # Fehlt es, wird nichts gesichert.
       - name: Supabase-Images sichern
         if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
           muss-enthalten: pg_prove
+
+      - name: Auf die Prüfungen ohne Datenbank warten
+        wait: ohne-datenbank
 
   # End-to-End gegen den lokalen Stack im Runner (T2). Pflicht-Check wie verify.
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
