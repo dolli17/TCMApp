@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { aktionenHalten, anmelden, erwarteKapsel, NUTZER, PASSWORT, PERSON_ID } from "./hilfen";
-import { uebernommen } from "./warten";
+import { gestartet, uebernommen } from "./warten";
 
 /**
  * Der Knopf lädt, zeigt sein Ergebnis und nennt bei einem Fehler den Grund
@@ -331,11 +331,11 @@ test.describe("Knopf: Erfolg", () => {
     await anmelden(page, NUTZER.admin);
     await page.clock.install();
     await page.goto(`/admin/mitglieder/${PERSON_ID.clara}?teil=stammdaten`);
-    await uebernommen(page);
-    const aktion = await aktionenHalten(page);
     const karte = page.getByRole("region", { name: "Notfallkontakt" });
     const feld = karte.getByLabel("Verhältnis");
     const k = karte.getByRole("button", { name: "Speichern" });
+    await gestartet(k);
+    const aktion = await aktionenHalten(page);
     const breite = await k.evaluate((el: HTMLElement) => el.offsetWidth);
     const gesagt = await ansagen(page);
 
@@ -423,9 +423,9 @@ test.describe("Knopf: Erfolg", () => {
     await anmelden(page, NUTZER.admin);
     await page.clock.install();
     await page.goto("/admin/einstellungen/buchen");
-    await uebernommen(page);
     const vorlauf = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
     const k = page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("button", { name: "Speichern" });
+    await gestartet(k);
     const toast = page.locator(".toast-ort .hinweis");
     const alt = await vorlauf.inputValue();
     await k.click();
@@ -458,9 +458,9 @@ test.describe("Knopf: Erfolg", () => {
     await anmelden(page, NUTZER.mitglied);
     await page.clock.install();
     await page.goto("/konto/notfall");
-    await uebernommen(page);
     const feld = page.getByLabel("Verhältnis");
     const k = page.getByRole("button", { name: "Speichern" });
+    await gestartet(k);
     const toast = page.locator(".toast-ort .hinweis");
     const breite = () => k.evaluate((el: HTMLElement) => el.offsetWidth);
     const drehen = async (height: number) => {
@@ -539,7 +539,7 @@ test.describe("Knopf: Erfolg", () => {
     await page.clock.install();
     for (const wann of ["laedt", "erfolg"]) {
       await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
-      await uebernommen(page);
+      await gestartet(k);
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       const { unterwegs, weiter } = await speichernHalten(page);
       await k.click();
