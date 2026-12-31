@@ -56,10 +56,10 @@ fall("pnpm typecheck und pnpm test: ein rotes Paket hält die anderen nicht auf,
     const skripte = Object.fromEntries(["typecheck", "test"].map((s) => [s, befehl.replace("SKRIPT", s)]));
     writeFileSync(join(ordner, "p", name, "package.json"), JSON.stringify({ name, scripts: skripte }));
   }
-  for (const skript of ["typecheck", "test"]) {
-    const r = lauf(`pnpm ${skript}`);
-    assert.equal(r.status, 1, r.stdout);
-    for (const name of Object.keys(pakete)) assert.ok(existsSync(join(ordner, "p", name, skript)), `${name} ${skript}\n${r.stdout}`);
+  const r = lauf("pnpm typecheck", "pnpm test");
+  assert.match(r.stdout, /\nRot, 2 von 2 /);
+  for (const name of Object.keys(pakete)) {
+    for (const skript of ["typecheck", "test"]) assert.ok(existsSync(join(ordner, "p", name, skript)), `${name} ${skript}\n${r.stdout}`);
   }
 });
 
