@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmeldenImFormular, NUTZER, PASSWORT } from "./hilfen";
 
 /**
  * Kiosk im neuen Design (TCM-45; docs/design/ios-stil.md, „Nur im Web“).
@@ -36,7 +36,7 @@ function px(laenge: number): number {
 }
 
 async function kioskOeffnen(page: Page) {
-  await anmelden(page, NUTZER.kiosk);
+  await anmeldenImFormular(page, NUTZER.kiosk);
   await expect(page).toHaveURL(/\/kiosk/);
   await expect(page.locator(".kiosk")).toBeVisible();
 }

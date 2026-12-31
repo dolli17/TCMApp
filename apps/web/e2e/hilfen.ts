@@ -4,7 +4,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { createServerClient } from "@supabase/ssr";
 
 /**
  * Gemeinsames Rüstzeug der E2E-Tests: Konten und feste Kennungen aus
@@ -95,12 +96,39 @@ export const MITSPIELER = { bernd: "Bernd Block", clara: "Clara Cross" };
 /** Eine Person mit Mandat auf Papier für die Kasse (Vera Vorstand). */
 export const EINZUG_PERSON = "Vera Vorstand";
 
-export async function anmelden(page: Page, email: string) {
+/**
+ * Anmelden wie ein Mitglied, danach steht die erste Seite da. Für Tests, die das Formular, die Weiterleitung oder diese
+ * Seite prüfen, auch nebenbei (Zuhörer für Fehler, zweiter Tab). Jedes Konto aus NUTZER, das Tests anmelden, geht
+ * mindestens einmal diesen Weg.
+ */
+export async function anmeldenImFormular(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("E-Mail").fill(email);
   await page.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
   await page.getByRole("button", { name: "Anmelden" }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20_000 });
+}
+
+/**
+ * Anmelden, wo es nur Vorbereitung ist: ohne Formular und Startseite, mit denselben Cookies wie dort. Danach steht noch
+ * keine Seite da. Jeder Aufruf bekommt eine eigene Sitzung: Abmelden, Sperren oder ein neues Passwort trifft keinen
+ * anderen Test.
+ */
+export async function anmelden(page: Page, email: string) {
+  // Eine offene Seite des vorigen Kontos bemerkte den Wechsel (KontoWaechter) und bräche den nächsten Aufruf ab.
+  if (page.url() !== "about:blank") await page.goto("about:blank");
+  const context = page.context(), url = test.info().project.use.baseURL!;
+  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", {
+    cookies: {
+      getAll: () => context.cookies(url),
+      setAll: (alle) => context.addCookies(alle.map(({ name, value, options }) => ({
+        name, value, url, sameSite: "Lax", expires: Math.floor(Date.now() / 1000) + (options.maxAge ?? 0),
+      }))),
+    },
+  });
+  const { error } = await supabase.auth.signInWithPassword({ email, password: PASSWORT });
+  if (error) throw error;
+  await context.addCookies([{ name: "tcm_aktiv", value: String(Date.now()), url, sameSite: "Lax" }]);
 }
 
 /**

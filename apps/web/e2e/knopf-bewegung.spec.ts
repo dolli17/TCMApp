@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, gebuchtFertig, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
+import { anmelden, anmeldenImFormular, gebuchtFertig, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
 
 /**
  * Knöpfe tauchen beim Drücken ein und neigen sich zur Maus
@@ -110,7 +110,7 @@ test.describe("Knöpfe: Trefferfläche", () => {
   });
 
   test("die Zahl an der Glocke ragt über den Kreis und trifft auch gedrückt überall", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await page.waitForLoadState("networkidle");
     const glocke = page.locator(".seitenkopf .glocke");
     await klicksZaehlen(glocke);
