@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { aktionenHalten, anmelden, erfolgIn, freieStunde, NUTZER, PERSON_ID, platzId, tagIn, waehleUndBuche } from "./hilfen";
+import { aktionenHalten, anmelden, freieStunde, NUTZER, PERSON_ID, platzId, tagIn, waehleUndBuche } from "./hilfen";
 import { sqlLokal } from "./lokale-db";
 
 /**
@@ -153,7 +153,6 @@ test("wechselt die Breite bei offenem Blatt, bleibt es, wie es aufging", async (
   await breite(page, 390);
   await expect(blatt.getByLabel("Grund", { exact: true })).toHaveValue("ZZTest Regen");
   await aktionen.laufen();
-  await expect(erfolgIn(page)).toContainText("storniert", { timeout: 15_000 });
-  await expect(blatt).toHaveCount(0);
+  await expect(blatt).toHaveCount(0, { timeout: 15_000 }); // nach dem Haken; bei einem Nein bliebe es
   await expect(block(page, FREMD)).toHaveCount(0);
 });

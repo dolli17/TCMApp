@@ -63,7 +63,7 @@ final class TabsKontowechselTests: BildschirmTestfall {
     private func tippe(_ knopf: String, dialog: String? = nil, haelt rpc: String, _ json: String, line: UInt = #line) async -> DispatchGroup {
         let antwort = DispatchGroup()
         antwort.enter()
-        a.setze(rpc) { $0.kopf["Authorization"] == Self.noah ? .sobald(antwort, json) : .json(json) }
+        a.setze(rpc) { $0.kopf["Authorization"] == Self.noah ? .sobald(antwort, json, status: json.isEmpty ? 204 : 200) : .json(json) }
         let vorher = aufrufe(Self.noah, rpc)
         XCTAssertTrue(buehne.tippe(knopf, genau: false), knopf, line: line)
         if let dialog { await erreicht("Rückfrage", line: line) { self.buehne.tippeImDialog(dialog) } }
@@ -92,7 +92,7 @@ final class TabsKontowechselTests: BildschirmTestfall {
     private func pruefeClara(_ fall: String, line: UInt = #line) async {
         // Noahs Seite blendet erst noch aus. Auch darauf erscheint nichts mehr.
         let gemeldet = await buehne.warte(hoechstens: 1) {
-            ["nicht bestätigt", "Zurückgenommen", "Verbindung"].contains { self.buehne.enthaelt($0) }
+            ["Keine Antwort", "Zurückgenommen", "Verbindung"].contains { self.buehne.enthaelt($0) }
         }
         XCTAssertFalse(gemeldet, "\(fall): \(buehne.texte())", line: line)
         await erreicht("\(fall): Claras Startseite", line: line) { self.buehne.enthaelt("Hallo, Clara") }

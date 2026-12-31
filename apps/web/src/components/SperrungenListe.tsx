@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { sperrungenAufheben } from "@/app/admin/plaetze/aktionen";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { toast } from "@/components/Rueckmeldung";
+import { gesperrt, nichtGehalten } from "@/lib/abschluss";
+import { mitNeuemStand } from "@/lib/finanzen";
+import { plaetzeText } from "@/lib/plan";
 
 export interface SperrungZeile {
   /** Alle Buchungen dieser Sperrung, eine je Platz */
@@ -32,14 +35,6 @@ function zeitraum(von: string, bis: string): string {
   return `${TAG.format(a)} ${UHR.format(a)} – ${TAG.format(b)} ${UHR.format(b)}`;
 }
 
-/** „Platz 3“, „Plätze 1–3“ bei lückenloser Folge, sonst „Plätze 1, 4, 6“ */
-function plaetzeText(namen: string[]): string {
-  if (namen.length === 1) return namen[0]!;
-  const nummern = namen.map((n) => Number(n.replace(/\D+/g, "")));
-  const folge = nummern.every((n, i) => Number.isFinite(n) && n > 0 && (i === 0 || n === nummern[i - 1]! + 1));
-  return folge ? `Plätze ${nummern[0]}–${nummern[nummern.length - 1]}` : `Plätze ${nummern.every((n) => n > 0) ? nummern.join(", ") : namen.join(", ")}`;
-}
-
 /**
  * Kommende Sperrungen nach Kategorie (Board VwSperrungen). Eine Zeile ist
  * eine Sperrung, auch wenn sie mehrere Plätze belegt; „Aufheben“ gibt alle
@@ -60,30 +55,36 @@ export function SperrungenListe({ gruppen }: { gruppen: SperrungGruppe[] }) {
   );
 }
 
+/** Die Rückfrage bekommt den Fokus und rückt über die feste Navigation (Abstand in neues-design.css). */
+function zeige(knopf: HTMLButtonElement | null) {
+  knopf?.focus({ preventScroll: true });
+  knopf?.scrollIntoView({ block: "nearest" });
+}
+
 function SperrungEintrag({ z }: { z: SperrungZeile }) {
   const [gefragt, setGefragt] = useState(false);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
-  const tag = SCHLUESSEL.format(new Date(z.von));
+  const tag = SCHLUESSEL.format(new Date(z.von)), wo = `${plaetzeText(z.plaetze)} · ${zeitraum(z.von, z.bis)}`;
 
   return (
     <li className="sperr-zeile">
       <div className="sperr-text">
         <b>{z.titel}</b>
-        <small>{plaetzeText(z.plaetze)} · {zeitraum(z.von, z.bis)}</small>
-        {meldung && <Rueckmeldung meldung={meldung} />}
+        <small>{wo}</small>
       </div>
       <div className="sperr-knoepfe">
         {gefragt ? (
           <>
-            <button type="button" className="knopf leise klein" onClick={() => setGefragt(false)}>Behalten</button>
+            <button type="button" className="knopf leise klein" onClick={() => setGefragt(false)} {...gesperrt(laeuft)}>Behalten</button>
             <button data-laden
+              ref={zeige}
               type="button"
               className="knopf gefahr klein"
               disabled={laeuft}
-              onClick={() => starte(async () => {
-                const r = await sperrungenAufheben(z.ids);
-                setMeldung({ ok: r.ok, text: r.meldung });
+              onKeyDown={nichtGehalten}
+              onClick={(ev) => ev.detail < 2 && starte(async () => { // nicht mit dem zweiten Klick auf „Aufheben“
+                const r = await mitNeuemStand(sperrungenAufheben(z.ids), "Die Sperrung ist vielleicht schon aufgehoben. Lade neu und sieh zuerst in der Liste nach.");
+                toast({ ok: r.ok, text: `${z.titel} (${wo}): ${r.meldung}` }); // nicht in der Zeile: Die ist dann oft schon weg
                 setGefragt(false);
               })}
             >

@@ -671,10 +671,10 @@ test.describe("Knopf: Haken bei Veranstaltungen in der Verwaltung", () => {
     await k.click();
     await expect(fehler).toHaveText("Anna Aufschlag: Dieses Mitglied ist schon angemeldet.");
     await expect(bemerkung).toHaveValue("kommt später");
-    // Auch das Nachladen scheitert.
+    // Auch das Nachladen scheitert. Das nach dem Nein davor muss fertig sein, sonst träfe es dieses und die Seite wäre weg.
+    await expect(k).toBeEnabled();
     abriss.verliere("leer /rpc/");
     await name.fill("Block, Bernd");
-    await expect(k).toBeEnabled();
     const stoerung = await aktionenHalten(page);
     await k.click();
     await stoerung.antworte();

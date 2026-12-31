@@ -287,6 +287,8 @@ private struct Begleitung: ViewModifier {
 private struct Seitenlauf: ViewModifier {
     let vorgang: Vorgang
     let sicht: Sicht
+    /// Der Vorgang ueberdauert seine Seite wie einen Tabwechsel.
+    var bleibt = false
     @Environment(\.scenePhase) private var szene
 
     func body(content: Content) -> some View {
@@ -297,10 +299,14 @@ private struct Seitenlauf: ViewModifier {
             }
             // Dazwischen liegt `inactive`: Beim Wiederkommen fliegt die App da noch herein.
             .onChange(of: szene) { if szene != .inactive { vorgang.appRuht(szene == .background) } }
-            .onAppear { sicht.verlassen = false }
+            .onAppear {
+                sicht.verlassen = false
+                // Ein Vorgang, der laenger lebt als seine Seite, hoerte sonst nicht, dass die App wieder da ist.
+                if szene != .background { vorgang.appRuht(false) }
+            }
             .onDisappear {
                 sicht.verlassen = true
-                sicht.andererTab ? vorgang.verdecke() : vorgang.vergiss()
+                bleibt || sicht.andererTab ? vorgang.verdecke() : vorgang.vergiss()
             }
     }
 }
@@ -310,6 +316,19 @@ private struct ImKopf: ViewModifier {
     @State private var sicht = Sicht()
 
     func body(content: Content) -> some View { content.modifier(Seitenlauf(vorgang: vorgang, sicht: sicht)) }
+}
+
+private struct Schwebend: ViewModifier {
+    let vorgang: Vorgang
+    @State private var sicht = Sicht()
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.knopfplatz, Knopfplatz(fest: true))
+            .animation(ruhig ? nil : KnopfErgebnis.klappen(auf: vorgang.fehler != nil), value: vorgang.fehler)
+            .modifier(Seitenlauf(vorgang: vorgang, sicht: sicht, bleibt: true))
+    }
 }
 
 /// Meldet dem Vorgang, ob etwas vom Knopf und ob seine Mitte, wo der Haken steht, im sichtbaren Teil des Scrollbereichs liegt.
@@ -343,6 +362,10 @@ extension View {
     /// Fuer einen ✓ in der Kopfleiste, am `NavigationStack` des Blatts: Der Vorgang gehoert zum ganzen Blatt, auch wenn man
     /// waehrenddessen von einer Unterseite zurueckgeht.
     func vorgangImKopf(_ vorgang: Vorgang) -> some View { modifier(ImKopf(vorgang: vorgang)) }
+
+    /// Fuer eine Leiste mit `MitGrund`, die ohne `VorgangSeite` ueber dem Inhalt schwebt. Der Vorgang gehoert nicht zur Seite,
+    /// sondern zu ihrem Zustand: Was unterwegs kam, steht beim Wiederkommen da.
+    func vorgangSchwebt(_ vorgang: Vorgang) -> some View { modifier(Schwebend(vorgang: vorgang)) }
 
     /// Der Grund, der nicht am Knopf steht, fest unten und ueber der Tastatur.
     func grundUnten(_ vorgaenge: Vorgang?...) -> some View {

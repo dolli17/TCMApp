@@ -1,21 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type RefObject, type UIEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject, type UIEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  berlinTime, blockingLabel, canStartAt, courtStatusAt, freeGaps, localMinutes, minutesOf,
-  minutesToTime, namenVerborgen, NAMEN_VERBORGEN_TEXT, nextSlotMinute, occupancyKind, timeToMinutes, type BookingTypeRow, type Database, type PartnerFilter,
+  berlinDay, berlinTime, blockingLabel, canStartAt, courtStatusAt, freeGaps, localMinutes, minutesOf,
+  minutesToTime, namenVerborgen, NAMEN_VERBORGEN_TEXT, nextSlotMinute, occupancyKind, timeToMinutes, partnerFilterAusZeile, type BookingTypeRow, type Database, type PartnerFilter,
   type TimelineKind,
 } from "@tcm/core";
 import {
   austragen, belegungAm, buchen, mitspielen, mitspielerAendern, mitspielerSuchen, serienterminAbsagen,
-  sperreAendern, sperreAufheben, stornieren, stundeSperren, umsetzen,
+  sperreAendern, sperreAufheben, stornieren, stundeSperren, umsetzen, type SperrErgebnis,
 } from "@/app/plan/aktionen";
 import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
 import { gebuchtAus, type Gebucht } from "@/components/GebuchtAnsicht";
 import { amRechner, useAmRechner } from "@/lib/breite";
 import { buchungsWunsch } from "@/lib/freiePlaetze";
-import { Toast, type Meldung } from "@/components/Toast";
+import { mitAntwort, toast, toastWeg, type Meldung } from "@/components/Rueckmeldung";
+import { weitergegangen } from "@/instrumentation-client";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
+import { neuLaden } from "@/lib/finanzen";
+import { stilllegen } from "@/lib/knopf-vorgang";
+import { imPlan, istGebucht, istGesperrt, ort } from "@/lib/plan";
 
 type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
 
@@ -124,6 +129,35 @@ export type Fenster =
 type Markierung = { bookingId: string } | { courtId: string; startsAt: number };
 const MARKIERT_MS = 5000;
 
+/** Was das Blatt abschickt. */
+interface Auftrag {
+  /** Die Buchung; eine neue hat noch keine Kennung. */
+  id?: string;
+  /** „Platz 3 am 2.1. um 18:00“ */
+  wo: string;
+  aktion: () => Promise<SperrErgebnis>;
+  /** „Die Buchung ist vielleicht schon storniert.“: wenn die Antwort ausbleibt */
+  vielleicht: string;
+  /** Der Tag im Plan, an dem `steht` zeigt, dass es doch geklappt hat. Ohne: Das beweist der Plan nicht. */
+  tag?: string;
+  steht?: (b: Belegung) => boolean;
+  /** So viele müssen es sein, beim Sperren eine je Platz. Ohne: eine */
+  anzahl?: number;
+  /** Was danach aufleuchtet. Ohne: nichts, der Fokus geht aufs Raster. */
+  ziel?: Markierung;
+  /** Was nach dem Haken noch der Toast sagt */
+  mehr?: string;
+  /** Statt des Hakens: gleich weiter */
+  sofort?: () => void;
+  /** Sperren: wie viele Buchungen im Weg liegen, `null` nach jedem anderen Misserfolg */
+  imWeg?: (zahl: number | null) => void;
+}
+
+/** Was im offenen Blatt gerade eingegeben und gewählt ist. Was nur zur Wahl steht, ändert auch der neue Plan. */
+const eingaben = () => JSON.stringify([...document.querySelectorAll<HTMLInputElement>(
+  'dialog.blatt-neu[open] :is(input:not([type="radio"]), textarea, :checked, [aria-pressed="true"], [aria-label$=" entfernen"])',
+)].map((el) => [el.value, el.checked, el.ariaLabel]));
+
 /** Eine Startzeit ist im Mitgliederraster mindestens eine Zeile hoch. */
 const hoehe = (minuten: number, plus = 0) => `calc(var(--std) * ${minuten / 60} + ${plus}px)`;
 
@@ -149,10 +183,24 @@ const ART_KLASSE: Record<TimelineKind, string> = {
  */
 export function Belegungsplan(props: Props) {
   const [fenster, setFenster] = useState<Fenster | null>(null);
-  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  /** Was der Plan von sich aus sagt. Was aus dem Blatt kommt, ist `meldung`. */
+  const [hinweis, setHinweis] = useState<Meldung | null>(null);
   const [markiert, setMarkiert] = useState<Markierung | null>(null);
-  const [fensterFehler, setFensterFehler] = useState<string | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken, gezeigt } = useAbschluss("Plan");
+  const [gesendet, setGesendet] = useState<Auftrag | null>(null);
+  /** Blieb ohne Antwort: Ein Nein zum selben Auftrag heißt danach vielleicht nur, dass er längst erledigt ist. */
+  const ohneAntwort = useRef<{ a: Auftrag; blatt: Fenster | null; felder: string } | null>(null);
+  // Wie jeder Toast aus dem Plan: Mit dem nächsten Ergebnis geht er.
+  useEffect(() => { if (hinweis) gezeigt.current = toast(hinweis); }, [hinweis]);
+  const offen = useRef(fenster);
+  const fokusRaster = useRef(false);
+  useEffect(() => {
+    offen.current = fenster;
+    // Erst wenn das Blatt weg ist: Am Telefon nimmt der Plan dahinter keinen Fokus an.
+    if (fenster || !fokusRaster.current) return;
+    fokusRaster.current = false;
+    fokusAufRaster();
+  });
   const rechner = useAmRechner();
   // Die gewaehlte freie Zeit (iOS-Stil, TCM-40): erst waehlen, dann unten in
   // der Buchen-Leiste buchen - wie PlaetzeBildschirm.swift.
@@ -161,14 +209,14 @@ export function Belegungsplan(props: Props) {
   const [nurFrei, setNurFrei] = useState(false);
   const buchenKnopf = useRef<HTMLButtonElement>(null);
   // Nach einer erfolgreichen Aktion: Fokus auf den Block statt auf body.
-  const fokusNachAktion = useRef(false);
+  const fokusNachAktion = useRef<Markierung | null>(null);
   /** Nach dem Buchen: die Bestätigung im Blatt (iOS: GebuchtAnsicht). */
   const [gebucht, setGebucht] = useState<Gebucht | null>(null);
   const rasterRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setAuswahl(null);
     setFenster(null);
-    setFensterFehler(null);
+    setMeldung(null);
     setGebucht(null);
   }, [props.datum]);
 
@@ -223,51 +271,115 @@ export function Belegungsplan(props: Props) {
    * Kann auf diesem Platz um genau diese Minute eine Buchung beginnen? Die
    * Regel steht in @tcm/core und gilt in der App und auf der Startseite gleich.
    */
-  function startMoeglich(courtId: string, minute: number, dauer = props.dauerMinuten): boolean {
+  function startMoeglich(courtId: string, minute: number, dauer = props.dauerMinuten, stand = { belegungen: props.belegungen, jetzt }): boolean {
     return canStartAt({
       day: props.datum,
       courtId,
       minute,
       durationMinutes: dauer,
       closingMinutes: schlussMin,
-      occupied: props.belegungen,
+      occupied: stand.belegungen,
       leadDays: props.vorlaufTage,
-      now: jetzt,
+      now: stand.jetzt,
     });
   }
+
+  /** Für das Blatt: Vom Klick bis zum Haken gilt dort der Plan von vorher, auch die Uhr. */
+  const stand = useGehalten({ belegungen: props.belegungen, jetzt }, meldung, laeuft);
 
   const blockVon = (minute: number) =>
     oeffnungMin + Math.floor((minute - oeffnungMin) / props.anzeigeMinuten) * props.anzeigeMinuten;
 
   const kontingentAus = props.kontingentFrei !== null && props.kontingentFrei <= 0;
 
-  // Die Server Actions rufen bereits revalidatePath auf; ein zusaetzliches
-  // router.refresh() wuerde die Rueckmeldung sofort wieder verschlucken.
-  //
-  // Klappt es, schliesst das Blatt, die Meldung kommt unten als Toast und
-  // der betroffene Block ist kurz hervorgehoben (U16). Scheitert es, bleibt
-  // das Blatt offen und der Grund steht ueber dem Knopf.
-  function ergebnis(e: { ok: boolean; meldung: string }, ziel?: Markierung) {
-    if (e.ok) {
-      setMeldung({ ok: true, text: e.meldung });
-      setMarkiert(ziel ?? null);
-      setFensterFehler(null);
-      setFenster(null);
-      setAuswahl(null);
-      fokusNachAktion.current = Boolean(ziel);
-      // Ohne Ziel (etwa nach einem Storno) gibt es keinen Block: dann das Raster.
-      if (!ziel) requestAnimationFrame(fokusAufRaster);
-    } else {
-      setFensterFehler(e.meldung);
-    }
+  /** Nach dem Haken: Das Blatt geht zu, der betroffene Block leuchtet auf und bekommt den Fokus (U16). */
+  function fertig(ziel?: Markierung) {
+    setMarkiert(ziel ?? null);
+    setFenster(null);
+    fokusNachAktion.current = ziel ?? null;
+    // Ohne Ziel (etwa nach einem Storno) gibt es keinen Block: dann das Raster.
+    fokusRaster.current = !ziel;
   }
+
+  /** Bis zum Ergebnis, mit Platz und Zeit davor. Den neuen Plan bringt die Antwort mit. */
+  async function erledige(a: Auftrag): Promise<SperrErgebnis> {
+    const vorher = weitergegangen, blatt = offen.current, davor = ohneAntwort.current?.a;
+    const nachlesen = (was: Auftrag) => `${was.vielleicht} Lade neu und sieh zuerst im Plan nach.`, pruefen = nachlesen(a);
+    // Steht sie nicht mehr da, liegt sie vielleicht an einem anderen Tag. Das träfe eine Zeit, die hier niemand sieht.
+    if (a.id && anders && !verlegt) return { ok: false, meldung: `${a.wo}: Hier lässt sich nichts mehr ändern.` };
+    // Und ging das Umsetzen dorthin ohne Antwort aus, steht sie hier vielleicht nur noch, weil der Plan alt ist.
+    if (a.id && davor?.id === a.id && davor.vielleicht !== a.vielleicht && davor.tag && davor.tag !== props.datum) return { ok: false, meldung: `${a.wo}: ${nachlesen(davor)}` };
+    let e: SperrErgebnis = await mitAntwort(a.aktion(), pruefen), plan: Belegung[] | null | undefined;
+    const weiter = weitergegangen > vorher, unklar = !e.ok && e.meldung.endsWith(pruefen);
+    const nachsehen = !weiter && (unklar || !e.ok && davor?.wo === a.wo && davor.vielleicht === a.vielleicht);
+    if (nachsehen) {
+      // Erst nachsehen, und neu laden nur, wenn sich etwas geändert hat: Reißt das ab, kommt die Fehlerseite, und alle Eingaben sind weg.
+      const tag = a.tag ?? props.datum;
+      plan = (await belegungAm(tag).catch(() => null))?.belegung;
+      if (imPlan(a, plan)) e = { ok: true, meldung: "Das hat geklappt." };
+      if (e.ok || plan && a.id && tag === props.datum && !plan.some((b) => b.belegung_id === a.id)) void neuLaden();
+    } else if (weiter && (e.ok || unklar)) void neuLaden();
+    ohneAntwort.current = !e.ok && (unklar || nachsehen && !plan) ? { a, blatt, felder: eingaben() } : null;
+    if (!e.ok) a.imWeg?.(e.kollisionen ?? null);
+    else if (a.mehr) e = { ok: true, mehr: true, meldung: a.mehr };
+    // Sonst hieße es nach dem Schließen „nicht mehr verfügbar“, obwohl dort die eigene Buchung steht.
+    if (e.ok || unklar) setAuswahl(null);
+    if (e.ok && offen.current !== blatt) setMarkiert(a.ziel ?? null);
+    return { ...e, sofort: Boolean(a.sofort), meldung: `${a.wo}: ${e.meldung}` };
+  }
+
+  /** Scheitert es, bleibt das Blatt offen und der Grund steht über dem Knopf. Wer schon weitergeht, läse dort nichts mehr. */
+  function sende(a: Auftrag) {
+    const vorher = weitergegangen;
+    let e: SperrErgebnis | undefined;
+    setGesendet(a);
+    abschicken(
+      async () => (e = await erledige(a)),
+      () => {
+        if (a.sofort && weitergegangen === vorher) return a.sofort();
+        if (a.sofort) gezeigt.current = toast({ ok: true, text: e!.meldung });
+        fertig(a.ziel);
+      },
+      (fehler) => (weitergegangen > vorher ? toast(fehler) : setMeldung(e?.kollisionen ? null : fehler)),
+    );
+  }
+
+  /** Ein Schalter ist kein Knopf und zeigt keinen Haken: Das Blatt geht gleich zu, und der Toast sagt es. */
+  function schalte(a: Auftrag) {
+    const vorher = weitergegangen, blatt = offen.current, freigeben = stilllegen(document.querySelector<HTMLElement>("dialog.blatt-neu[open]")!);
+    setGesendet(a);
+    starte(async () => {
+      const e = await erledige(a), neu = { ok: e.ok, text: e.meldung }, nochDa = offen.current === blatt;
+      freigeben();
+      toastWeg(gezeigt.current);
+      if (nochDa && !e.ok && weitergegangen === vorher) return setMeldung(neu);
+      gezeigt.current = toast(neu);
+      if (nochDa && e.ok) fertig(a.ziel);
+    });
+  }
+
+  // Zeigt erst der nächste neue Plan, dass es geklappt hat, sagte das Blatt „Diese Zeit ist nicht mehr frei“ oder
+  // „1 Buchung liegt im Weg“, und das wäre die eigene. Was jemand inzwischen geändert hat, bleibt stehen.
+  useEffect(() => {
+    const o = ohneAntwort.current;
+    if (laeuft || !o || o.blatt !== fenster || !imPlan(o.a, props.belegungen)) return;
+    ohneAntwort.current = null;
+    if (o.felder !== eingaben()) return setMeldung({ ok: false, text: `Dein Versuch von eben (${o.a.wo}) hat doch geklappt.` });
+    setMeldung(null);
+    if (o.a.sofort) return o.a.sofort();
+    gezeigt.current = toast({ ok: true, text: `${o.a.wo}: Das hat geklappt.` });
+    fertig(o.a.ziel);
+  }, [props.belegungen, laeuft]);
+
+  const wo = (platzIds: string[], beginn: Date | string) =>
+    ort(props.plaetze.filter((p) => platzIds.includes(p.id)).map((p) => p.name), new Date(beginn));
 
   /**
    * Buchen: klappt es, wechselt das Blatt zur Bestätigung (wie in der
    * iOS-App) statt zu schließen; erst „Fertig“ schließt es, dann leuchtet die
    * Buchung im Plan auf. Scheitert es, steht der Grund über dem Knopf.
    */
-  function abschicken(fd: FormData) {
+  function platzBuchen(fd: FormData) {
     const ziel = {
       courtId: String(fd.get("courtId") ?? ""),
       startsAt: Date.parse(String(fd.get("startsAt") ?? "")),
@@ -285,16 +397,13 @@ export function Belegungsplan(props: Props) {
       gaeste: fd.getAll("gast").filter((v) => String(v).trim().length > 0).length,
       ...ziel,
     });
-    starte(async () => {
-      const e = await buchen(fd);
-      if (e.ok) {
-        setFensterFehler(null);
-        setAuswahl(null);
-        setNurFrei(false);
-        setGebucht(bestaetigung);
-      } else {
-        setFensterFehler(e.meldung);
-      }
+    const vorher = new Set(props.belegungen.map((b) => b.belegung_id));
+    const genau = istGebucht(fd);
+    sende({
+      wo: wo([ziel.courtId], new Date(ziel.startsAt)), ziel,
+      aktion: () => buchen(fd), vielleicht: "Der Platz ist vielleicht schon gebucht.",
+      steht: (b) => !vorher.has(b.belegung_id) && genau(b),
+      sofort: () => { setNurFrei(false); setGebucht(bestaetigung); },
     });
   }
 
@@ -304,8 +413,7 @@ export function Belegungsplan(props: Props) {
     setGebucht(null);
     setFenster(null);
     if (g) {
-      setMarkiert({ courtId: g.courtId, startsAt: g.startsAt });
-      fokusNachAktion.current = true;
+      setMarkiert(fokusNachAktion.current = { courtId: g.courtId, startsAt: g.startsAt });
     }
   }
 
@@ -315,96 +423,92 @@ export function Belegungsplan(props: Props) {
     const b = g && props.belegungen.find((x) => x.platz_id === g.courtId && Date.parse(x.beginn) === g.startsAt);
     if (!b) { gebuchtFertig(); return; }
     setGebucht(null);
-    setFensterFehler(null);
-    setFenster({ modus: "verwalten", belegung: b });
+    oeffneVerwalten(b);
   }
 
+  /** Die Buchung im offenen Blatt, wie sie beim Öffnen war. */
+  const belegung = fenster?.modus === "verwalten" ? fenster.belegung : null;
+  const zu = (id: string) => ({ id, wo: belegung ? wo([belegung.platz_id], belegung.beginn) : "" });
+  /** Sie leuchtet danach auf, solange es sie noch gibt. */
+  const wieder = (bookingId: string) => ({ ...zu(bookingId), ziel: { bookingId } });
+
   function speichern(bookingId: string, mitgliedIds: string[], gaeste: string[]) {
-    starte(async () => ergebnis(await mitspielerAendern(bookingId, mitgliedIds, gaeste), { bookingId }));
+    const neu = JSON.stringify([[...mitgliedIds].sort(), [...gaeste].sort()]);
+    sende({
+      ...wieder(bookingId), aktion: () => mitspielerAendern(bookingId, mitgliedIds, gaeste), vielleicht: "Die Mitspieler sind vielleicht schon gespeichert.",
+      steht: (b) => b.belegung_id === bookingId && JSON.stringify([[...b.spieler_ids].sort(), [...b.gaeste].sort()]) === neu,
+    });
   }
 
   function abbrechen(bookingId: string, grund?: string) {
-    starte(async () => ergebnis(await stornieren(bookingId, grund)));
+    sende({ ...zu(bookingId), aktion: () => stornieren(bookingId, grund), vielleicht: "Die Buchung ist vielleicht schon storniert." });
   }
 
   function terminAbsagen(bookingId: string, grund?: string) {
-    starte(async () => ergebnis(await serienterminAbsagen(bookingId, grund)));
+    sende({ ...zu(bookingId), aktion: () => serienterminAbsagen(bookingId, grund), vielleicht: "Der Termin ist vielleicht schon abgesagt." });
   }
 
   function setzeUm(bookingId: string, courtId: string, startsAt: string, grund?: string) {
-    starte(async () => ergebnis(await umsetzen(bookingId, courtId, startsAt, grund), { bookingId }));
-  }
-
-  /**
-   * Einen Anzeigeblock sperren, ohne den Plan zu verlassen.
-   *
-   * Gibt die Zahl der Kollisionen zurueck, damit das Blatt nachfragen kann,
-   * statt still zu verdraengen.
-   */
-  async function sperren(
-    platzIds: string[], von: number, bis: number, typCode: string, grund: string, verdraengen: boolean,
-  ): Promise<number | null> {
-    const e = await stundeSperren({
-      platzIds,
-      von: zeitpunkt(von).toISOString(),
-      bis: zeitpunkt(bis).toISOString(),
-      artSchluessel: typCode,
-      grund,
-      verdraengen,
+    const tag = berlinDay(new Date(startsAt));
+    // An einem anderen Tag leuchtet hier nichts auf: Dann sagt der Toast, wo sie jetzt liegt.
+    sende({
+      ...(tag === props.datum ? wieder(bookingId) : { ...zu(bookingId), mehr: `Die Buchung ist umgesetzt, jetzt ${wo([courtId], startsAt)}.` }),
+      aktion: () => umsetzen(bookingId, courtId, startsAt, grund), vielleicht: "Die Buchung ist vielleicht schon umgesetzt.",
+      tag, steht: (b) => b.belegung_id === bookingId && b.platz_id === courtId && Date.parse(b.beginn) === Date.parse(startsAt),
     });
-    return kollisionOderErgebnis(e, platzIds[0] ? { courtId: platzIds[0], startsAt: zeitpunkt(von).getTime() } : undefined);
   }
 
-  /** Eine Sperrung aendern - Minuten am Tag des Plans, zweistufig wie sperren. */
-  async function sperreBearbeiten(
-    bookingId: string, platzIds: string[], von: number, bis: number, typCode: string, grund: string,
-    verdraengen: boolean,
-  ): Promise<number | null> {
-    const e = await sperreAendern({
-      belegungId: bookingId,
-      platzIds,
-      von: zeitpunkt(von).toISOString(),
-      bis: zeitpunkt(bis).toISOString(),
-      artSchluessel: typCode,
-      grund,
-      verdraengen,
-    });
-    return kollisionOderErgebnis(e, { bookingId });
-  }
-
-  /**
-   * Liegen Buchungen im Weg, fragt das Blatt selbst nach ("1 Buchung
-   * verdraengen"). Die Meldung der Datenbank dazu waere doppelt.
-   */
-  function kollisionOderErgebnis(
-    e: { ok: boolean; meldung: string; kollisionen?: number }, ziel?: Markierung,
+  /** Sperren, ohne den Plan zu verlassen. Minuten am Tag des Plans; zweistufig, siehe SperrKnopf. */
+  function sperren(
+    platzIds: string[], von: number, bis: number, artSchluessel: string, grund: string, verdraengen: boolean, imWeg: (zahl: number | null) => void,
   ) {
-    if (e.kollisionen !== undefined) {
-      setFensterFehler(null);
-      return e.kollisionen;
-    }
-    ergebnis(e, ziel);
-    return null;
+    const [beginn, ende] = [zeitpunkt(von), zeitpunkt(bis)], vorher = new Set(props.belegungen.map((b) => b.belegung_id));
+    const angaben = { platzIds, von: beginn.toISOString(), bis: ende.toISOString(), artSchluessel, grund }, genau = istGesperrt(angaben);
+    sende({
+      wo: wo(platzIds, beginn), ziel: { courtId: platzIds[0]!, startsAt: beginn.getTime() }, imWeg, vielleicht: "Der Platz ist vielleicht schon gesperrt.",
+      aktion: () => stundeSperren({ ...angaben, verdraengen }),
+      anzahl: platzIds.length,
+      steht: (b) => !vorher.has(b.belegung_id) && genau(b),
+    });
+  }
+
+  function sperreBearbeiten(
+    belegungId: string, platzIds: string[], von: number, bis: number, artSchluessel: string, grund: string,
+    verdraengen: boolean, imWeg: (zahl: number | null) => void,
+  ) {
+    sende({
+      ...wieder(belegungId), imWeg, vielleicht: "Die Änderung ist vielleicht schon gespeichert.",
+      aktion: () => sperreAendern({
+        belegungId, platzIds, von: zeitpunkt(von).toISOString(), bis: zeitpunkt(bis).toISOString(), artSchluessel, grund, verdraengen,
+      }),
+    });
   }
 
   function aufheben(bookingId: string) {
-    starte(async () => ergebnis(await sperreAufheben(bookingId)));
+    sende({ ...zu(bookingId), aktion: () => sperreAufheben(bookingId), vielleicht: "Die Sperrung ist vielleicht schon aufgehoben." });
   }
 
+  /** `nurFilter`: Die Suche läuft schon, und es ist ein Knopf statt des Schalters. */
   function ausschreiben(bookingId: string, gesucht: boolean, filter?: PartnerFilter, nurFilter?: boolean) {
-    starte(async () => ergebnis(await mitspielerSuchen(bookingId, gesucht, filter, nurFilter), { bookingId }));
+    (nurFilter ? sende : schalte)({
+      ...wieder(bookingId), aktion: () => mitspielerSuchen(bookingId, gesucht, filter, nurFilter), vielleicht: "Die Suche ist vielleicht schon geändert.",
+      steht: (b) => b.belegung_id === bookingId && b.sucht_mitspieler === gesucht && (!filter || JSON.stringify(filter) === JSON.stringify(partnerFilterAusZeile(b))),
+    });
   }
 
   function austragenAus(bookingId: string) {
-    starte(async () => ergebnis(await austragen(bookingId)));
+    sende({ ...zu(bookingId), aktion: () => austragen(bookingId), vielleicht: "Die Buchung ist vielleicht schon storniert." });
   }
 
   function beitreten(bookingId: string) {
-    starte(async () => ergebnis(await mitspielen(bookingId), { bookingId }));
+    sende({
+      ...wieder(bookingId), aktion: () => mitspielen(bookingId), vielleicht: "Du bist vielleicht schon eingetragen.",
+      steht: (b) => b.belegung_id === bookingId && b.bin_dabei,
+    });
   }
 
   function oeffneBuchen(courtId: string, minute: number) {
-    setFensterFehler(null);
+    setMeldung(null);
     setFenster({ modus: "buchen", courtId, stunde: blockVon(minute), start: minute });
   }
 
@@ -412,7 +516,7 @@ export function Belegungsplan(props: Props) {
     setAuswahl(null);
     if (fenster?.modus === "buchen" && !gebucht) {
       setFenster(null);
-      setFensterFehler(null);
+      setMeldung(null);
     }
   }
 
@@ -454,7 +558,7 @@ export function Belegungsplan(props: Props) {
     auswahl?.courtId === courtId && auswahl.minute === minute;
 
   function oeffneVerwalten(b: Belegung) {
-    setFensterFehler(null);
+    setMeldung(null);
     setFenster({ modus: "verwalten", belegung: b });
   }
 
@@ -518,9 +622,10 @@ export function Belegungsplan(props: Props) {
     const el = [...document.querySelectorAll<HTMLElement>(".markiert")].find((e) => e.offsetParent !== null);
     el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     // Nach einer Aktion steht der Fokus auf dem betroffenen Block, sobald er
-    // da ist - nicht auf body, wo das geschlossene Blatt ihn liesse.
-    if (el && fokusNachAktion.current) {
-      fokusNachAktion.current = false;
+    // da ist - nicht auf body, wo das geschlossene Blatt ihn liesse. Kommt
+    // der neue Plan erst danach, ist es beim Umsetzen ein anderer Block.
+    if (el && (fokusNachAktion.current === markiert || !fenster && document.activeElement === document.body)) {
+      fokusNachAktion.current = null;
       if (el.matches("button")) el.focus({ preventScroll: true });
       else fokusAufRaster();
     }
@@ -554,7 +659,7 @@ export function Belegungsplan(props: Props) {
     window.history.replaceState(null, "", adresse.pathname + adresse.search);
     if (!istHeute) return;
     if (kontingentAus) {
-      setMeldung({ ok: false, text: "Dein Kontingent ist ausgeschöpft." });
+      setHinweis({ ok: false, text: "Dein Kontingent ist ausgeschöpft." });
       return;
     }
     const plan = {
@@ -567,10 +672,10 @@ export function Belegungsplan(props: Props) {
       oeffneBuchen(wunsch.courtId, wunsch.minute);
     } else if (wunschPlatz) {
       const name = props.plaetze.find((p) => p.id === wunschPlatz)?.name ?? "Der Platz";
-      setMeldung({ ok: false, text: `${name} ist zu dieser Zeit nicht mehr verfügbar. Wähle eine freie Zeit.` });
+      setHinweis({ ok: false, text: `${name} ist zu dieser Zeit nicht mehr verfügbar. Wähle eine freie Zeit.` });
       setNurFrei(true);
     } else {
-      setMeldung({ ok: false, text: "Heute ist kein Platz mehr frei." });
+      setHinweis({ ok: false, text: "Heute ist kein Platz mehr frei." });
     }
     // Nur beim Ankommen mit dem Parameter, nicht bei jeder neuen Belegung.
   }, [buchenJetzt, wunschPlatz, wunschBeginn, wunschTag]);
@@ -603,7 +708,7 @@ export function Belegungsplan(props: Props) {
   useEffect(() => {
     if (auswahl && !gueltigeAuswahl && !fenster && !laeuft && !gebucht) {
       setAuswahl(null);
-      setMeldung({ ok: false, text: "Diese Zeit ist nicht mehr verfügbar. Bitte wähle eine andere." });
+      setHinweis({ ok: false, text: "Diese Zeit ist nicht mehr verfügbar. Bitte wähle eine andere." });
     }
   }, [auswahl, gueltigeAuswahl, fenster, laeuft, gebucht]);
 
@@ -625,9 +730,18 @@ export function Belegungsplan(props: Props) {
       if (plaetze.length) zeiten.push({ minute: m, plaetze });
     }
   }
+
+  // Im Blatt stehen Platz und Zeit schon oben.
+  const grund = meldung && !meldung.ok && meldung.text.replace(`${gesendet?.wo}: `, "");
+  // Das Blatt behält, was es beim Öffnen zeigte. Hat derweil jemand storniert oder umgesetzt, sagt es das dazu.
+  const neuer = belegung && (gesendet?.id === belegung.belegung_id ? stand : props).belegungen.find((b) => b.belegung_id === belegung.belegung_id);
+  const verlegt = neuer && (neuer.platz_id !== belegung.platz_id || neuer.beginn !== belegung.beginn || neuer.ende !== belegung.ende)
+    ? `${wo([neuer.platz_id], neuer.beginn)}, bis ${alsUhrzeit(lokaleMinuten(neuer.ende))}` : "";
+  const anders = belegung && berlinDay(new Date(belegung.beginn)) === props.datum && (!neuer || verlegt)
+    && `Diese${belegung.serie_id ? "r Termin" : belegung.sorte === "sperrung" ? " Sperrung" : " Buchung"} steht ${verlegt ? `jetzt anders im Plan: ${verlegt}.` : "nicht mehr im Plan."}`;
+
   return (
     <div className={`plan-buehne${fenster ? " mit-blatt" : ""}`}>
-      <Toast meldung={meldung} />
 
       {/* --- Das Raster: Bloecke ueber die ganze Dauer ----------------------- */}
       <div
@@ -817,14 +931,14 @@ export function Belegungsplan(props: Props) {
                         : [b.bucher_name, ...b.spieler].filter(Boolean).map((n) => nachname(n!)).slice(0, 2).join(" / ")
                           + (b.spieler.length > 1 ? ` +${b.spieler.length - 1}` : "");
                     const oeffnet = verwaltbar(b);
-                    // Der Knopf nennt die Zeit in seinem Vorspann, reine Anzeige liest vor, was dasteht.
+                    // Der Knopf nennt die Zeit in seinem Vorspann, reine Anzeige liest sie hier vor. Die Namen kommen einmal, in ganzer Länge.
                     const inhalt = props.verwaltung ? (
                       <>
-                        <b className="v-titel" aria-hidden={oeffnet || undefined}>{vTitel || "belegt"}</b>
+                        <b className="v-titel" aria-hidden="true">{vTitel || "belegt"}</b>
                         <span className="v-zeit tnum" aria-hidden={oeffnet || undefined}>
                           {alsUhrzeit(lokaleMinuten(b.beginn))}–{alsUhrzeit(lokaleMinuten(b.ende))} · {b.serie_id ? "Serie" : b.sorte === "sperrung" ? (blockingLabel(b).grund || "Sperrung") : b.art_name}
                         </span>
-                        <span className="wer">{wer(b)}</span>
+                        <span className="wer">{[wer(b), ...b.spieler].join(", ")}</span>
                       </>
                     ) : (
                       <>
@@ -868,6 +982,7 @@ export function Belegungsplan(props: Props) {
                         title={info}
                         style={stil}
                         onClick={() => oeffneVerwalten(b)}
+                        {...gesperrt(laeuft && gesendet?.id === b.belegung_id)}
                       >
                         {/* Kein aria-label: der Name muss den sichtbaren Text
                             enthalten (axe label-content-name-mismatch, etwa
@@ -905,6 +1020,7 @@ export function Belegungsplan(props: Props) {
           freiBis={freiBis(gueltigeAuswahl.courtId, gueltigeAuswahl.minute)}
           knopf={buchenKnopf}
           onBuchen={() => oeffneBuchen(gueltigeAuswahl.courtId, gueltigeAuswahl.minute)}
+          laeuft={laeuft}
           onVerwerfen={verwerfen}
         />
       )}
@@ -916,23 +1032,26 @@ export function Belegungsplan(props: Props) {
           serien={props.serien}
           datum={props.datum}
           plaetze={props.plaetze}
-          belegungen={props.belegungen}
+          belegungen={stand.belegungen}
           arten={props.arten}
           blockungsarten={props.blockungsarten}
           verzeichnis={props.verzeichnis}
           meineId={props.meineId}
-          jetzt={jetzt}
+          jetzt={stand.jetzt}
           oeffnungMinuten={oeffnungMin}
           schlussMinuten={schlussMin}
-          startMoeglich={startMoeglich}
+          startMoeglich={(courtId, minute, dauer) => startMoeglich(courtId, minute, dauer, stand)}
           rasterMinuten={props.rasterMinuten}
           anzeigeMinuten={props.anzeigeMinuten}
           vorlaufTage={props.vorlaufTage}
           gastgebuehrCents={props.gastgebuehrCents}
           darfPlaetze={props.darfPlaetze}
           laeuft={laeuft}
-          fehler={fensterFehler}
-          onBuchen={abschicken}
+          meldung={meldung}
+          verlegt={verlegt}
+          fehler={[grund, anders].filter(Boolean).join(" ")}
+          onAnsicht={() => setMeldung(null)}
+          onBuchen={platzBuchen}
           onSpeichern={speichern}
           onStornieren={abbrechen}
           onTerminAbsagen={terminAbsagen}
@@ -950,7 +1069,7 @@ export function Belegungsplan(props: Props) {
           onSchliessen={() => {
             if (gebucht) { gebuchtFertig(); return; }
             setFenster(null);
-            setFensterFehler(null);
+            setMeldung(null);
             if (amRechner()) setAuswahl(null);
             // Die Leiste kommt zurueck; der Fokus geht auf "Buchen" statt auf body.
             requestAnimationFrame(() => buchenKnopf.current?.focus());
@@ -987,8 +1106,8 @@ function verdecktVonJetzt(stunde: number, jetzt: number): boolean {
  * Unten über dem Inhalt: Platz und Zeit der Auswahl, daneben "Buchen"
  * (BuchenLeiste in PlaetzeBildschirm.swift). Escape verwirft die Auswahl.
  */
-function BuchenLeiste({ platz, von, bis, freiBis, knopf, onBuchen, onVerwerfen }: {
-  platz: string; von: number; bis: number; freiBis: number;
+function BuchenLeiste({ platz, von, bis, freiBis, knopf, laeuft, onBuchen, onVerwerfen }: {
+  platz: string; von: number; bis: number; freiBis: number; laeuft: boolean;
   knopf: RefObject<HTMLButtonElement | null>;
   onBuchen: () => void; onVerwerfen: () => void;
 }) {
@@ -1009,6 +1128,7 @@ function BuchenLeiste({ platz, von, bis, freiBis, knopf, onBuchen, onVerwerfen }
         className="knopf haupt"
         onClick={onBuchen}
         aria-label={`${platz} um ${alsUhrzeit(von)} Uhr buchen`}
+        {...gesperrt(laeuft)}
       >
         Buchen
       </button>

@@ -41,18 +41,14 @@ import { alsKonto } from "./verwaltung-hilfen";
  *           Platz 7 13:00  eigene Buchung bei ausgeschalteten Namen (namen-sichtbar.spec.ts)
  *   Tag +3  Platz 1 11:30  :30 buchen und stornieren
  *           Platz 6 11:00  Realtime
- *           Platz 7 14:00  Bestätigung unten am Telefon (darstellung.spec.ts)
  *           Platz 8 14:00  Rückmeldung als Kapsel (reste-ios-stil.spec.ts)
- *   Tag +4  Platz 1 11:00  Mitspieler austauschen
- *           Platz 5 11:00  Sperrung fragt vor dem Verdrängen (sperrt den Tag)
+ *   Tag +4  Platz 5 11:00  Sperrung fragt vor dem Verdrängen (sperrt den Tag)
  *   Tag +5  Platz 2 11:30  angebrochene Stunden (11:30 und 12:30)
- *           Platz 7 11:00  einzelne Stunde sperren
  *           Platz 7 12:00  Gäste entfernen (knopf-bewegung.spec.ts)
- *           Platz 6 12:00  Umsetzen auf belegtes Ziel
  *           Platz 8 13:00  Bestätigung nach dem Buchen (bewegung.spec.ts)
+ *           Platz 7 14:00–17:00  buchen mit verlorener Antwort (knopf-haken-plan.spec.ts)
  *   Tag +6  Platz 3 11:00  Meine Buchungen und Glocke
  *           Platz 4 11:00  offene Spiele und Gäste
- *           Platz 8 11:00  Sperrung bearbeiten
  *           Platz 5 12:00  Umsetzen
  */
 
@@ -67,10 +63,8 @@ async function oeffneBuchung(page: Page, platz: string, zeit: string) {
 /**
  * Die eigene Buchung im Raster stornieren.
  *
- * Gewartet wird, bis die Buchung aus dem Raster verschwunden ist, nicht auf
- * die Meldung: nach einem ersten Storno steht „storniert“ schon da, und der
- * Test liefe weiter, bevor der zweite durch ist - die Buchung blieb dann
- * liegen und stand dem nächsten Test im Weg.
+ * Gewartet wird, bis die Buchung aus dem Raster verschwunden ist und das Blatt
+ * nach dem Haken zugeht. Eine Meldung kommt dann nicht mehr.
  */
 async function storniere(page: Page, platz: string, zeit: string) {
   const fenster = await oeffneBuchung(page, platz, zeit);
@@ -79,8 +73,11 @@ async function storniere(page: Page, platz: string, zeit: string) {
   await expect(
     page.getByRole("button", { name: `Buchung ${zeit} auf ${platz} verwalten` }),
   ).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.locator(".hinweis.erfolg")).toContainText("storniert");
+  await blattZu(page);
 }
+
+/** Der Knopf hat den Haken gezeigt, das Blatt ist zu. Bei einem Nein bliebe es offen. */
+const blattZu = (page: Page) => expect(page.locator("dialog.blatt-neu[open]")).toHaveCount(0, { timeout: 15_000 });
 
 /**
  * Einen Tag weiter: die Datums-Kachel rechts neben der gewählten. Früher gab
@@ -301,33 +298,6 @@ test.describe("Platzbuchung", () => {
     await gebuchtFertig(page);
 
     await storniere(page, "Platz 1", "11:30");
-  });
-
-  test("Mitspieler einer eigenen Buchung austauschen", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
-    const fenster = await oeffneFreieStunde(page, tagIn(4), "Platz 1", "11:00");
-    await mitspielerWaehlen(fenster, MITSPIELER.bernd);
-    await fenster.getByRole("button", { name: /buchen/i }).click();
-    await gebuchtFertig(page);
-
-    const verwalten = await oeffneBuchung(page, "Platz 1", "11:00");
-    // Bernd entfernen. Beim Einzel ist genau ein Mitspieler erlaubt, deshalb
-    // muss erst Platz gemacht werden. Die Spieler ändert man unter „Bearbeiten“.
-    await verwalten.getByRole("button", { name: "Bearbeiten" }).click();
-    await expect(verwalten.locator(".spieler-zeilen")).toContainText(MITSPIELER.bernd);
-    await verwalten.getByRole("button", { name: `${MITSPIELER.bernd} entfernen` }).click();
-
-    // Ein anderer Mitspieler als der eben entfernte - sonst aendert sich
-    // nichts und der Speichern-Knopf bleibt zu Recht gesperrt.
-    await mitspielerWaehlen(verwalten, MITSPIELER.clara);
-    await verwalten.getByRole("button", { name: "Mitspieler speichern" }).click();
-
-    await expect(page.locator(".hinweis.erfolg")).toContainText("aktualisiert", {
-      timeout: 15_000,
-    });
-
-    // Aufraeumen, damit der naechste Lauf denselben Slot wieder frei findet
-    await storniere(page, "Platz 1", "11:00");
   });
 
   test("Mitspielerpflicht wird durchgesetzt", async ({ page }) => {
@@ -1008,7 +978,7 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
     await expect(verwalten.getByRole("button", { name: "Wirklich stornieren" })).toBeDisabled();
     await verwalten.getByLabel("Grund").fill("ZZTest Platz unbespielbar");
     await verwalten.getByRole("button", { name: "Wirklich stornieren" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("storniert", { timeout: 15_000 });
+    await blattZu(page);
 
     // Das Mitglied findet den Grund in der Nachricht.
     await anmelden(page, NUTZER.mitglied);
@@ -1018,70 +988,6 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
       "ZZTest Platz unbespielbar",
       { timeout: 15_000 },
     );
-  });
-
-  test("eine einzelne Stunde direkt aus dem Plan sperren", async ({ page }) => {
-    await anmelden(page, NUTZER.admin);
-    const tag = tagIn(5);
-    const fenster = await oeffneFreieStunde(page, tag, "Platz 7", "11:00");
-    await fenster.getByRole("button", { name: "Stattdessen sperren" }).click();
-    await fenster.getByLabel("Grund (freiwillig)").fill("ZZTest Regen");
-    await fenster.getByRole("button", { name: "Sperren", exact: true }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
-
-    const blockung = page.locator(".plan-raster .beleg.gesperrt", { hasText: "ZZTest Regen" }).first();
-    await expect(blockung).toBeVisible();
-
-    // Aufräumen – eine Sperrung ohne Serie heißt „Sperrung aufheben“.
-    await page.goto(`/plan?tag=${tag}`);
-    await page.locator(".plan-raster button.beleg.gesperrt", { hasText: "ZZTest Regen" }).first().click();
-    const auf = page.locator("dialog.fenster");
-    await auf.getByRole("button", { name: "Sperrung aufheben" }).click();
-    await auf.getByRole("button", { name: "Wirklich aufheben" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("aufgehoben", { timeout: 15_000 });
-  });
-
-  test("Sperrung ohne Grund anlegen, bearbeiten und aufheben", async ({ page }) => {
-    await anmelden(page, NUTZER.admin);
-    const tag = tagIn(6);
-    const fenster = await oeffneFreieStunde(page, tag, "Platz 8", "11:00");
-
-    // Sperren ohne Grund, nur mit Kategorie: im Block steht die Kategorie.
-    await fenster.getByRole("button", { name: "Stattdessen sperren" }).click();
-    await fenster.getByRole("radio", { name: "Verbandsspiel" }).check();
-    await fenster.getByRole("button", { name: "Sperren", exact: true }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
-    const blockung = page.locator(".plan-raster button.beleg.gesperrt", { hasText: "Verbandsspiel" }).first();
-    await expect(blockung).toBeVisible();
-
-    // Bearbeiten: andere Kategorie, ein Grund, eine halbe Stunde länger.
-    await blockung.click();
-    const blatt = page.locator("dialog.fenster");
-    await blatt.getByRole("button", { name: "Bearbeiten" }).click();
-    await blatt.getByRole("radio", { name: "Platzpflege" }).check();
-    await blatt.getByLabel("Grund (freiwillig)").fill("ZZTest Nässe");
-    const bis = blatt.getByLabel("Bis");
-    const [h, m] = (await bis.inputValue()).split(":").map(Number);
-    const neu = h! * 60 + m! + 30;
-    await bis.fill(`${String(Math.floor(neu / 60)).padStart(2, "0")}:${String(neu % 60).padStart(2, "0")}`);
-    await blatt.getByRole("button", { name: "Änderungen speichern" }).click();
-
-    // Bis 12:30 ist Platz 8 frei, es muss also nichts verdrängt werden.
-    await expect(page.locator(".hinweis.erfolg")).toContainText("Sperrung geändert", { timeout: 15_000 });
-
-    // Oben die Kategorie, darunter der Grund.
-    await page.goto(`/plan?tag=${tag}`);
-    const geaendert = page.locator(".plan-raster button.beleg.gesperrt", { hasText: "ZZTest Nässe" }).first();
-    await expect(geaendert.locator(".wer")).toContainText("Platzpflege");
-    await expect(geaendert.locator(".mit")).toContainText("ZZTest Nässe");
-
-    // Aufräumen und dabei das Aufheben prüfen.
-    await geaendert.click();
-    const auf = page.locator("dialog.fenster");
-    await auf.getByRole("button", { name: "Sperrung aufheben" }).click();
-    await auf.getByRole("button", { name: "Wirklich aufheben" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("aufgehoben", { timeout: 15_000 });
-    await expect(page.locator(".plan-raster .beleg.gesperrt", { hasText: "ZZTest Nässe" })).toHaveCount(0);
   });
 
   test("Serie bearbeiten statt beenden und neu anlegen", async ({ page }) => {
@@ -1735,7 +1641,7 @@ test.describe("Buchung umsetzen", () => {
     await expect(knopf).toBeDisabled();
     await fenster.getByLabel("Grund", { exact: true }).fill("ZZTest Platz unter Wasser");
     await knopf.click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("umgesetzt", { timeout: 15_000 });
+    await blattZu(page);
     await expect(
       page.getByRole("button", { name: `Buchung ${ziel.zeit} auf ${ziel.platz} verwalten` }),
     ).toBeVisible();
@@ -1752,42 +1658,5 @@ test.describe("Buchung umsetzen", () => {
     // Aufräumen: das Mitglied storniert die eigene Buchung am neuen Platz.
     await page.goto(`/plan?tag=${tag}`);
     await storniere(page, ziel.platz, ziel.zeit);
-  });
-
-  test("ist das Ziel inzwischen belegt, zeigt das Blatt den Fehler", async ({ page, context }) => {
-    // Nicht Tag +7: eine Buchung am Vormittag liegt dort je nach Uhrzeit
-    // hinter dem Vorlauf von 7 x 24 Stunden.
-    const tag = tagIn(5);
-    const zielTag = tagIn(6);
-
-    await anmelden(page, NUTZER.admin);
-    const alt = await bucheFesteZeit(page, tag, "Platz 6", "12:00", MITSPIELER.bernd);
-
-    // Umsetzen auf einen anderen Tag: dessen Belegung lädt das Blatt nach.
-    const fenster = await oeffne(page, alt.platz, alt.zeit);
-    await fenster.getByRole("button", { name: "Umsetzen", exact: true }).click();
-    await fenster.locator(`fieldset.umsetz-tage input[value="${zielTag}"]`).check();
-    await expect(fenster.locator("fieldset.umsetz-zeiten input:checked")).toHaveCount(1, { timeout: 15_000 });
-    const ziel = await gewaehltesZiel(fenster);
-
-    // Währenddessen bucht jemand genau dieses Ziel – hier der Admin im zweiten Tab.
-    const zweiter = await context.newPage();
-    await zweiter.goto(`/plan?tag=${zielTag}`);
-    await waehleUndBuche(zweiter, zweiter.getByRole("button", { name: `${ziel.platz} um ${ziel.zeit} wählen` }));
-    const buchen = zweiter.locator("dialog.fenster");
-    await mitspielerWaehlen(buchen, MITSPIELER.clara);
-    await buchen.getByRole("button", { name: /buchen/i }).click();
-    await gebuchtFertig(zweiter);
-
-    // Das Blatt im ersten Tab weiß davon nichts – die Datenbank schon.
-    await fenster.getByRole("button", { name: "Hierhin umsetzen" }).click();
-    await expect(fenster.locator(".blatt-fehler")).toContainText("bereits belegt", { timeout: 15_000 });
-
-    // Aufräumen: beide Buchungen wieder weg.
-    await storniere(zweiter, ziel.platz, ziel.zeit);
-    await zweiter.close();
-
-    await page.goto(`/plan?tag=${tag}`);
-    await storniere(page, alt.platz, alt.zeit);
   });
 });

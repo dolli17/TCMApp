@@ -101,7 +101,7 @@ test.describe("Mitspielersuche mit Filter", () => {
     await block.getByLabel("LK bis").fill("25");
     await block.getByRole("radio", { name: "Alle" }).check();
     await block.getByRole("button", { name: "Suche anpassen" }).click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("angepasst", { timeout: 15_000 });
+    await expect(eigen).toHaveCount(0, { timeout: 15_000 }); // nach dem Haken; bei einem Nein bliebe das Blatt
 
     // Jetzt sieht das Mitglied die Suche ohne Zusatz und trägt sich ein.
     await anmelden(page, NUTZER.mitglied);
