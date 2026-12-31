@@ -3,9 +3,10 @@
 # In PRs entfallen die E2E-Tests, wenn genau dieser Stand schon grün war
 # (docs/pruefung.md, „Merker für e2e“). Wacklige Tests und Änderungen von außen
 # (Rechner von GitHub, Datum, fremde Pakete) fallen dadurch seltener auf; das
-# holt dieser Lauf nach. Ist er rot, gelten alle älteren Merker nicht mehr, und
-# jeder PR zeigt eine Warnung mit dem Link. GitHub schickt dazu eine Mail an das
-# Konto, das den Zeitplan zuletzt geändert hat.
+# holt dieser Lauf nach. Ist er rot, zählen ältere grüne Läufe nicht mehr, und
+# die CI von PRs nach main zeigt eine Warnung mit dem Link. Das Konto, das den
+# Zeitplan zuletzt geändert hat, bekommt dazu eine Nachricht von GitHub, wenn es
+# Nachrichten zu Actions eingeschaltet hat.
 #
 # Eigene Datei, nicht "schedule" in ci.yml: Der Lauf hängt am Kopf von main, und
 # das ist auch der Kopf jedes Release-PRs. Von hier heißen die Checks "ci / e2e"

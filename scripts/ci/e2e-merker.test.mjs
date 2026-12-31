@@ -22,24 +22,30 @@ assert.throws(() => stand({ "docs/a.md": "1" }), "ein Stand ohne Dateien ist ein
 
 // --- Entscheidung ---------------------------------------------------------------
 const JETZT = Date.parse("2026-12-31T12:00:00Z");
-const vor = (stunden) => new Date(JETZT - stunden * 3_600_000).toISOString();
+const vor = (stunden) => (Number.isNaN(stunden) ? undefined : new Date(JETZT - stunden * 3_600_000).toISOString());
 const NAME = merkerName("abc");
-const merker = (rest = {}) => ({ name: NAME, expired: false, created_at: vor(2), workflow_run: { id: 7, repository_id: 1, head_repository_id: 1 }, ...rest });
+const merker = (rest = {}) => ({ name: NAME, expired: false, workflow_run: { id: 7, repository_id: 1, head_repository_id: 1 }, ...rest });
 const FEHLER = Symbol("Fehler");
+/** Jobs des Laufs, aus dem der Merker stammt: die Tests (einzeln oder als Matrix) und der Pflicht-Check. */
+const jobs = (stunden, { tests = "success", check = "success", teile = ["e2e-teil"] } = {}) => [
+  ...teile.map((name, i) => ({ name, conclusion: i === 0 ? tests : "success", completed_at: vor(stunden) })), { name: "e2e", conclusion: check, completed_at: vor(0) },
+];
+const nacht = (conclusion, stunden, rest = {}) => ({ status: "completed", run_attempt: 1, conclusion, created_at: vor(stunden + 1), updated_at: vor(stunden), ...rest });
+const laeuft = { status: "in_progress", conclusion: null };
 
 /** Entscheidung bei diesen Antworten der API; ohne Angaben ist alles für einen Treffer da. */
-async function noetig({ lauf = {}, nacht = [], artifacts = [merker()], path = CI, jobs = [{ name: "e2e", conclusion: "success" }] } = {}) {
+async function frage({ lauf = {}, naechte = [], artifacts = [merker()], path = CI, jobs: dort = jobs(2) } = {}) {
   const hole = async (pfad) => {
     const [, antwort] = [
-      [/^actions\/workflows\/nachtlauf\.yml\/runs/, nacht === FEHLER ? FEHLER : { workflow_runs: nacht }],
+      [/^actions\/workflows\/nachtlauf\.yml\/runs/, naechte === FEHLER ? FEHLER : { workflow_runs: naechte }],
       [/^actions\/artifacts/, artifacts === FEHLER ? FEHLER : { artifacts }],
-      [/^actions\/runs\/7\/jobs/, jobs === FEHLER ? FEHLER : { jobs }],
+      [/^actions\/runs\/7\/jobs/, dort === FEHLER ? FEHLER : { jobs: dort }],
       [/^actions\/runs\/7$/, { path, html_url: "https://lauf/7" }],
     ].find(([muster]) => muster.test(pfad));
     if (antwort === FEHLER) throw new Error("500");
     return antwort;
   };
-  return (await entscheide({ ereignis: "pull_request", basis: "main", versuch: 1, schluessel: "abc", hole, jetzt: JETZT, ...lauf })).noetig;
+  return entscheide({ ereignis: "pull_request", basis: "main", versuch: 1, schluessel: "abc", hole, jetzt: JETZT, ...lauf });
 }
 
 const FAELLE = [
@@ -49,27 +55,38 @@ const FAELLE = [
   ["Merker ohne Lauf", { artifacts: [merker({ workflow_run: null })] }, true],
   ["anderer Name", { artifacts: [merker({ name: "e2e-gruen-abcd" })] }, true],
   ["abgelaufen", { artifacts: [merker({ expired: true })] }, true],
-  ["23 h alt", { artifacts: [merker({ created_at: vor(23) })] }, false],
-  ["25 h alt", { artifacts: [merker({ created_at: vor(25) })] }, true],
-  ["ohne Zeit", { artifacts: [merker({ created_at: undefined })] }, true],
-  ["der zweite Merker gilt", { artifacts: [merker({ created_at: vor(25) }), merker()] }, false],
+  ["Tests vor 23 h", { jobs: jobs(23) }, false],
+  ["Tests vor 25 h, auch wenn nur e2e gerade neu lief", { jobs: jobs(25) }, true],
+  ["Tests ohne Zeit", { jobs: jobs(NaN) }, true],
+  ["der zweite Merker gilt", { artifacts: [merker({ expired: true }), merker()] }, false],
   ["aus einem anderen Workflow", { path: ".github/workflows/mess.yml" }, true],
-  ["e2e dort später rot", { jobs: [{ name: "e2e", conclusion: "failure" }] }, true],
-  ["e2e dort läuft wieder", { jobs: [{ name: "e2e", conclusion: null }] }, true],
-  ["nur ein Teil dort grün", { jobs: [{ name: "e2e-teil (1)", conclusion: "success" }] }, true],
-  ["Nachtlauf grün", { nacht: [{ conclusion: "success", updated_at: vor(1) }] }, false],
-  ["Nachtlauf rot, Merker älter", { nacht: [{ conclusion: "failure", updated_at: vor(1) }] }, true],
-  ["Nachtlauf abgebrochen, Merker älter", { nacht: [{ conclusion: "cancelled", updated_at: vor(1) }] }, true],
-  ["Nachtlauf rot, Merker jünger", { nacht: [{ conclusion: "failure", updated_at: vor(3) }] }, false],
-  ["alter roter Nachtlauf verlängert nichts", { nacht: [{ conclusion: "failure", updated_at: vor(40) }], artifacts: [merker({ created_at: vor(30) })] }, true],
+  ["e2e dort später rot", { jobs: jobs(2, { check: "failure" }) }, true],
+  ["e2e dort läuft wieder", { jobs: jobs(2, { check: null }) }, true],
+  ["Tests dort übersprungen", { jobs: jobs(2, { tests: "skipped" }) }, true],
+  ["dort gab es keine Tests", { jobs: jobs(2, { teile: [] }) }, true],
+  ["Matrix grün", { jobs: jobs(2, { teile: ["e2e-teil (1)", "e2e-teil (2)"] }) }, false],
+  ["Matrix mit einem roten Teil", { jobs: jobs(2, { tests: "failure", teile: ["e2e-teil (1)", "e2e-teil (2)"] }) }, true],
+  ["Nachtlauf grün", { naechte: [nacht("success", 1)] }, false],
+  ["Nachtlauf rot, Tests älter", { naechte: [nacht("failure", 1)] }, true, /nicht grün/],
+  ["Nachtlauf abgebrochen, Tests älter", { naechte: [nacht("cancelled", 1)] }, true, /nicht grün/],
+  ["roter Nachtlauf läuft noch einmal", { naechte: [nacht(null, 0, { ...laeuft, run_attempt: 2 }), nacht("success", 24)] }, true, /nicht grün/],
+  ["Nachtlauf läuft zum ersten Mal", { naechte: [nacht(null, 0, laeuft), nacht("success", 24)] }, false],
+  ["Nachtlauf rot, Tests jünger", { naechte: [nacht("failure", 3)] }, false, /nicht grün/],
+  ["alter roter Nachtlauf verlängert nichts", { naechte: [nacht("failure", 40)], jobs: jobs(30) }, true, /nicht grün/],
+  ["seit Tagen kein Nachtlauf", { naechte: [nacht("success", 60)] }, false, /keinen Nachtlauf/],
   ["Nachtlauf selbst", { lauf: { ereignis: "schedule" } }, true],
   ["PR nach production", { lauf: { basis: "production" } }, true],
   ["alles neu gestartet", { lauf: { versuch: 2 } }, true],
   ["Versuch unlesbar", { lauf: { versuch: NaN } }, true],
 ];
-for (const [name, fall, soll] of FAELLE) assert.equal(await noetig(fall), soll, name);
+for (const [name, fall, soll, warnung] of FAELLE) {
+  const ist = await frage(fall);
+  assert.equal(ist.noetig, soll, name);
+  if (warnung) assert.match(ist.warnung ?? "", warnung, name);
+  else assert.equal(ist.warnung, undefined, name);
+}
 // Ein Fehler der API darf nie als "nicht nötig" enden; "pruefen" fängt ihn und lässt e2e laufen.
-for (const wo of ["nacht", "artifacts", "jobs"]) await assert.rejects(noetig({ [wo]: FEHLER }), `Fehler bei ${wo}`);
+for (const wo of ["naechte", "artifacts", "jobs"]) await assert.rejects(frage({ [wo]: FEHLER }), `Fehler bei ${wo}`);
 const ausgabe = execFileSync(process.execPath, ["scripts/ci/e2e-merker.mjs", "pruefen"], {
   encoding: "utf8",
   env: { PATH: process.env.PATH, EREIGNIS: "pull_request", BASIS: "main", GITHUB_RUN_ATTEMPT: "1", GITHUB_API_URL: "http://127.0.0.1:1", GITHUB_REPOSITORY: "x/y" },

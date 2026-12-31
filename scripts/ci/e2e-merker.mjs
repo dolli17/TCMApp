@@ -12,7 +12,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -24,7 +24,8 @@ export const NEUTRAL = [
 ];
 export const istNeutral = (pfad) => NEUTRAL.some((muster) => muster.test(pfad));
 
-const GUELTIG_MS = 24 * 60 * 60 * 1000;
+const STUNDE = 60 * 60 * 1000;
+const GUELTIG_MS = 24 * STUNDE;
 export const CI = ".github/workflows/ci.yml";
 export const merkerName = (schluessel) => `e2e-gruen-${schluessel}`;
 
@@ -48,23 +49,30 @@ export async function entscheide({ ereignis, basis, versuch, schluessel, hole, j
   // War der letzte Nachtlauf rot, hat sich vielleicht außerhalb des Repos etwas geändert: Ältere Merker zählen dann nicht.
   let seit = jetzt - GUELTIG_MS;
   let warnung;
-  const nacht = (await hole("actions/workflows/nachtlauf.yml/runs?branch=main&status=completed&per_page=1")).workflow_runs[0];
+  const naechte = (await hole("actions/workflows/nachtlauf.yml/runs?branch=main&event=schedule&per_page=5")).workflow_runs;
+  // Ein Nachtlauf, der gerade zum ersten Mal läuft, sagt noch nichts. Ein neu gestarteter war rot und bleibt es, bis er fertig ist.
+  const nacht = naechte.find((n) => n.status === "completed" || n.run_attempt > 1);
   if (nacht && nacht.conclusion !== "success") {
     seit = Math.max(seit, Date.parse(nacht.updated_at));
-    warnung = `Der letzte Nachtlauf auf main war nicht grün (${nacht.conclusion}): ${nacht.html_url}`;
+    warnung = `Der letzte Nachtlauf auf main ist nicht grün: ${nacht.html_url}`;
+  } else if (nacht && !(jetzt - Date.parse(nacht.created_at) < 48 * STUNDE)) {
+    warnung = `Seit zwei Tagen gab es keinen Nachtlauf auf main: ${nacht.html_url}`;
   }
 
   const name = merkerName(schluessel);
   for (const merker of (await hole(`actions/artifacts?name=${name}&per_page=100`)).artifacts) {
-    if (merker.name !== name || merker.expired || !(Date.parse(merker.created_at) > seit)) continue;
+    if (merker.name !== name || merker.expired) continue;
     // Nur aus diesem Repo: Ein Fork könnte in seinem Lauf jedes Artefakt hochladen.
     const { id, repository_id: hier, head_repository_id: quelle } = merker.workflow_run ?? {};
     if (!id || !hier || hier !== quelle) continue;
     const lauf = await hole(`actions/runs/${id}`);
     if (lauf.path !== CI) continue;
-    // Der letzte Versuch zählt: Wurde "e2e" dort später doch noch rot, gilt der Merker nicht mehr.
+    // Der letzte Versuch zählt: Wurde "e2e" dort später doch noch rot, gilt der Merker nicht mehr. Das Alter kommt von den Tests,
+    // nicht vom Artefakt: Startet jemand nur "e2e" neu, entsteht ein frisches Artefakt, ohne dass die Tests noch einmal liefen.
     const { jobs } = await hole(`actions/runs/${id}/jobs?per_page=100`);
-    if (!jobs.some((j) => j.name === "e2e" && j.conclusion === "success")) continue;
+    const tests = jobs.filter((j) => /^e2e-teil( |$)/.test(j.name)); // als Matrix "e2e-teil (1)" usw.
+    const frisch = tests.length > 0 && tests.every((j) => j.conclusion === "success" && Date.parse(j.completed_at) > seit);
+    if (!frisch || !jobs.some((j) => j.name === "e2e" && j.conclusion === "success")) continue;
     return { noetig: false, grund: `Derselbe Stand war schon grün: ${lauf.html_url}`, warnung };
   }
   return { noetig: true, grund: "Für diesen Stand gibt es in den letzten 24 Stunden kein grünes e2e.", warnung };
@@ -100,7 +108,8 @@ async function pruefen() {
 
 function entfernen() {
   const pfade = eintraege().map((e) => e.slice(e.indexOf("\t") + 1)).filter(istNeutral);
-  for (const pfad of pfade) rmSync(pfad, { force: true });
+  // "git rm" nimmt auch die leeren Ordner mit.
+  execFileSync("git", ["--literal-pathspecs", "rm", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], { input: pfade.join("\0") });
   process.stdout.write(`${pfade.length} neutrale Dateien entfernt, die Tests sehen sie nicht.\n`);
 }
 

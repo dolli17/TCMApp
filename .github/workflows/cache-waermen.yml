@@ -1,7 +1,7 @@
 # Legt die Caches der CI auf main an, damit jeder PR sie vorfindet.
 #
 # Ein Cache, den ein PR anlegt, sieht nur dieser PR. Einen aus main sehen alle
-# PRs nach main. Die CI läuft aber nur für PRs; dieser Workflow füllt deshalb
+# PRs nach main. Die CI läuft aber fast nur für PRs; dieser Workflow füllt deshalb
 # auf main, was ci.yml sonst in jedem PR neu aus dem Netz holen müsste:
 #   - die Docker-Images der Supabase-CLI für verify und e2e
 #     (.github/actions/supabase-start, Schlüssel an der Version der CLI)

@@ -4,7 +4,8 @@
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
 # Die E2E-Tests ("e2e-teil") entfallen, wenn genau dieser Stand schon grün war.
-# nachtlauf.yml ruft diese Datei jede Nacht für main auf, dann läuft alles voll.
+# nachtlauf.yml ruft diese Datei jede Nacht für main auf, dann laufen "verify"
+# und die E2E-Tests voll.
 
 name: CI
 
@@ -14,7 +15,7 @@ on:
   workflow_call:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: true
 
 permissions:
@@ -197,9 +198,8 @@ jobs:
             exit 1
           fi
 
-      # Nur nach grünen Tests, nie nach einem Überspringen: Sonst würde ein
-      # Merker älter als 24 Stunden. Scheitert das Hochladen, läuft e2e das
-      # nächste Mal eben wieder.
+      # Nur nach grünen Tests, nie nach einem Überspringen. Scheitert das
+      # Hochladen, laufen die Tests das nächste Mal eben wieder.
       - name: Merker schreiben
         id: merker
         if: github.event_name == 'pull_request' && needs.e2e-teil.result == 'success' && needs.e2e-noetig.outputs.schluessel != ''
@@ -234,7 +234,8 @@ jobs:
         env:
           ZIEL: origin/${{ github.base_ref }}
         run: |
-          DATEIEN="$(git diff --name-only "$ZIEL"...HEAD)"
+          # Bei einer Umbenennung zählen beide Pfade, und Umlaute stehen unverändert da.
+          DATEIEN="$(git -c core.quotePath=false diff --no-renames --name-only "$ZIEL"...HEAD)"
           GEMEINSAM='^(packages/core/(golden|src/beispiele)/|packages/ui/(generated|assets/panoramen)/|\.github/workflows/ci\.yml$)'
           ANDROID='^(apps/android/|docs/native/app-api\.json$|scripts/ci/(bei-sperre-wiederholen|maven-spiegel)\.sh$)'
           IOS='^apps/ios/'
