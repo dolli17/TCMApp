@@ -164,6 +164,7 @@ const SICHERUNG = `set -euo pipefail
 cd /var/lib/postgresql/data; N=$(mktemp -d); trap 'rm -rf $N' EXIT; exec 3>&1
 cp /etc/postgresql-custom/pgsodium_root.key $N/
 psql -h 127.0.0.1 -U supabase_admin -d template1 -XqAt -v ON_ERROR_STOP=1 >&2 <<SQL
+set lock_timeout = '5min';
 select pg_advisory_lock(hashtext('db:test')) \\g /dev/null
 select pg_create_physical_replication_slot('abzug_' || pg_backend_pid(), true, true) \\g /dev/null
 select pg_walfile_name(pg_backup_start('db:test', true)) as von \\gset
@@ -186,12 +187,11 @@ SQL`;
 const KOPIE = `set -euo pipefail
 Z=/tmp/abzug; mkdir -m 700 $Z $Z/pg_replslot
 tar -x -C $Z <&0 & TAR=$!
-warte() { until "$@" 2>/dev/null; do kill -0 $!; [ $SECONDS -lt 60 ]; sleep 0.02; done; }
-warte [ -s $Z/backup_label ]
+until [ -s $Z/backup_label ]; do kill -0 $TAR; sleep 0.02; done
 cp $Z/pgsodium_root.key /etc/postgresql-custom/
 postgres -c config_file=$Z/abzug.conf -c data_directory=$Z -c listen_addresses= -c fsync=off -c full_page_writes=off \\
   -c cron.database_name=template1 -c pg_net.database_name=template1 >&2 &
-warte psql -U supabase_admin -d template1 -XqAtc "select 'bereit'"
+SECONDS=0; until psql -U supabase_admin -d template1 -XqAtc "select 'bereit'" 2>/dev/null; do kill -0 $!; [ $SECONDS -lt 60 ]; sleep 0.02; done
 wait $TAR`;
 
 /** Startet den Container mit der Sicherung und liefert { name, beenden }, sobald er Abfragen annimmt. */
