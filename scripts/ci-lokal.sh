@@ -108,9 +108,10 @@ abschnitt "Prüfschicht (scripts/pruefung)"
 node scripts/pruefung/risiko.test.mjs
 node scripts/pruefung/ablauf.test.mjs
 
-# --- Meldung wackelnder E2E-Tests --------------------------------------------
-abschnitt "Wackelnde E2E-Tests (scripts/e2e-flaky.mjs)"
+# --- Meldung wackelnder E2E-Tests, Aufteilung auf mehrere Rechner -------------
+abschnitt "E2E in der CI (scripts/e2e-flaky.mjs, scripts/e2e-teile.mjs)"
 node scripts/e2e-flaky.test.mjs
+node scripts/e2e-teile.test.mjs
 
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
 abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"

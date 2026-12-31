@@ -60,6 +60,7 @@ async function geheWeiter(page: Page, link: string) {
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
 /** Geschütztes Leerzeichen wie in formatCents. */
 const euro = (cent: number) => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cent / 100);
+const nachziehen = () => sqlLokal("select private.beitraege_nachziehen();", "Beiträge nachziehen");
 
 test.describe("Knopf: Haken bei Forderungen", () => {
   const ZWECK = "ZZTestHaken";
@@ -684,6 +685,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
     });
 
     test("kommt das Nein, während schon die nächste Seite lädt, steht es dort einmal, und nichts hängt", async ({ page }) => {
+      nachziehen(); // Fehlen Beiträge, zeigt der Beitragslauf dafür selbst einen roten Kasten.
       await forderung(ZWECK);
       const { d, k, name } = await oeffnen(page), aktion = await aktionenHalten(page);
       await d.getByRole("radio", { name: /^Erlassen/ }).check();
@@ -1055,7 +1057,6 @@ test.describe("Knopf: Haken bei den Läufen", () => {
   let mitglieder: string[] = [];
   const leute = `(select id from public.personen where nachname like '${NACHNAME}%')`;
   const unsere = `(select m.id from public.mitgliedschaften m join public.personen p on p.id = m.person_id where p.nachname like '${NACHNAME}%')`;
-  const nachziehen = () => sqlLokal("select private.beitraege_nachziehen();", "Beiträge nachziehen");
   /** Dem Mitglied fehlt der Beitrag dieses Jahres wieder. */
   const fehlt = (person: string, art = "erwachsener") => sqlLokal(
     `begin;

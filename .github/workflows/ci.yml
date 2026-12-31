@@ -66,12 +66,20 @@ jobs:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
           muss-enthalten: pg_prove
 
-  # End-to-End gegen den lokalen Stack im Runner (T2). Pflicht-Check wie verify.
+  # End-to-End gegen den lokalen Stack im Runner (T2), auf mehrere Rechner
+  # verteilt: Jeder hat seinen eigenen Stack und lässt einen Teil der Dateien
+  # laufen. Der Pflicht-Check ist der Sammel-Job "e2e" darunter.
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
   # (Einladungsmails) mit. Der Ablauf selbst ist scripts/e2e.sh wie lokal.
-  e2e:
+  e2e-teil:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false # Ein roter Teil bricht die anderen nicht ab.
+      matrix:
+        # Die Zahl der Teile steht nur hier. Das Konto hat 20 Linux-Rechner: Mit
+        # 8 Teilen laufen zwei PRs zugleich, ohne aufeinander zu warten.
+        teil: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
 
@@ -108,8 +116,29 @@ jobs:
       - name: Playwright-Browser installieren
         run: pnpm --filter @tcm/web exec playwright install --with-deps chromium
 
+      # Jeder Rechner teilt dieselbe Liste aller Tests auf und nimmt seinen Teil.
+      - name: Dateien dieses Teils
+        env:
+          TEIL: ${{ matrix.teil }}/${{ strategy.job-total }}
+        run: |
+          mkdir -p tmp/e2e-teil
+          pnpm --silent --filter @tcm/web exec playwright test --project=chromium --forbid-only --list --reporter=json > tmp/e2e-teil/alle.json \
+            || { cat tmp/e2e-teil/alle.json; exit 1; }
+          node scripts/e2e-teile.mjs liste tmp/e2e-teil/alle.json "$TEIL" > tmp/e2e-teil/dateien.txt
+          cat tmp/e2e-teil/dateien.txt
+
       - name: End-to-End (Build, Server auf Port 3000, Playwright)
-        run: bash scripts/e2e.sh --project=chromium
+        run: bash scripts/e2e.sh --project=chromium --test-list "$PWD/tmp/e2e-teil/dateien.txt"
+
+      - name: Ergebnis für den Sammel-Job
+        run: cp apps/web/playwright-report/ergebnis.json tmp/e2e-teil/
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: e2e-teil-${{ matrix.teil }}
+          path: tmp/e2e-teil/
+          retention-days: 14
+          overwrite: true # sonst scheitert "Re-run all jobs" am alten Ergebnis
 
       - name: Wackelnde Tests melden
         if: always()
@@ -119,8 +148,9 @@ jobs:
         if: failure()
         run: tail -200 tmp/e2e/web.log tmp/e2e/build.log || true
 
+      # Nur ein Rechner: Alle haben dieselben Images und denselben Schlüssel.
       - name: Supabase-Images sichern
-        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
+        if: ${{ !cancelled() && strategy.job-index == 0 && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
         uses: ./.github/actions/supabase-images-sichern
         with:
           schluessel: ${{ steps.supabase.outputs.schluessel }}
@@ -129,11 +159,41 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: e2e-bericht
+          name: e2e-bericht-${{ matrix.teil }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
           retention-days: 14
+          overwrite: true
+
+  # Pflicht-Check. Grün nur, wenn jeder Teil grün ist und jeder Test genau einmal
+  # lief. "always()" muss bleiben: Sonst übergeht GitHub den Job bei einem roten,
+  # abgebrochenen oder ausgelassenen Teil, und ein übergangener Pflicht-Check gilt
+  # als bestanden.
+  e2e:
+    needs: e2e-teil
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Alle Teile grün?
+        env:
+          ERGEBNIS: ${{ needs.e2e-teil.result }}
+        run: |
+          if [ "$ERGEBNIS" != success ]; then
+            echo "::error::Nicht alle E2E-Teile sind grün (e2e-teil: $ERGEBNIS)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: e2e-teil-*
+          path: tmp/e2e-teile
+
+      - name: Lief jeder Test genau einmal?
+        run: node scripts/e2e-teile.mjs pruefen tmp/e2e-teile
 
   # Welche nativen Apps berührt der PR? Die Apps binden Dateien von außerhalb
   # ihres Ordners ein: die Golden Files (Vertrag mit @tcm/core, als
