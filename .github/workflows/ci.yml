@@ -107,6 +107,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false # Ein roter Teil bricht die anderen nicht ab.
+      max-parallel: 5 # nur Messung: höchstens 8 Jobs gleichzeitig
       matrix:
         # Die Zahl der Teile steht nur hier. Das Konto hat 20 Linux-Rechner: Mit
         # 8 Teilen laufen zwei PRs zugleich, ohne aufeinander zu warten.
