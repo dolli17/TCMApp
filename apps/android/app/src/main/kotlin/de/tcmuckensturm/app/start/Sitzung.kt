@@ -44,8 +44,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -98,6 +100,16 @@ class Sitzung(
      * laengst wieder dasteht.
      */
     val anmeldungBereit: StateFlow<Boolean> = _anmeldungBereit.asStateFlow()
+
+    /**
+     * Wartet, bis entschieden ist, dass es bei der Anmeldung bleibt. Endet eine neue Sitzung sofort wieder, sieht der
+     * Beobachter in [starten] sie womoeglich gar nicht und meldet nichts. Dann zaehlt, dass niemand angemeldet ist.
+     */
+    suspend fun bleibtBeiDerAnmeldung() {
+        combine(_anmeldungBereit, client.auth.sessionStatus) { bereit, status ->
+            bereit || (status is SessionStatus.NotAuthenticated && _ziel.value == StartZiel.Anmelden)
+        }.first { it }
+    }
 
     /** Der offene Link aus der E-Mail; null, solange keiner offen ist. */
     private val _passwort = MutableStateFlow<PasswortZustand?>(null)

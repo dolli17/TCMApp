@@ -9,6 +9,7 @@ import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.daten.Serverattrappe
 import de.tcmuckensturm.app.daten.client
 import de.tcmuckensturm.app.push.PushZentrale
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,9 +22,9 @@ import org.robolectric.Shadows.shadowOf
  * Serverattrappe. Erst im Test anlegen (braucht die Anwendung von Robolectric)
  * und am Ende schliessen.
  */
-class Testsitzung(push: PushZentrale? = null) {
+class Testsitzung(push: PushZentrale? = null, faden: CoroutineDispatcher = Dispatchers.Default) {
     val server = Serverattrappe()
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val scope = CoroutineScope(SupervisorJob() + faden)
     val client = server.client()
     val sitzung = Sitzung(Serverattrappe.UMGEBUNG, client, scope, push = push).also { it.starten() }
 

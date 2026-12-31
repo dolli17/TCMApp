@@ -30,10 +30,14 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,7 +59,8 @@ import org.robolectric.annotation.GraphicsMode
 class StartAnsichtTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val test by lazy { Testsitzung() }
+    private var faden: CoroutineDispatcher = Dispatchers.Default
+    private val test by lazy { Testsitzung(faden = faden) }
 
     @After
     fun schliessen() = test.schliessen()
@@ -343,6 +348,26 @@ class StartAnsichtTest {
         anmelden()
         compose.bis("Sitzung beendet") { beendet.isCompleted }
         compose.bis("Anmelden ist wieder frei") { test.sitzung.ziel.value == StartZiel.Anmelden && anmeldenIstFrei() }
+    }
+
+    /** Dasselbe gleich danach, und die Sitzung kommt und geht, bevor die Weiche sie ueberhaupt bemerkt. */
+    @Test
+    fun abmeldungVonDerWeicheUnbemerkt() = Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { einFaden ->
+        faden = einFaden
+        test.anmeldungGelingt()
+        zeige()
+        compose.bis("Anmeldung steht") { compose.zeigt("Willkommen zurück auf dem Platz.") && test.sitzung.anmeldungBereit.value }
+        val tor = CountDownLatch(1)
+        einFaden.executor.execute { tor.await() }
+        try {
+            anmelden()
+            compose.bis("angemeldet") { !test.sitzung.anmeldungBereit.value }
+            runBlocking { test.client.auth.clearSession() }
+        } finally {
+            tor.countDown()
+        }
+        compose.bis("Anmelden ist wieder frei") { test.sitzung.ziel.value == StartZiel.Anmelden && anmeldenIstFrei() }
+        assertEquals(emptyList<String>(), test.server.gefragt)
     }
 
     @Test
