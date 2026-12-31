@@ -146,7 +146,7 @@ jobs:
 
       - name: Server-Log
         if: failure()
-        run: tail -200 tmp/e2e/web.log tmp/e2e/build.log || true
+        run: tail -n 200 tmp/e2e/web.log tmp/e2e/build.log || true
 
       # Nur ein Rechner: Alle haben dieselben Images und denselben Schlüssel.
       - name: Supabase-Images sichern
