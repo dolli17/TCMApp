@@ -3,14 +3,14 @@
 //
 //   node scripts/e2e-teile.mjs liste <alle.json> 3/8   Dateien für Teil 3 von 8, für "playwright test --test-list"
 //   node scripts/e2e-teile.mjs pruefen <ordner>        Ergebnisse aller Teile zusammen; Ende 1, wenn etwas fehlt
-//   node scripts/e2e-teile.mjs dauern <ordner>         neue Dauern für scripts/e2e-dauern.json
+//   node scripts/e2e-teile.mjs dauern <ordner>         schreibt scripts/e2e-dauern.json aus einem grünen Lauf neu
 //
 // alle.json ist Playwrights eigene Liste (--list --reporter=json). Sie bestimmt, was läuft, nicht e2e-dauern.json: Eine neue
 // Datei landet deshalb auch ohne gemessene Dauer auf genau einem Rechner. <ordner> hat je Teil einen Unterordner mit
 // alle.json und ergebnis.json. Playwrights --shard teilt nach der Zahl der Tests statt nach Dauer, der längste Teil
 // bräuchte damit bei 8 Rechnern ein Drittel länger.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
@@ -19,6 +19,7 @@ import { fileURLToPath, URL } from "node:url";
 const JE_TEST = 3;
 /** Ab diesem Vielfachen des Mittels meldet der Sammel-Job, dass die Dauern nicht mehr passen. */
 const SCHIEF = 1.25;
+const DAUERN = new URL("e2e-dauern.json", import.meta.url);
 
 const lies = (pfad) => JSON.parse(readFileSync(pfad, "utf8"));
 
@@ -93,7 +94,7 @@ function haupt([befehl, pfad, teil]) {
   if (befehl === "liste") {
     const [i, n] = (teil ?? "").split("/").map(Number);
     if (!(i >= 1 && i <= n)) throw new Error("Aufruf: e2e-teile.mjs liste <alle.json> <i>/<n>");
-    const { dateien } = verteile(lies(pfad), lies(new URL("e2e-dauern.json", import.meta.url)), n)[i - 1];
+    const { dateien } = verteile(lies(pfad), lies(DAUERN), n)[i - 1];
     if (dateien.length === 0) throw new Error(`Für Teil ${teil} bleibt keine Datei übrig.`);
     return sage(dateien.sort().join("\n"));
   }
@@ -105,7 +106,7 @@ function haupt([befehl, pfad, teil]) {
   if (befehl === "dauern") {
     if (fehler.length) throw new Error(`Der Lauf ist nicht vollständig grün: ${fehler[0]}`);
     const zeilen = Object.keys(jeDatei).sort().map((d) => `  ${JSON.stringify(d)}: ${Math.max(1, Math.round(jeDatei[d]))}`);
-    return sage(`{\n${zeilen.join(",\n")}\n}`);
+    return writeFileSync(DAUERN, `{\n${zeilen.join(",\n")}\n}\n`);
   }
   if (befehl !== "pruefen") throw new Error("Aufruf: e2e-teile.mjs liste|pruefen|dauern …");
   for (const [name, s] of Object.entries(jeTeil)) sage(`${name}: ${Math.round(s)} s`);
@@ -117,9 +118,10 @@ function haupt([befehl, pfad, teil]) {
   for (const f of [...ausgelassen, ...fehler]) sage(f);
   if (ausgelassen.length) sage(`::warning::${ausgelassen.length} Tests haben sich selbst übersprungen (test.skip).`);
   if (fehler.length) {
-    sage(`::error::Nicht jeder E2E-Test lief genau einmal und bestand: ${fehler.length} Befunde, der erste: ${fehler[0]}`);
+    sage(`::error::Nicht jeder E2E-Test lief genau einmal und bestand: ${fehler.length} Befunde, der erste: ${fehler[0]}. `
+      + "Hilft „Re-run failed jobs“ nicht, dann „Re-run all jobs“.");
     process.exitCode = 1;
-  } else sage(`Alle ${zahl} Tests liefen genau einmal, auf ${teile.length} Rechnern.`);
+  } else sage(`${zahl - ausgelassen.length} von ${zahl} Tests bestanden, jeder lief genau einmal, auf ${teile.length} Rechnern.`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) haupt(process.argv.slice(2));

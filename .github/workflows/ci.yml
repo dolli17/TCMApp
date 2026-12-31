@@ -206,11 +206,12 @@ jobs:
   # bei einem roten Vorgänger, und ein übergangener Pflicht-Check gilt als
   # bestanden. Grün nur, wenn "e2e-noetig" erfolgreich gesagt hat, dass dieser
   # Stand schon grün war, oder wenn jeder Teil grün ist und jeder Test genau
-  # einmal lief. Den Abgleich mit der Liste braucht es zusätzlich: Bekommt ein
-  # Teil nie einen Rechner, kann GitHub für die Matrix trotzdem "success" melden
+  # einmal lief. Bricht der ganze Lauf ab, endet der Job als "cancelled", das
+  # gilt nicht als bestanden. Mit "always()" wartete er dann noch auf einen
+  # Rechner und hielte so lange den Lauf des nächsten Pushs auf.
+  # Den Abgleich mit der Liste braucht es zusätzlich: Bekommt ein Teil nie einen
+  # Rechner, kann GitHub für die Matrix trotzdem "success" melden
   # (https://github.com/orgs/community/discussions/211624).
-  # Nicht "always()": Sonst wartet ein abgebrochener Lauf noch auf einen Rechner
-  # für diesen Job und hält so lange den Lauf des nächsten Pushs auf.
   e2e:
     needs: [e2e-noetig, e2e-teil]
     if: ${{ !cancelled() }}

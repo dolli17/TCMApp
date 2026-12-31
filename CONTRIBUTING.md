@@ -48,7 +48,7 @@ Eine neue Spec-Datei braucht keinen Eintrag, sie landet von selbst auf einem der
 ```bash
 rm -rf tmp/e2e-teile
 gh run download <lauf-id> --pattern 'e2e-teil-*' --dir tmp/e2e-teile
-node scripts/e2e-teile.mjs dauern tmp/e2e-teile > scripts/e2e-dauern.json
+node scripts/e2e-teile.mjs dauern tmp/e2e-teile
 ```
 
 Wird ein Test nur in der CI rot, liegen Bericht und Trace beim Lauf unter `e2e-bericht-<teil>`. Welche Dateien davor liefen, steht im Schritt „Dateien dieses Teils“.
