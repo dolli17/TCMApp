@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import okhttp3.ConnectionPool
 import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,8 +46,12 @@ class NetzTest {
     }
     private val rpc by lazy { Rpc(client) }
 
+    /** Der Vorrat an Verbindungen, den OkHttp sonst selbst anlegt, mit denselben Werten. */
+    private val vorrat = ConnectionPool()
+
     init {
         adressen("127.0.0.1")
+        (engine as OkHttpEngine).config.config { connectionPool(vorrat) }
     }
 
     @After
@@ -117,12 +122,26 @@ class NetzTest {
         assertEquals(2, server.angekommen("rpc/tagesplan"))
     }
 
-    /** OkHttp prueft eine Verbindung, die zehn Sekunden lag, vor dem Senden. Kuerzer geht dieser Test deshalb nicht. */
+    /**
+     * Stellt die fuenf Verbindungen im Vorrat so, als laegen sie schon so lange. OkHttp misst das mit System.nanoTime und
+     * nimmt keine andere Uhr. Heissen die Felder nach einem Update anders, wird der Test hier rot.
+     */
+    private fun liegenSeit(sekunden: Long) {
+        warteBis("alle fuenf Verbindungen liegen im Vorrat") { vorrat.idleConnectionCount() == 5 }
+        val innen = ConnectionPool::class.java.getDeclaredField("delegate").apply { isAccessible = true }.get(vorrat)
+        val alle = innen.javaClass.getDeclaredField("connections").apply { isAccessible = true }.get(innen) as Collection<*>
+        for (verbindung in alle.filterNotNull()) {
+            val idleAtNs = verbindung.javaClass.getDeclaredField("idleAtNs").apply { isAccessible = true }
+            synchronized(verbindung) { idleAtNs.setLong(verbindung, System.nanoTime() - TimeUnit.SECONDS.toNanos(sekunden)) }
+        }
+    }
+
+    /** OkHttp prueft eine Verbindung, die zehn Sekunden lag, vor dem Senden. */
     @Test
     fun ladenNachToterVerbindungGelingt() {
         seiteLaden()
         server.verbindungenSchliessen()
-        Thread.sleep(10_500)
+        liegenSeit(sekunden = 11)
         server.antwort = { JSON }
         runBlocking { rpc.aufruf("plaetze_aktiv") }
         assertEquals(1, server.angekommen("rpc/plaetze_aktiv"))

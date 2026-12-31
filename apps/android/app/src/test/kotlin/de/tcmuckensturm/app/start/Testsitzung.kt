@@ -2,6 +2,7 @@ package de.tcmuckensturm.app.start
 
 import android.os.Looper
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import de.tcmuckensturm.app.daten.Antwort
@@ -54,6 +55,14 @@ fun ComposeTestRule.bis(worauf: String, bedingung: () -> Boolean) {
     } catch (e: ComposeTimeoutException) {
         throw AssertionError("Nicht eingetreten: $worauf", e)
     }
+}
+
+/**
+ * Dasselbe wie waitForIdle, auch wenn die App im Hintergrund ist. waitForIdle wartet dort jedes Mal zwei Sekunden auf
+ * eine sichtbare Seite und haelt dabei den Hauptfaden an, auf dem sie erscheinen muesste. Hier ist es eine halbe.
+ */
+fun ComposeTestRule.ruhe() {
+    onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false)
 }
 
 /** Steht der Text (als ganzer Text eines Elements) gerade auf dem Bildschirm? */

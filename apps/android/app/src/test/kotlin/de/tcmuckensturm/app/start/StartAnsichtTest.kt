@@ -414,6 +414,7 @@ class StartAnsichtTest {
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         compose.bisText(PasswortTexte.GESPEICHERT)
         compose.bis("Tabs") { tabDa("Start") }
+        compose.mainClock.advanceTimeBy(4_000) // So lange steht sie da (SnackbarDuration.Short).
         compose.bis("die Meldung geht wieder") { !compose.zeigt(PasswortTexte.GESPEICHERT) }
     }
 
