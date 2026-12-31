@@ -8,7 +8,7 @@
 # .github/workflows/cache-waermen.yml.
 #
 # Jedes Image bekommt ein eigenes Archiv, seine Schichten sind mit zstd statt
-# gzip gepackt. So lädt ../supabase-images sie gleichzeitig, und das Auspacken
+# gzip gepackt. So lädt ../supabase-start sie gleichzeitig, und das Auspacken
 # braucht viel weniger Rechenzeit. Der Inhalt der Images bleibt derselbe.
 
 name: Supabase-Images sichern

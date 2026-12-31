@@ -20,7 +20,7 @@ description: Holt die Docker-Images der Supabase-CLI aus dem Actions-Cache.
 
 inputs:
   nur-nachsehen:
-    description: "'true': nur prüfen, ob es den Cache gibt (für cache-waermen.yml)"
+    description: "'true': nur den Schlüssel nennen und ob es den Cache gibt"
     default: 'false'
 
 outputs:

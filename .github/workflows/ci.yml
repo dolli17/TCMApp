@@ -83,14 +83,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Nur holen, nicht schon in Docker laden: Der Runner schreibt event.json bei
-      # jedem Schritt neu, auch bei denen in einer Action. Beginnt einer im
-      # Hintergrund, während setup-node die Datei liest, bricht setup-node ab
-      # (Lauf 53043173477, https://github.com/actions/runner/pull/4675).
-      - name: Supabase-Images holen
+      # Der Runner schreibt event.json bei jedem Schritt neu, auch bei denen in einer
+      # Action. Beginnt einer im Hintergrund, während setup-node die Datei liest,
+      # bricht setup-node ab (Lauf 53043173477, https://github.com/actions/runner/pull/4675).
+      # Deshalb beginnt bis dahin nur ein einziger im Hintergrund, und der sofort. Den
+      # Schlüssel gibt es vorher, in Docker lädt die Images erst "Supabase starten".
+      - name: Schlüssel der Supabase-Images
         id: images
-        background: true
         uses: ./.github/actions/supabase-images
+        with:
+          nur-nachsehen: 'true'
+
+      - name: Supabase-Images holen
+        id: holen
+        background: true
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.schluessel }}
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -145,7 +155,7 @@ jobs:
           cat tmp/e2e-teil/dateien.txt
 
       - name: Auf die Images warten
-        wait: images
+        wait: holen
 
       - name: Supabase starten
         id: supabase
