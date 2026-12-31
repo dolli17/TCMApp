@@ -159,8 +159,8 @@ fi
 # "healthy" führt, verlangen "supabase status" und damit "pnpm verify:ci".
 gesund() { [ "$(docker inspect "$DB" --format '{{.State.Health.Status}}')" = healthy ]; }
 warten "die Datenbank" gesund
-# Realtime antwortet kurz auch, während die Bash mit run.sh noch Tabellen füllt, und ist danach
-# noch einmal für Sekunden weg.
+# Realtime antwortet kurz auch, während die Bash mit run.sh noch Tabellen
+# füllt, und ist danach noch einmal für Sekunden weg.
 antwortet() { [[ "$(docker top "$1")" != *"bash "*"/run.sh"* ]] && docker exec "$1" sh -c "$2"; }
 for DIENST in $DIENSTE; do
   PRUEFUNG="$(docker inspect "$DIENST" --format '{{with .Config.Healthcheck}}{{index .Test 1}}{{end}}')"
