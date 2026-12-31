@@ -22,7 +22,7 @@ cp lokal.properties.example lokal.properties   # einmalig, Publishable Key aus `
 - **Emulator-Verbindung:** Der Emulator erreicht den lokalen Stack unter `http://10.0.2.2:54321` (Klartext-HTTP nur in `lokal` erlaubt via `src/lokal/res/xml/netzwerk.xml`).
 - **Mehrere Test-JVMs:** Die Testklassen von `:app` laufen auf bis zu vier JVMs verteilt (`app/build.gradle.kts`), je knapp 1 GB. Mit weniger: `./gradlew test --max-workers=1`.
 - **CI:** Der Job `android` (`./gradlew test`) läuft bei Änderungen an `apps/android`, `packages/core/golden` oder `packages/ui/generated`.
-- **Gradle in der CI:** Kotlin übersetzt dort jedes Mal alles neu, ohne Build-Cache. Schrittweise oder mit Build-Cache übersieht Kotlin 2.4.21 manche Änderung, vor allem an `inline`-Funktionen, und ein Test bliebe zu Unrecht grün. Lokal übersetzt Kotlin schrittweise: Ist die CI rot und lokal alles grün, hilft `./gradlew test --rerun-tasks`.
+- **Gradle in der CI:** Den Gradle-Cache legt nur `main` an (`cache-waermen.yml`), PRs laden ihn bloß. Kotlin übersetzt dort in jedem Lauf alles neu, ohne Build-Cache. Schrittweise oder mit Build-Cache übersieht Kotlin 2.4.21 manche Änderung, vor allem an `inline`-Funktionen, und ein Test bliebe zu Unrecht grün. Lokal übersetzt Kotlin schrittweise: Ist die CI rot und lokal alles grün, hilft `./gradlew test --rerun-tasks`.
 
 ## Varianten & Release
 

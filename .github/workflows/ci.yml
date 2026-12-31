@@ -183,18 +183,26 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
-          # Ohne diese Liste sucht setup-java gradle/*.versions.toml nur in der
-          # Wurzel des Repos; ein Update von Robolectric erneuerte den Cache nicht.
-          # In ci.yml und cache-waermen.yml gleich halten, sonst passt der Schlüssel nicht.
-          cache-dependency-path: |
-            apps/android/**/*.gradle*
-            apps/android/gradle/libs.versions.toml
-            apps/android/gradle/wrapper/gradle-wrapper.properties
+
+      # Die Bibliotheken, Gradle selbst und seine fertige Konfiguration. PRs laden
+      # nur; speichern tut allein cache-waermen.yml auf main, denn den Cache eines
+      # PRs (rund 950 MB) sähe kein anderer. Hat der PR eine Gradle-Datei geändert,
+      # nimmt er den letzten Stand von main und lädt nur nach, was darin fehlt.
+      # Pfade und Schlüssel in cache-waermen.yml gleich halten.
+      - name: Gradle-Cache laden
+        id: gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            apps/android/.gradle/configuration-cache
+          key: android-gradle-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/libs.versions.toml', 'apps/android/gradle/wrapper/gradle-wrapper.properties', '.github/workflows/cache-waermen.yml') }}
+          restore-keys: android-gradle-
 
       # gradle.properties verbietet das Nachladen (android.builder.sdkDownload=false),
       # deshalb hier genau die Pakete aus apps/android/README.md. Der Runner bringt
-      # sie mit; sdkmanager fragte trotzdem jedes Mal erst den Server (rund 9 s).
+      # sie mit; sdkmanager fragte trotzdem jedes Mal erst den Server (5 bis 9 s).
       - name: Android-SDK-Pakete
         run: |
           for PAKET in platform-tools platforms/android-37.0 build-tools/37.0.0; do
@@ -220,20 +228,24 @@ jobs:
             "org.gradle.caching=false" >> ~/.gradle/gradle.properties
 
       # Lädt, was die Tests brauchen, darunter die Android-Laufzeit von
-      # Robolectric (app/build.gradle.kts, robolectricLaden). Alles landet im
-      # Gradle-Cache von setup-java; dessen Schlüssel hängt an
-      # gradle/libs.versions.toml, ein Update von Robolectric erneuert ihn.
-      # Ist der Cache warm, genügt --offline. Sonst lädt Gradle aus dem Netz und
+      # Robolectric (app/build.gradle.kts, robolectricLaden). Passt der Cache genau,
+      # genügt --offline. Sonst lädt Gradle, was fehlt, aus dem Netz und
       # wiederholt bei einer Sperre (HTTP 429) mit Wartezeit, ab der ersten
       # Wiederholung über Googles Spiegel von Maven Central (scripts/ci/maven-spiegel.sh).
       - name: Bauen und Abhängigkeiten laden
+        env:
+          TREFFER: ${{ steps.gradle.outputs.cache-hit }}
         run: |
           AUFGABEN=(:app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin)
-          if ./gradlew "${AUFGABEN[@]}" --offline --quiet > /tmp/offline.log 2>&1; then
+          if [ "$TREFFER" = true ] && ./gradlew "${AUFGABEN[@]}" --offline --quiet > /tmp/offline.log 2>&1; then
             echo "Alles aus dem Gradle-Cache, ohne Netz (--offline)."
           else
-            echo "Gradle-Cache unvollständig, lade aus dem Netz:"
-            grep -E "No cached version|Could not resolve" /tmp/offline.log | head -5 || true
+            echo "Der Gradle-Cache passt nicht genau, oder der Bau ohne Netz ist gescheitert. Jetzt mit Netz:"
+            grep -sE "No cached version|Could not resolve" /tmp/offline.log | head -5 || true
+            # Zur Sicherheit ohne die gesicherte Konfiguration. Gradle selbst neu laden,
+            # wenn der Schlüssel nicht passt: Seine Prüfsumme zählt nur beim Herunterladen.
+            rm -rf .gradle/configuration-cache
+            [ "$TREFFER" = true ] || rm -rf ~/.gradle/wrapper
             bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- ./gradlew "${AUFGABEN[@]}" --stacktrace
           fi
           ls -l app/build/robolectric
