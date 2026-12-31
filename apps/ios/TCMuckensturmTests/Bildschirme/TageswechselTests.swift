@@ -413,6 +413,49 @@ final class TageswechselTests: XCTestCase {
         }
     }
 
+    /**
+     * Mit dem echten Kanal: Was waehrend einer Unterbrechung geschah, meldet niemand nach. Sobald der Server wieder Aenderungen
+     * schickt, laedt der gezeigte Tag genau einmal, die anderen beim Ansehen. Das erste Verbinden laedt nichts.
+     */
+    func testNachEinerUnterbrechungLaedtDerPlanEinmal() async throws {
+        let kanal = try Realtimeserver()
+        s = a.sitzung(realtime: kanal.adresse)
+        m = PlaetzeModell(s, uhr: { [unowned self] in Date() + vergangen })
+        await erscheine()
+        _ = neu()
+        let beobachtet = Task { [m] in await m!.beobachte() }
+        await warte(hoechstens: 20) { kanal.abonniert == 1 }
+        XCTAssertEqual(kanal.abonniert, 1)
+        await ruhe(drossel: true)
+        XCTAssertEqual(neu(), [], "Das erste Verbinden laedt nichts.")
+
+        // Die Leitung reisst zweimal, und einmal abonniert der Server von sich aus neu.
+        for n in 2...4 {
+            server[0] = [Self.buchung("verpasst\(n)", 0)]
+            if n < 4 { kanal.reisst() } else { kanal.abonniere() }
+            await warte(hoechstens: 20) { kanal.abonniert == n }
+            XCTAssertEqual(kanal.abonniert, n)
+            await ruhe(drossel: true)
+            XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "\(n)")
+            XCTAssertEqual(m.belegung.map(\.belegungId), ["verpasst\(n)"])
+        }
+
+        // Der Kanal lebt noch, und auch bei vielen Meldungen auf einmal geht die eine fuer heute nicht unter.
+        let (heute, spaeter) = (Zeit.berlinTime(day: Beispiel.tag(0), minutes: 600), Zeit.berlinTime(day: Beispiel.tag(9), minutes: 600))
+        for i in 0..<300 { kanal.neueZeile("serie\(i)", Zeit.iso(spaeter), Zeit.iso(spaeter + 3600)) }
+        kanal.neueZeile("heute", Zeit.iso(heute), Zeit.iso(heute + 3600))
+        await ruhe(drossel: true)
+        XCTAssertEqual(neu(), ["plan+0"])
+
+        server[1] = [Self.buchung("morgen", 1)]
+        tippe(1)
+        steht(1)
+        await ruhe()
+        XCTAssertEqual(m.belegung.map(\.belegungId), ["morgen"], "gehalten, aber veraltet")
+        beobachtet.cancel()
+        await beobachtet.value
+    }
+
     func testMeldungLesen() {
         let zeit: AnyJSON = #"["2026-10-29 23:30:00+00","2026-10-30 00:30:00+00")"#
         let neu = Planmeldung(.neu, ["id": "a", "zeit": zeit, "storniert_am": .null, "sorte": "buchung"])

@@ -187,14 +187,15 @@ final class Attrappe: @unchecked Sendable {
 
     let speicher = Sitzungsspeicher()
 
-    func client(_ anmeldung: Anmeldung = .gueltig) -> SupabaseClient {
+    /// `realtime`: Dort lauscht der Kanal, verbunden wird schnell wieder. Die uebrigen Anfragen beantwortet auch dann das Drehbuch.
+    func client(_ anmeldung: Anmeldung = .gueltig, realtime: URL? = nil) -> SupabaseClient {
         let konfiguration = URLSessionConfiguration.ephemeral
         konfiguration.protocolClasses = [AttrappenProtokoll.self]
         if anmeldung != .keine {
             speicher.lege(Beispiel.sitzung(abgelaufen: anmeldung == .abgelaufen), unter: Self.speicherSchluessel)
         }
         return SupabaseClient(
-            supabaseURL: URL(string: "http://127.0.0.1:9")!,
+            supabaseURL: realtime ?? URL(string: "http://127.0.0.1:9")!,
             supabaseKey: "attrappe",
             options: SupabaseClientOptions(
                 auth: .init(
@@ -204,7 +205,8 @@ final class Attrappe: @unchecked Sendable {
                     autoRefreshToken: false,
                     emitLocalSessionAsInitialSession: true
                 ),
-                global: .init(headers: [Self.kopfzeile: id], session: URLSession(configuration: konfiguration))
+                global: .init(headers: [Self.kopfzeile: id], session: URLSession(configuration: konfiguration)),
+                realtime: realtime == nil ? .init() : .init(reconnectDelay: 0.3, session: URLSession(configuration: .ephemeral))
             )
         )
     }
@@ -221,8 +223,8 @@ final class Attrappe: @unchecked Sendable {
     ])
 
     @MainActor
-    func sitzung(_ anmeldung: Anmeldung = .gueltig) -> Sitzung {
-        Sitzung(umgebung: Self.umgebung, client: client(anmeldung), ablage: speicher)
+    func sitzung(_ anmeldung: Anmeldung = .gueltig, realtime: URL? = nil) -> Sitzung {
+        Sitzung(umgebung: Self.umgebung, client: client(anmeldung, realtime: realtime), ablage: speicher)
     }
 
     // MARK: - Verzeichnis

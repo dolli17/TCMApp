@@ -295,6 +295,12 @@ final class PlaetzeModell {
         // Jedes Mal ein eigener Name: Sonst naehme der alte Kanal beim Abmelden den neuen mit.
         let kanal = client.channel("plan-\(UUID().uuidString)")
         let aenderungen = kanal.postgresChange(AnyAction.self, schema: "public", table: "belegungen")
+        // Erst mit dieser Meldung schickt der Server Aenderungen, "subscribed" steht schon etwas frueher da. Was waehrend einer
+        // Unterbrechung geschah, meldet niemand nach: Ab dem zweiten Mal kann sich alles geaendert haben.
+        let bereit = kanal.system().filter { $0.payload["extension"]?.stringValue == "postgres_changes" && $0.status == .ok }
+        let unterbrechungen = Task { [weak self] in
+            for await _ in bereit.dropFirst() { self?.melde(Planmeldung(art: .geaendert, id: nil)) }
+        }
         do {
             try await kanal.subscribeWithError()
         } catch {
@@ -304,6 +310,7 @@ final class PlaetzeModell {
             if Task.isCancelled { break }
             melde(Planmeldung(aenderung))
         }
+        unterbrechungen.cancel()
         await client.removeChannel(kanal)
     }
 
