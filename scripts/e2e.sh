@@ -119,7 +119,7 @@ lauscht > "$PID_DATEI"
 # Die Schnittstelle einmal wecken: Nach 30 s Ruhe nimmt PostgREST bis 14.17 für die erste
 # Anfrage eine alte Uhrzeit und lehnt ein frisches Token manchmal ab („JWT issued at future“,
 # https://github.com/PostgREST/postgrest/issues/5172). Während des Builds war es ruhig.
-curl -s -o /dev/null "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/einstellungen?select=schluessel&limit=1" \
+curl -s -m 5 -o /dev/null "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/einstellungen?select=schluessel&limit=1" \
   -H "apikey: $NEXT_PUBLIC_SUPABASE_ANON_KEY" || true
 
 echo "== End-to-End =="
