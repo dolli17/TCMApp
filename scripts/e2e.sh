@@ -60,11 +60,11 @@ PID_DATEI="$ABLAGE/web.pid"
 
 # Der Stand des Worktrees als Hash: jede Datei, auch nicht eingecheckte, dazu
 # .env.local, weil "next build" deren Werte einbaut. "bauen" schreibt ihn nach
-# einem gelungenen Build auf, "testen" vergleicht.
+# einem gelungenen Build samt dessen Nummer auf, "testen" vergleicht beides.
 STEMPEL="$ABLAGE/build.stand"
 stand() {
   export GIT_INDEX_FILE="$ABLAGE/index" # eigener Index, der echte bleibt unberuehrt
-  git -C "$WURZEL" add -A && git write-tree && sha256sum < "$ENV_LOKAL"
+  git -C "$WURZEL" add -A && git write-tree && git hash-object "$ENV_LOKAL"
 }
 
 # Der Port ist fest: die lokale Auth (supabase/config.toml, site_url und
@@ -106,7 +106,7 @@ if [ -n "$FREMD" ]; then
 fi
 
 if [ "$TEIL" = testen ]; then
-  STAND="$(stand)"
+  STAND="$(stand; cat .next/BUILD_ID || true)"
   if [ "$STAND" != "$(cat "$STEMPEL" 2>/dev/null)" ]; then
     echo "Abbruch: Es gibt keinen Build genau dieses Stands (erst scripts/e2e.sh bauen)." >&2
     exit 1
@@ -122,7 +122,7 @@ else
   fi
   echo "Build ok"
   if [ "$TEIL" = bauen ]; then
-    echo "$STAND" > "$STEMPEL"
+    { echo "$STAND"; cat .next/BUILD_ID; } > "$STEMPEL"
     exit 0
   fi
 fi

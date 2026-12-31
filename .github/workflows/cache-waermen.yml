@@ -7,7 +7,7 @@
 #     (.github/actions/supabase-images, Schlüssel an der Version der CLI)
 #   - den Gradle-Cache für android, mit der Android-Laufzeit von Robolectric
 #     (Schlüssel von setup-java, hängt an gradle/libs.versions.toml)
-# Gibt es den Cache schon, endet der Lauf nach dem Nachsehen.
+# Gibt es den Cache schon, lädt der Lauf nichts davon neu.
 #
 # Läuft, wenn sich auf main etwas ändert, das die Schlüssel ändert, dazu einmal
 # die Woche (GitHub löscht Caches, die sieben Tage niemand nutzt) und von Hand.

@@ -115,9 +115,9 @@ jobs:
           DEV_PASSWORD=tcm-lokal-2026
           EOF
 
-      # Nur die Headless Shell, damit läuft das Projekt "chromium". Bibliotheken
-      # und Schriften bringt der Runner mit; "--with-deps" holte sie per apt noch
-      # einmal, meist in 10 s, manchmal in über 75 s.
+      # Nur die Headless Shell, damit läuft das Projekt "chromium". Die Bibliotheken
+      # bringt der Runner mit. "--with-deps" holte per apt nur noch Schriften, die
+      # kein Test braucht, meist in 10 s, manchmal in über 75 s.
       - name: Playwright-Browser installieren
         id: browser
         background: true
@@ -158,7 +158,7 @@ jobs:
       # etwa nach einem Update der CLI, wäre jeder Test aus dem falschen Grund rot.
       - name: Passt der Stack zum Build?
         run: |
-          eval "$(pnpm exec supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
+          eval "$(pnpm exec supabase status -o env | grep -E '^(API_URL|ANON_KEY)=' || true)"
           source apps/web/.env.local
           if [ "${API_URL:-} ${ANON_KEY:-}" != "$NEXT_PUBLIC_SUPABASE_URL $NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
             echo "::error::Der Stack hat eine andere Adresse oder einen anderen Schlüssel (${API_URL:-?} ${ANON_KEY:-?}) als der Build. Beides in ci.yml, Schritt „apps/web/.env.local erzeugen“, anpassen."

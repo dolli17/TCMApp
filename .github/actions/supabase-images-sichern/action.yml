@@ -31,7 +31,7 @@ runs:
         bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase test db supabase/tests/01_grundlagen.sql > "$RUNNER_TEMP/pg_prove.log" 2>&1 || true
         mapfile -t BILDER < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '(^|/)supabase/' | sort)
         if ! printf '%s\n' "${BILDER[@]}" | grep -qE '(^|/)supabase/pg_prove:'; then
-          tail -20 "$RUNNER_TEMP/pg_prove.log"
+          tail -n 20 "$RUNNER_TEMP/pg_prove.log"
           echo "::error::pg_prove fehlt, der Image-Cache wird nicht angelegt."
           exit 1
         fi

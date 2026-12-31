@@ -37,13 +37,22 @@ outputs:
 runs:
   using: composite
   steps:
+    # Linux nimmt für ausgehende Verbindungen Ports von 32768 bis 60999. Erwischt
+    # eine davon 54322, startet die Datenbank nicht ("address already in use",
+    # etwa Lauf 53030204965). Hier, weil noch keine Downloads laufen.
+    - name: Ports des Stacks freihalten
+      shell: bash
+      run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
+    # Lässt ein Job einen Dienst weniger aus als bisher (OHNE_DIENSTE), fehlt dessen
+    # Image im Cache. Dann "zstd" im Schlüssel ändern, damit ein neuer entsteht.
     - name: Schlüssel des Image-Caches
       id: schluessel
       shell: bash
       env:
         KONFIG: ${{ hashFiles('supabase/config.toml') }}
       run: |
-        VERSION="$(sed -n 's/^  supabase@\([0-9.]*\):$/\1/p' pnpm-lock.yaml | head -1)"
+        VERSION="$(sed -n '/^  supabase@\([0-9.]*\):$/{s//\1/p;q}' pnpm-lock.yaml)"
         [ -n "$VERSION" ] || { echo "::error::Version der Supabase-CLI steht nicht in pnpm-lock.yaml."; exit 1; }
         SCHLUESSEL="supabase-images-zstd-$RUNNER_OS-cli$VERSION-${KONFIG:0:12}"
         echo "Supabase-CLI $VERSION, Schlüssel $SCHLUESSEL"
@@ -64,6 +73,7 @@ runs:
       shell: bash
       env:
         AUSNAHMEN: ${{ inputs.ausnahmen }}
+        SCHLUESSEL: ${{ steps.schluessel.outputs.schluessel }}
       run: |
         declare -A LAEDT
         for DATEI in "$RUNNER_TEMP"/supabase-images/*.tar; do
@@ -73,7 +83,7 @@ runs:
         done
         FEHLER=0
         for PID in "${!LAEDT[@]}"; do
-          wait "$PID" || { echo "::error::Image ${LAEDT[$PID]} aus dem Cache lässt sich nicht laden."; FEHLER=1; }
+          wait "$PID" || { echo "::error::Image ${LAEDT[$PID]} aus dem Cache lässt sich nicht laden. Bleibt es dabei, den Cache $SCHLUESSEL löschen."; FEHLER=1; }
         done
         rm -rf "$RUNNER_TEMP/supabase-images"
         exit "$FEHLER"
