@@ -22,7 +22,7 @@ runs:
       run: |
         bilder() { docker images --format '{{.Repository}}:{{.Tag}}' | { grep -E '(^|/)supabase/' || true; } | sort; }
         bilder > "$RUNNER_TEMP/images-vorher.txt"
-        PATH="$PWD/scripts/ci/docker-huelle:$PATH" # öfter prüfen, ob ein Dienst bereit ist
+        PATH="$PWD/scripts/ci/docker-huelle:$PATH" # was sie ändert, steht dort
         bash scripts/ci/bei-sperre-wiederholen.sh docker \
           --aufraeumen "pnpm exec supabase stop --no-backup" \
           -- pnpm exec supabase start -x "$AUSNAHMEN"
