@@ -33,6 +33,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Supabase-Images laden
+        uses: ./.github/actions/supabase-images
+        with:
+          ausnahmen: ${{ env.OHNE_DIENSTE }}
+
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -44,11 +49,6 @@ jobs:
       # Lokaler Supabase-Stack im Runner: Migrationen + seed.sql, dagegen
       # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
       # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-images).
-      - name: Supabase-Images laden
-        uses: ./.github/actions/supabase-images
-        with:
-          ausnahmen: ${{ env.OHNE_DIENSTE }}
-
       - name: Supabase starten
         uses: ./.github/actions/supabase-start
         with:
@@ -161,7 +161,7 @@ jobs:
           eval "$(pnpm exec supabase status -o env | grep -E '^(API_URL|ANON_KEY)=' || true)"
           source apps/web/.env.local
           if [ "${API_URL:-} ${ANON_KEY:-}" != "$NEXT_PUBLIC_SUPABASE_URL $NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
-            echo "::error::Der Stack hat eine andere Adresse oder einen anderen Schlüssel (${API_URL:-?} ${ANON_KEY:-?}) als der Build. Beides in ci.yml, Schritt „apps/web/.env.local erzeugen“, anpassen."
+            echo "::error::Der Stack hat eine andere Adresse oder einen anderen Schlüssel als der Build. In ci.yml, Schritt „apps/web/.env.local erzeugen“, eintragen, was „pnpm exec supabase status -o env“ zeigt."
             exit 1
           fi
           echo "Ja: $API_URL, derselbe Schlüssel."

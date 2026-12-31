@@ -106,8 +106,9 @@ if [ -n "$FREMD" ]; then
 fi
 
 if [ "$TEIL" = testen ]; then
-  STAND="$(stand; cat .next/BUILD_ID || true)"
-  if [ "$STAND" != "$(cat "$STEMPEL" 2>/dev/null)" ]; then
+  STAND="$(stand)"
+  NUMMER="$(cat .next/BUILD_ID 2>/dev/null || echo fehlt)"
+  if [ "$STAND $NUMMER" != "$(cat "$STEMPEL" 2>/dev/null)" ]; then
     echo "Abbruch: Es gibt keinen Build genau dieses Stands (erst scripts/e2e.sh bauen)." >&2
     exit 1
   fi
@@ -117,12 +118,13 @@ else
   if [ "$TEIL" = bauen ]; then STAND="$(stand)"; fi
   if ! pnpm build > "$BUILD_LOG" 2>&1; then
     echo "Build fehlgeschlagen ($BUILD_LOG):"
-    tail -25 "$BUILD_LOG"
+    tail -n 25 "$BUILD_LOG"
     exit 1
   fi
   echo "Build ok"
   if [ "$TEIL" = bauen ]; then
-    { echo "$STAND"; cat .next/BUILD_ID; } > "$STEMPEL"
+    NUMMER="$(cat .next/BUILD_ID)"
+    echo "$STAND $NUMMER" > "$STEMPEL"
     exit 0
   fi
 fi
@@ -141,7 +143,7 @@ for i in $(seq 1 40); do
 done
 if [ "$BEREIT" != 1 ]; then
   echo "Abbruch: der Server antwortet nach 40 s nicht ($WEB_LOG):" >&2
-  tail -25 "$WEB_LOG" >&2
+  tail -n 25 "$WEB_LOG" >&2
   exit 1
 fi
 # Die PID des Prozesses, der wirklich lauscht (next), nicht die von pnpm.

@@ -39,7 +39,8 @@ runs:
   steps:
     # Linux nimmt für ausgehende Verbindungen Ports von 32768 bis 60999. Erwischt
     # eine davon 54322, startet die Datenbank nicht ("address already in use",
-    # etwa Lauf 53030204965). Hier, weil noch keine Downloads laufen.
+    # etwa Lauf 53030204965). Hier, weil diese Action gleich nach dem Checkout
+    # läuft, vor fast allen Downloads.
     - name: Ports des Stacks freihalten
       shell: bash
       run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
