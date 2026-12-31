@@ -10,6 +10,7 @@
 // neutralen Dateien vor jedem Lauf löscht, hat ein grünes "e2e" sie nie gesehen: Der Schlüssel deckt ab, was es sehen konnte.
 // Im Zweifel läuft "e2e": auch bei jedem Fehler hier.
 
+import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
@@ -44,7 +45,7 @@ export function schluessel(eintraege) {
 export async function entscheide({ ereignis, basis, versuch, schluessel, hole, jetzt = Date.now() }) {
   if (ereignis !== "pull_request") return { noetig: true, grund: `Auslöser ist ${ereignis}, da läuft e2e immer.` };
   if (basis !== "main") return { noetig: true, grund: `Der PR geht nach ${basis}, da läuft e2e immer.` };
-  if (versuch !== 1) return { noetig: true, grund: "Der ganze Lauf wurde von Hand neu gestartet." };
+  if (versuch !== 1) return { noetig: true, grund: "Der Lauf wurde von Hand neu gestartet." };
 
   // War der letzte Nachtlauf rot, hat sich vielleicht außerhalb des Repos etwas geändert: Ältere Merker zählen dann nicht.
   let seit = jetzt - GUELTIG_MS;
@@ -55,8 +56,8 @@ export async function entscheide({ ereignis, basis, versuch, schluessel, hole, j
   if (nacht && nacht.conclusion !== "success") {
     seit = Math.max(seit, Date.parse(nacht.updated_at));
     warnung = `Der letzte Nachtlauf auf main ist nicht grün: ${nacht.html_url}`;
-  } else if (nacht && !(jetzt - Date.parse(nacht.created_at) < 48 * STUNDE)) {
-    warnung = `Seit zwei Tagen gab es keinen Nachtlauf auf main: ${nacht.html_url}`;
+  } else if (!(jetzt - Date.parse(nacht?.created_at) < 48 * STUNDE)) {
+    warnung = "In den letzten zwei Tagen gab es keinen Nachtlauf auf main.";
   }
 
   const name = merkerName(schluessel);
@@ -78,7 +79,8 @@ export async function entscheide({ ereignis, basis, versuch, schluessel, hole, j
   return { noetig: true, grund: "Für diesen Stand gibt es in den letzten 24 Stunden kein grünes e2e.", warnung };
 }
 
-const eintraege = () => execFileSync("git", ["ls-tree", "-r", "-z", "HEAD"], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
+// "latin1" bildet jedes Byte einzeln ab: Zwei verschiedene Pfade bleiben immer verschieden, auch wenn sie kein gültiges UTF-8 sind.
+const eintraege = () => execFileSync("git", ["ls-tree", "-r", "-z", "HEAD"], { encoding: "latin1", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
 
 async function hole(pfad) {
   const antwort = await globalThis.fetch(`${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/${pfad}`, {
@@ -109,7 +111,7 @@ async function pruefen() {
 function entfernen() {
   const pfade = eintraege().map((e) => e.slice(e.indexOf("\t") + 1)).filter(istNeutral);
   // "git rm" nimmt auch die leeren Ordner mit.
-  execFileSync("git", ["--literal-pathspecs", "rm", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], { input: pfade.join("\0") });
+  execFileSync("git", ["--literal-pathspecs", "rm", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"], { input: Buffer.from(pfade.join("\0"), "latin1") });
   process.stdout.write(`${pfade.length} neutrale Dateien entfernt, die Tests sehen sie nicht.\n`);
 }
 

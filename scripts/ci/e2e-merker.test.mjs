@@ -34,7 +34,7 @@ const nacht = (conclusion, stunden, rest = {}) => ({ status: "completed", run_at
 const laeuft = { status: "in_progress", conclusion: null };
 
 /** Entscheidung bei diesen Antworten der API; ohne Angaben ist alles für einen Treffer da. */
-async function frage({ lauf = {}, naechte = [], artifacts = [merker()], path = CI, jobs: dort = jobs(2) } = {}) {
+async function frage({ lauf = {}, naechte = [nacht("success", 8)], artifacts = [merker()], path = CI, jobs: dort = jobs(2) } = {}) {
   const hole = async (pfad) => {
     const [, antwort] = [
       [/^actions\/workflows\/nachtlauf\.yml\/runs/, naechte === FEHLER ? FEHLER : { workflow_runs: naechte }],
@@ -74,6 +74,7 @@ const FAELLE = [
   ["Nachtlauf rot, Tests jünger", { naechte: [nacht("failure", 3)] }, false, /nicht grün/],
   ["alter roter Nachtlauf verlängert nichts", { naechte: [nacht("failure", 40)], jobs: jobs(30) }, true, /nicht grün/],
   ["seit Tagen kein Nachtlauf", { naechte: [nacht("success", 60)] }, false, /keinen Nachtlauf/],
+  ["noch nie ein Nachtlauf", { naechte: [] }, false, /keinen Nachtlauf/],
   ["Nachtlauf selbst", { lauf: { ereignis: "schedule" } }, true],
   ["PR nach production", { lauf: { basis: "production" } }, true],
   ["alles neu gestartet", { lauf: { versuch: 2 } }, true],
