@@ -1,4 +1,6 @@
 import com.android.build.api.variant.HostTestBuilder
+import com.sun.management.OperatingSystemMXBean
+import java.lang.management.ManagementFactory
 import java.util.Properties
 
 // Die Compose-App. Varianten, Werte und Signieren: apps/android/README.md.
@@ -218,15 +220,19 @@ tasks.withType<Test>().configureEach {
     // hätte die JVM nur 48 MB Code-Cache, und der läuft voll ("Out of space in CodeCache").
     jvmArgs("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=256m")
     // Bis zu vier Test-JVMs nebeneinander, nie mehr als Kerne (darauf achtet Gradle selbst, max-workers).
-    // Jede braucht knapp 1 GB. Unter Linux werden es weniger, wenn nicht so viel frei ist. Gemessen wird das
-    // erst beim Start der Tests, sonst würde jeder neue Wert den Configuration Cache ungültig machen.
+    // Jede braucht knapp 1 GB. Deshalb höchstens eine je 4 GB Arbeitsspeicher (im Container zählt dessen Grenze)
+    // und unter Linux nur so viele, wie gerade frei ist. Gemessen wird das erst beim Start der Tests, sonst würde
+    // jeder neue Wert den Configuration Cache ungültig machen.
     maxParallelForks = 4
     doFirst {
+        val speicher = (ManagementFactory.getOperatingSystemMXBean() as OperatingSystemMXBean).totalMemorySize
         val meminfo = File("/proc/meminfo")
-        if (meminfo.exists()) {
-            val freiKb = meminfo.readLines().first { it.startsWith("MemAvailable:") }.filter(Char::isDigit).toLong()
-            (this as Test).maxParallelForks = (freiKb / 1_000_000).toInt().coerceIn(1, 4)
+        val freiKb = if (meminfo.exists()) {
+            meminfo.readLines().first { it.startsWith("MemAvailable:") }.filter(Char::isDigit).toLong()
+        } else {
+            Long.MAX_VALUE
         }
+        (this as Test).maxParallelForks = minOf(speicher / 4_000_000_000, freiKb / 1_000_000).coerceIn(1, 4).toInt()
     }
 }
 

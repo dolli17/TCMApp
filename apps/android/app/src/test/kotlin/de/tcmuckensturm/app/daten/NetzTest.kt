@@ -123,11 +123,11 @@ class NetzTest {
     }
 
     /**
-     * Stellt die fuenf Verbindungen im Vorrat so, als laegen sie schon so lange. OkHttp misst das mit System.nanoTime und
+     * Stellt die Verbindungen im Vorrat so, als laegen sie schon so lange. OkHttp misst das mit System.nanoTime und
      * nimmt keine andere Uhr. Heissen die Felder nach einem Update anders, wird der Test hier rot.
      */
     private fun liegenSeit(sekunden: Long) {
-        warteBis("alle fuenf Verbindungen liegen im Vorrat") { vorrat.idleConnectionCount() == 5 }
+        warteBis("alle Verbindungen liegen im Vorrat") { vorrat.connectionCount().let { it > 0 && it == vorrat.idleConnectionCount() } }
         val innen = ConnectionPool::class.java.getDeclaredField("delegate").apply { isAccessible = true }.get(vorrat)
         val alle = innen.javaClass.getDeclaredField("connections").apply { isAccessible = true }.get(innen) as Collection<*>
         for (verbindung in alle.filterNotNull()) {

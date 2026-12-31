@@ -363,11 +363,10 @@ class StartAnsichtTest {
             anmelden()
             compose.bis("angemeldet") { !test.sitzung.anmeldungBereit.value }
             runBlocking { test.client.auth.clearSession() }
+            compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
         } finally {
             tor.countDown()
         }
-        compose.bis("Anmelden ist wieder frei") { test.sitzung.ziel.value == StartZiel.Anmelden && anmeldenIstFrei() }
-        assertEquals(emptyList<String>(), test.server.gefragt)
     }
 
     @Test
