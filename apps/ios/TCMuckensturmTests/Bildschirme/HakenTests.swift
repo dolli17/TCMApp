@@ -41,7 +41,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe(knopf))
         let gesendet = await buehne.warte { a.aufrufe(rpc).count > bisher }
         XCTAssertTrue(gesendet, rpc)
-        await buehne.ruhe(0.3)
+        await buehne.atme(0.3)
     }
 
     // MARK: Konto als Seite
@@ -77,7 +77,6 @@ final class HakenTests: BildschirmTestfall {
         let geladen = a.aufrufe("mein_profil").count
         await sende("Speichern", "person_aendern", a)
         await uhr.bis(340)
-        await buehne.atme(0.3)
         XCTAssertEqual(a.aufrufe("mein_profil").count, geladen + 1, "Laedt sofort neu.")
         XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
         XCTAssertTrue(buehne.enthaelt("Noah Brandt"), "Das Formular behaelt seinen Inhalt: \(buehne.texte())")
@@ -362,8 +361,9 @@ final class HakenTests: BildschirmTestfall {
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["notfall_name"], $0["notfall_telefon"]) = ("Bea", "0711 1") })
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
+        let da = await buehne.warte { self.buehne.knoten().map(\.wert).contains("Bea") }
+        XCTAssertTrue(da, "\(buehne.texte())")
         XCTAssertTrue(frei("Speichern"), "\(buehne.texte())")
-        XCTAssertTrue(buehne.knoten().map(\.wert).contains("Bea"))
 
         a.setze("merkmal_setzen", .netzfehler(.timedOut))
         a.setze("meine_merkmale", json: merkmale([:]))
@@ -379,7 +379,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
-        XCTAssertTrue(buehne.enthaelt(KontoLogik.freitextOhneAntwort), "\(buehne.texte())")
+        await buehne.erwarte([KontoLogik.freitextOhneAntwort])
         XCTAssertTrue(frei("Sichern"))
     }
 
@@ -625,7 +625,6 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe(zustimmung))
         await buehne.ruhe()
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
-        await buehne.atme(0.3)
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
     }
 
@@ -649,7 +648,6 @@ final class HakenTests: BildschirmTestfall {
             XCTAssertTrue(frei(Mandatregeln.hinzufuegen), "Gesendet ist nichts.")
         }
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
-        await buehne.atme(0.3)
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2, "Im eigenen Konto schon.")
     }
 
@@ -889,7 +887,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippeImDialog(Kuendigung.bestaetigen))
         let gesendet = await buehne.warte { a.aufrufe("kuendigen").count == 1 }
         XCTAssertTrue(gesendet)
-        await buehne.ruhe(0.4)
+        await buehne.atme(0.4)
     }
 
     /// Bei grosser Schrift ist man fuer den Knopf nach unten gerollt. Die Meldung danach steht trotzdem im Bild.
@@ -1328,7 +1326,6 @@ final class HakenTests: BildschirmTestfall {
         await uhr.ablauf(320)
         await uhr.ablauf(400)
         await sende("Fehler senden", "rueckmeldung_anlegen", a)
-        await buehne.atme(0.3)
         XCTAssertEqual(a.aufrufe("rueckmeldung_anlegen").count, 2, "Gelesen, also bewusst.")
     }
 
@@ -1339,7 +1336,6 @@ final class HakenTests: BildschirmTestfall {
         a.setze("rueckmeldung_anlegen", json: #""c0000000-0000-4000-8000-000000000009""#)
         await sende("Idee senden", "rueckmeldung_anlegen", a)
         await uhr.bis(340)
-        await buehne.atme(0.3)
         XCTAssertEqual(a.aufrufe("ideen").count, geladen + 1, "Die Liste laedt schon unter dem Haken.")
         XCTAssertTrue(buehne.enthaelt("Idee senden"))
         haengeAn(buehne.bild(), name: "haken-idee")
@@ -1424,7 +1420,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
         nachDemTipp()
         await buehne.warte { a.anfragen.contains { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" } }
-        await buehne.ruhe(0.4)
+        await buehne.atme(0.4)
         return sitzung
     }
 }

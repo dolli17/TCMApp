@@ -427,7 +427,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
             let oben = -seite.adjustedContentInset.top
             seite.setContentOffset(CGPoint(x: 0, y: oben), animated: false)
-            await buehne.ruhe(0.3)
+            await buehne.atme(0.3)
             XCTAssertNil(lage(knopf), "\(fall): Der Knopf muss aus dem Bild sein.")
             let (gespuert, gehoert) = (haptik.count, angesagt.count)
             antwort.leave()
@@ -459,7 +459,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         await sende(x.knopf, x.rpc, dialog: x.dialog)
         let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
         seite.setContentOffset(CGPoint(x: 0, y: -seite.adjustedContentInset.top), animated: false)
-        await buehne.ruhe(0.3)
+        await buehne.atme(0.3)
         XCTAssertNil(lage(x.knopf))
         antwort.leave()
         await bisZumWechsel()
@@ -739,7 +739,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             a.setze("offene_spiele", Self.offene(dabei: dabei))
             a.setze("meine_buchungen", json: Beispiel.text("meine_buchungen")!)
             XCTAssertTrue(buehne.tippe("Noch einmal"))
-            await erreicht("neu geladen") { !self.buehne.enthaelt("Noch einmal") }
+            await erreicht("neu geladen") { !self.buehne.enthaelt("Noch einmal") && !self.buehne.enthaelt("Lädt …") }
             let gespuert = haptik.count
             alt.leave()
             if !dabei {

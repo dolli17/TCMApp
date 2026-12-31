@@ -293,7 +293,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
                 XCTAssertTrue(b.tippe("Uhr, gebucht, Doppel", genau: false))
                 let fehlt = await b.warteAuf(["Gebucht · Doppel"])
                 XCTAssertEqual(fehlt, [])
-                await b.ruhe(0.8)
+                await b.atme(0.8)
             }
         ) { plaetze(a) }
     }

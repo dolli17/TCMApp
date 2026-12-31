@@ -120,7 +120,7 @@ class PlaetzeTestfall: BildschirmTestfall {
     func imDialog(_ knopf: String, line: UInt = #line) async {
         await erreicht("Rückfrage \(knopf)", line: line) { self.buehne.tippeImDialog(knopf) }
         await erreicht("Rückfrage weg", line: line) { !self.fragt }
-        await buehne.ruhe(0.5)
+        await buehne.atme(0.5)
     }
 
     nonisolated static func offen(_ vielleicht: String) -> String {
