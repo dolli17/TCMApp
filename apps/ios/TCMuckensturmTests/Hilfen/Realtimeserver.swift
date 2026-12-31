@@ -16,7 +16,7 @@ final class Realtimeserver: @unchecked Sendable {
     private var thema = ""
     private var gemeldet = 0
     private var versucht = 0
-    private var schliesst = false
+    private var tut = Verhalten.nimmtAn
 
     init() throws {
         let tcp = NWParameters.tcp
@@ -56,10 +56,17 @@ final class Realtimeserver: @unchecked Sendable {
     /// Wie oft jemand beitreten wollte.
     var beitritte: Int { schloss.withLock { versucht } }
 
-    /// Schliesst jeden Kanal, statt ihn beitreten zu lassen. Dann gibt supabase-swift sofort auf, nicht erst nach fuenf Versuchen.
-    var lehntAb: Bool {
-        get { schloss.withLock { schliesst } }
-        set { schloss.withLock { schliesst = newValue } }
+    enum Verhalten {
+        case nimmtAn
+        /// Dann gibt supabase-swift sofort auf, nicht erst nach fuenf Versuchen.
+        case lehntAb
+        case schweigt
+    }
+
+    /// Was auf einen Beitritt folgt.
+    var verhalten: Verhalten {
+        get { schloss.withLock { tut } }
+        set { schloss.withLock { tut = newValue } }
     }
 
     /// Die Leitung reisst, ohne dass sich jemand verabschiedet.
@@ -96,8 +103,8 @@ final class Realtimeserver: @unchecked Sendable {
                let ref = teile[1] as? String, let ziel = teile[2] as? String {
                 let beitritt = teile[3] as? String == "phx_join"
                 if beitritt { schloss.withLock { (thema, versucht) = (ziel, versucht + 1) } }
-                if beitritt, lehntAb {
-                    schicke("phx_close", "{}", thema: ziel)
+                if beitritt, verhalten != .nimmtAn {
+                    if verhalten == .lehntAb { schicke("phx_error", "{}", thema: ziel) }
                     return lies(verbindung)
                 }
                 let abo = beitritt ? #""postgres_changes":[{"id":7,"schema":"public","table":"belegungen","event":"*"}]"# : ""

@@ -208,6 +208,19 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         XCTAssertTrue(da, "\(naechster.texte())")
     }
 
+    /// Eine Anfrage vom ersten Laden haengt noch, das zweite bringt alles: Das Blatt wartet nicht auf sie.
+    func testDasBlattWartetNichtAufDieErstenAnfragen() async {
+        a.setze("verzeichnis", .haengt)
+        a.setze("tagesplan", .fehler("P0001", "Kaputt."))
+        zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
+        zeige()
+        await sieht("Kaputt.")
+        a.setze("verzeichnis", json: Beispiel.text("verzeichnis")!)
+        a.setze("tagesplan", Self.plan())
+        XCTAssertTrue(buehne.tippe("Noch einmal"), "\(buehne.texte())")
+        await sieht("10:00 – 11:00")
+    }
+
     /// Wer nach dem Schliessen schon etwas anderes ausgewaehlt hat, behaelt es.
     func testNeueAuswahlBleibt() async {
         let x = Self.absagen[0]

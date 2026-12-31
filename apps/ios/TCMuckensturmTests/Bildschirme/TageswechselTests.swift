@@ -427,7 +427,8 @@ final class TageswechselTests: XCTestCase {
         m = PlaetzeModell(s, uhr: { [jetzt = Date()] in jetzt })
         await erscheine()
         _ = neu()
-        let beobachtet = Task { [m] in await m!.beobachte() }
+        // Lange Frist: Auf einem langsamen Rechner gilt das erste Verbinden sonst als verspaetet.
+        let beobachtet = Task { [m] in await m!.beobachte(frist: .seconds(60)) }
         await warte(hoechstens: 20) { kanal.abonniert == 1 }
         XCTAssertEqual(kanal.abonniert, 1)
         await ruhe(drossel: true)
@@ -461,28 +462,34 @@ final class TageswechselTests: XCTestCase {
         await beobachtet.value
     }
 
-    /// supabase-swift gibt den Beitritt irgendwann auf. Was bis zum naechsten geschah, meldet niemand nach.
+    /// supabase-swift gibt den Beitritt irgendwann auf, am Anfang und nach einem Abriss. Was bis zum naechsten geschah, meldet
+    /// niemand nach.
     func testKommtDerKanalErstSpaeterLaedtDerPlanEinmal() async throws {
         let kanal = try Realtimeserver()
-        kanal.lehntAb = true
+        kanal.verhalten = .lehntAb
         s = a.sitzung(realtime: kanal.adresse)
         m = PlaetzeModell(s, uhr: { [jetzt = Date()] in jetzt })
         await erscheine()
         _ = neu()
-        let beobachtet = Task { [m] in await m!.beobachte(pause: .milliseconds(100)) }
-        await warte(hoechstens: 20) { kanal.beitritte >= 3 }
-        XCTAssertGreaterThanOrEqual(kanal.beitritte, 3)
-        await ruhe(drossel: true)
-        XCTAssertEqual(neu(), [], "Ein gescheiterter Beitritt laedt nichts.")
+        let beobachtet = Task { [m] in await m!.beobachte(frist: .milliseconds(100)) }
+        for n in 1...2 {
+            let bisher = kanal.beitritte
+            if n == 2 { kanal.reisst() }
+            await warte(hoechstens: 30) { kanal.beitritte >= bisher + 3 }
+            XCTAssertGreaterThanOrEqual(kanal.beitritte, bisher + 3)
+            await ruhe(drossel: true)
+            XCTAssertEqual(neu(), [], "Ein gescheiterter Beitritt laedt nichts.")
 
-        server[0] = [Self.buchung("verpasst", 0)]
-        kanal.lehntAb = false
-        await warte(hoechstens: 20) { a.anfragen.count > gelesen }
-        await ruhe(drossel: true)
-        XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"])
-        XCTAssertEqual(m.belegung.map(\.belegungId), ["verpasst"])
-        XCTAssertEqual(kanal.abonniert, 1)
-        XCTAssertEqual(s.client.channels.count, 1)
+            server[0] = [Self.buchung("verpasst\(n)", 0)]
+            kanal.verhalten = .nimmtAn
+            await warte(hoechstens: 20) { a.anfragen.count > gelesen }
+            await ruhe(drossel: true)
+            XCTAssertEqual(neu().sorted(), ["mein_kontingent", "plan+0"], "\(n)")
+            XCTAssertEqual(m.belegung.map(\.belegungId), ["verpasst\(n)"])
+            XCTAssertEqual(kanal.abonniert, n)
+            XCTAssertEqual(s.client.channels.count, 1)
+            kanal.verhalten = .lehntAb
+        }
 
         let heute = Zeit.berlinTime(day: Beispiel.tag(0), minutes: 600)
         kanal.neueZeile("heute", Zeit.iso(heute), Zeit.iso(heute + 3600))
@@ -494,21 +501,24 @@ final class TageswechselTests: XCTestCase {
         XCTAssertEqual(s.client.channels.count, 0)
     }
 
-    /// Bildschirm weg, waehrend der naechste Versuch oder die Anmeldung noch aussteht: Danach tritt niemand mehr bei.
+    /// Bildschirm weg, waehrend der Beitritt, der naechste Versuch oder die Anmeldung noch aussteht: Danach tritt niemand mehr bei.
     func testOhneBildschirmKeinKanal() async throws {
         let kanal = try Realtimeserver()
-        kanal.lehntAb = true
         s = a.sitzung(realtime: kanal.adresse)
-        let wartet = Task { [m = PlaetzeModell(s)] in await m.beobachte(pause: .seconds(60)) }
-        await warte(hoechstens: 20) { kanal.beitritte == 1 && s.client.channels.isEmpty }
-        XCTAssertEqual(kanal.beitritte, 1)
-        XCTAssertEqual(s.client.channels.count, 0, "Vor dem naechsten Versuch ist der alte Kanal weg.")
-        let geht = Date()
-        wartet.cancel()
-        await wartet.value
-        XCTAssertLessThan(Date().timeIntervalSince(geht), 10)
+        for (n, verhalten) in [Realtimeserver.Verhalten.schweigt, .lehntAb].enumerated() {
+            kanal.verhalten = verhalten
+            let wartet = Task { [m = PlaetzeModell(s)] in await m.beobachte(frist: .seconds(60)) }
+            await warte(hoechstens: 20) { kanal.beitritte == n + 1 && (verhalten == .schweigt || s.client.channels.isEmpty) }
+            XCTAssertEqual(kanal.beitritte, n + 1)
+            XCTAssertEqual(s.client.channels.count, verhalten == .schweigt ? 1 : 0)
+            let geht = Date()
+            wartet.cancel()
+            await wartet.value
+            XCTAssertLessThan(Date().timeIntervalSince(geht), 5)
+            XCTAssertEqual(s.client.channels.count, 0)
+        }
 
-        kanal.lehntAb = false
+        kanal.verhalten = .nimmtAn
         let anmeldung = DispatchGroup()
         anmeldung.enter()
         a.setze("/auth/v1/token", .sobald(anmeldung, Beispiel.text("auth-token")!))
@@ -519,7 +529,7 @@ final class TageswechselTests: XCTestCase {
         anmeldung.leave()
         await ohneAnmeldung.value
         try await Task.sleep(for: .seconds(1))
-        XCTAssertEqual(kanal.beitritte, 1)
+        XCTAssertEqual(kanal.beitritte, 2)
         XCTAssertEqual(s.client.channels.count, 0)
     }
 

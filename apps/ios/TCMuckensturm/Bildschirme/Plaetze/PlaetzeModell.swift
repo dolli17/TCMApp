@@ -290,18 +290,18 @@ final class PlaetzeModell {
     // MARK: - Realtime
 
     /// Der Plan haelt sich selbst aktuell, ein Kanal fuer alle Tage. Endet, wenn die Aufgabe abgebrochen wird (Bildschirm weg).
-    func beobachte(pause: Duration = .seconds(5)) async {
-        // supabase-swift gibt nach fuenf Versuchen auf, etwa ohne Netz. Dann wieder von vorn, bis der Kanal steht.
-        var spaet = false
+    /// `frist`: So lange ist Pause vor dem naechsten Versuch, und so lange gilt der erste Beitritt als prompt.
+    func beobachte(frist: Duration = .seconds(5)) async {
+        // supabase-swift gibt nach fuenf Versuchen auf, etwa ohne Netz. Dann wieder von vorn.
+        let beginn = ContinuousClock.now
         while !Task.isCancelled {
-            await lausche(spaet: spaet)
-            spaet = true
-            try? await Task.sleep(for: pause)
+            await lausche(seit: beginn, frist: frist)
+            try? await Task.sleep(for: frist)
         }
     }
 
-    /// Ein Kanal, bis die Aufgabe abgebrochen wird oder der Beitritt scheitert. Danach ist er weg.
-    private func lausche(spaet: Bool) async {
+    /// Ein Kanal, bis die Aufgabe abgebrochen wird oder supabase-swift ihn aufgibt. Danach ist er weg.
+    private func lausche(seit beginn: ContinuousClock.Instant, frist: Duration) async {
         let client = daten.rpc.client
         // Erst die Anmeldung: Ein Beitritt, der noch auf sie wartet, ginge auch nach dem Abbrechen hinaus.
         guard (try? await client.auth.session) != nil, !Task.isCancelled else { return }
@@ -309,19 +309,29 @@ final class PlaetzeModell {
         let kanal = client.channel("plan-\(UUID().uuidString)")
         let aenderungen = kanal.postgresChange(AnyAction.self, schema: "public", table: "belegungen")
         // Erst mit dieser Meldung schickt der Server Aenderungen, "subscribed" steht schon etwas frueher da. Was waehrend einer
-        // Unterbrechung geschah, meldet niemand nach: Ab dem zweiten Mal kann sich alles geaendert haben, nach einem
-        // gescheiterten Beitritt schon beim ersten.
+        // Unterbrechung geschah, meldet niemand nach: Ab dem zweiten Mal kann sich alles geaendert haben, und beim ersten,
+        // wenn es auf sich warten liess.
         let bereit = kanal.system().filter { $0.payload["extension"]?.stringValue == "postgres_changes" && $0.status == .ok }
-        let unterbrechungen = Task { [weak self] in
-            for await _ in bereit.dropFirst(spaet ? 0 : 1) { self?.melde(Planmeldung(art: .geaendert, id: nil)) }
+        let aufgaben = [
+            Task { [weak self] in
+                var erstes = true
+                for await _ in bereit {
+                    if !erstes || beginn.duration(to: .now) > frist { self?.melde(Planmeldung(art: .geaendert, id: nil)) }
+                    erstes = false
+                }
+            },
+            Task { [weak self] in
+                for await aenderung in aenderungen { self?.melde(Planmeldung(aenderung)) }
+            },
+            // Nicht darauf warten: Haengt der Verbindungsaufbau, kaeme ein Abbruch hier nicht an.
+            Task { try? await kanal.subscribeWithError() },
+        ]
+        // Zwischen zwei Versuchen steht er auf "subscribing". Bleibt er ohne, versucht es niemand mehr.
+        for await stand in kanal.statusChange where stand == .unsubscribed {
+            try? await Task.sleep(for: .seconds(1))
+            if kanal.status == .unsubscribed { break }
         }
-        if (try? await kanal.subscribeWithError()) != nil {
-            for await aenderung in aenderungen {
-                if Task.isCancelled { break }
-                melde(Planmeldung(aenderung))
-            }
-        }
-        unterbrechungen.cancel()
+        aufgaben.forEach { $0.cancel() }
         await client.removeChannel(kanal)
     }
 

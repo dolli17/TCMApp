@@ -158,8 +158,8 @@ private struct PlaetzeInhalt: View {
     /// Fuer welchen Tag schon zur Uhrzeit gerollt wurde
     @State private var gerolltFuer: String?
     @State private var jetztSichtbar = false
-    /// Der eigene Ladeversuch liess den Wunsch offen. Ohne das naehme ein Bildschirm, der gerade geht, den des naechsten.
-    @State private var wunschOffen = false
+    /// Womit dieser Bildschirm kam, bis es eingeloest ist. Ohne das naehme einer, der gerade geht, den Wunsch des naechsten.
+    @State private var eigenerWunsch: Platzwunsch?
 
     var body: some View {
         let m = modell
@@ -248,10 +248,11 @@ private struct PlaetzeInhalt: View {
                 return
             }
             if zustand.wunsch != nil { m.auswahl = nil }
+            eigenerWunsch = zustand.wunsch
             await m.tagLaden()
             guard !Task.isCancelled else { return }
             zustand.wunschEinloesen(m)
-            wunschOffen = zustand.wunsch != nil
+            eigenerWunsch = zustand.wunsch
             zustand.kopfzeile = PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss)
             #if DEBUG
             // Fuer Bildschirmfotos per simctl: `-TCMBuchen 17:00` oeffnet das Buchungsblatt auf dem zweiten Platz.
@@ -274,9 +275,9 @@ private struct PlaetzeInhalt: View {
         }
         // Nach einem Fehler erst, wenn auch Spielformen und Rechte da sind.
         .onChange(of: m.vollstaendig) { _, neu in
-            guard neu, wunschOffen else { return }
+            guard neu, eigenerWunsch != nil, eigenerWunsch == zustand.wunsch else { return }
             zustand.wunschEinloesen(m)
-            wunschOffen = zustand.wunsch != nil
+            eigenerWunsch = zustand.wunsch
         }
         .task { await m.beobachte() }
         // Nicht am Ende von beobachte: Bis dahin kann der Tab schon wieder da sein.
