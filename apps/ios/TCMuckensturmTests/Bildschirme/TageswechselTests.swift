@@ -516,7 +516,23 @@ final class TageswechselTests: XCTestCase {
             await wartet.value
             XCTAssertLessThan(Date().timeIntervalSince(geht), 5)
             XCTAssertEqual(s.client.channels.count, 0)
+            await warte { kanal.abmeldungen == 1 }
+            XCTAssertEqual(kanal.abmeldungen, 1, "Wer noch wartet, meldet sich ab.")
         }
+
+        // Nach einem Abriss tritt die Bibliothek von sich aus wieder bei.
+        kanal.verhalten = .nimmtAn
+        let verbunden = Task { [m = PlaetzeModell(s)] in await m.beobachte(frist: .seconds(60)) }
+        await warte(hoechstens: 20) { kanal.abonniert == 1 }
+        kanal.verhalten = .schweigt
+        kanal.reisst()
+        await warte(hoechstens: 30) { kanal.beitritte == 4 }
+        XCTAssertEqual(kanal.beitritte, 4)
+        verbunden.cancel()
+        await verbunden.value
+        await warte { kanal.abmeldungen == 2 }
+        XCTAssertEqual(kanal.abmeldungen, 2, "Auch dieser Beitritt endet.")
+        XCTAssertEqual(s.client.channels.count, 0)
 
         kanal.verhalten = .nimmtAn
         let anmeldung = DispatchGroup()
@@ -529,7 +545,7 @@ final class TageswechselTests: XCTestCase {
         anmeldung.leave()
         await ohneAnmeldung.value
         try await Task.sleep(for: .seconds(1))
-        XCTAssertEqual(kanal.beitritte, 2)
+        XCTAssertEqual(kanal.beitritte, 4)
         XCTAssertEqual(s.client.channels.count, 0)
     }
 

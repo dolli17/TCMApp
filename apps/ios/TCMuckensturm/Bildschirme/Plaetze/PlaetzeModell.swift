@@ -312,7 +312,7 @@ final class PlaetzeModell {
         // Unterbrechung geschah, meldet niemand nach: Ab dem zweiten Mal kann sich alles geaendert haben, und beim ersten,
         // wenn es auf sich warten liess.
         let bereit = kanal.system().filter { $0.payload["extension"]?.stringValue == "postgres_changes" && $0.status == .ok }
-        let aufgaben = [
+        let hoeren = [
             Task { [weak self] in
                 var erstes = true
                 for await _ in bereit {
@@ -323,15 +323,18 @@ final class PlaetzeModell {
             Task { [weak self] in
                 for await aenderung in aenderungen { self?.melde(Planmeldung(aenderung)) }
             },
-            // Nicht darauf warten: Haengt der Verbindungsaufbau, kaeme ein Abbruch hier nicht an.
-            Task { try? await kanal.subscribeWithError() },
         ]
+        // Nicht darauf warten: Haengt der Verbindungsaufbau, kaeme ein Abbruch hier nicht an.
+        let beitritt = Task { try? await kanal.subscribeWithError() }
         // Zwischen zwei Versuchen steht er auf "subscribing". Bleibt er ohne, versucht es niemand mehr.
         for await stand in kanal.statusChange where stand == .unsubscribed {
             try? await Task.sleep(for: .seconds(1))
             if kanal.status == .unsubscribed { break }
         }
-        aufgaben.forEach { $0.cancel() }
+        hoeren.forEach { $0.cancel() }
+        // removeChannel allein liesse einen laufenden Beitritt weitergehen, auch den der Bibliothek nach einem Abriss.
+        await kanal.unsubscribe()
+        beitritt.cancel()
         await client.removeChannel(kanal)
     }
 

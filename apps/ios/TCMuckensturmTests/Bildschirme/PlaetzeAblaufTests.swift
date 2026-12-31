@@ -215,6 +215,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
         zeige()
         await sieht("Kaputt.")
+        await erreicht("Die erste Anfrage haengt") { !self.a.aufrufe("verzeichnis").isEmpty }
         a.setze("verzeichnis", json: Beispiel.text("verzeichnis")!)
         a.setze("tagesplan", Self.plan())
         XCTAssertTrue(buehne.tippe("Noch einmal"), "\(buehne.texte())")

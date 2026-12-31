@@ -16,6 +16,7 @@ final class Realtimeserver: @unchecked Sendable {
     private var thema = ""
     private var gemeldet = 0
     private var versucht = 0
+    private var gegangen = 0
     private var tut = Verhalten.nimmtAn
 
     init() throws {
@@ -55,6 +56,9 @@ final class Realtimeserver: @unchecked Sendable {
 
     /// Wie oft jemand beitreten wollte.
     var beitritte: Int { schloss.withLock { versucht } }
+
+    /// Wie oft sich jemand abgemeldet hat.
+    var abmeldungen: Int { schloss.withLock { gegangen } }
 
     enum Verhalten {
         case nimmtAn
@@ -110,7 +114,10 @@ final class Realtimeserver: @unchecked Sendable {
                 let abo = beitritt ? #""postgres_changes":[{"id":7,"schema":"public","table":"belegungen","event":"*"}]"# : ""
                 schicke("phx_reply", #"{"status":"ok","response":{\#(abo)}}"#, ref: ref, thema: ziel)
                 // Ohne das Schliessen wartete der Client beim Abmelden zehn Sekunden.
-                if teile[3] as? String == "phx_leave" { schicke("phx_close", "{}", thema: ziel) }
+                if teile[3] as? String == "phx_leave" {
+                    schloss.withLock { gegangen += 1 }
+                    schicke("phx_close", "{}", thema: ziel)
+                }
                 if beitritt { schlange.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.abonniere() } }
             }
             lies(verbindung)
