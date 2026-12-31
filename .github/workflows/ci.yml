@@ -193,12 +193,18 @@ jobs:
             apps/android/gradle/wrapper/gradle-wrapper.properties
 
       # gradle.properties verbietet das Nachladen (android.builder.sdkDownload=false),
-      # deshalb hier genau die Pakete aus apps/android/README.md.
+      # deshalb hier genau die Pakete aus apps/android/README.md. Der Runner bringt
+      # sie mit; sdkmanager fragte trotzdem jedes Mal erst den Server (rund 9 s).
       - name: Android-SDK-Pakete
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          for PAKET in platform-tools platforms/android-37.0 build-tools/37.0.0; do
+            [ -f "$ANDROID_HOME/$PAKET/package.xml" ] && continue
+            echo "$PAKET fehlt im Runner, sdkmanager lädt."
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+            break
+          done
 
       # Lädt, was die Tests brauchen, darunter die Android-Laufzeit von
       # Robolectric (app/build.gradle.kts, robolectricLaden). Alles landet im
