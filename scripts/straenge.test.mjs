@@ -43,7 +43,7 @@ fall("gleichzeitig, Ausgabe je Strang am Stück und in der Reihenfolge des Befeh
   assert.match(r.stdout, /\nb1\nb2\nb3\n/);
 });
 fall("GitHub Actions: Grünes eingeklappt, Rotes als Hinweis, innere Stränge ohne beides", () => {
-  const innen = `${process.execPath} ${join(wurzel, "scripts/straenge.mjs")} "exit 4"`;
+  const innen = `"${process.execPath}" "${join(wurzel, "scripts/straenge.mjs")}" "exit 4"`;
   const r = laufMit({ GITHUB_ACTIONS: "true" }, "echo gut", innen);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /^::group::echo gut: grün nach [\d.]+ s\ngut\n\n::endgroup::$/m);

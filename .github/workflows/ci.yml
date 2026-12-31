@@ -55,8 +55,10 @@ jobs:
         run: bash scripts/ci-lokal.sh ohne-datenbank
 
       # Von Supabase nur die Datenbank: Migrationen + seed.sql, dagegen laufen
-      # die pgTAP-Tests. Die übrigen Dienste spricht keine Prüfung an.
-      # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-start).
+      # die pgTAP-Tests. Die übrigen Dienste spricht keine Prüfung an. Die CLI
+      # braucht von gotrue, realtime und storage-api trotzdem die Images, sie
+      # legt damit deren Schemas an. Die Images kommen aus dem Actions-Cache
+      # (.github/actions/supabase-start), Liste wie in cache-waermen.yml.
       - name: Supabase starten
         id: supabase
         uses: ./.github/actions/supabase-start

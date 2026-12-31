@@ -38,7 +38,7 @@ const strang = (befehl) => new Promise((fertig) => {
   kind.on("close", (code, signal) => {
     const rot = code === 0 ? null : signal ?? `Exit ${code}`;
     const kopf = `${befehl}: ${rot ? `ROT (${rot})` : "grün"} nach ${sekunden()}`;
-    process.stdout.write(actions && !rot ? `::group::${kopf}\n${ausgabe}\n::endgroup::\n` : `\n== ${kopf} ==\n${ausgabe}`);
+    process.stdout.write(actions && !rot ? `\n::group::${kopf}\n${ausgabe}\n::endgroup::\n` : `\n== ${kopf} ==\n${ausgabe}`);
     fertig(rot);
   });
 });

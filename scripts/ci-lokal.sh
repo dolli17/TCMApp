@@ -14,7 +14,7 @@
 # dort schon, während der Stack noch startet. Einzeln geht auch lokal:
 #
 #   bash scripts/ci-lokal.sh ohne-datenbank | datenbank
-#   bash scripts/ci-lokal.sh zeitstempel | typen | web-bauen
+#   bash scripts/ci-lokal.sh zeitstempel | typen | web-bauen | skript-tests
 #
 # Braucht die lokale Datenbank (pnpm db:start). Ihr Stand muss zu den
 # Migrationen passen, sonst schlägt die Typen-Prüfung fehl: vorher
@@ -44,7 +44,7 @@ OHNE_DATENBANK=(
   "pnpm lint"
   "pnpm test"
   "pnpm test:functions" # Edge Functions unter Deno, Deno.serve und fetch sind abgefangen
-  "node --test --test-reporter=spec 'scripts/**/*.test.mjs'"
+  "bash scripts/ci-lokal.sh skript-tests"
 )
 DATENBANK=(
   "bash scripts/ci-lokal.sh typen"
@@ -98,10 +98,17 @@ typen() {
   echo "ok"
 }
 
+# --- Tests zu scripts/ --------------------------------------------------------
+skript-tests() {
+  TESTS="$(find scripts -name '*.test.mjs')"
+  [ -n "$TESTS" ] || { echo "Abbruch: keine Tests unter scripts/ gefunden." >&2; exit 1; }
+  node --test --test-reporter=spec $TESTS
+}
+
 # --- Web bauen ----------------------------------------------------------------
-# Der volle Build: Nur er prüft die Typen der Seiten und Routen gegen Next und
-# ob das Docker-Image baubar ist. Adresse und Schlüssel baut er bloß ein, er
-# fragt den Stack nichts. In der CI läuft der noch nicht, dort genügen Platzhalter.
+# Der volle Build: Nur er prüft die Typen der Seiten und Routen gegen Next.
+# Adresse und Schlüssel baut er bloß ein, er fragt die API nichts. In der CI
+# läuft keine, dort genügen Platzhalter.
 web-bauen() {
   NEXT_PUBLIC_SUPABASE_URL="${API_URL:-http://127.0.0.1:54321}" \
   NEXT_PUBLIC_SUPABASE_ANON_KEY="${ANON_KEY:-platzhalter}" \
@@ -113,7 +120,7 @@ alles() {
   # Der Exit-Code von "supabase status" taugt nicht als Signal: sind Dienste
   # bewusst aus, meldet die CLI das je nach Version als Fehler. Entscheidend
   # ist, ob sie die Adresse der Datenbank nennt.
-  DB_URL=""
+  DB_URL="" API_URL="" ANON_KEY=""
   eval "$(pnpm exec supabase status -o env 2>/dev/null | grep -E '^(DB_URL|API_URL|ANON_KEY)=' || true)"
   if [ -z "$DB_URL" ]; then
     if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
@@ -130,6 +137,6 @@ alles() {
 case "${1:-alles}" in
   ohne-datenbank) node scripts/straenge.mjs "${OHNE_DATENBANK[@]}" ;;
   datenbank) node scripts/straenge.mjs "${DATENBANK[@]}" ;;
-  alles | zeitstempel | typen | web-bauen) "${1:-alles}" ;;
+  alles | zeitstempel | typen | web-bauen | skript-tests) "${1:-alles}" ;;
   *) echo "Unbekannter Teil: $1 (siehe Kopf von scripts/ci-lokal.sh)" >&2; exit 2 ;;
 esac

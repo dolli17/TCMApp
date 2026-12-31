@@ -8,7 +8,8 @@
 #
 # Warum nicht "pnpm db:start": Das startet die Edge Runtime mit, und die
 # scheitert in der Cloud-Sandbox am Limit für offene Dateien ("error setting
-# rlimit"). Mailpit fehlt auch, "pnpm verify:ci" braucht nur die Datenbank.
+# rlimit"). Auch Mailpit bleibt aus, "pnpm verify:ci" braucht nur die
+# Datenbank.
 #
 # Das Skript darf beliebig oft laufen:
 #   - Läuft der Stack schon, meldet es das und endet.
