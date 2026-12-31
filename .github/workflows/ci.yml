@@ -27,9 +27,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # Die ganze Geschichte für den Vergleich mit dem Ziel-Branch, aber ohne die
+      # alten Dateiinhalte: 3 statt 270 MB.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -158,6 +161,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none # Pfade vergleichen geht ohne die Inhalte
 
       - name: Geänderte Pfade
         id: pfade
