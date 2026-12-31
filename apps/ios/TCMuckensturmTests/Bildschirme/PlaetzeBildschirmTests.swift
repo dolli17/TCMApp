@@ -82,7 +82,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
                 buehne.zeige(PlaetzeBildschirm().environment(zustand).environment(sitzung))
                 let fehlt = await buehne.warteAuf(["Julia Stein"])
                 XCTAssertEqual(fehlt, [], rpc)
-                await buehne.atme(0.6)
+                await buehne.ruhe(0.6)
                 let bild = buehne.bild()
                 haengeAn(bild, name: "plaetze-spiele-zwei-gaeste-\(rpc)-\(zweiter)")
                 bilder.append(bild.pngData())
@@ -248,7 +248,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
             let kreuz = try XCTUnwrap(knoten.first { $0.label == name })
             XCTAssertTrue(kreuz.objekt.accessibilityActivate())
         }
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(buehne.tippe("Fertig"))
         let gespeichert = await buehne.warte { a.letzte("buchung_mitspieler_setzen") != nil }
         XCTAssertTrue(gespeichert)
@@ -293,7 +293,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
                 XCTAssertTrue(b.tippe("Uhr, gebucht, Doppel", genau: false))
                 let fehlt = await b.warteAuf(["Gebucht · Doppel"])
                 XCTAssertEqual(fehlt, [])
-                await b.atme(0.8)
+                await b.ruhe(0.8)
             }
         ) { plaetze(a) }
     }
@@ -402,7 +402,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
         let offen = try XCTUnwrap(m.fenster)
         await pruefe("plaetze-aktion-fehler", erwartet: ["Buchung stornieren"], danach: { b in
-            await b.atme(0.6)
+            await b.ruhe(0.6)
             XCTAssertTrue(b.tippe("Buchung stornieren"))
             await b.warte { b.tippeImDialog("Buchung stornieren") }
             let fehlt = await b.warteAuf(["Diese Buchung gibt es nicht."])

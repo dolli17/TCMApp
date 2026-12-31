@@ -22,7 +22,7 @@ class PlaetzeTestfall: BildschirmTestfall {
         await uhr.ablauf(220)
         await uhr.vor(320)
         await uhr.vor(400)
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
     }
 
     func frei(_ knopf: String) -> Bool {
@@ -78,10 +78,10 @@ class PlaetzeTestfall: BildschirmTestfall {
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen)))
         zeige(gross: gross)
         await sieht(eintrag, line: line)
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
         await erreicht("Karte", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         await rolleZu(knopf, line: line)
     }
 
@@ -117,7 +117,7 @@ class PlaetzeTestfall: BildschirmTestfall {
     func imDialog(_ knopf: String, line: UInt = #line) async {
         await erreicht("Rückfrage \(knopf)", line: line) { self.buehne.tippeImDialog(knopf) }
         await erreicht("Rückfrage weg", line: line) { !self.fragt }
-        await buehne.atme(0.5)
+        await buehne.ruhe(0.5)
     }
 
     nonisolated static func offen(_ vielleicht: String) -> String {
@@ -128,7 +128,7 @@ class PlaetzeTestfall: BildschirmTestfall {
     func gelesen(_ knopf: String, line: UInt = #line) async {
         for _ in 0..<60 where !frei(knopf) {
             await uhr.vor(100)
-            await buehne.atme(0.05)
+            await buehne.ruhe(0.05)
         }
         XCTAssertTrue(frei(knopf), "\(knopf): \(buehne.texte())", line: line)
     }
@@ -161,7 +161,7 @@ class PlaetzeTestfall: BildschirmTestfall {
             await erreicht("Seite davor", line: line) { leiste?.topViewController?.viewIfLoaded?.window != nil }
             dabei()
         }
-        await buehne.atme(0.8)
+        await buehne.ruhe(0.8)
     }
 
     /// Der Grund steht fest unten und ganz im Bild. Danach ist die Buehne leer.

@@ -110,7 +110,64 @@ final class Buehne {
         return fehlt
     }
 
-    /// Ein paar Durchlaeufe der Hauptschleife - fuer Zustaende, die sich nicht aendern sollen.
+    /// Wie `warteAuf`; fehlt am Ende etwas, ist der Test rot.
+    func erwarte(_ texte: [String], hoechstens sekunden: Double = 6, file: StaticString = #filePath, line: UInt = #line) async {
+        let fehlt = await warteAuf(texte, hoechstens: sekunden)
+        XCTAssertEqual(fehlt, [], "in \(self.texte())", file: file, line: line)
+    }
+
+    /**
+     * Wartet, bis der Bildschirm steht, laengstens `sekunden` - vor dem naechsten Handgriff, etwa nach dem Oeffnen eines
+     * Blatts. Er steht, wenn rund 100 ms lang kein Uebergang und keine Animation laeuft, keine Antwort unterwegs ist und
+     * sich keine Ebene aendert.
+     *
+     * Dass etwas ausbleibt, zeigt das nicht: Was die App erst spaeter tut, kaeme nach der Ruhe. Dafuer gibt es `atme`.
+     */
+    func ruhe(_ sekunden: Double = 0.15) async {
+        let ende = Date().addingTimeInterval(sekunden)
+        var zuletzt: Int?
+        var gleich = 0
+        while gleich < 5, Date() < ende {
+            try? await Task.sleep(for: .milliseconds(16))
+            fenster.layoutIfNeeded()
+            let jetzt = Netzlauf.laeuft ? nil : abdruck()
+            gleich = jetzt != nil && jetzt == zuletzt ? gleich + 1 : 0
+            zuletzt = jetzt
+        }
+    }
+
+    /// Lage und Inhalt aller Ebenen. nil, solange sich etwas bewegt.
+    private func abdruck() -> Int? {
+        func wechselt(_ c: UIViewController) -> Bool {
+            c.isBeingPresented || c.isBeingDismissed || c.transitionCoordinator != nil || c.children.contains(where: wechselt)
+        }
+        var controller = fenster.rootViewController
+        while let c = controller {
+            if wechselt(c) { return nil }
+            controller = c.presentedViewController
+        }
+        var werte = Hasher()
+        func steht(_ ebene: CALayer) -> Bool {
+            // Was endlos laeuft (Ladekreis, Cursor), haelt niemanden auf.
+            let bewegt = (ebene.animationKeys() ?? []).compactMap(ebene.animation(forKey:)).contains {
+                max($0.duration, $0.repeatDuration) < 60 && $0.repeatCount < 60
+            }
+            if bewegt { return false }
+            let (ort, masse, form) = (ebene.position, ebene.bounds, ebene.affineTransform())
+            for zahl in [ort.x, ort.y, masse.minX, masse.minY, masse.width, masse.height, form.a, form.b, form.d, form.tx, form.ty] {
+                werte.combine(zahl)
+            }
+            werte.combine(ebene.opacity)
+            werte.combine(ebene.isHidden)
+            werte.combine(ebene.contents.map { ObjectIdentifier($0 as AnyObject) })
+            let unter = ebene.sublayers ?? []
+            werte.combine(unter.count)
+            return unter.allSatisfy(steht)
+        }
+        return steht(fenster.layer) ? werte.finalize() : nil
+    }
+
+    /// Eine feste Pause: fuer das, was sich nicht aendern soll, und fuer Bewegungen nach der Uhr.
     func atme(_ sekunden: Double = 0.15) async {
         try? await Task.sleep(for: .seconds(sekunden))
         fenster.layoutIfNeeded()
@@ -232,7 +289,7 @@ final class Buehne {
         repeat {
             guard let ziel = feld() else { return false }
             let nimmtAn = ziel.isFirstResponder || ziel.becomeFirstResponder()
-            await atme()
+            await ruhe()
             if nimmtAn, let aktiv = aktivesFeld, aktiv === feld() {
                 aktiv.insertText(text)
                 return true
@@ -280,7 +337,7 @@ final class Buehne {
                 ? max(0, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom)
                 : -liste.adjustedContentInset.top
             liste.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-            await atme()
+            await ruhe()
         }
     }
 
@@ -381,7 +438,7 @@ class BildschirmTestfall: XCTestCase {
         var y = -liste.adjustedContentInset.top
         for _ in 0..<40 {
             liste.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-            await buehne.atme()
+            await buehne.ruhe()
             let lage = buehne.knoten().last { $0.label.contains(text) }?.objekt.accessibilityFrame
             if let lage, lage.midY < liste.convert(liste.bounds, to: nil).maxY - 40 { return }
             y = min(y + 160, max(y, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom))

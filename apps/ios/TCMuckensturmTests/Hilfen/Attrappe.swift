@@ -275,11 +275,26 @@ final class Sitzungsspeicher: AuthLocalStorage, @unchecked Sendable {
     var linkOffen: Bool { LinkSperre(ablage: self).offen }
 }
 
+/// Ist zwischen App und Attrappe etwas unterwegs? Was der Test selbst zurueckhaelt, zaehlt nicht.
+enum Netzlauf {
+    private static let schloss = NSLock()
+    nonisolated(unsafe) private static var offen = 0
+    nonisolated(unsafe) private static var zuletzt = Date.distantPast
+
+    fileprivate static func meldet(offen mehr: Int = 0) {
+        schloss.withLock { (offen, zuletzt) = (offen + mehr, Date()) }
+    }
+
+    /// Auch kurz nach einer Antwort: Die App liest sie noch, dann erst aendert sich der Bildschirm.
+    static var laeuft: Bool { schloss.withLock { offen > 0 || Date().timeIntervalSince(zuletzt) < 0.15 } }
+}
+
 final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Netzlauf.meldet()
         let url = request.url!
         let teile = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let anfrage = Attrappe.Anfrage(
@@ -305,7 +320,11 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         case let .json(text, status):
             liefere(text, status: status, pfad: pfad, url: url)
         case let .spaeter(text, status, nach):
-            DispatchQueue.global().asyncAfter(deadline: .now() + nach) { self.liefereNoch(text, status: status, pfad: pfad, url: url) }
+            Netzlauf.meldet(offen: 1)
+            DispatchQueue.global().asyncAfter(deadline: .now() + nach) {
+                self.liefereNoch(text, status: status, pfad: pfad, url: url)
+                Netzlauf.meldet(offen: -1)
+            }
         case let .sobald(gruppe, text, status):
             gruppe.notify(queue: .global()) { self.liefereNoch(text, status: status, pfad: pfad, url: url) }
         case let .unterwegs(gruppe, ankunft):
@@ -342,6 +361,7 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self, didReceive: antwort, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(text.utf8))
         client?.urlProtocolDidFinishLoading(self)
+        Netzlauf.meldet()
     }
 
     override func stopLoading() {

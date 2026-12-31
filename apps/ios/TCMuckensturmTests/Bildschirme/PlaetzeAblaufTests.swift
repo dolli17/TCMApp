@@ -16,7 +16,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
     private func bisZumWechsel() async {
         await uhr.ablauf(340)
         await uhr.ablauf(240)
-        await buehne.atme(0.8)
+        await buehne.ruhe(0.8)
     }
 
     /// Das Blatt "Platz 5, morgen 10 Uhr" mit einem Gast.
@@ -24,11 +24,11 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
         zeige(gross: gross)
         await sieht("10:00 – 11:00", line: line)
-        if gast { await mitGast(gross: gross, line: line) } else { await buehne.atme(0.6) }
+        if gast { await mitGast(gross: gross, line: line) } else { await buehne.ruhe(0.6) }
     }
 
     private func mitGast(gross: Bool = false, line: UInt = #line) async {
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         if gross { await rolleZu("Gast hinzufügen", line: line) }
         XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false), line: line)
         // In grosser Schrift steht der Knopf nicht unten fest, sondern am Ende des Inhalts.
@@ -170,7 +170,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             await sende("Platz 5 buchen", "buchung_anlegen")
             buehne.tippe("Abbrechen")
             await erreicht("Blatt zu") { !self.buehne.enthaelt("Platz 5 buchen") }
-            await buehne.atme(0.5)
+            await buehne.ruhe(0.5)
             antwort.leave()
             await sieht(klappt ? "Platz gebucht." : "Keine Antwort erhalten. Der Platz ist vielleicht schon gebucht. Lade neu und sieh zuerst nach.")
             XCTAssertFalse(buehne.enthaelt("Platz 5 ist gebucht"))
@@ -196,7 +196,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             }
             buehne.tippe(bucht ? "Abbrechen" : "Schließen")
             await erreicht("Blatt zu") { !self.buehne.enthaelt(bucht ? "Platz 5 buchen" : x.knopf) }
-            await buehne.atme(0.5)
+            await buehne.ruhe(0.5)
             XCTAssertTrue(buehne.tippe("Platz 6, frei von", genau: false), fall)
             await sieht("Platz 6 um ")
             antwort.leave()
@@ -214,7 +214,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen)))
             zeige()
             await sieht("Platz 5, frei von ")
-            await buehne.atme(0.3)
+            await buehne.ruhe(0.3)
             let luecke = try XCTUnwrap(buehne.knoten().first { $0.label.hasPrefix("Platz 5, frei von ") }).label
             let start = String(luecke.dropFirst("Platz 5, frei von ".count).prefix(5))
             XCTAssertTrue(buehne.tippe(luecke))
@@ -251,7 +251,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             await sende("Platz 5 buchen", "buchung_anlegen")
             buehne.tippe("Abbrechen")
             await erreicht("Blatt zu") { !self.buehne.enthaelt("Platz 5 buchen") }
-            await buehne.atme(0.5)
+            await buehne.ruhe(0.5)
             XCTAssertTrue(buehne.tippe("Nur freie Zeiten"))
             await sieht("Platz 5 um 10:30 wählen")
             XCTAssertTrue(buehne.tippe("Platz 5 um 10:30 wählen"))
@@ -390,7 +390,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         let zweiter = buehne.knoten().filter { $0.label.hasPrefix("Mitspielen: ") }[4]
         let seite = try XCTUnwrap(rolle(buehne.fenster))
         seite.contentOffset.y += zweiter.objekt.accessibilityFrame.maxY - Buehne.groesse.height * 0.93
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         await sende(zweiter.label, "buchung_mitspielen")
         try await imBild(zweiter.label, "\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.", "liste-naechstes", ganz: true)
     }
@@ -404,7 +404,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         await sende(knopf, "buchung_mitspielen")
         let seite = try XCTUnwrap(rolle(buehne.fenster))
         seite.contentOffset.y = seite.contentSize.height - seite.bounds.height
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         antwort.leave()
         await erreicht("Leiste im Bild") { self.lage("Es ist kein Platz mehr frei.") != nil }
         await erreicht("Knopf wieder frei") { self.frei(knopf) }
@@ -425,7 +425,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
             let oben = -seite.adjustedContentInset.top
             seite.setContentOffset(CGPoint(x: 0, y: oben), animated: false)
-            await buehne.atme(0.3)
+            await buehne.ruhe(0.3)
             XCTAssertNil(lage(knopf), "\(fall): Der Knopf muss aus dem Bild sein.")
             let (gespuert, gehoert) = (haptik.count, angesagt.count)
             antwort.leave()
@@ -457,7 +457,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         await sende(x.knopf, x.rpc, dialog: x.dialog)
         let seite = try XCTUnwrap(rolle(buehne.fenster.rootViewController?.presentedViewController?.view))
         seite.setContentOffset(CGPoint(x: 0, y: -seite.adjustedContentInset.top), animated: false)
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         XCTAssertNil(lage(x.knopf))
         antwort.leave()
         await bisZumWechsel()
@@ -562,7 +562,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         zustand.oeffne(.spiele(offeneZuerst: false))
         zeige(gross: gross)
         await erreicht("Mitspielen", line: line) { self.buehne.knoten().contains { $0.label.hasPrefix("Mitspielen: ") } }
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         return buehne.knoten().first { $0.label.hasPrefix("Mitspielen: ") }?.label ?? ""
     }
 
@@ -576,7 +576,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             let knopf = await liste()
             await sende(knopf, "buchung_mitspielen")
             await uhr.ablauf(300)
-            await buehne.atme(0.3)
+            await buehne.ruhe(0.3)
             a.setze("offene_spiele", Self.offene(dabei: true))
             a.setze("meine_buchungen", json: Self.meineMitJulia)
             antwort.leave()
@@ -661,10 +661,10 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         await sende("Mitspielen: Doppel Morgen 11:00", "buchung_mitspielen", line: line)
         XCTAssertTrue(buehne.tippe("Benachrichtigungen, 2 ungelesen"), line: line)
         await erreicht("Glocke", line: line) { self.buehne.enthaelt("Zurück") && !self.buehne.enthaelt("Mitspielen: ") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippe("Zurück"), line: line)
         await sieht("Noch einmal", line: line)
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         // Inzwischen steht Spiel 1 in den eigenen Terminen.
         a.setze("meine_buchungen", json: Beispiel.veraendert("meine_buchungen") { zeilen in
             zeilen + [zeilen[1].merging(["belegung_id": "b0000000-0000-4000-8000-000000000031"]) { $1 }]
@@ -679,7 +679,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
         a.setze("meine_buchungen", eigene)
         await sende("Mitspielen: Doppel Morgen 12:00", "buchung_mitspielen", line: line)
         await erreicht("sieht wieder nach", line: line) { self.a.aufrufe("meine_buchungen").count > geladen + 1 }
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         return "Mitspielen: Doppel Morgen 12:00"
     }
 
@@ -730,7 +730,7 @@ final class PlaetzeAblaufTests: PlaetzeTestfall {
             }
             await sende(knopf, "buchung_mitspielen")
             await erreicht("sieht nach") { self.a.aufrufe("meine_buchungen").count > gefragt }
-            await buehne.atme(0.3)
+            await buehne.ruhe(0.3)
             a.setze("offene_spiele", Self.offene(dabei: dabei))
             a.setze("meine_buchungen", json: Beispiel.text("meine_buchungen")!)
             XCTAssertTrue(buehne.tippe("Noch einmal"))

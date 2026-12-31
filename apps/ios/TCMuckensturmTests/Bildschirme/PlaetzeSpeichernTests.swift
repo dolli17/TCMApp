@@ -20,14 +20,14 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await karte("Platz 5, 10:00", knopf: "Spielform", gross: gross, line: line)
         XCTAssertTrue(buehne.tippe("Bearbeiten"), line: line)
         await erreicht("Fertig", line: line) { self.frei("Fertig") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         if gast { await mitGast(line: line) }
     }
 
     private func mitGast(line: UInt = #line) async {
         await rolleZu("Gast · 10,00", line: line)
         XCTAssertTrue(buehne.tippe("Gast · 10,00", genau: false), line: line)
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
     }
 
     private func gesendeteGaeste() -> [Int] {
@@ -129,7 +129,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await sieht("Deine Termine", line: line)
         let termin = { self.buehne.knoten().first { $0.label.hasPrefix("Morgen, 10:00 – 11:00") }?.objekt.accessibilityFrame }
         await erreicht("Termin", line: line) { termin() != nil }
-        await buehne.atme(0.5)
+        await buehne.ruhe(0.5)
         let ort = try XCTUnwrap(termin(), line: line)
         try Finger(auf: CGPoint(x: ort.midX, y: ort.midY), in: buehne.fenster).hoch()
         await erreicht("Karte", line: line) { self.buehne.knoten().contains { $0.label == "Bearbeiten" } }
@@ -143,7 +143,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await bearbeite(gast: false)
         await rolleZu("Gast entfernen")
         XCTAssertTrue(buehne.tippe("Gast entfernen"))
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         await aendereSuche(Self.suchen[1])
         await sende("Fertig", "buchung_mitspieler_setzen")
         await erreicht("Schließen") { self.buehne.tippe("Schließen") }
@@ -156,7 +156,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await erreicht("Bearbeiten") { self.a.aufrufe("buchung_suche_setzen").count == 1 && self.frei("Bearbeiten") }
         XCTAssertTrue(buehne.tippe("Bearbeiten"))
         await erreicht("Fertig") { self.frei("Fertig") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         await aendereSuche(Self.suchen[2])
         await sende("Fertig", "buchung_suche_setzen")
         await blattZu()
@@ -175,11 +175,11 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             await sieht(Self.keineVerbindung)
             await verwerfen()
             if ausTerminen { try await oeffneAusTerminen() } else {
-                await buehne.atme(0.5)
+                await buehne.ruhe(0.5)
                 XCTAssertTrue(buehne.tippe("Platz 5, 10:00", genau: false))
             }
             await erreicht("Karte") { self.frei("Bearbeiten") }
-            await buehne.atme(0.6)
+            await buehne.ruhe(0.6)
             // Erst nach dem Oeffnen traegt sich Erika ein.
             a.setze("tagesplan", danach.map { Self.doppel(gaeste: $0) } ?? Self.doppel(dazu: [Self.erika]))
             XCTAssertTrue(buehne.tippe("Bearbeiten"))
@@ -187,7 +187,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             if danach == nil { await mitGast() } else {
                 await rolleZu("Gast entfernen")
                 XCTAssertTrue(buehne.tippe("Gast entfernen"))
-                await buehne.atme(0.3)
+                await buehne.ruhe(0.3)
             }
             for _ in 1...2 {
                 await gelesen("Fertig")
@@ -333,7 +333,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
     private func aendereSuche(_ s: Suche, line: UInt = #line) async {
         await rolleZu(s.tipp, line: line)
         XCTAssertTrue(buehne.tippe(s.tipp, genau: false), line: line)
-        await buehne.atme(0.4)
+        await buehne.ruhe(0.4)
     }
 
     func testSuche() async {
@@ -393,16 +393,16 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await sende("Fertig", "buchung_suche_setzen")
         await blattZu()
 
-        await buehne.atme(0.5)
+        await buehne.ruhe(0.5)
         XCTAssertTrue(buehne.tippe("Platz 5, 10:00", genau: false))
         await erreicht("Karte") { self.frei("Bearbeiten") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippe("Bearbeiten"))
         await erreicht("Fertig") { self.frei("Fertig") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         await rolleZu("Damen")
         XCTAssertTrue(buehne.tippe("Alle"), "\(buehne.texte())")
-        await buehne.atme(0.4)
+        await buehne.ruhe(0.4)
         let danach = Self.doppel(Self.sucht)
         a.setze("buchung_suche_setzen") { [a] _ in
             a.setze("tagesplan", danach)
@@ -490,10 +490,10 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await gelesen("Fertig")
         await rolleZu("Gast entfernen")
         XCTAssertTrue(buehne.tippe("Gast entfernen"))
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         await rolleZu("Damen")
         XCTAssertTrue(buehne.tippe("Alle"), "\(buehne.texte())")
-        await buehne.atme(0.4)
+        await buehne.ruhe(0.4)
         a.setze("buchung_suche_setzen", .leer)
         await sende("Fertig", "buchung_suche_setzen")
         await blattZu()
@@ -510,7 +510,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
         await bearbeite(gast: false)
         await rolleZu("Gast entfernen")
         XCTAssertTrue(buehne.tippe("Gast entfernen"))
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         await aendereSuche(Self.suchen[2])
         await sende("Fertig", "buchung_suche_setzen")
         await sieht("Die Mitspieler sind gespeichert, die Suche nicht: Ohne Suche braucht „Doppel“ mindestens 3 Spieler.")
@@ -541,7 +541,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
             await bearbeite(gast: false)
             await rolleZu("Gast entfernen")
             XCTAssertTrue(buehne.tippe("Gast entfernen"))
-            await buehne.atme(0.3)
+            await buehne.ruhe(0.3)
             await aendereSuche(Self.suchen[2])
             await sende("Fertig", "buchung_suche_setzen")
             await sieht("Die Mitspieler sind gespeichert, die Suche nicht: Das geht nicht mehr.")
@@ -577,7 +577,7 @@ final class PlaetzeSpeichernTests: PlaetzeTestfall {
                 a.setze("tagesplan", Self.doppel(gaeste: 3))
                 await rolleZu("Gast entfernen")
                 XCTAssertTrue(buehne.tippe("Gast entfernen"))
-                await buehne.atme(0.3)
+                await buehne.ruhe(0.3)
                 await aendereSuche(Self.suchen[2])
             } else {
                 a.setze("tagesplan", Self.doppel(gaeste: 2, Self.sucht))

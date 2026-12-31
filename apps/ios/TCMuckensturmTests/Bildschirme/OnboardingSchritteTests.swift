@@ -413,7 +413,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
             }
             if schritt == .rechtliches {
                 XCTAssertTrue(buehne.tippe("Ich akzeptiere die Satzung."))
-                await buehne.atme()
+                await buehne.ruhe()
             }
             await pruefeAntworten(schritt, rpc: rpc, danach: danach)
         }
@@ -453,7 +453,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         a.setze("meine_zustimmungen", json: #"[{"code": "satzung", "titel": "Satzung", "fassung": 3, "offen": true}]"#)
         await zeige(bis: .rechtliches)
         XCTAssertTrue(buehne.tippe("Ich akzeptiere die Satzung."))
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("rechtstexte_zustimmen") { [unowned a] _ in
             a.setze("mein_onboarding", json: Self.onboarding(bis: .notfallkontakt))
             a.setze("meine_zustimmungen", json: #"[{"code": "satzung", "titel": "Satzung", "fassung": 3, "offen": false}]"#)
@@ -524,6 +524,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         a.setze("person_aendern", .fehler("P0001", "Das nimmt die Datenbank nicht."))
         XCTAssertTrue(buehne.tippe("Weiter"))
         await bisZumGrund(uhr)
+        await buehne.atme(0.5)
         XCTAssertTrue(buehne.enthaelt("Das nimmt die Datenbank nicht."), "\(buehne.texte())")
         XCTAssertFalse(buehne.enthaelt("Gespeichert."), "\(buehne.texte())")
     }
@@ -536,7 +537,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         await freiwillig(.einstellungen)
         if let eigene {
             XCTAssertTrue(buehne.tippe(eigene))
-            await buehne.atme()
+            await buehne.ruhe()
         }
         a.setze("mein_onboarding", json: Self.onboarding(bis: .einwilligungen, mail: "keine"))
         XCTAssertTrue(buehne.tippe("Fertig"))
@@ -560,7 +561,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
     func testFertigSchicktDieWahlNurEinmal() async {
         await freiwillig(.einstellungen)
         XCTAssertTrue(buehne.tippe("Alle Benachrichtigungen"))
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("merkmal_setzen") { [unowned a] _ in
             a.setze("mein_onboarding", .netzfehler(.timedOut))
             return .leer
@@ -579,7 +580,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
         await freiwillig(.einstellungen)
         merke()
         XCTAssertTrue(buehne.tippe("Alle Benachrichtigungen"))
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("merkmal_setzen") { [unowned a] _ in
             a.setze("mein_onboarding") { [unowned a] _ in
                 a.setze("mein_onboarding", .netzfehler(.timedOut))
@@ -633,7 +634,7 @@ final class OnboardingSchritteTests: OnboardingTestfall {
     private func fertigInzwischen(ohne wert: String?, danach: [String]) async {
         await freiwillig(.einstellungen)
         XCTAssertTrue(buehne.tippe("Alle Benachrichtigungen"))
-        await buehne.atme()
+        await buehne.ruhe()
         angebot(ohne: wert)
         merke()
         XCTAssertTrue(buehne.tippe("Fertig"))

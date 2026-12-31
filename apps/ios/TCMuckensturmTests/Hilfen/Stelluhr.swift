@@ -1,4 +1,4 @@
-import Foundation
+import XCTest
 @testable import TCMuckensturm
 
 /// Die Zeit eines Vorgangs von Hand: Nichts geschieht, bis der Test die Uhr vorstellt.
@@ -27,18 +27,19 @@ final class Stelluhr {
     }
 
     /// Wartet, bis jemand genau so lange warten will, etwa den roten Kreis: Dann ist die Antwort verarbeitet.
-    /// Gibt nach einer Weile auf, damit der Test sagt, was fehlt.
-    func bis(_ ms: Int) async {
+    /// Will das nach 10 Sekunden niemand, ist der Test rot.
+    func bis(_ ms: Int, file: StaticString = #filePath, line: UInt = #line) async {
         let ende = ContinuousClock.now + .seconds(10)
-        while !wartende.contains(where: { $0.bis == jetzt + .milliseconds(ms) }), ContinuousClock.now < ende {
+        while !wartende.contains(where: { $0.bis == jetzt + .milliseconds(ms) }) {
+            if ContinuousClock.now > ende { return XCTFail("Niemand wartet \(ms) ms.", file: file, line: line) }
             try? await Task.sleep(for: .milliseconds(20))
         }
     }
 
     /// Laesst das ablaufen. Nur vorzustellen genuegt auf der Seite nicht: Kommt die Antwort danach, stuende ihr
     /// Ergebnis bei stehender Uhr nie da.
-    func ablauf(_ ms: Int) async {
-        await bis(ms)
+    func ablauf(_ ms: Int, file: StaticString = #filePath, line: UInt = #line) async {
+        await bis(ms, file: file, line: line)
         await vor(ms)
     }
 

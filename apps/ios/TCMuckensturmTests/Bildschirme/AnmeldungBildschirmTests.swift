@@ -51,7 +51,7 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         let sitzung = a.sitzung(.keine)
         buehne.zeige(NavigationStack { PasswortVergessenBildschirm(email: "keine Adresse") {} }.environment(sitzung))
-        await buehne.warteAuf(["Link anfordern"])
+        await buehne.erwarte(["Link anfordern"])
         for versuch in 1...2 {
             XCTAssertTrue(buehne.tippe("Link anfordern"))
             await buehne.warte { self.angesagt.count == versuch }
@@ -62,7 +62,7 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
 
         a.setzeFuerAlle { _ in .spaeter(#"{"code":"unexpected_failure","message":"Fehler"}"#, status: 500, nach: 0.5) }
         buehne.zeige(NavigationStack { PasswortVergessenBildschirm(email: "noah.brandt@example.com") {} }.environment(sitzung))
-        await buehne.warteAuf(["Link anfordern"])
+        await buehne.erwarte(["Link anfordern"])
         XCTAssertTrue(buehne.tippe("Link anfordern"))
         let beginn = Date()
         await buehne.warte(hoechstens: 15) { self.angesagt.count == 4 }

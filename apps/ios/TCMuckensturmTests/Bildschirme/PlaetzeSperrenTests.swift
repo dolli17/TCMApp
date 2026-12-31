@@ -53,7 +53,7 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
             zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen, platzId: Self.platz5, minute: 600)))
             zeige()
             await sieht("10:00 – 11:00", line: line)
-            await buehne.atme(0.6)
+            await buehne.ruhe(0.6)
             await rolleZu("Stattdessen sperren", line: line)
             XCTAssertTrue(buehne.tippe("Stattdessen sperren", genau: false), line: line)
         } else {
@@ -61,14 +61,14 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
             XCTAssertTrue(buehne.tippe("Bearbeiten"), line: line)
         }
         await erreicht(weg.knopf, line: line) { self.frei(weg.knopf) }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
     }
 
     private func schreibe(_ text: String, line: UInt = #line) async {
         await rolleZu(Self.grundfeld, line: line)
         let geschrieben = await buehne.tippeText(text, feld: Self.grundfeld)
         XCTAssertTrue(geschrieben, "\(buehne.texte())", line: line)
-        await buehne.atme(0.2)
+        await buehne.ruhe(0.2)
     }
 
     private func verdraengen(_ weg: Weg) -> [Bool] { a.aufrufe(weg.rpc).map { $0.werte["p_verdraengen"] as? Bool ?? false } }
@@ -387,7 +387,7 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
             func wiederVor() async {
                 await erreicht("wieder vor") { self.buehne.tippe(weg.sperrt ? vorn : kartenknopf, genau: false) }
                 await erreicht(weg.knopf) { self.frei(weg.knopf) }
-                await buehne.atme(0.6)
+                await buehne.ruhe(0.6)
             }
             a.setze(weg.rpc, .fehler("P0001", "Das geht nicht."))
             await oeffne(weg)
@@ -462,11 +462,11 @@ final class PlaetzeSperrenTests: PlaetzeTestfall {
         zustand.oeffne(.plan(Platzwunsch(tag: Self.morgen)))
         zeige()
         await sieht("Platz 5, frei von 08:00")
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         XCTAssertTrue(buehne.tippe("Platz 5, frei von 08:00", genau: false))
         await erreicht("Auswahl") { self.buehne.tippe("Platz 5 um 08:00 Uhr buchen") }
         await erreicht("Blatt") { self.blattOffen }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         await rolleZu("Stattdessen sperren")
         XCTAssertTrue(buehne.tippe("Stattdessen sperren", genau: false))
         await sende("Sperren", "sperrung_anlegen")

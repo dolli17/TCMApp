@@ -65,7 +65,7 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("ideen", .fehler("P0001", "Das geht nicht."))
         buehne.zeige(ideen(a))
-        await buehne.warteAuf(["Noch einmal"])
+        await buehne.erwarte(["Noch einmal"])
         let aeltere = DispatchGroup()
         aeltere.enter()
         a.setze("ideen", .sobald(aeltere, "[]"))
@@ -74,7 +74,7 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         XCTAssertTrue(gefragt)
         a.setze("ideen", json: Beispiel.text("ideen") ?? "[]")
         XCTAssertTrue(buehne.tippe("Neu"))
-        await buehne.warteAuf(["Warteliste für ausgebuchte Plätze"])
+        await buehne.erwarte(["Warteliste für ausgebuchte Plätze"])
         XCTAssertTrue(buehne.tippe("Beliebt"))
         gefragt = await buehne.warte { a.aufrufe("ideen").count == 4 }
         XCTAssertTrue(gefragt)
@@ -108,7 +108,7 @@ final class IdeenBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(b.tippe("Dafür stimmen, 18 Herzen"))
             let fehlt = await b.warteAuf(["Dafür gestimmt, 19 Herzen"])
             XCTAssertEqual(fehlt, [])
-            await b.atme(0.5)
+            await b.ruhe(0.5)
         }) { ideen(a) }
         XCTAssertEqual(a.letzte("idee_stimme_setzen")?["p_dafuer"] as? Bool, true)
     }
@@ -168,7 +168,7 @@ final class IdeenBildschirmTests: BildschirmTestfall {
             buehne.zeige(ideen(a), schrift: schrift)
             let fehlt = await buehne.warteAuf([label])
             XCTAssertEqual(fehlt, [])
-            await buehne.atme(0.3)
+            await buehne.ruhe(0.3)
             let h = buehne.knoten().first { $0.label == label }?.objekt.accessibilityFrame.height ?? 0
             buehne.raeumeAb()
             return h
@@ -192,7 +192,7 @@ final class IdeenBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(b.tippe("Fehler"))
             fehlt = await b.warteAuf([IdeenLogik.fehlerMelden, "Fehler senden"])
             XCTAssertEqual(fehlt, [])
-            await b.atme(0.6)
+            await b.ruhe(0.6)
         }) { ideen(a) }
     }
 
@@ -205,9 +205,9 @@ final class IdeenBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(b.tippe(IdeenLogik.vorschlagen))
             let fehlt = await b.warteAuf(["Idee senden", "Schließen"])
             XCTAssertEqual(fehlt, [])
-            await b.atme(0.6)
+            await b.ruhe(0.6)
             XCTAssertTrue(self.schreibe("Flutlicht auf Platz 3", in: b))
-            await b.atme(0.3)
+            await b.ruhe(0.3)
 
             XCTAssertTrue(b.tippe("Idee senden"))
             let gesendet = await b.warte { a.aufrufe("rueckmeldung_anlegen").count == 1 }
