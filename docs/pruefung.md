@@ -31,6 +31,7 @@ Der Pflicht-Check `e2e` lässt die E2E-Tests aus, wenn **genau dieser Stand** sc
 - **Merker:** ein Artefakt `e2e-gruen-<schlüssel>`, das `e2e` nach grünen Tests ablegt. Er zählt nur aus `ci.yml` in diesem Repo (nie aus einem Fork), nur, solange `e2e` dort im letzten Versuch grün ist, und höchstens 24 Stunden nach dem Ende der Tests. Ein übersprungener Lauf legt keinen neuen ab.
 - **Immer voll** laufen PRs nach `production`, ein neu gestarteter ganzer Lauf und der Nachtlauf auf `main` (`nachtlauf.yml`). Ist der letzte Nachtlauf nicht grün, zählen Tests von davor nicht. Wird derselbe Stand dagegen nur in einem anderen PR später rot, bleibt der Merker gültig: Dann waren dieselben Eingaben einmal grün und einmal rot, also ist ein Test wacklig.
 - **Kein stilles Durchrutschen:** GitHub wertet einen übersprungenen Pflicht-Check als bestanden. Deshalb läuft der Job `e2e` auch nach roten Vorgängern (`!cancelled()`) und ist nur grün, wenn die Tests grün sind oder `e2e-noetig` erfolgreich „nicht nötig“ gemeldet hat. Scheitert `e2e-noetig` oder die API, laufen die Tests.
+- **Nachsehen:** Ob die Tests entfallen sind und welcher Lauf der Beleg ist, steht als Hinweis am Job `e2e`, der Hash im Protokoll von `e2e-noetig`.
 
 `verify` läuft bei jedem PR, denn Vitest liest auch neutrale Dateien.
 
