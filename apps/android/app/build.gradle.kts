@@ -214,17 +214,18 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricVerzeichnis.get().asFile.absolutePath)
 
-    // Die Testklassen laufen auf bis zu vier JVMs verteilt. Ohne den C2-Compiler, denn der braucht bei so kurzen
-    // Laeufen mehr Rechenzeit, als er einspielt. C1 allein bekaeme nur 48 MB Code-Cache, der laeuft voll.
+    // Ohne den C2-Compiler: Bei so kurzen Läufen kostet er mehr Rechenzeit, als er einspielt. Mit C1 allein
+    // hätte die JVM nur 48 MB Code-Cache, und der läuft voll ("Out of space in CodeCache").
     jvmArgs("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=256m")
-    // Mehr JVMs als Kerne startet Gradle nie (max-workers). Je JVM rund 1,5 GB: Ist weniger frei, werden es weniger.
-    // Erst beim Start gemessen, sonst waere der Configuration Cache mit jedem neuen Wert hinfaellig.
+    // Bis zu vier Test-JVMs nebeneinander, nie mehr als Kerne (darauf achtet Gradle selbst, max-workers).
+    // Jede braucht knapp 1 GB. Unter Linux werden es weniger, wenn nicht so viel frei ist. Gemessen wird das
+    // erst beim Start der Tests, sonst würde jeder neue Wert den Configuration Cache ungültig machen.
     maxParallelForks = 4
     doFirst {
-        val meminfo = File("/proc/meminfo") // gibt es nur unter Linux
+        val meminfo = File("/proc/meminfo")
         if (meminfo.exists()) {
             val freiKb = meminfo.readLines().first { it.startsWith("MemAvailable:") }.filter(Char::isDigit).toLong()
-            (this as Test).maxParallelForks = (freiKb / 1_500_000).toInt().coerceIn(1, 4)
+            (this as Test).maxParallelForks = (freiKb / 1_000_000).toInt().coerceIn(1, 4)
         }
     }
 }
