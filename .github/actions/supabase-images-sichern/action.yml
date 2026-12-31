@@ -1,4 +1,4 @@
-# Gegenstück zu ../supabase-start: Legt die Docker-Images der Supabase-CLI in
+# Gegenstück zu ../supabase-images: Legt die Docker-Images der Supabase-CLI in
 # den Actions-Cache, wenn sie nicht schon von dort kamen. Am Ende des Jobs
 # aufrufen, mit laufendem Stack.
 #
@@ -8,7 +8,7 @@
 # .github/workflows/cache-waermen.yml.
 #
 # Jedes Image bekommt ein eigenes Archiv, seine Schichten sind mit zstd statt
-# gzip gepackt. So lädt ../supabase-start sie gleichzeitig, und das Auspacken
+# gzip gepackt. So lädt ../supabase-images sie gleichzeitig, und das Auspacken
 # braucht viel weniger Rechenzeit. Der Inhalt der Images bleibt derselbe.
 
 name: Supabase-Images sichern
@@ -16,7 +16,7 @@ description: Packt die Docker-Images der Supabase-CLI einzeln mit zstd und legt 
 
 inputs:
   schluessel:
-    description: Schlüssel aus ../supabase-start
+    description: Schlüssel aus ../supabase-images
     required: true
 
 runs:

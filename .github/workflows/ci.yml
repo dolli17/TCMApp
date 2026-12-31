@@ -26,6 +26,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      OHNE_DIENSTE: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,11 +43,16 @@ jobs:
 
       # Lokaler Supabase-Stack im Runner: Migrationen + seed.sql, dagegen
       # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
-      # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-start).
+      # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-images).
+      - name: Supabase-Images laden
+        uses: ./.github/actions/supabase-images
+        with:
+          ausnahmen: ${{ env.OHNE_DIENSTE }}
+
       - name: Supabase starten
         uses: ./.github/actions/supabase-start
         with:
-          ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
+          ausnahmen: ${{ env.OHNE_DIENSTE }}
 
       # Alle Prüfungen stehen in scripts/ci-lokal.sh - dasselbe Skript läuft
       # lokal mit "pnpm verify:ci". Neue Prüfungen dort ergänzen, nicht hier.
@@ -63,14 +70,27 @@ jobs:
   e2e-teil:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      OHNE_DIENSTE: studio,imgproxy,logflare,vector,supavisor
     strategy:
       fail-fast: false # Ein roter Teil bricht die anderen nicht ab.
       matrix:
         # Die Zahl der Teile steht nur hier. Das Konto hat 20 Linux-Rechner: Mit
         # 8 Teilen laufen zwei PRs zugleich, ohne aufeinander zu warten.
         teil: [1, 2, 3, 4, 5, 6, 7, 8]
+    # Der Vorlauf bis zum ersten Test zählt auf jedem der Rechner. Deshalb läuft
+    # im Hintergrund, was nicht warten muss: die Images schon vor pnpm, Browser und
+    # Build neben dem Start des Stacks. Scheitert etwas davon, wird der Job rot,
+    # sobald ein "wait" darauf wartet; Tests laufen dann keine.
     steps:
       - uses: actions/checkout@v7
+
+      - name: Supabase-Images laden
+        id: images
+        background: true
+        uses: ./.github/actions/supabase-images
+        with:
+          ausnahmen: ${{ env.OHNE_DIENSTE }}
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -95,16 +115,6 @@ jobs:
           DEV_PASSWORD=tcm-lokal-2026
           EOF
 
-      # Stack und Browser laufen im Hintergrund, während der Build läuft: Keiner
-      # braucht den anderen. Scheitert einer, wird der Job beim Warten rot. Der
-      # Build steht vorn, damit ein roter Build sofort auffällt.
-      - name: Supabase starten
-        id: supabase
-        background: true
-        uses: ./.github/actions/supabase-start
-        with:
-          ausnahmen: studio,imgproxy,logflare,vector,supavisor
-
       # Nur die Headless Shell, damit läuft das Projekt "chromium". Bibliotheken
       # und Schriften bringt der Runner mit; "--with-deps" holte sie per apt noch
       # einmal, meist in 10 s, manchmal in über 75 s.
@@ -115,6 +125,8 @@ jobs:
 
       # TCM_BAU=e2e: ohne Typen, Lint und "standalone" (apps/web/next.config.ts).
       - name: Web bauen
+        id: bau
+        background: true
         env:
           TCM_BAU: e2e
         run: bash scripts/e2e.sh bauen
@@ -130,8 +142,17 @@ jobs:
           node scripts/e2e-teile.mjs liste tmp/e2e-teil/alle.json "$TEIL" > tmp/e2e-teil/dateien.txt
           cat tmp/e2e-teil/dateien.txt
 
-      - name: Auf Stack und Browser warten
-        wait: [supabase, browser]
+      - name: Auf die Images warten
+        wait: images
+
+      - name: Supabase starten
+        id: supabase
+        uses: ./.github/actions/supabase-start
+        with:
+          ausnahmen: ${{ env.OHNE_DIENSTE }}
+
+      - name: Auf Build und Browser warten
+        wait: [bau, browser]
 
       # Adresse und Schlüssel stecken fest im Build. Weicht der Stack davon ab,
       # etwa nach einem Update der CLI, wäre jeder Test aus dem falschen Grund rot.
@@ -169,11 +190,11 @@ jobs:
       # Nur ein Rechner: Alle haben dieselben Images und denselben Schlüssel. Auch
       # verify nimmt diesen Cache. Klappt das Sichern nicht, bleiben die Tests grün.
       - name: Supabase-Images sichern
-        if: ${{ !cancelled() && strategy.job-index == 0 && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
+        if: ${{ !cancelled() && strategy.job-index == 0 && steps.supabase.outcome == 'success' && steps.images.outputs.treffer != 'true' }}
         continue-on-error: true
         uses: ./.github/actions/supabase-images-sichern
         with:
-          schluessel: ${{ steps.supabase.outputs.schluessel }}
+          schluessel: ${{ steps.images.outputs.schluessel }}
 
       - name: Bericht und Traces hochladen
         if: failure()
