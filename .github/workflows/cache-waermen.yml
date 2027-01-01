@@ -84,8 +84,8 @@ jobs:
         run: |
           bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase test db \
             || echo "::warning::pgTAP rot oder pg_prove nicht geladen."
-          bash scripts/ci/bei-sperre-wiederholen.sh docker -- sh -c 'pnpm exec supabase gen types typescript --local > /dev/null' \
-            || echo "::warning::Typen nicht erzeugt oder postgres-meta nicht geladen."
+          bash scripts/ci-lokal.sh typen \
+            || echo "::warning::Typen veraltet oder postgres-meta nicht geladen."
           for NAME in pg_prove postgres-meta; do
             if ! docker images --format '{{.Repository}}' | grep -qE "(^|/)supabase/$NAME\$"; then
               echo "::error::$NAME fehlt, der Cache für verify wird nicht angelegt."
