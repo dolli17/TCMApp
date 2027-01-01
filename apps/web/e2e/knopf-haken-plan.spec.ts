@@ -1,4 +1,4 @@
-import { expect, test, type Cookie, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   ABRISS_URL, aktionenHalten, anmelden, freieStunde, hakenHalten, mitspielerWaehlen, NUTZER, PERSON_ID, platzId, serverMitAbriss, tagIn, waehleUndBuche,
 } from "./hilfen";
@@ -96,18 +96,10 @@ const gesperrte = (titel: string | null = "ZZPlan Regen") => sqlWert(
   `select coalesce(string_agg(right(platz_id::text, 1), ' ' order by platz_id), '') from public.belegungen where titel is not distinct from ${titel ? `'${titel}'` : "null"}
      and sorte = 'sperrung' and storniert_am is null and lower(zeit) = ('${TAG} 12:00'::timestamp at time zone 'Europe/Berlin')`, "Sperrungen lesen");
 
-const angemeldet = new Map<string, Cookie[]>();
-async function anmeldenAls(page: Page, konto: keyof typeof NUTZER) {
-  const da = angemeldet.get(konto);
-  if (da) return page.context().addCookies(da);
-  await anmelden(page, NUTZER[konto]);
-  angemeldet.set(konto, await page.context().cookies());
-}
-
 /** Der Plan des Tages, bedienbar: Vorher täte ein Klick nichts. Danach zählt jeder. */
 async function plan(page: Page, konto: keyof typeof NUTZER, width: number, tag = TAG, pfad = "/plan") {
   await groesse(page, width);
-  await anmeldenAls(page, konto);
+  await anmelden(page, NUTZER[konto]);
   await page.goto(`${pfad}?tag=${tag}`);
   await expect(async () => {
     expect(await page.locator(".raster-scroller").evaluate((el) => Object.keys(el).some((n) => n.startsWith("__reactProps")))).toBe(true);
