@@ -9,12 +9,15 @@ import { fileURLToPath } from "node:url";
 
 const ORDNER = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "supabase", "migrations");
 
+// Einmal gelesen: funktion() braucht den ganzen Bestand, und app-api.test.ts fragt je RPC danach.
+const MIGRATIONEN = readdirSync(ORDNER)
+  .filter((d) => d.endsWith(".sql"))
+  .sort()
+  .map((datei) => ({ datei, sql: readFileSync(join(ORDNER, datei), "utf-8") }));
+
 /** Alle Migrationen in der Reihenfolge, in der sie laufen. */
-export function migrationen(): { datei: string; sql: string }[] {
-  return readdirSync(ORDNER)
-    .filter((d) => d.endsWith(".sql"))
-    .sort()
-    .map((datei) => ({ datei, sql: readFileSync(join(ORDNER, datei), "utf-8") }));
+export function migrationen(): readonly { datei: string; sql: string }[] {
+  return MIGRATIONEN;
 }
 
 /** Alle Migrationen als ein Text. */

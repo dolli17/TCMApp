@@ -83,9 +83,10 @@ export async function gefahrenzone(page: Page, adresse: string): Promise<Locator
   return zone;
 }
 
-/** Gestern in Berliner Zeit, ISO. */
+/** Gestern in Berliner Zeit, ISO: ein Kalendertag, denn 24 Stunden vor dem späten Abend der Zeitumstellung ist noch derselbe Tag. */
 function gestern(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(Date.now() - 864e5));
+  const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+  return new Date(Date.parse(heute) - 864e5).toISOString().slice(0, 10);
 }
 
 /**

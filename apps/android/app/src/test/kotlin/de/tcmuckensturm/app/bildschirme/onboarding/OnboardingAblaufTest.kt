@@ -53,6 +53,7 @@ import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.daten.Zustimmung
+import de.tcmuckensturm.app.start.ruhe
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Lk
 import de.tcmuckensturm.kern.OnboardingSchrittKey
@@ -208,7 +209,7 @@ class OnboardingAblaufTest {
 
     private fun antworte(r: Ergebnis = Ergebnis.erfolg("")) {
         compose.runOnUiThread { q.antworte(r) }
-        compose.waitForIdle()
+        compose.ruhe()
     }
 
     private fun erteilt() {
