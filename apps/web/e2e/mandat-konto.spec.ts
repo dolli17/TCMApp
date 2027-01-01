@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { MANDAT_FEHLT, MANDAT_INHABER_HINWEIS } from "@tcm/core";
 import { aktionenHalten, anmelden, NUTZER, PERSON_ID } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
+import { axe, ladeGanz } from "./warten";
 
 /**
  * Das Mandat im Konto (TCM-123): Ohne Mandat ist die Karte „Offen“ rot und
@@ -151,9 +151,9 @@ test.describe("Mandat im Konto", () => {
       await page.emulateMedia({ colorScheme: schema });
       await anmelden(page, NUTZER.clara);
       for (const pfad of ["/konto", "/konto/abrechnung", "/konto/bank", "/konto/bank?mandat=neu"]) {
-        await page.goto(pfad);
-        await page.waitForLoadState("networkidle");
-        const ergebnis = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        await ladeGanz(page, pfad);
+        if (pfad.endsWith("?mandat=neu")) await expect(blatt(page, "Mandat hinzufügen")).toBeVisible(); // sonst prüfte axe nur die Seite dahinter
+        const ergebnis = await axe(page).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
         const schwer = ergebnis.violations
           .filter((v) => v.impact === "critical" || v.impact === "serious")
           .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);

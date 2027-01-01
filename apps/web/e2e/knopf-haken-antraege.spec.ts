@@ -4,6 +4,7 @@ import {
 } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
+import { gestartet } from "./warten";
 
 /**
  * Der Haken vor dem Wechsel bei Mitgliedsanträgen und Rückmeldungen (docs/design/bewegung.md, Abschnitt 3).
@@ -21,13 +22,6 @@ const toast = (page: Page) => page.locator(".toast-ort .hinweis");
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const knopf = (wo: Page | Locator, name: string | RegExp) => wo.getByRole("button", { name, exact: true });
 const lage = (k: Locator) => k.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
-/** Vorher tut ein Klick nichts oder zeigt keinen Haken: React muss den Knopf haben, und KnopfBewegung muss zuhören. */
-const gestartet = (k: Locator, maus = k) => expect(async () => {
-  await k.page().mouse.move(0, 0);
-  await maus.hover();
-  await expect(maus).toHaveAttribute("data-maus", "", { timeout: 1000 });
-  expect(await k.evaluate((el) => Object.keys(el).some((n) => n.startsWith("__reactProps")))).toBe(true);
-}).toPass();
 /** Einmal gezählt und nicht gewartet: Ein überflüssiger Toast ginge nach 4 s von selbst. */
 const keineMeldung = async (page: Page) => expect(await page.locator(".hinweis:visible").count()).toBe(0);
 /** Zählt, wie oft ein Text in eine Live-Region kam, also vorgelesen wird. Vor dem ersten Seitenaufruf aufrufen. */

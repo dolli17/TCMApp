@@ -1383,9 +1383,6 @@ test.describe("Verwaltung", () => {
     await expect(page).toHaveURL(/\/admin\/finanzen\/einzuege\/neu\?gruppe=fee%7C2026%7C$/);
     await expect(page.getByRole("heading", { name: "Einzug vorbereiten" })).toBeVisible();
     const id = "00000000-0000-0000-0000-000000000000";
-    // Die Seite „Einzug vorbereiten“ schreibt ihre Auswahl noch in die
-    // Adresse; erst danach weiter, sonst bricht der Aufruf ab.
-    await page.waitForLoadState("networkidle");
     await page.goto(`/admin/kasse/lastschriften/${id}`, { waitUntil: "commit" });
     await expect(page).toHaveURL(new RegExp(`/admin/finanzen/einzuege/${id}$`));
   });
