@@ -280,6 +280,7 @@ jobs:
       # sie die Konfiguration „Lokal“ nicht kennen, und schreibt einen Index für
       # den Editor. Den optimierten Build prüft scripts/test-optimiert.sh.
       - name: App und Tests bauen
+        timeout-minutes: 15
         run: |
           set -o pipefail
           mkdir -p build
@@ -297,10 +298,10 @@ jobs:
 
       # Die Schleife im Hintergrund meldet, wie lange der Simulator bis zum ersten
       # Test braucht. Hängt er, endet der Schritt nach zehn Minuten mit einem
-      # klaren Fehler. Das Zeitlimit liegt am Schritt, nicht nur am Job: Nur dann
-      # lädt der nächste Schritt das Protokoll hoch.
+      # klaren Fehler. Zeitlimits haben Bau und Tests selbst, nicht nur der Job:
+      # Nur dann lädt der letzte Schritt das Protokoll hoch.
       - name: Tests
-        timeout-minutes: 45
+        timeout-minutes: 40
         env:
           NSUnbufferedIO: 'YES'
         run: |
@@ -326,7 +327,7 @@ jobs:
           tail -5 build/tests.log
           [ "$ERGEBNIS" -eq 0 ]
           # Ein Lauf ganz ohne Tests endet bei xcodebuild ebenfalls mit Erfolg.
-          grep -qE "Executed [1-9][0-9]* tests" build/tests.log
+          grep -qE "Executed [1-9][0-9]* tests?, with" build/tests.log
 
       - name: Log und Ergebnis hochladen
         if: failure()
