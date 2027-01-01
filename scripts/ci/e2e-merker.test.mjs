@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { CI, entscheide, istNeutral, merkerName, schluessel } from "./e2e-merker.mjs";
+import { CI, entscheide, istNeutral, merkerName, schluessel, zahlDerTeile } from "./e2e-merker.mjs";
 
 // --- Schlüssel: nur neutrale Pfade ändern ihn nicht ----------------------------
 const stand = (dateien) => schluessel(Object.entries(dateien).map(([pfad, hash]) => `100644 blob ${hash}\t${pfad}`));
@@ -21,14 +21,17 @@ for (const pfad of zaehlt) assert.notEqual(stand({ ...basis, [pfad]: "2" }), sta
 assert.notEqual(stand({ "apps/web/x.ts": "1" }), stand({ "apps/web/y.ts": "1" }), "Umbenennen zählt");
 assert.throws(() => stand({ "docs/a.md": "1" }), "ein Stand ohne Dateien ist ein Fehler");
 
+// Steht die Matrix in ci.yml einmal anders da, griffe der Merker nie mehr: Ohne die Zahl laufen die Tests immer.
+assert.ok(zahlDerTeile(readFileSync(CI, "utf8")) > 1, "ci.yml nennt die Teile");
+
 // --- Entscheidung ---------------------------------------------------------------
 const JETZT = Date.parse("2026-12-31T12:00:00Z");
 const vor = (stunden) => (Number.isNaN(stunden) ? undefined : new Date(JETZT - stunden * 3_600_000).toISOString());
 const NAME = merkerName("abc");
 const merker = (rest = {}) => ({ name: NAME, expired: false, workflow_run: { id: 7, repository_id: 1, head_repository_id: 1 }, ...rest });
 const FEHLER = Symbol("Fehler");
-/** Jobs des Laufs, aus dem der Merker stammt: die Tests (einzeln oder als Matrix) und der Pflicht-Check. */
-const jobs = (stunden, { tests = "success", check = "success", teile = ["e2e-teil"] } = {}) => [
+/** Jobs des Laufs, aus dem der Merker stammt: die Teile der Tests und der Pflicht-Check. */
+const jobs = (stunden, { tests = "success", check = "success", teile = ["e2e-teil (1)", "e2e-teil (2)"] } = {}) => [
   ...teile.map((name, i) => ({ name, conclusion: i === 0 ? tests : "success", completed_at: vor(stunden) })), { name: "e2e", conclusion: check, completed_at: vor(0) },
 ];
 const nacht = (conclusion, stunden, rest = {}) => ({ status: "completed", run_attempt: 1, conclusion, created_at: vor(stunden + 1), updated_at: vor(stunden), ...rest });
@@ -46,7 +49,7 @@ async function frage({ lauf = {}, naechte = [nacht("success", 8)], artifacts = [
     if (antwort === FEHLER) throw new Error("500");
     return antwort;
   };
-  return entscheide({ ereignis: "pull_request", basis: "main", versuch: 1, schluessel: "abc", hole, jetzt: JETZT, ...lauf });
+  return entscheide({ ereignis: "pull_request", basis: "main", versuch: 1, schluessel: "abc", teile: 2, hole, jetzt: JETZT, ...lauf });
 }
 
 const FAELLE = [
@@ -65,8 +68,9 @@ const FAELLE = [
   ["e2e dort läuft wieder", { jobs: jobs(2, { check: null }) }, true],
   ["Tests dort übersprungen", { jobs: jobs(2, { tests: "skipped" }) }, true],
   ["dort gab es keine Tests", { jobs: jobs(2, { teile: [] }) }, true],
-  ["Matrix grün", { jobs: jobs(2, { teile: ["e2e-teil (1)", "e2e-teil (2)"] }) }, false],
-  ["Matrix mit einem roten Teil", { jobs: jobs(2, { tests: "failure", teile: ["e2e-teil (1)", "e2e-teil (2)"] }) }, true],
+  ["ein Teil rot", { jobs: jobs(2, { tests: "failure" }) }, true],
+  ["ein Teil fehlt in der Antwort", { jobs: jobs(2, { teile: ["e2e-teil (2)"] }) }, true],
+  ["ein Teil älter als 24 h, der andere neu gestartet", { jobs: [...jobs(25, { teile: ["e2e-teil (1)"] }), ...jobs(1, { teile: ["e2e-teil (2)"] })] }, true],
   ["Nachtlauf grün", { naechte: [nacht("success", 1)] }, false],
   ["Nachtlauf rot, Tests älter", { naechte: [nacht("failure", 1)] }, true, /nicht grün/],
   ["Nachtlauf abgebrochen, Tests älter", { naechte: [nacht("cancelled", 1)] }, true, /nicht grün/],

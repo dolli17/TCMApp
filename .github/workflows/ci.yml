@@ -309,14 +309,16 @@ jobs:
           path: tmp/e2e-teile
 
       - name: Lief jeder Test genau einmal?
+        id: abgleich
         if: needs.e2e-teil.result == 'success'
         run: node scripts/e2e-teile.mjs pruefen tmp/e2e-teile
 
-      # Nur nach grünen Tests, nie nach einem Überspringen. Scheitert das
+      # Nur, wenn alle Teile grün sind und kein Test sich selbst übersprungen hat
+      # (test.skip): Abends tut das einer, tagsüber liefe er. Scheitert das
       # Hochladen, laufen die Tests das nächste Mal eben wieder.
       - name: Merker schreiben
         id: merker
-        if: github.event_name == 'pull_request' && needs.e2e-teil.result == 'success' && needs.e2e-noetig.outputs.schluessel != ''
+        if: github.event_name == 'pull_request' && needs.e2e-teil.result == 'success' && steps.abgleich.outputs.ausgelassen == '0' && needs.e2e-noetig.outputs.schluessel != ''
         run: echo "$GITHUB_SHA" > e2e-gruen.txt
       - uses: actions/upload-artifact@v7
         if: steps.merker.outcome == 'success'

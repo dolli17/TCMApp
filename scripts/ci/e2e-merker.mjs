@@ -13,7 +13,7 @@
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -37,12 +37,15 @@ export function schluessel(eintraege) {
   return createHash("sha256").update(zaehlt.join("\0")).digest("hex");
 }
 
+/** Auf wie viele Rechner ci.yml die Tests verteilt. Derselbe Schlüssel heißt dieselbe ci.yml, die Zahl gilt also auch für den Lauf des Merkers. */
+export const zahlDerTeile = (ci) => /^ +teil: \[([\d, ]+)\]$/m.exec(ci)[1].split(",").length;
+
 /**
- * @param {{ ereignis: string, basis: string, versuch: number, schluessel: string, hole: (pfad: string) => Promise<any>, jetzt?: number }} lauf
+ * @param {{ ereignis: string, basis: string, versuch: number, schluessel: string, teile: number, hole: (pfad: string) => Promise<any>, jetzt?: number }} lauf
  *   hole: GET auf die API dieses Repos, wirft bei einem Fehler.
  * @returns {Promise<{ noetig: boolean, grund: string, warnung?: string }>}
  */
-export async function entscheide({ ereignis, basis, versuch, schluessel, hole, jetzt = Date.now() }) {
+export async function entscheide({ ereignis, basis, versuch, schluessel, teile, hole, jetzt = Date.now() }) {
   if (ereignis !== "pull_request") return { noetig: true, grund: `Auslöser ist ${ereignis}, da läuft e2e immer.` };
   if (basis !== "main") return { noetig: true, grund: `Der PR geht nach ${basis}, da läuft e2e immer.` };
   if (versuch !== 1) return { noetig: true, grund: "Der Lauf wurde von Hand neu gestartet." };
@@ -71,8 +74,8 @@ export async function entscheide({ ereignis, basis, versuch, schluessel, hole, j
     // Der letzte Versuch zählt: Wurde "e2e" dort später doch noch rot, gilt der Merker nicht mehr. Das Alter kommt von den Tests,
     // nicht vom Artefakt: Startet jemand nur "e2e" neu, entsteht ein frisches Artefakt, ohne dass die Tests noch einmal liefen.
     const { jobs } = await hole(`actions/runs/${id}/jobs?per_page=100`);
-    const tests = jobs.filter((j) => /^e2e-teil( |$)/.test(j.name)); // als Matrix "e2e-teil (1)" usw.
-    const frisch = tests.length > 0 && tests.every((j) => j.conclusion === "success" && Date.parse(j.completed_at) > seit);
+    const tests = jobs.filter((j) => /^e2e-teil \(\d+\)$/.test(j.name));
+    const frisch = tests.length === teile && tests.every((j) => j.conclusion === "success" && Date.parse(j.completed_at) > seit);
     if (!frisch || !jobs.some((j) => j.name === "e2e" && j.conclusion === "success")) continue;
     return { noetig: false, grund: `Derselbe Stand war schon grün: ${lauf.html_url}`, warnung };
   }
@@ -96,7 +99,8 @@ async function pruefen() {
   try {
     key = schluessel(eintraege());
     ergebnis = await entscheide({
-      ereignis: process.env.EREIGNIS, basis: process.env.BASIS, versuch: Number(process.env.GITHUB_RUN_ATTEMPT), schluessel: key, hole,
+      ereignis: process.env.EREIGNIS, basis: process.env.BASIS, versuch: Number(process.env.GITHUB_RUN_ATTEMPT), schluessel: key,
+      teile: zahlDerTeile(readFileSync(CI, "utf8")), hole,
     });
   } catch (fehler) {
     ergebnis = { noetig: true, grund: "Der Merker ließ sich nicht prüfen.", warnung: String(fehler?.message ?? fehler).split("\n")[0] };
