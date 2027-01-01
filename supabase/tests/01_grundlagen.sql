@@ -2,9 +2,8 @@
 -- Grundlagen: Helfer der Suite, Rechte an Tabellen und Funktionen, Protokoll,
 -- Benachrichtigungen
 --
--- Die Dateien unter tests/ definieren nur Funktionen. Ausgeführt werden sie in
--- 99_runtests.sql, jede in einer eigenen Transaktion, die danach
--- zurückgerollt wird.
+-- Die Dateien unter tests/ definieren nur Funktionen. Ausgeführt werden sie von
+-- scripts/db-test.mjs (pnpm db:test), das jede danach zurückrollt.
 --
 -- Rollenwechsel wie PostgREST: request.jwt.claims und role. Nach dem Wechsel
 -- auf authenticated oder anon gibt es keinen Zugriff mehr auf das Schema
