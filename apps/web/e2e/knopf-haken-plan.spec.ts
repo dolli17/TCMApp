@@ -504,8 +504,21 @@ test("Mitglied am Telefon: das Blatt schließen, der Schalter für die Suche, da
 
   await test.step("der Schalter schließt das Blatt gleich, ein Fehler steht darin", async () => {
     const schalter = b.getByRole("switch", { name: /Mitspieler gesucht/ });
+    // Ist Claras Zeile zugeklappt, bleibt sie zu, bis sie abgebaut wird: Sonst rutscht der Schalter weg, und der Klick geht daneben.
+    await page.evaluate(() => {
+      const echt = Element.prototype.animate;
+      Element.prototype.animate = function (...was) {
+        const a = echt.apply(this, was);
+        if (this.matches(".zeile-geist")) {
+          a.finish();
+          document.body.dataset.zugeklappt = `${this.getBoundingClientRect().height}`;
+        }
+        return a;
+      };
+    });
     // Ungespeicherte Mitspieler gingen mit ihm verloren.
     await oeffne(page, ANNA_SUCHT, "Bearbeiten", "Clara Cross entfernen");
+    await expect(page.locator("body")).toHaveAttribute("data-zugeklappt", "0");
     await expect(b.getByText("Speichere zuerst die Mitspieler. Die Suche stellst du danach ein.")).toBeVisible();
     await expect(schalter).toHaveCount(0);
     await mitspielerWaehlen(b, "Clara Cross");

@@ -4,7 +4,7 @@
 
 | Branch | Umgebung | Supabase | Web | Deploy |
 |---|---|---|---|---|
-| — | lokal | `supabase start` | localhost:3000 | — |
+| — | lokal | `pnpm db:start` | localhost:3000 | — |
 | `main` | **Dev** (Abnahme mit den Testern) | Dev-Projekt | Dev-Container | automatisch bei jedem Merge |
 | `production` | **Prod** (der Verein) | Prod-Projekt (Pro) | Prod-Container | bei Merge, **nach Freigabe** |
 
