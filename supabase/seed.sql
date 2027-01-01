@@ -756,7 +756,7 @@ begin
   -- 20. Januar im Vorjahr 6 statt 3 Stunden.
   perform set_config('request.jwt.claims', null, true);
   insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)
-  values ('arbeitseinsatz', 'Hecke schneiden', 'Anlage', v_hecke, v_hecke + interval '3 hours',
+  values ('arbeitseinsatz', 'Hecke schneiden', 'Anlage', v_hecke, least(v_hecke + interval '3 hours', now()),
           'veroeffentlicht', true, 3, now() - interval '40 days', '00000000-0000-4000-a000-000000000001')
   returning id into v_alt;
   insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)

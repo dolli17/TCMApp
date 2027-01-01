@@ -537,7 +537,7 @@ begin
   perform tests.act_as(b.auth_id);
   perform public.entnahme_buchen(v_bier, 7);
   perform set_config('role', 'postgres', true);
-  update public.entnahmen set angelegt_am = angelegt_am - interval '1 second' where id <> v_storno and person_id = a.person_id
+  update public.entnahmen set angelegt_am = angelegt_am - interval '1 microsecond' where id <> v_storno and person_id = a.person_id
      and monat = date_trunc('month', private.heute());
 
   perform tests.act_as(a.auth_id);

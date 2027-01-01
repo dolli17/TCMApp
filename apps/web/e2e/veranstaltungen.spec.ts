@@ -177,10 +177,8 @@ test.describe("Veranstaltungen verwalten", () => {
     const jahr = diesesJahr();
 
     await anmelden(page, NUTZER.admin);
-    // Gleich nach Neujahr: an jedem Tag vorbei, und die Stunden zählen für dieses Jahr („gestern“ täte das am 1. Januar nicht).
-    const id = await anlegen(page, {
-      art: "Arbeitseinsatz", titel, beginn: `${jahr}-01-01T00:00`, ende: `${jahr}-01-01T00:01`, stunden: "3",
-    });
+    // An Neujahr, ohne Ende: an jedem Tag vorbei, und die Stunden zählen für dieses Jahr („gestern“ täte das am 1. Januar nicht).
+    const id = await anlegen(page, { art: "Arbeitseinsatz", titel, beginn: `${jahr}-01-01T00:00`, stunden: "3" });
     await expect(page.getByText("Teilnahme bestätigen").first()).toBeVisible();
 
     const liste = "/admin/veranstaltungen?reiter=vergangen&art=arbeitseinsatz";
