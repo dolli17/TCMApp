@@ -472,6 +472,8 @@ begin
   select * into p1 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;
   select * into o from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
   select * into k from tests.kind(true) limit 1;
+  -- Seit dem Vorjahr dabei: „seit 365 Tagen“ ist am 31.12. eines Schaltjahrs der 1. Januar, also das Eintrittsjahr.
+  update public.mitgliedschaften set beginn = make_date(j - 1, 1, 1) where person_id = k.person_id;
   perform tests.zuordnen(k.person_id, v_art);
   v_e := tests.einsatz(make_timestamptz(j - 1, 7, 1, 10, 0, 0, 'Europe/Berlin'));
   perform tests.act_as(vs.auth_id);
