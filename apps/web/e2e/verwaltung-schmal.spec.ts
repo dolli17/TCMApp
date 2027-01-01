@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { aktionenHalten, anmelden, freieStunde, NUTZER, PERSON_ID, platzId, tagIn, waehleUndBuche } from "./hilfen";
+import { aktionenHalten, anmelden, anmeldenImFormular, freieStunde, NUTZER, PERSON_ID, platzId, tagIn, waehleUndBuche } from "./hilfen";
 import { sqlLokal } from "./lokale-db";
 
 /**
@@ -60,7 +60,7 @@ for (const [konto, pfad] of [["vorstand", "/plan"], ["platzwart", "/admin/plaetz
     const fehler: string[] = [];
     page.on("pageerror", (e) => fehler.push(e.message));
     await breite(page, 1280);
-    await anmelden(page, NUTZER[konto]);
+    await anmeldenImFormular(page, NUTZER[konto]); // auch dabei kein Fehler
     await page.goto(`${pfad}?tag=${TAG}`);
     const verwaltung = pfad !== "/plan";
     const serie = `.spalte[aria-label="Platz 4"] .beleg.serie`;

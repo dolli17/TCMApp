@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmeldenImFormular, NUTZER, PASSWORT } from "./hilfen";
 import { loescheMails, mailLink, mailsAn, warteAufMails } from "./mailpit";
 
 /**
@@ -81,12 +81,12 @@ test("kommt die Anmeldung für ein anderes Konto erst nach dem Link an, wird nic
 
 for (const wechsel of ["meldet sich im anderen Tab ein anderes Konto an", "meldet sich jemand im anderen Tab ab"]) {
   test(`${wechsel}, wird nichts gespeichert`, async ({ page, context }) => {
-    await anmelden(page, NUTZER.kind);
+    await anmeldenImFormular(page, NUTZER.kind);
     const tab2 = await context.newPage();
     const konten = await gespeichertFuer(tab2);
     await tab2.goto("/passwort-setzen");
     await genannt(tab2, NUTZER.kind);
-    if (wechsel.endsWith("an")) await anmelden(page, NUTZER.clara);
+    if (wechsel.endsWith("an")) await anmeldenImFormular(page, NUTZER.clara);
     else {
       await page.goto("/konto");
       await page.getByRole("button", { name: "Abmelden" }).first().click();
@@ -98,7 +98,7 @@ for (const wechsel of ["meldet sich im anderen Tab ein anderes Konto an", "melde
 }
 
 test("eine neue Sitzung desselben Kontos ist kein Wechsel, auch nicht während die alte erneuert wird", async ({ page, context }) => {
-  await anmelden(page, NUTZER.kind);
+  await anmeldenImFormular(page, NUTZER.kind);
   const tab2 = await context.newPage();
   const konten = await gespeichertFuer(tab2);
   await tab2.clock.install();
@@ -109,7 +109,7 @@ test("eine neue Sitzung desselben Kontos ist kein Wechsel, auch nicht während d
   await speichern(tab2);
   await erneuerung.beantwortet;
   await tab2.clock.setSystemTime(Date.now()); // Die neue Sitzung soll nicht auch gleich ablaufen.
-  await anmelden(page, NUTZER.kind);
+  await anmeldenImFormular(page, NUTZER.kind);
   erneuerung.ankommen();
   await expect(tab2.getByText("Passwort gespeichert")).toBeVisible();
   expect(konten).toEqual([NUTZER.kind]);

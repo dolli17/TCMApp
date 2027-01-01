@@ -20,6 +20,7 @@ cp lokal.properties.example lokal.properties   # einmalig, Publishable Key aus `
 
 - **Cloud-Sitzungen:** `bash scripts/claude/android-cloud.sh gradle test lint :app:lintLokalDebug` (aus Repo-Wurzel; ohne `lokal.properties`).
 - **Emulator-Verbindung:** Der Emulator erreicht den lokalen Stack unter `http://10.0.2.2:54321` (Klartext-HTTP nur in `lokal` erlaubt via `src/lokal/res/xml/netzwerk.xml`).
+- **Mehrere Test-JVMs:** Die Testklassen von `:app` laufen auf bis zu vier JVMs verteilt (`app/build.gradle.kts`), je knapp 1 GB. Mit weniger: `./gradlew test --max-workers=1`.
 - **CI:** Der Job `android` (`./gradlew test`) läuft bei Änderungen an `apps/android`, `packages/core/golden` oder `packages/ui/generated`.
 
 ## Varianten & Release

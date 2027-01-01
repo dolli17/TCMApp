@@ -6,7 +6,7 @@ import {
   MANDAT_INHABER_HINWEIS,
   ONBOARDING_SCHRITT_TITEL as TITEL,
 } from "@tcm/core";
-import { anmelden, NUTZER } from "./hilfen";
+import { anmeldenImFormular, NUTZER } from "./hilfen";
 
 /**
  * Pflicht-Onboarding nach dem ersten Login.
@@ -27,7 +27,7 @@ async function schritt(page: Page, titel: string) {
 
 test.describe("Onboarding", () => {
   test("Nora: gesperrt bis zum Mandat, danach ist alles offen", async ({ page }) => {
-    await anmelden(page, NUTZER.neu);
+    await anmeldenImFormular(page, NUTZER.neu);
     await expect(page).toHaveURL(/\/onboarding/);
 
     // Die Sperre: jeder andere Pfad führt zurück ins Onboarding.
@@ -171,7 +171,7 @@ test.describe("Onboarding", () => {
   // hier „Dein Elternteil richtet dein Konto ein“ (TCM-111). Der Test sieht
   // nur den ersten Schritt an und ändert nichts an Ida.
   test("Kind Ida: dasselbe Onboarding wie alle, ohne Hinweis aufs Elternteil", async ({ page }) => {
-    await anmelden(page, NUTZER.kind_neu);
+    await anmeldenImFormular(page, NUTZER.kind_neu);
     await expect(page).toHaveURL(/\/onboarding/);
     await schritt(page, TITEL.stammdaten);
     await expect(page.getByLabel("Vorname")).toHaveValue("Ida");
@@ -183,7 +183,7 @@ test.describe("Onboarding", () => {
   });
 
   test("Bestand: mitglied@ sieht kein Onboarding", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await expect(page).not.toHaveURL(/\/onboarding/);
     await page.goto("/plan");
     await expect(page).toHaveURL(/\/plan/);

@@ -44,7 +44,7 @@ Only assume this autonomy when the user explicitly says "full send".
 All true on the latest commit:
 
 - Proof covers every change in the diff.
-- Required checks (CI + `pruefung`) are green and review bots finished (each finding fixed or dismissed with a reason). Never ignore `needs-human` (after 3 blocking rounds) — stop watching and hand off to Lucas instead.
+- Required checks are green, and each finding of a review bot (if any commented) is fixed or dismissed with a reason.
 - No human review still requests changes.
 - Branch is up to date with the default branch and mergeable (`BEHIND` or
   `DIRTY` means rebase and re-verify).

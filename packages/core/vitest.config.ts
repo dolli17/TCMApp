@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Spart je Testdatei eine neue Umgebung. Dafür darf kein Test Zustand hinterlassen.
+    isolate: false,
   },
 });
