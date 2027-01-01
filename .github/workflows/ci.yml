@@ -136,9 +136,9 @@ jobs:
           retention-days: 14
 
   # Welche nativen Apps berührt der PR? Die Apps binden Dateien von außerhalb
-  # ihres Ordners ein: die Golden Files (Vertrag mit @tcm/core, als
-  # Testressource) und die erzeugten Tokens (als Quelltext). Ändert sich dort
-  # etwas, müssen die nativen Tests ebenfalls laufen.
+  # ihres Ordners ein: die Golden Files und Beispiel-Antworten (Vertrag mit
+  # @tcm/core, als Testressource), die erzeugten Tokens (als Quelltext) und die
+  # Panoramen. Ändert sich dort etwas, müssen die nativen Tests ebenfalls laufen.
   native-aenderungen:
     runs-on: ubuntu-latest
     outputs:
@@ -281,7 +281,9 @@ jobs:
       # den Editor. Den optimierten Build prüft scripts/test-optimiert.sh.
       - name: App und Tests bauen
         run: |
+          set -o pipefail
           mkdir -p build
+          ERGEBNIS=0
           xcodebuild build-for-testing -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build/DerivedData \
@@ -289,17 +291,20 @@ jobs:
             -skipPackagePluginValidation -skipMacroValidation \
             SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=singlefile GCC_OPTIMIZATION_LEVEL=0 \
             COMPILER_INDEX_STORE_ENABLE=NO 2>&1 \
-            | tee build/bau.log | grep -E "^(\*\*|.*error:.*)" || true
+            | tee build/bau.log | { grep -E "^(\*\*|.*error:.*)" || true; } || ERGEBNIS=$?
           tail -5 build/bau.log
-          grep -q "\*\* TEST BUILD SUCCEEDED \*\*" build/bau.log
+          exit "$ERGEBNIS"
 
       # Die Schleife im Hintergrund meldet, wie lange der Simulator bis zum ersten
       # Test braucht. Hängt er, endet der Schritt nach zehn Minuten mit einem
-      # klaren Fehler statt nach einer Stunde ohne Protokoll.
+      # klaren Fehler. Das Zeitlimit liegt am Schritt, nicht nur am Job: Nur dann
+      # lädt der nächste Schritt das Protokoll hoch.
       - name: Tests
+        timeout-minutes: 45
         env:
           NSUnbufferedIO: 'YES'
         run: |
+          set -o pipefail
           (
             for _ in $(seq 120); do
               sleep 5
@@ -309,14 +314,19 @@ jobs:
               fi
             done
             echo "::error::Nach zehn Minuten hat kein Test begonnen. Hängt der Simulator? Siehe apps/ios/scripts/ci-simulator.sh."
-            pkill -x xcodebuild
+            pkill -9 -x xcodebuild
           ) &
+          WAECHTER=$!
+          trap 'kill "$WAECHTER" 2> /dev/null || true' EXIT
+          ERGEBNIS=0
           xcodebuild test-without-building -xctestrun build/DerivedData/Build/Products/*.xctestrun \
             -destination "platform=iOS Simulator,id=$UDID" \
             -resultBundlePath build/Tests.xcresult 2>&1 \
-            | tee build/tests.log | grep -E "^(Test (Suite|Case)|\*\*|.*(error|warning: unable|Executed).*)" || true
+            | tee build/tests.log | { grep -E "^(Test (Suite|Case)|\*\*|.*(error|warning: unable|Executed).*)" || true; } || ERGEBNIS=$?
           tail -5 build/tests.log
-          grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" build/tests.log
+          [ "$ERGEBNIS" -eq 0 ]
+          # Ein Lauf ganz ohne Tests endet bei xcodebuild ebenfalls mit Erfolg.
+          grep -qE "Executed [1-9][0-9]* tests" build/tests.log
 
       - name: Log und Ergebnis hochladen
         if: failure()

@@ -9,11 +9,13 @@
 # minutenlang aus, während die Tests schon laufen. Die Dienste in der Liste
 # starten deshalb gar nicht erst.
 #
-# An bleibt, was App oder Tests nutzen (Kalender, Kontakte, Benachrichtigungen,
-# Tastatur, Bedienungshilfen). An bleiben müssen auch diagnosticd, geod,
-# donotdisturbd, ManagedSettingsAgent und alles mit nano…: Ohne sie hing der
-# Simulator beim Start, oder ein anderer Dienst lief in einer Endlosschleife.
-# Die Liste ist mit iOS 26.2 geprüft. Hängt eine andere Version, erst einmal leeren.
+# An bleibt, was die Tests brauchen (Kalender, Kontakte, Benachrichtigungen,
+# Tastatur, Bedienungshilfen, Schlüsselbund). Echte Push-Nachrichten (apsd) und das
+# Neuladen der Widgets (chronod) gehen hier ins Leere; kein Test prüft sie.
+# An bleiben müssen auch diagnosticd, geod, donotdisturbd, ManagedSettingsAgent
+# und alles mit nano…: Ohne sie hing der Simulator beim Start, oder ein anderer
+# Dienst lief in einer Endlosschleife.
+# Geprüft mit iOS 26.2. Hängt eine andere Version, zuerst DIENSTE_AUS=() setzen.
 set -euo pipefail
 
 DIENSTE_AUS=(
@@ -57,14 +59,16 @@ fi
 # hochfährt. Dasselbe kann „simctl boot --disabledJob=…“, braucht für so viele
 # Dienste aber über 100 Sekunden. Apple beschreibt die Datei nicht: Wirkt sie
 # eines Tages nicht mehr, laufen die Tests nur langsamer.
-ORDNER="/private/var/tmp/com.apple.CoreSimulator.SimDevice.$UDID"
-mkdir -p "$ORDNER"
-{
-  echo '<?xml version="1.0" encoding="UTF-8"?>'
-  echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
-  echo '<plist version="1.0"><dict>'
-  printf '<key>com.apple.%s</key><true/>\n' "${DIENSTE_AUS[@]}"
-  echo '</dict></plist>'
-} > "$ORDNER/disabled.plist"
-plutil -lint "$ORDNER/disabled.plist" >&2
+if [ "${#DIENSTE_AUS[@]}" -gt 0 ]; then
+  ORDNER="/private/var/tmp/com.apple.CoreSimulator.SimDevice.$UDID"
+  mkdir -p "$ORDNER"
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?>'
+    echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+    echo '<plist version="1.0"><dict>'
+    printf '<key>com.apple.%s</key><true/>\n' "${DIENSTE_AUS[@]}"
+    echo '</dict></plist>'
+  } > "$ORDNER/disabled.plist"
+  plutil -lint "$ORDNER/disabled.plist" >&2
+fi
 echo "$UDID"
