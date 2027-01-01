@@ -197,7 +197,9 @@ jobs:
 
       - name: Server-Log
         if: failure()
-        run: tail -n 200 tmp/e2e/web.log tmp/e2e/build.log || true
+        run: |
+          tail -n 200 tmp/e2e/web.log tmp/e2e/build.log || true
+          bash scripts/ci/dienste-log.sh
 
       # Nur ein Rechner: Alle haben dieselben Images und denselben Schlüssel. Auch
       # verify nimmt diesen Cache. Klappt das Sichern nicht, bleiben die Tests grün.
