@@ -101,7 +101,8 @@
 --                                         Begleitperson, Clara, Kai; Bernd
 --                                         wartet
 --   ein Termin ohne Anmeldung             Mitgliederversammlung in 45 Tagen
---   ein vergangener Arbeitseinsatz        vor 20 Tagen, 3 Stunden: Anna und
+--   ein vergangener Arbeitseinsatz        vor 20 Tagen, frühestens am
+--                                         1. Januar, 3 Stunden: Anna und
 --                                         Clara bestätigt
 --   ein künftiger Arbeitseinsatz          in 14 Tagen, Anna angemeldet
 --   Regeln für den Arbeitsdienst          erwachsener, paare und student je 8
@@ -269,13 +270,13 @@ from (values
 -- sie nicht.
 insert into public.mitgliedschaften (person_id, nummer, beginn, spielrecht)
 values ('00000000-0000-4000-a000-000000000013', '12',
-        make_date(extract(year from current_date)::integer, 1, 1), 'keins');
+        make_date(extract(year from private.heute())::integer, 1, 1), 'keins');
 
 -- Wanda (15, Teil 24): Mitglied seit dem 1. Januar dieses Jahres, wie Pia
 -- ohne Vorjahr im Arbeitsdienst. Ihr Mandat steht unter Paket 4.
 insert into public.mitgliedschaften (person_id, nummer, beginn, spielrecht)
 values ('00000000-0000-4000-a000-000000000015', '14',
-        make_date(extract(year from current_date)::integer, 1, 1), 'keins');
+        make_date(extract(year from private.heute())::integer, 1, 1), 'keins');
 
 -- ---------------------------------------------------------------------------
 -- Rollen
@@ -309,7 +310,7 @@ cross join public.rechtstexte r
 where p.id <> '00000000-0000-4000-a000-000000000011'
   and (r.gilt_fuer = 'alle' or exists (
         select 1 from public.mitgliedschaften m
-        where m.person_id = p.id and (m.ende is null or m.ende >= current_date)));
+        where m.person_id = p.id and (m.ende is null or m.ende >= private.heute())));
 
 -- ---------------------------------------------------------------------------
 -- Merkmale
@@ -353,7 +354,7 @@ insert into public.personen (
 );
 
 insert into public.mitgliedschaften (person_id, nummer, beginn)
-values ('00000000-0000-4000-a000-000000000012', '11', current_date);
+values ('00000000-0000-4000-a000-000000000012', '11', private.heute());
 
 -- ---------------------------------------------------------------------------
 -- Kind mit offenem Onboarding (Paket W7): Ida, zwölf, mit eigenem Zugang.
@@ -369,7 +370,7 @@ insert into public.personen (
 );
 
 insert into public.mitgliedschaften (person_id, nummer, beginn)
-values ('00000000-0000-4000-a000-000000000014', '13', current_date);
+values ('00000000-0000-4000-a000-000000000014', '13', private.heute());
 
 -- ---------------------------------------------------------------------------
 -- Gekündigte Mitgliedschaft: Bernd zum Jahresende, noch nicht bestätigt.
@@ -377,7 +378,7 @@ values ('00000000-0000-4000-a000-000000000014', '13', current_date);
 update public.mitgliedschaften
    set gekuendigt_am = now(),
        kuendigung_grund = 'Umzug',
-       ende = make_date(extract(year from current_date)::integer, 12, 31)
+       ende = make_date(extract(year from private.heute())::integer, 12, 31)
  where person_id = '00000000-0000-4000-a000-000000000005';
 
 -- ---------------------------------------------------------------------------
@@ -446,10 +447,10 @@ select m.id,
        (select a.id from public.beitragsarten a
          where a.code = case
            when m.beitragsgemeinschaft_id is not null then 'paare'
-           when (p.geburtsdatum + interval '18 years')::date > current_date then 'jugend'
+           when (p.geburtsdatum + interval '18 years')::date > private.heute() then 'jugend'
            else 'erwachsener' end),
        m.beginn,
-       case when m.ende < current_date then m.ende end,
+       case when m.ende < private.heute() then m.ende end,
        '00000000-0000-4000-a000-000000000001'
 from public.mitgliedschaften m
 join public.personen p on p.id = m.person_id;
@@ -492,7 +493,7 @@ select private.mandat_anlegen(
          ('00000000-0000-4000-a000-' || lpad(m.nr::text, 12, '0'))::uuid,
          'DE' || lpad((98 - (('12345678' || lpad(m.konto::text, 10, '0') || '131400')::numeric % 97))::text, 2, '0')
               || '12345678' || lpad(m.konto::text, 10, '0'),
-         m.inhaber, current_date - 60, false)
+         m.inhaber, private.heute() - 60, false)
 from (values (1, 1, 'Vera Vorstand'), (2, 2, 'Adam Admin'), (3, 3, 'Paul Platzwart'), (4, 4, 'Anna Aufschlag'),
              (5, 5, 'Bernd Block'), (13, 13, 'Pia Platzwart'), (15, 15, 'Wanda Widerruf'),
              (8, 7, 'Eva Elternteil'), (9, 7, 'Eva Elternteil')) as m (nr, konto, inhaber)
@@ -501,7 +502,7 @@ order by m.nr;
 -- Wanda (15, Teil 24) hat ihr Mandat widerrufen; ein neues gibt es nicht.
 -- So zeigen Konto und Abrechnung das letzte Mandat mit seiner Marke
 -- („Mandat widerrufen · IBAN •••• 0015“), und sie steht in "Ohne Mandat".
-update public.mandate set stand = 'widerrufen', beendet_am = current_date - 10
+update public.mandate set stand = 'widerrufen', beendet_am = private.heute() - 10
  where person_id = '00000000-0000-4000-a000-000000000015';
 
 -- ---------------------------------------------------------------------------
@@ -529,17 +530,17 @@ declare
   v_l     uuid;
 begin
   perform private.forderung_anlegen(p, (select id from public.mitgliedschaften where person_id = p), 'sonstiges', 2500,
-                                    'Umlage Platzpflege', null, current_date - 40)
+                                    'Umlage Platzpflege', null, private.heute() - 40)
   from unnest(array[v_anna, v_bernd]) p;
 
   v_e := private.einzug_anlegen(private.fruehester_einzugstag(), array['sonstiges']::public.forderungsart[], false,
                                 'Umlage Platzpflege');
   update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'seed/' || v_e || '.xml' where id = v_e;
-  update public.einzuege set stand = 'eingereicht', eingereicht_am = current_date where id = v_e;
+  update public.einzuege set stand = 'eingereicht', eingereicht_am = private.heute() where id = v_e;
   for v_l in select id from public.lastschriften where einzug_id = v_e loop
     perform private.lastschrift_schalten(v_l, 'eingereicht');
   end loop;
-  v_tag := private.naechster_bankarbeitstag(current_date - 21);
+  v_tag := private.naechster_bankarbeitstag(private.heute() - 21);
   update public.einzuege set einzugstag = v_tag, eingereicht_am = v_tag - 3 where id = v_e;
   for v_l in select id from public.lastschriften where einzug_id = v_e loop
     perform private.lastschrift_schalten(v_l, 'eingezogen');
@@ -554,7 +555,7 @@ begin
   perform set_config('request.jwt.claims', null, true);
 
   perform private.forderung_anlegen(v_kai, (select id from public.mitgliedschaften where person_id = v_kai), 'sonstiges',
-                                    6000, 'Trainingsgruppe Herbst', null, current_date);
+                                    6000, 'Trainingsgruppe Herbst', null, private.heute());
   perform private.einzug_anlegen(private.fruehester_einzugstag(), null, false, null);
 end $$;
 
@@ -716,6 +717,8 @@ declare
   v_heute   date := (now() at time zone 'Europe/Berlin')::date;
   v_vorjahr integer := extract(year from now() at time zone 'Europe/Berlin')::integer - 1;
   v_vorvorjahr integer := extract(year from now() at time zone 'Europe/Berlin')::integer - 2;
+  v_hecke   timestamptz := greatest(((v_heute - 20) + time '09:00') at time zone 'Europe/Berlin',
+                                    make_timestamptz(v_vorjahr + 1, 1, 1, 0, 0, 0, 'Europe/Berlin'));
   v_fest    uuid;
   v_einsatz uuid;
   v_alt     uuid;
@@ -749,10 +752,11 @@ begin
   perform public.veranstaltung_anmelden(v_fest);
 
   -- Vergangene Arbeitseinsätze: vor 20 Tagen, im Vorjahr und im Vorvorjahr.
+  -- Der erste zählt immer für das laufende Jahr, sonst hätte Clara bis zum
+  -- 20. Januar im Vorjahr 6 statt 3 Stunden.
   perform set_config('request.jwt.claims', null, true);
   insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)
-  values ('arbeitseinsatz', 'Hecke schneiden', 'Anlage',
-          ((v_heute - 20) + time '09:00') at time zone 'Europe/Berlin', ((v_heute - 20) + time '12:00') at time zone 'Europe/Berlin',
+  values ('arbeitseinsatz', 'Hecke schneiden', 'Anlage', v_hecke, v_hecke + interval '3 hours',
           'veroeffentlicht', true, 3, now() - interval '40 days', '00000000-0000-4000-a000-000000000001')
   returning id into v_alt;
   insert into public.veranstaltungen (art, titel, ort, beginn, ende, stand, mit_anmeldung, stunden, veroeffentlicht_am, angelegt_von)

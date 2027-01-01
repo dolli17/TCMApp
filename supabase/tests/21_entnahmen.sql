@@ -56,6 +56,22 @@ language sql as $f$
   select ((p_monat + 14) + time '12:00') at time zone 'Europe/Berlin';
 $f$;
 
+/**
+ * Öffnet den Vormonat wieder, den der Seed abgerechnet hat; am Ende des Tests
+ * rollt das zurück. Für Entnahmen „vor 16 Minuten“ oder „vor drei Tagen“: Am
+ * Monatsanfang liegen sie im Vormonat, und dann griffe dessen Sperre statt
+ * der Regel, um die es geht. Im Betrieb ist er da auch noch offen, der
+ * Monatslauf kommt erst am Morgen des Ersten.
+ */
+create or replace function tests.vormonat_oeffnen()
+returns void
+language plpgsql as $f$
+begin
+  alter table public.abrechnungsmonate disable trigger abrechnungsmonate_schuetzen;
+  delete from public.abrechnungsmonate where monat = tests.monat_vor(1);
+  alter table public.abrechnungsmonate enable trigger abrechnungsmonate_schuetzen;
+end; $f$;
+
 -- ---------------------------------------------------------------------------
 -- 3.1 Buchen
 -- ---------------------------------------------------------------------------
@@ -273,6 +289,7 @@ returns setof text language plpgsql as $f$
 declare a record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk();
         v_neu uuid; v_alt uuid; v_theke_kauf uuid;
 begin
+  perform tests.vormonat_oeffnen();
   select * into a from tests.person() limit 1;
   v_neu := tests.entnahme(a.person_id, v_id, now() - interval '14 minutes');
   v_alt := tests.entnahme(a.person_id, v_id, now() - interval '16 minutes');
@@ -302,6 +319,7 @@ returns setof text language plpgsql as $f$
 declare a record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk();
         v_neu uuid; v_alt uuid; v_app uuid; v_verw uuid;
 begin
+  perform tests.vormonat_oeffnen();
   select * into a from tests.person() limit 1;
   v_neu := tests.entnahme(a.person_id, v_id, now() - interval '5 minutes', 1, 'theke');
   v_alt := tests.entnahme(a.person_id, v_id, now() - interval '20 minutes', 1, 'theke');
@@ -329,6 +347,7 @@ create or replace function tests.test_storno_volle_rechte()
 returns setof text language plpgsql as $f$
 declare a record; adm record; v_id uuid := tests.getraenk(); v_fremd uuid; v_eigen uuid; v_e public.entnahmen;
 begin
+  perform tests.vormonat_oeffnen();
   select * into a from tests.person() limit 1;
   select * into adm from tests.person('Admin', 'app_admin') limit 1;
   v_fremd := tests.entnahme(a.person_id, v_id, now() - interval '3 days');
@@ -387,6 +406,7 @@ create or replace function tests.test_storno_fenster_null_und_ohne_einstellung()
 returns setof text language plpgsql as $f$
 declare a record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk(); v_jetzt uuid; v_theke_kauf uuid; v_zehn uuid; v_zwanzig uuid;
 begin
+  perform tests.vormonat_oeffnen();
   select * into a from tests.person() limit 1;
   v_jetzt := tests.entnahme(a.person_id, v_id);
   v_theke_kauf := tests.entnahme(a.person_id, v_id, now(), 1, 'theke');
@@ -407,7 +427,8 @@ begin
   perform tests.setze('getraenke.storno_minuten', '20'::jsonb);
   v_zehn := tests.entnahme(a.person_id, v_id, now() - interval '18 minutes');
   perform tests.act_as(a.auth_id);
-  return next ok((select m.stornierbar_bis = m.angelegt_am + interval '20 minutes' from public.meine_entnahmen() m where m.id = v_zehn),
+  return next ok((select m.stornierbar_bis = m.angelegt_am + interval '20 minutes'
+                    from public.meine_entnahmen(((now() - interval '18 minutes') at time zone 'Europe/Berlin')::date) m where m.id = v_zehn),
     'Mit 20 Minuten: stornierbar_bis ist angelegt_am plus 20 Minuten');
   return next lives_ok(format('select public.entnahme_stornieren(%L)', v_zehn), 'und nach 18 Minuten geht es noch');
   perform set_config('role', 'postgres', true);
@@ -467,6 +488,7 @@ returns setof text language plpgsql as $f$
 declare a record; adm record; v_id uuid := tests.getraenk('T-Spezi', 220); v_nach uuid; v_eigen uuid;
         v_fremd uuid; v_p public.protokoll;
 begin
+  perform tests.vormonat_oeffnen();
   select * into a from tests.person() limit 1;
   select * into adm from tests.person('Admin', 'vorstand') limit 1;
   v_fremd := tests.entnahme(a.person_id, v_id, now() - interval '1 day', 2);

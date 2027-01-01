@@ -44,8 +44,12 @@ begin
   return query select v.person_id, v.auth_id;
 end; $f$;
 
-/** Ein vergangener Arbeitseinsatz (Beginn p_beginn, 3 Stunden), veröffentlicht. */
-create or replace function tests.einsatz(p_beginn timestamptz default now() - interval '1 day')
+/**
+ * Ein Arbeitseinsatz, der schon begonnen hat (3 Stunden), veröffentlicht.
+ * Vorgabe: am 1. Januar um 0 Uhr, denn die Stunden zählen für das Jahr des
+ * Beginns. „Gestern“ läge am 1. Januar im Vorjahr.
+ */
+create or replace function tests.einsatz(p_beginn timestamptz default make_timestamptz(tests.jahr(), 1, 1, 0, 0, 0, 'Europe/Berlin'))
 returns uuid
 language plpgsql as $f$
 declare v uuid := tests.veranstaltung('arbeitseinsatz', p_beginn => now() + interval '7 days');
@@ -305,8 +309,7 @@ begin
   select * into a from tests.person() limit 1;
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   select * into pw from tests.person('Paul', 'platzwart') limit 1;
-  v_neu := tests.mitglied_ab('Neu', private.heute() - 10);
-  update public.mitgliedschaften set beginn = make_date(j, 1, 1) where person_id = v_neu and beginn > make_date(j, 1, 1);
+  v_neu := tests.mitglied_ab('Neu', make_date(j, 1, 1));
 
   return next tests.als_wirft(vs.auth_id, format('select public.arbeitsstunden_eintragen(%L, 0, %L)', a.person_id, private.heute()), '22023',
     'Arbeitsstunden sind immer ganze Stunden.', '0 Stunden');
