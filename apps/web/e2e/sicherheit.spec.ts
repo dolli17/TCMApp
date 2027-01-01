@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER } from "./hilfen";
+import { anmelden, anmeldenImFormular, NUTZER } from "./hilfen";
 
 /**
  * Sicherheits-Header (S4) und Fehlerdarstellung (U1, U19).
@@ -68,7 +68,7 @@ test.describe("Sicherheits-Header", () => {
 
   test("angemeldet laufen Seiten und Realtime ohne CSP-Verletzung", async ({ page }) => {
     const gemeldet = verletzungen(page);
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied); // auch dabei keine
 
     // Der Belegungsplan abonniert Realtime per WebSocket.
     await page.goto("/plan");

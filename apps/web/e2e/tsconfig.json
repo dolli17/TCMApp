@@ -3,7 +3,6 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "incremental": false,
     "plugins": []
   },
   "include": ["**/*.ts", "../playwright.config.ts"],

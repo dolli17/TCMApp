@@ -27,6 +27,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
@@ -36,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -1151,6 +1154,31 @@ class SitzungTest {
         rechte.countDown()
         s.giltFuerDenNeuen()
         assertEquals("m2", s.ich.value?.person?.id)
+    }
+
+    /** Das alte Konto geht und das naechste kommt, bevor die Weiche etwas davon bemerkt: Auch dann gelten die neuen Rechte. */
+    @Test
+    fun kontowechselVonDerWeicheUnbemerkt() = Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { faden ->
+        runBlocking<Unit> {
+            anmeldungGelingt()
+            server.rpc("ich") {
+                val person = if (it.kopf["Authorization"] == "Bearer at-1") "m1" else "m2"
+                Antwort(200, """{"zugang":true,"mitglied":false,"onboarding_offen":false,"person":{"id":"$person","vorname":"V","nachname":"N"}}""")
+            }
+            val c = server.client().also { client = it }
+            val s = Sitzung(Serverattrappe.UMGEBUNG, c, scope + faden, nachAbmelden = { abgemeldet++ }).also { it.starten() }
+            s.wartetAuf(StartZiel.Anmelden)
+            s.anmelden("max@tcm.local", "geheim123")
+            warteBis("Rechte des alten Kontos") { s.ich.value?.person?.id == "m1" }
+            val vorher = abgemeldet
+            faden.executor.execute { haengt() }
+            c.auth.clearSession()
+            server.auth("token") { Antwort.sitzung("at-neu", "neu@tcm.local", "bbbbbbbb-2222-4333-8444-555555555555") }
+            s.anmelden("neu@tcm.local", "geheim123")
+            tor.countDown()
+            warteBis("Rechte des neuen Kontos") { s.ich.value?.person?.id == "m2" }
+            assertEquals("die Widgets vergessen das alte Konto", vorher + 1, abgemeldet)
+        }
     }
 
     /** Aus der Mail-App zurueck: supabase-kt laedt die Sitzung gerade erst wieder und nennt noch niemanden. */

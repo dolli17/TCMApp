@@ -46,7 +46,7 @@ runs:
         PATH="$PWD/scripts/ci/docker-huelle:$PATH" # was sie ändert, steht dort
         bash scripts/ci/bei-sperre-wiederholen.sh docker \
           --aufraeumen "pnpm exec supabase stop --no-backup" \
-          -- pnpm exec supabase start -x "$AUSNAHMEN"
+          -- pnpm db:start -x "$AUSNAHMEN"
         GEZOGEN="$(bilder | comm -13 "$RUNNER_TEMP/images-vorher.txt" -)"
         if [ -z "$GEZOGEN" ]; then
           echo "Kein Image aus der Registry gezogen, alle kamen aus dem Cache."

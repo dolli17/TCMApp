@@ -4,7 +4,7 @@
 
 | Branch | Umgebung | Supabase | Web | Deploy |
 |---|---|---|---|---|
-| — | lokal | `supabase start` | localhost:3000 | — |
+| — | lokal | `pnpm db:start` | localhost:3000 | — |
 | `main` | **Dev** (Abnahme mit den Testern) | Dev-Projekt | Dev-Container | automatisch bei jedem Merge |
 | `production` | **Prod** (der Verein) | Prod-Projekt (Pro) | Prod-Container | bei Merge, **nach Freigabe** |
 
@@ -39,6 +39,8 @@ Lokal gibt es die Prüfungen in drei Stufen:
 | `pnpm verify` | zusätzlich pgTAP | lokalen Stack (`pnpm db:start`) |
 | `pnpm verify:ci` | alles, was der CI-Job `verify` prüft | lokalen Stack mit frischem Stand (`pnpm db:reset`) |
 
+In `verify:schnell` laufen Typecheck, Lint und Tests gleichzeitig (`scripts/straenge.mjs`). Jede Ausgabe erscheint am Stück, am Ende stehen alle roten Stränge. `tsc` und ESLint prüfen beim nächsten Mal nur, was sich geändert hat (`*.tsbuildinfo`, `.eslintcache`, beide gitignored); die CI fängt immer ohne diese Dateien an.
+
 `pnpm e2e` ruft `scripts/e2e.sh` auf, Argumente gehen an Playwright weiter (`pnpm e2e --project=chromium`). Das Skript beendet nur den Server, den es in diesem Worktree selbst gestartet hat. Ist Port 3000 anders belegt, bricht es ab; `E2E_PORT_FREIMACHEN=1` beendet den fremden Prozess ausdrücklich. Logs liegen unter `tmp/e2e/`.
 
 Eine neue Spec-Datei braucht keinen Eintrag, sie landet von selbst auf einem der Rechner. Meldet `e2e` „Die Teile sind ungleich lang“, die Dauern aus einem grünen Lauf übernehmen und einchecken:
@@ -55,7 +57,7 @@ Wird ein Test nur in der CI rot, liegen Bericht und Trace beim Lauf unter `e2e-b
 
 `verify` und `e2e` sind Pflicht-Checks, `android` und `ios` (noch) nicht: Ein roter Lauf dort ist sichtbar, sperrt den Merge aber nicht.
 
-Nach der grünen CI prüft Claude den PR (`docs/pruefung.md`, Check `pruefung`, Pflicht-Check im Ruleset) und sperrt nur bei echten blockierenden Befunden (keine Pfad-Sperren). Sobald `verify`, `e2e` und `pruefung` grün sind, kann der PR per Squash-Merge nach `main` gemergt werden (auf `full send` direkt durch den Agenten, sonst manuell oder per Auto-Merge).
+Sobald `verify` und `e2e` grün sind, kann der PR per Squash-Merge nach `main` gemergt werden (auf `full send` direkt durch den Agenten, sonst manuell oder per Auto-Merge).
 
 Nur gegen den lokalen Stack, nie gegen Dev oder Prod: `apps/web/playwright.config.ts` bricht vor dem ersten Test ab, wenn `NEXT_PUBLIC_SUPABASE_URL`, `E2E_BASE_URL` oder `SUPABASE_FUNCTIONS_URL` nicht auf `127.0.0.1`/`localhost` zeigen. Werte kommen aus `apps/web/.env.local`, exportierte Shell-Variablen haben aber Vorrang. `scripts/e2e.sh` (Build, Server neu starten, Playwright) lädt deshalb nur `apps/web/.env.local`, nie die Root-`.env`, und bricht ebenfalls ab, wenn die URL nicht lokal ist oder der Stack nicht antwortet.
 
@@ -125,7 +127,7 @@ Ein Hotfix möglichst **ohne Migration**. Braucht er doch eine und liegen auf `m
 ### GitHub (Repo `dolli17/TCMApp`)
 
 - **Merge-Optionen:** Squash und Merge-Commit an, Rebase aus. Squash-Titel aus dem PR-Titel. Head-Branches nach dem Merge automatisch löschen. „Allow auto-merge“ an.
-- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) sowie `pruefung` (Quelle App `tcm-pruefer`) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
+- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset `production`:** PR Pflicht, Checks `verify`, `e2e` und `release-check` Pflicht, nur Merge-Commit, kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset Tags `v*`:** Löschen und Ändern verboten.
 - **Environment `dev`:** Deploy-Branches `main` und Tags `v*`.

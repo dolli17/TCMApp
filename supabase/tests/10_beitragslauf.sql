@@ -23,6 +23,8 @@ returns setof text language plpgsql as $f$
 declare v_art uuid := tests.beitragsart(12300, '{"name": "Lauftest"}'); v_a uuid; v_b uuid; v_spaet uuid; v_weg uuid;
         r record; v_j integer := tests.jahr(); v_f public.forderungen;
 begin
+  -- Der Bestand des Seeds ist damit berechnet: Wer dort heute eintritt, käme am 16. Februar erst im zweiten Lauf dran.
+  perform tests.lauf(make_date(v_j, 12, 31));
   v_a := tests.mitglied_ab('Anna', make_date(v_j - 1, 1, 1));
   v_b := tests.mitglied_ab('Bert', make_date(v_j - 1, 1, 1));
   v_spaet := tests.mitglied_ab('Spaet', make_date(v_j, 3, 1));

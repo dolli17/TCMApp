@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
+import { anmelden, anmeldenImFormular, NUTZER, PERSON_ID } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
 /**
@@ -58,7 +58,7 @@ test.describe("Y-b Abrechnung", () => {
       `select string_agg(stand::text, ',') from public.mandate where person_id = '${PERSON_ID.widerruf}'`,
       "Mandate von Wanda",
     )).toBe("widerrufen");
-    await anmelden(page, NUTZER.widerruf);
+    await anmeldenImFormular(page, NUTZER.widerruf);
     await page.goto("/konto/abrechnung");
     await expect(zeile(page)).toHaveText("Mandat widerrufen · IBAN •••• 0015");
     await expect(page.locator("main")).not.toContainText("Noch kein Mandat");
