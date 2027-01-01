@@ -11,13 +11,26 @@
  */
 
 import { assert, assertEquals, assertMatch, assertNotEquals } from "jsr:@std/assert@1";
-import { ANON, type Aufruf, anfrage, benutzer, DIENST, json, ladeFunction, lies, NUTZER, Router } from "./attrappe.ts";
+import {
+  ANON,
+  type Aufruf,
+  anfrage,
+  authFehler,
+  benutzer,
+  DIENST,
+  json,
+  ladeFunction,
+  lies,
+  NUTZER,
+  Router,
+} from "./attrappe.ts";
 import { Apns, apnsKonfiguration } from "../notification-pushes/apns.ts";
 import { Fcm, fcmKonfiguration } from "../notification-pushes/fcm.ts";
 import { freizugeben, geraeteLesen, nebenlaeufig } from "../notification-pushes/zustellung.ts";
 
 const MODUL = new URL("../notification-pushes/index.ts", import.meta.url);
-const ZEITGEBER = `Bearer ${DIENST}`;
+/** So ruft private.versand_anstossen mit einem neuen Schlüssel: nur der apikey-Kopf. */
+const ZEITGEBER = { token: null, apikey: DIENST };
 const APNS_PFAD = /^\/3\/device\//;
 const FCM_PFAD = /^\/v1\/projects\/tcm-test\/messages:send$/;
 
@@ -127,13 +140,17 @@ function vorgaben(abzuholen: unknown[]): Router {
     .route("POST", FCM_PFAD, () => ({ json: { name: "projects/tcm-test/messages/1" } }));
 }
 
-async function rufe(router: Router, umgebung: Record<string, string> = ALLES, token: string = ZEITGEBER) {
+async function rufe(
+  router: Router,
+  umgebung: Record<string, string> = ALLES,
+  zugang: { token: string | null; apikey?: string } = ZEITGEBER,
+) {
   const handler = await ladeFunction(MODUL, router, umgebung);
   const warn = console.warn;
   const log: string[] = [];
   console.warn = (...teile: unknown[]) => log.push(teile.join(" "));
   try {
-    return { ...await lies(await handler(anfrage({}, { token }))), log };
+    return { ...await lies(await handler(anfrage({}, zugang))), log };
   } finally {
     console.warn = warn;
   }
@@ -151,7 +168,7 @@ const apnsMarke = (a: Aufruf) => decodeURIComponent(a.pfad.replace(APNS_PFAD, ""
 Deno.test("Person ohne volle Rechte: 403, nichts wird abgeholt", async () => {
   const router = vorgaben([empfaenger(1, [{ token: "aabbcc", anbieter: "apns" }])])
     .rpc("ich", () => ({ json: { ...VOLLE_RECHTE, volle_rechte: false, rollen: ["platzwart"] } }));
-  const r = await rufe(router, ALLES, NUTZER);
+  const r = await rufe(router, ALLES, { token: NUTZER });
   assertEquals(r.status, 403);
   assertEquals(r.koerper.meldung, "Den Versand anzustoßen ist dem Vorstand und den App Admins vorbehalten.");
   assertEquals(router.an("/rest/v1/rpc/pushes_abholen"), []);
@@ -162,13 +179,13 @@ Deno.test("Person ohne volle Rechte: 403, nichts wird abgeholt", async () => {
 
 Deno.test("ich() mit zugang false: 403, auch mit vollen Rechten", async () => {
   const router = vorgaben([]).rpc("ich", () => ({ json: { zugang: false, grund: "gesperrt", volle_rechte: true } }));
-  assertEquals((await rufe(router, ALLES, NUTZER)).status, 403);
+  assertEquals((await rufe(router, ALLES, { token: NUTZER })).status, 403);
   assertEquals(router.an("/rest/v1/rpc/pushes_abholen"), []);
 });
 
 Deno.test("Person mit vollen Rechten stößt an: abgeholt wird mit dem Dienstschlüssel", async () => {
   const router = vorgaben([empfaenger(1, [{ token: "aabbcc", anbieter: "apns" }])]);
-  const r = await rufe(router, ALLES, NUTZER);
+  const r = await rufe(router, ALLES, { token: NUTZER });
   assertEquals(r.status, 200);
   assertEquals(r.koerper.gesendet, 1);
   const [abholen] = router.an("/rest/v1/rpc/pushes_abholen");
@@ -181,6 +198,13 @@ Deno.test("Zeitgeber: kein getUser, kein ich()", async () => {
   assertEquals((await rufe(router)).status, 200);
   assertEquals(router.an("/auth/v1/user"), []);
   assertEquals(router.an("/rest/v1/rpc/ich"), []);
+});
+
+Deno.test("geratener sb_secret_… im apikey-Kopf: 401, nichts wird abgeholt", async () => {
+  const router = vorgaben([]).route("GET", "/auth/v1/admin/users", () => authFehler("nein", 401));
+  assertEquals((await rufe(router, ALLES, { token: null, apikey: "sb_secret_geraten" })).status, 401);
+  assertEquals(router.an("/auth/v1/user"), []);
+  assertEquals(router.an("/rest/v1/rpc/pushes_abholen"), []);
 });
 
 // ---------------------------------------------------------------------------

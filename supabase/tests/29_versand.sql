@@ -359,7 +359,7 @@ begin
   return next is(private.versand_anstossen('notification-mails'), null, 'Ohne Geheimnisse geschieht nichts');
   return next is((select count(*) from net.http_request_queue), v_vorher, 'keine Anfrage');
 
-  perform vault.create_secret('https://beispiel.example.com/functions/v1/', 'funktionen_url');
+  perform vault.create_secret(E' https://beispiel.example.com/functions/v1/\n', 'funktionen_url');
   return next is(private.versand_anstossen('notification-mails'), null, 'auch mit nur einem nicht');
 
   perform vault.create_secret('erfundener-schluessel', 'dienst_schluessel');
@@ -367,7 +367,16 @@ begin
   return next is((select url from net.http_request_queue where id = v_id),
     'https://beispiel.example.com/functions/v1/notification-mails', 'Mit beiden: POST an die Function');
   return next is((select headers ->> 'Authorization' from net.http_request_queue where id = v_id),
-    'Bearer erfundener-schluessel', 'mit dem Dienstschlüssel');
+    'Bearer erfundener-schluessel', 'mit dem alten Dienstschlüssel als Token');
+  return next is((select headers ->> 'apikey' from net.http_request_queue where id = v_id),
+    null, 'und nur dort');
+
+  perform vault.update_secret((select id from vault.secrets where name = 'dienst_schluessel'), E' sb_secret_erfunden\n');
+  v_id := private.versand_anstossen('notification-pushes');
+  return next is((select headers ->> 'apikey' from net.http_request_queue where id = v_id),
+    'sb_secret_erfunden', 'Ein neuer Schlüssel geht im Kopf apikey, ohne Leerraum vom Einfügen');
+  return next is((select headers ->> 'Authorization' from net.http_request_queue where id = v_id),
+    null, 'und nicht als Token: er ist keins');
   return next ok(not has_function_privilege('authenticated', 'private.versand_anstossen(text)', 'execute'),
     'Clients stoßen nichts an');
 end; $f$;
