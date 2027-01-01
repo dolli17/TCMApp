@@ -271,7 +271,7 @@ jobs:
       - name: Simulator wählen
         run: |
           xcodebuild -version
-          UDID="$(scripts/ci-simulator.sh waehlen "iPhone 16e" 26.2)"
+          UDID="$(scripts/ci-simulator.sh "iPhone 16e" 26.2)"
           echo "UDID=$UDID" >> "$GITHUB_ENV"
 
       # Der Simulator startet erst nach dem Bau: Gleichzeitig nehmen sie sich die
@@ -311,7 +311,6 @@ jobs:
             echo "::error::Nach zehn Minuten hat kein Test begonnen. Hängt der Simulator? Siehe apps/ios/scripts/ci-simulator.sh."
             pkill -x xcodebuild
           ) &
-          scripts/ci-simulator.sh hochfahren "$UDID"
           xcodebuild test-without-building -xctestrun build/DerivedData/Build/Products/*.xctestrun \
             -destination "platform=iOS Simulator,id=$UDID" \
             -resultBundlePath build/Tests.xcresult 2>&1 \
