@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, erfolgIn, erwarteKapsel, testName } from "./hilfen";
+import { anmelden, anmeldenImFormular, NUTZER, PASSWORT, erfolgIn, erwarteKapsel, testName } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -266,7 +266,7 @@ test.describe("Thekengeräte", () => {
     // Das neue Konto ist eine Theke: jede andere Seite führt zur Theke.
     const theke = await browser.newContext();
     const thekenSeite = await theke.newPage();
-    await anmelden(thekenSeite, email);
+    await anmeldenImFormular(thekenSeite, email);
     await thekenSeite.goto("/konto");
     await expect(thekenSeite).toHaveURL(/\/kiosk/);
     await theke.close();

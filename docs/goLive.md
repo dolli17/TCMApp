@@ -6,7 +6,7 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 
 | | Lokal | Dev | Prod |
 |---|---|---|---|
-| Supabase | `supabase start` | `xvjqqjiweogtfpfgeoqz` (Free) | neues Projekt (Pro, Frankfurt `eu-central-1`) |
+| Supabase | `pnpm db:start` | `xvjqqjiweogtfpfgeoqz` (Free) | neues Projekt (Pro, Frankfurt `eu-central-1`) |
 | Daten | `seed.sql` | synthetische Testdaten | echte Vereinsdaten, **nie Seed** |
 | Web | `localhost:3000` | `dev.tennisclub-muckensturm.de` (`/docker/tcm-web-dev`) | `app.tennisclub-muckensturm.de` (`/docker/tcm-web-prod`) |
 | iOS | `de.tcmuckensturm.app.lokal` | `de.tcmuckensturm.app.dev` („TCM Dev“) | `de.tcmuckensturm.app` („TC Muckensturm“) |

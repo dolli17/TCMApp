@@ -6,9 +6,9 @@
 #
 #   bash scripts/claude/stack-cloud.sh
 #
-# Warum nicht "pnpm db:start": Das startet die Edge Runtime mit, und die
-# scheitert in der Cloud-Sandbox am Limit für offene Dateien ("error setting
-# rlimit"). Auch Mailpit bleibt aus, "pnpm verify:ci" braucht nur die
+# Warum nicht einfach "pnpm db:start": Das startet die Edge Runtime mit, und
+# die scheitert in der Cloud-Sandbox am Limit für offene Dateien ("error
+# setting rlimit"). Auch Mailpit bleibt aus, "pnpm verify:ci" braucht nur die
 # Datenbank.
 #
 # Das Skript darf beliebig oft laufen:
@@ -78,7 +78,7 @@ trap 'rm -rf "$SPERRE"' EXIT
 
 for NR in $(seq 1 "$VERSUCHE"); do
   echo "=== Versuch $NR von $VERSUCHE: $(date '+%H:%M:%S') ===" >> "$LOG"
-  if pnpm exec supabase start -x "$AUSSER" >> "$LOG" 2>&1 && laeuft; then
+  if pnpm db:start -x "$AUSSER" >> "$LOG" 2>&1 && laeuft; then
     echo "Der Supabase-Stack läuft (ohne Edge Runtime, Versuch $NR)."
     exit 0
   fi
