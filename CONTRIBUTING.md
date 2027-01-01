@@ -27,7 +27,7 @@ Ein eigenes Staging gibt es bewusst nicht: Dev mit den Testern ist die Abnahme, 
 Die CI (`.github/workflows/ci.yml`) läuft bei jedem PR auf `main` oder `production`:
 
 - **`verify`** führt `scripts/ci-lokal.sh` aus – dasselbe Skript läuft lokal mit `pnpm verify:ci`. Es prüft, ob neue Migrationen jünger sind als die neueste im Ziel-Branch (siehe „Parallel arbeiten“) und ob `packages/core/src/database.types.ts` zu den Migrationen passt (sonst lokal `pnpm db:reset && pnpm db:types`), dazu alles aus `pnpm verify` (Typecheck, Lint, Vitest, pgTAP), `pnpm test:functions` (Deno-Tests der Edge Functions), die Tests zu `scripts/` und den Web-Build (`next build`). Alles läuft gleichzeitig, am Ende stehen alle roten Prüfungen. In der CI läuft, was keine Datenbank braucht, schon während sie startet; von Supabase startet dort nur die Datenbank. Neue Prüfungen gehören in die Listen im Skript, nicht in die Workflow-Datei, und dürfen keine Datei schreiben, die eine andere liest.
-- **`e2e`** lässt Playwright (Chromium) gegen einen eigenen lokalen Stack im Runner laufen, mit Edge Runtime und Mailpit. Der Ablauf ist `scripts/e2e.sh` wie lokal (`pnpm e2e`).
+- **`e2e`** lässt Playwright (Chromium) gegen einen eigenen lokalen Stack im Runner laufen, mit Edge Runtime und Mailpit. Der Ablauf ist `scripts/e2e.sh` wie lokal (`pnpm e2e`). In der CI verteilen sich die Dateien auf acht Rechner (`e2e-teil`), jeder mit eigenem Stack; `scripts/e2e-teile.mjs` teilt sie nach gemessener Dauer auf (`scripts/e2e-dauern.json`). Build und Browser laufen dort neben dem Start des Stacks (`scripts/e2e.sh bauen`, danach `testen`), und der Build lässt Typen, Lint und `standalone` weg (`TCM_BAU=e2e`), denn die prüft `verify`. Der Pflicht-Check `e2e` sammelt die Ergebnisse und ist nur grün, wenn alle Teile grün sind und jeder Test genau einmal lief. Ein Test darf sich deshalb nie darauf verlassen, was eine andere Datei vorher angelegt hat.
 - **`android`** (`./gradlew test`) und **`ios`** (`xcodebuild test`, Unit-Tests im Simulator, macOS-Runner) laufen nur, wenn der PR `apps/android` bzw. `apps/ios`, die Golden Files (`packages/core/golden`), die erzeugten Tokens (`packages/ui/generated`) oder `ci.yml` selbst ändert. Die UI-Tests der iOS-App brauchen den lokalen Stack und laufen weiter nur lokal.
 - **`release-check`** läuft nur bei PRs nach `production`. Er prüft zwei Dinge: Die Quelle ist `main` oder `hotfix/*`, und den Tag `v<version>` gibt es noch nicht.
 
@@ -43,7 +43,17 @@ In `verify:schnell` laufen Typecheck, Lint und Tests gleichzeitig (`scripts/stra
 
 `pnpm e2e` ruft `scripts/e2e.sh` auf, Argumente gehen an Playwright weiter (`pnpm e2e --project=chromium`). Das Skript beendet nur den Server, den es in diesem Worktree selbst gestartet hat. Ist Port 3000 anders belegt, bricht es ab; `E2E_PORT_FREIMACHEN=1` beendet den fremden Prozess ausdrücklich. Logs liegen unter `tmp/e2e/`.
 
-**Fremde Dienste:** Die Docker-Images der Supabase-CLI (`verify`, `e2e`) und der Gradle-Cache samt der Android-Laufzeit von Robolectric (`android`) kommen aus dem Actions-Cache. Die Schlüssel hängen an der Version der Supabase-CLI bzw. an `gradle/libs.versions.toml`. Weil die CI nur für PRs läuft und ein PR-Cache nur im eigenen PR gilt, legt `.github/workflows/cache-waermen.yml` die Caches auf `main` an (bei Änderungen an den Versionen, wöchentlich und von Hand). Bei kaltem Cache wiederholt `scripts/ci/bei-sperre-wiederholen.sh` einen Download, der an einer Sperre scheitert (HTTP 429, „Rate exceeded“), mit wachsender Wartezeit; Gradle geht ab der ersten Wiederholung über Googles Spiegel von Maven Central (`scripts/ci/maven-spiegel.sh`). Robolectric lädt zur Testzeit nichts mehr selbst nach (`robolectricLaden` in `apps/android/app/build.gradle.kts`).
+Eine neue Spec-Datei braucht keinen Eintrag, sie landet von selbst auf einem der Rechner. Meldet `e2e` „Die Teile sind ungleich lang“, die Dauern aus einem grünen Lauf übernehmen und einchecken:
+
+```bash
+rm -rf tmp/e2e-teile
+gh run download <lauf-id> --pattern 'e2e-teil-*' --dir tmp/e2e-teile
+node scripts/e2e-teile.mjs dauern tmp/e2e-teile
+```
+
+Wird ein Test nur in der CI rot, liegen Bericht und Trace beim Lauf unter `e2e-bericht-<teil>`. Welche Dateien davor liefen, steht im Schritt „Dateien dieses Teils“.
+
+**Fremde Dienste:** Die Docker-Images der Supabase-CLI (ein gemeinsamer Satz für `verify` und `e2e`) und der Gradle-Cache samt der Android-Laufzeit von Robolectric (`android`) kommen aus dem Actions-Cache. Die Schlüssel hängen an der Version der Supabase-CLI bzw. an `gradle/libs.versions.toml`. Weil die CI nur für PRs läuft und ein PR-Cache nur im eigenen PR gilt, legt `.github/workflows/cache-waermen.yml` die Caches auf `main` an (bei Änderungen an den Versionen, wöchentlich und von Hand). Bei kaltem Cache wiederholt `scripts/ci/bei-sperre-wiederholen.sh` einen Download, der an einer Sperre scheitert (HTTP 429, „Rate exceeded“), mit wachsender Wartezeit; Gradle geht ab der ersten Wiederholung über Googles Spiegel von Maven Central (`scripts/ci/maven-spiegel.sh`). Robolectric lädt zur Testzeit nichts mehr selbst nach (`robolectricLaden` in `apps/android/app/build.gradle.kts`).
 
 `verify` und `e2e` sind Pflicht-Checks, `android` und `ios` (noch) nicht: Ein roter Lauf dort ist sichtbar, sperrt den Merge aber nicht.
 

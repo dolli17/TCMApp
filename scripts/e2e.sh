@@ -10,8 +10,16 @@
 #
 #   pnpm e2e                      # alles
 #   pnpm e2e --project=chromium   # Argumente gehen an Playwright weiter
+#
+# In der CI baut ein eigener Schritt, waehrend der Stack noch startet:
+#   scripts/e2e.sh bauen          # nur bauen
+#   scripts/e2e.sh testen …       # Server und Tests, nur gegen einen Build
+#                                 # genau dieses Stands, sonst Abbruch
 
 set -euo pipefail
+
+TEIL=alles
+case "${1:-}" in bauen | testen) TEIL="$1"; shift ;; esac
 
 WURZEL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$WURZEL/apps/web"
@@ -37,7 +45,7 @@ case "${NEXT_PUBLIC_SUPABASE_URL:-}" in
     ;;
 esac
 
-if ! curl -s -o /dev/null "$NEXT_PUBLIC_SUPABASE_URL/auth/v1/health"; then
+if [ "$TEIL" != bauen ] && ! curl -s -o /dev/null "$NEXT_PUBLIC_SUPABASE_URL/auth/v1/health"; then
   echo "Abbruch: lokaler Stack unter $NEXT_PUBLIC_SUPABASE_URL antwortet nicht (pnpm db:start)." >&2
   exit 1
 fi
@@ -49,6 +57,15 @@ mkdir -p "$ABLAGE"
 BUILD_LOG="$ABLAGE/build.log"
 WEB_LOG="$ABLAGE/web.log"
 PID_DATEI="$ABLAGE/web.pid"
+
+# Der Stand des Worktrees als Hash: jede Datei, auch nicht eingecheckte, dazu
+# .env.local, weil "next build" deren Werte einbaut. "bauen" schreibt ihn nach
+# einem gelungenen Build samt dessen Nummer auf, "testen" vergleicht beides.
+STEMPEL="$ABLAGE/build.stand"
+stand() {
+  export GIT_INDEX_FILE="$ABLAGE/index" # eigener Index, der echte bleibt unberuehrt
+  git -C "$WURZEL" add -A && git write-tree && git hash-object "$ENV_LOKAL"
+}
 
 # Der Port ist fest: die lokale Auth (supabase/config.toml, site_url und
 # additional_redirect_urls) kennt nur localhost:3000, die Links in den
@@ -88,13 +105,29 @@ if [ -n "$FREMD" ]; then
   fi
 fi
 
-echo "== Build =="
-if ! pnpm build > "$BUILD_LOG" 2>&1; then
-  echo "Build fehlgeschlagen ($BUILD_LOG):"
-  tail -25 "$BUILD_LOG"
-  exit 1
+if [ "$TEIL" = testen ]; then
+  STAND="$(stand)"
+  NUMMER="$(cat .next/BUILD_ID 2>/dev/null || echo fehlt)"
+  if [ "$STAND $NUMMER" != "$(cat "$STEMPEL" 2>/dev/null)" ]; then
+    echo "Abbruch: Es gibt keinen Build genau dieses Stands (erst scripts/e2e.sh bauen)." >&2
+    exit 1
+  fi
+else
+  echo "== Build =="
+  rm -f "$STEMPEL"
+  if [ "$TEIL" = bauen ]; then STAND="$(stand)"; fi
+  if ! pnpm build > "$BUILD_LOG" 2>&1; then
+    echo "Build fehlgeschlagen ($BUILD_LOG):"
+    tail -n 25 "$BUILD_LOG"
+    exit 1
+  fi
+  echo "Build ok"
+  if [ "$TEIL" = bauen ]; then
+    NUMMER="$(cat .next/BUILD_ID)"
+    echo "$STAND $NUMMER" > "$STEMPEL"
+    exit 0
+  fi
 fi
-echo "Build ok"
 
 echo "== Server starten =="
 PORT="$PORT" nohup pnpm start > "$WEB_LOG" 2>&1 &
@@ -110,11 +143,17 @@ for i in $(seq 1 40); do
 done
 if [ "$BEREIT" != 1 ]; then
   echo "Abbruch: der Server antwortet nach 40 s nicht ($WEB_LOG):" >&2
-  tail -25 "$WEB_LOG" >&2
+  tail -n 25 "$WEB_LOG" >&2
   exit 1
 fi
 # Die PID des Prozesses, der wirklich lauscht (next), nicht die von pnpm.
 lauscht > "$PID_DATEI"
+
+# Die Schnittstelle einmal wecken: Nach 30 s Ruhe nimmt PostgREST bis 14.17 für die erste
+# Anfrage eine alte Uhrzeit und lehnt ein frisches Token manchmal ab („JWT issued at future“,
+# https://github.com/PostgREST/postgrest/issues/5172). Während des Builds war es ruhig.
+curl -s -m 5 -o /dev/null "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/einstellungen?select=schluessel&limit=1" \
+  -H "apikey: $NEXT_PUBLIC_SUPABASE_ANON_KEY" || true
 
 echo "== End-to-End =="
 npx playwright test "$@"

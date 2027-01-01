@@ -4,10 +4,10 @@
 # PRs nach main. Die CI läuft aber nur für PRs; dieser Workflow füllt deshalb
 # auf main, was ci.yml sonst in jedem PR neu aus dem Netz holen müsste:
 #   - die Docker-Images der Supabase-CLI für verify und e2e
-#     (.github/actions/supabase-start, Schlüssel an der Version der CLI)
+#     (.github/actions/supabase-images, Schlüssel an der Version der CLI)
 #   - den Gradle-Cache für android, mit der Android-Laufzeit von Robolectric
 #     (Schlüssel von setup-java, hängt an gradle/libs.versions.toml)
-# Gibt es den Cache schon, endet der Lauf nach dem Nachsehen.
+# Gibt es den Cache schon, lädt der Lauf nichts davon neu.
 #
 # Läuft, wenn sich auf main etwas ändert, das die Schlüssel ändert, dazu einmal
 # die Woche (GitHub löscht Caches, die sieben Tage niemand nutzt) und von Hand.
@@ -42,21 +42,21 @@ env:
   TZ: Europe/Berlin
 
 jobs:
-  # Dieselben Listen wie in ci.yml; weichen sie ab, entsteht ein anderer
-  # Schlüssel, und der PR findet keinen Cache.
+  # Dieselbe Liste wie im Job e2e in ci.yml; der braucht bis auf pg_prove alle
+  # Images, die in den Cache gehören.
   supabase:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - kennung: verify
-            ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime,kong,gotrue,realtime,storage-api,postgrest,postgres-meta
-          - kennung: e2e
-            ausnahmen: studio,imgproxy,logflare,vector,supavisor
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      OHNE_DIENSTE: studio,imgproxy,logflare,vector,supavisor
     steps:
       - uses: actions/checkout@v7
+
+      - name: Gibt es die Images schon im Cache?
+        id: images
+        uses: ./.github/actions/supabase-images
+        with:
+          nur-nachsehen: 'true'
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -67,38 +67,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Supabase starten
-        id: supabase
+        if: steps.images.outputs.treffer != 'true'
         uses: ./.github/actions/supabase-start
         with:
-          kennung: ${{ matrix.kennung }}
-          ausnahmen: ${{ matrix.ausnahmen }}
-          nur-nachsehen: 'true'
-
-      # verify braucht zusätzlich pg_prove und postgres-meta; die CLI zieht sie
-      # erst für die pgTAP-Tests und für die Typen. Rote Tests sind hier egal, es
-      # geht nur um die Images. Fehlt danach eins, bricht der Job ab: Der Cache
-      # bliebe unter seinem Schlüssel unvollständig, und dieser Workflow sähe nur
-      # den Treffer.
-      - name: pg_prove und postgres-meta ziehen
-        if: matrix.kennung == 'verify' && steps.supabase.outputs.treffer != 'true'
-        run: |
-          bash scripts/ci/bei-sperre-wiederholen.sh docker -- pnpm exec supabase test db \
-            || echo "::warning::pgTAP rot oder pg_prove nicht geladen."
-          bash scripts/ci-lokal.sh typen \
-            || echo "::warning::Typen veraltet oder postgres-meta nicht geladen."
-          for NAME in pg_prove postgres-meta; do
-            if ! docker images --format '{{.Repository}}' | grep -qE "(^|/)supabase/$NAME\$"; then
-              echo "::error::$NAME fehlt, der Cache für verify wird nicht angelegt."
-              exit 1
-            fi
-          done
+          ausnahmen: ${{ env.OHNE_DIENSTE }}
 
       - name: Supabase-Images sichern
-        if: steps.supabase.outputs.treffer != 'true'
+        if: steps.images.outputs.treffer != 'true'
         uses: ./.github/actions/supabase-images-sichern
         with:
-          schluessel: ${{ steps.supabase.outputs.schluessel }}
-          muss-enthalten: ${{ matrix.kennung == 'verify' && 'pg_prove postgres-meta' || '' }}
+          schluessel: ${{ steps.images.outputs.schluessel }}
 
   android:
     runs-on: ubuntu-latest

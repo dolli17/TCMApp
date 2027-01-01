@@ -22,6 +22,7 @@ import {
   waehleUndBuche,
   EINZUG_PERSON,
   aktionenHalten, erfolgIn, gebuchtFertig } from "./hilfen";
+import { sqlLokal } from "./lokale-db";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
 
@@ -1032,6 +1033,12 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
  * Sache stehen.
  */
 test.describe("Verwaltung", () => {
+  // Offen gebliebene Forderungen der Einzugstests, auch nach einem roten Versuch: Der nächste Einzug nähme
+  // sie sonst mit, und in knopf-haken-einzug.spec.ts stimmten Anzahl und Summe nicht mehr.
+  test.afterAll(() => sqlLokal(
+    `select private.erlass_von_hand(id, 'ZZTest Aufräumen') from public.forderungen
+      where bezeichnung like 'ZZTest Sonstiges%' and private.forderung_stand(id) in ('offen', 'ruecklaeufer');`, "Forderungen wegräumen"));
+
   test("die Seitenleiste führt in fünf Bereiche, Einstellungen unten", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder");
@@ -1420,9 +1427,10 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    // „Einzug vorbereiten“ bietet sie als eigene Gruppe an
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    // „Einzug vorbereiten“ bietet sie als eigene Gruppe an. Ohne `art` wären alle Arten gewählt, und offene
+    // Beiträge aus anderen Dateien kämen mit: Der Einzug bräche dann mit der letzten Lastschrift hier nicht ab.
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
 
     // Ein Tag, ein Name, eine Vorschau
     // Für „Sonstiges“ schlägt die Seite keinen Namen vor.
@@ -1461,8 +1469,8 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
@@ -1506,8 +1514,8 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const abbuchung = tag.split("-").reverse().join(".");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
