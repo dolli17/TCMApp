@@ -22,7 +22,7 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 - [ ] **Vault-Einträge anlegen:**
   - `iban_encryption_key` – **zwingend zusätzlich im Passwortmanager sichern** (ohne ihn sind IBANs aus Backups nicht lesbar).
   - `funktionen_url` (`https://<ref>.supabase.co/functions/v1`) und `dienst_schluessel` (der `sb_secret_…`-Schlüssel) für die `pg_cron`-Zeitgeber von `notification-mails` und `notification-pushes`.
-  - Gegenprobe nach ein paar Minuten: `select status_code, content from net._http_response order by created desc limit 5` muss 200 zeigen. Fehlt ein Eintrag oder ist der Schlüssel falsch, geht **still** nichts hinaus.
+  - Sobald die Edge Functions deployt sind: Gegenprobe „Versand prüfen“ (unten). Fehlt ein Eintrag oder ist der Schlüssel falsch, geht **still** nichts hinaus.
 - [ ] **Auth im Dashboard konfigurieren:**
   - „Allow new users to sign up“ **ausschalten** (nur `[auth] enable_signup = false`, **nicht** den Provider „Email“ und nicht `[auth.email] enable_signup` abschalten, sonst sind alle Passwort-Logins gesperrt!). Gegenprobe: `POST /auth/v1/signup` muss `signup_disabled` liefern.
   - Leaked-Password-Schutz einschalten (Pro).
@@ -71,9 +71,22 @@ Dev läuft mit den alten Schlüsseln weiter, bis sie abgeschaltet werden. Reihen
 
 1. Migration `20270101224500_versand_neuer_schluessel` und die Edge Functions sind deployt (macht der Merge nach `main`).
 2. Im Vault den Wert von `dienst_schluessel` durch den `sb_secret_…`-Schlüssel ersetzen.
-3. Gegenprobe über `net._http_response` wie oben.
-4. In der `.env` des Web-Servers muss `NEXT_PUBLIC_SUPABASE_ANON_KEY` der `sb_publishable_…`-Schlüssel sein (sonst ersetzen und Web neu deployen).
+3. Gegenprobe „Versand prüfen“ (unten).
+4. In `/docker/tcm-web-dev/.env` auf dem Server muss `NEXT_PUBLIC_SUPABASE_ANON_KEY` der `sb_publishable_…`-Schlüssel sein. Sonst ersetzen und das Web neu bauen (Actions → Deploy → „Run workflow“, Branch `main`, Umgebung `dev`); ein Neustart reicht nicht, der Schlüssel steckt im Build. Läuft der alte Container auf `187.124.4.243` noch, dort ebenso prüfen oder ihn vorher abschalten.
 5. Erst danach die alten Schlüssel im Dashboard abschalten (lässt sich dort rückgängig machen).
+
+## Versand prüfen (Dev und Prod)
+Im SQL-Editor beide Functions anstoßen. Zurück kommen zwei Nummern; ist eine leer, fehlt ein Vault-Eintrag.
+
+```sql
+select private.versand_anstossen('notification-mails') as mails, private.versand_anstossen('notification-pushes') as pushes;
+```
+
+Ein paar Sekunden später die Antworten zu genau diesen Nummern ansehen. Beide müssen `status_code` 200 haben, bei einer falschen Adresse steht der Grund in `error_msg`.
+
+```sql
+select id, status_code, error_msg, content from net._http_response where id in (<mails>, <pushes>);
+```
 
 ## Hinweis: Versand lokal testen
 Im lokalen Stack fehlen die Vault-Einträge, daher ruft `pg_cron` die Versand-Functions nicht auf. Manuell auslösen (ohne `BREVO_API_KEY`/`PUSH_AKTIV=true` im Trockenlauf):

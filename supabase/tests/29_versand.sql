@@ -359,7 +359,7 @@ begin
   return next is(private.versand_anstossen('notification-mails'), null, 'Ohne Geheimnisse geschieht nichts');
   return next is((select count(*) from net.http_request_queue), v_vorher, 'keine Anfrage');
 
-  perform vault.create_secret('https://beispiel.example.com/functions/v1/', 'funktionen_url');
+  perform vault.create_secret(E' https://beispiel.example.com/functions/v1/\n', 'funktionen_url');
   return next is(private.versand_anstossen('notification-mails'), null, 'auch mit nur einem nicht');
 
   perform vault.create_secret('erfundener-schluessel', 'dienst_schluessel');
