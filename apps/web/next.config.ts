@@ -49,6 +49,13 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
 
+  // Bilder gehen fertig hinaus, die Umrechnung unter /_next/image ist aus. In
+  // Next 15 beantwortet der Server ein Bild nie mehr, wenn sein erster Aufruf
+  // abbricht (vercel/next.js#96538, behoben erst in 16.4): Jede Seite mit dem
+  // Logo lüde dann endlos, bis zum Neustart. Gebraucht wurde sie nur für die
+  // beiden Logos (11 und 48 KB).
+  images: { unoptimized: true },
+
   async headers() {
     return [{ source: "/:path*", headers: SICHERHEITS_HEADER }];
   },
