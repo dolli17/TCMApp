@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { aktionenHalten, anmelden, erwarteKapsel, NUTZER, PASSWORT, PERSON_ID } from "./hilfen";
+import { gestartet, uebernommen } from "./warten";
 
 /**
  * Der Knopf lädt, zeigt sein Ergebnis und nennt bei einem Fehler den Grund
@@ -47,7 +48,7 @@ async function speichernHalten(page: Page) {
 
 async function loginBereit(page: Page, pfad = "/login") {
   await page.goto(pfad);
-  await page.waitForLoadState("networkidle");
+  await uebernommen(page);
   await page.getByLabel("E-Mail").fill(NUTZER.mitglied);
   await page.getByLabel("Passwort", { exact: true }).fill("falsch-2026");
 }
@@ -272,7 +273,7 @@ test.describe("Knopf: Fehler bei Link und Passwort", () => {
   test("Link anfordern: ohne Antwort erst ins Postfach sehen", async ({ page }) => {
     const antwort = await auth(page, "recover");
     await page.goto("/passwort-vergessen");
-    await page.waitForLoadState("networkidle");
+    await uebernommen(page);
     await page.getByLabel("E-Mail").fill("anna@example.com");
     const k = knopf(page, "Link anfordern");
     for (const wie of ["verloren", { status: 504, body: "" }, { status: 200, body: "null" }] as const) {
@@ -330,11 +331,11 @@ test.describe("Knopf: Erfolg", () => {
     await anmelden(page, NUTZER.admin);
     await page.clock.install();
     await page.goto(`/admin/mitglieder/${PERSON_ID.clara}?teil=stammdaten`);
-    await page.waitForLoadState("networkidle");
-    const aktion = await aktionenHalten(page);
     const karte = page.getByRole("region", { name: "Notfallkontakt" });
     const feld = karte.getByLabel("Verhältnis");
     const k = karte.getByRole("button", { name: "Speichern" });
+    await gestartet(k);
+    const aktion = await aktionenHalten(page);
     const breite = await k.evaluate((el: HTMLElement) => el.offsetWidth);
     const gesagt = await ansagen(page);
 
@@ -392,7 +393,7 @@ test.describe("Knopf: Erfolg", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await anmelden(page, NUTZER.admin);
     await page.goto("/konto/daten");
-    await page.waitForLoadState("networkidle");
+    await uebernommen(page);
     const telefon = page.getByLabel("Telefon");
     await telefon.fill(`0170 ${Date.now() % 1_000_000}`);
     await pruefe(telefon, page.getByRole("button", { name: "Speichern" }), toast, "Gespeichert.");
@@ -400,7 +401,7 @@ test.describe("Knopf: Erfolg", () => {
     // Unterhalb des Fensters
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("/admin/einstellungen/buchen");
-    await page.waitForLoadState("networkidle");
+    await uebernommen(page);
     const vorlauf = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
     const alt = await vorlauf.inputValue();
     for (const tage of [String(Number(alt) + 1), alt]) {
@@ -411,7 +412,7 @@ test.describe("Knopf: Erfolg", () => {
     // Unterhalb des sichtbaren Teils im Dialog
     await page.setViewportSize({ width: 1280, height: 600 });
     await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
-    await page.waitForLoadState("networkidle");
+    await uebernommen(page);
     const blatt = page.getByRole("dialog", { name: "Merkmal bearbeiten" });
     await pruefe(blatt.getByLabel("Name"), blatt.getByRole("button", { name: "Speichern" }), blatt.locator(".hinweis.erfolg"), "„Fotos und Veröffentlichung\" gespeichert.");
     await expect(toast).toHaveCount(0);
@@ -422,9 +423,9 @@ test.describe("Knopf: Erfolg", () => {
     await anmelden(page, NUTZER.admin);
     await page.clock.install();
     await page.goto("/admin/einstellungen/buchen");
-    await page.waitForLoadState("networkidle");
     const vorlauf = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
     const k = page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("button", { name: "Speichern" });
+    await gestartet(k);
     const toast = page.locator(".toast-ort .hinweis");
     const alt = await vorlauf.inputValue();
     await k.click();
@@ -457,9 +458,9 @@ test.describe("Knopf: Erfolg", () => {
     await anmelden(page, NUTZER.mitglied);
     await page.clock.install();
     await page.goto("/konto/notfall");
-    await page.waitForLoadState("networkidle");
     const feld = page.getByLabel("Verhältnis");
     const k = page.getByRole("button", { name: "Speichern" });
+    await gestartet(k);
     const toast = page.locator(".toast-ort .hinweis");
     const breite = () => k.evaluate((el: HTMLElement) => el.offsetWidth);
     const drehen = async (height: number) => {
@@ -504,7 +505,7 @@ test.describe("Knopf: Erfolg", () => {
     const wechseln = () => page.getByRole("link", { name: "Mitgliederfelder" }).first().click();
     const angekommen = () => expect(page.getByRole("button", { name: "Merkmal anlegen" })).toBeVisible({ timeout: 15_000 });
     await page.goto("/admin/einstellungen/buchen");
-    await page.waitForLoadState("networkidle");
+    await uebernommen(page);
     const alt = await vorlauf.inputValue();
     const gesagt = await ansagen(page);
     const { unterwegs, weiter } = await speichernHalten(page);
@@ -520,7 +521,7 @@ test.describe("Knopf: Erfolg", () => {
     // Hat man den Haken gesehen, kommt beim Wechsel nichts nach.
     await page.setViewportSize({ width: 1600, height: 1460 });
     await page.goto("/admin/einstellungen/buchen");
-    await page.waitForLoadState("networkidle");
+    await uebernommen(page);
     await expect(vorlauf).toHaveValue(String(Number(alt) + 1));
     await vorlauf.fill(alt);
     await k.click();
@@ -538,7 +539,7 @@ test.describe("Knopf: Erfolg", () => {
     await page.clock.install();
     for (const wann of ["laedt", "erfolg"]) {
       await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
-      await page.waitForLoadState("networkidle");
+      await gestartet(k);
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       const { unterwegs, weiter } = await speichernHalten(page);
       await k.click();
@@ -558,7 +559,7 @@ test.describe("Knopf: Erfolg", () => {
   test("auch in älteren Browsern bleibt alles im Knopf und die Beschriftung lesbar", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/konto/notfall");
-    await page.waitForLoadState("networkidle");
+    await uebernommen(page);
     // Firefox bis 116, Chrome bis 111 und Safari bis 16.4 überspringen verschachtelte Regeln. Ohne color-mix (Chrome
     // bis 110, Safari bis 16.1) fällt eine Angabe mit var() erst beim Berechnen weg, wie bei einer Variablen, die es nicht gibt.
     await page.evaluate(() => {

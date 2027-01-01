@@ -11,10 +11,12 @@ const wurzel = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ordner = mkdtempSync(join(tmpdir(), "straenge-"));
 process.on("exit", () => rmSync(ordner, { recursive: true, force: true }));
 
-const lauf = (...befehle) =>
+const laufMit = (umgebung, ...befehle) =>
   spawnSync(process.execPath, [join(wurzel, "scripts/straenge.mjs"), ...befehle], {
-    cwd: ordner, encoding: "utf8", timeout: 60_000, env: { ...process.env, npm_config_script_shell: "bash" },
+    cwd: ordner, encoding: "utf8", timeout: 60_000,
+    env: { ...process.env, npm_config_script_shell: "bash", GITHUB_ACTIONS: "", IM_STRANG: "", ...umgebung },
   });
+const lauf = (...befehle) => laufMit({}, ...befehle);
 
 let n = 0;
 const fall = (name, f) => { f(); n += 1; };
@@ -39,6 +41,14 @@ fall("gleichzeitig, Ausgabe je Strang am Stück und in der Reihenfolge des Befeh
   assert.equal(r.status, 0);
   assert.match(r.stdout, /\na1\na2\na3\n/);
   assert.match(r.stdout, /\nb1\nb2\nb3\n/);
+});
+fall("GitHub Actions: Grünes eingeklappt, Rotes als Hinweis, innere Stränge ohne beides", () => {
+  const innen = `"${process.execPath}" "${join(wurzel, "scripts/straenge.mjs")}" "exit 4"`;
+  const r = laufMit({ GITHUB_ACTIONS: "true" }, "echo gut", innen);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^::group::echo gut: grün nach [\d.]+ s\ngut\n\n::endgroup::$/m);
+  assert.match(r.stdout, /\n {2}exit 4 \(Exit 4\)\n/);
+  assert.deepEqual(r.stdout.match(/^::error.*$/gm), [`::error title=Rot::${innen} (Exit 1)`]);
 });
 fall("ohne Befehl: Exit 2", () => assert.equal(lauf().status, 2));
 

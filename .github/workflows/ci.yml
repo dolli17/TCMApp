@@ -3,15 +3,19 @@
 # Die Jobnamen "verify", "e2e" und "release-check" sind in den Rulesets als
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
+# Die E2E-Tests ("e2e-teil") entfallen, wenn genau dieser Stand schon grün war.
+# nachtlauf.yml ruft diese Datei jede Nacht für main auf, dann laufen "verify"
+# und die E2E-Tests voll.
 
 name: CI
 
 on:
   pull_request:
     branches: [main, production]
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: true
 
 permissions:
@@ -27,9 +31,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # Die ganze Geschichte für den Vergleich mit dem Ziel-Branch, aber ohne die
+      # alten Dateiinhalte: 3 statt 270 MB.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
+
+      - name: Supabase-Images holen
+        uses: ./.github/actions/supabase-images
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -38,42 +48,109 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-
-      # Lokaler Supabase-Stack im Runner: Migrationen + seed.sql, dagegen
-      # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
-      # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-start).
-      - name: Supabase starten
-        id: supabase
-        uses: ./.github/actions/supabase-start
-        with:
-          kennung: verify
-          ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
 
       # Alle Prüfungen stehen in scripts/ci-lokal.sh - dasselbe Skript läuft
       # lokal mit "pnpm verify:ci". Neue Prüfungen dort ergänzen, nicht hier.
-      - name: Prüfungen (scripts/ci-lokal.sh)
+      # Was keine Datenbank braucht, läuft im Hintergrund, während sie startet.
+      # Ist etwas davon rot, wird der Job beim "wait" unten rot.
+      - name: Prüfungen ohne Datenbank (scripts/ci-lokal.sh)
+        id: ohne-datenbank
+        background: true
         env:
-          ZIEL: origin/${{ github.base_ref }}
+          ZIEL: origin/${{ github.base_ref || 'main' }}
           QUELLE: ${{ github.head_ref }}
-        run: bash scripts/ci-lokal.sh
+        run: bash scripts/ci-lokal.sh ohne-datenbank
 
-      # Erst am Ende, damit pg_prove (pgTAP) mit im Cache landet. Bricht
-      # ci-lokal.sh vor pgTAP ab, fehlt pg_prove, und es wird nichts gesichert.
-      - name: Supabase-Images sichern
-        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
-        uses: ./.github/actions/supabase-images-sichern
+      # Von Supabase nur die Datenbank: Migrationen + seed.sql, dagegen laufen
+      # die pgTAP-Tests. Die übrigen Dienste spricht keine Prüfung an. Die CLI
+      # braucht von gotrue, realtime und storage-api trotzdem die Images, sie
+      # legt damit deren Schemas an, und von postgres-meta für die Typen.
+      - name: Supabase starten
+        uses: ./.github/actions/supabase-start
         with:
-          schluessel: ${{ steps.supabase.outputs.schluessel }}
-          muss-enthalten: pg_prove
+          ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime,kong,gotrue,realtime,storage-api,postgrest,postgres-meta
+          trotzdem-laden: gotrue,realtime,storage-api,postgres-meta
 
-  # End-to-End gegen den lokalen Stack im Runner (T2). Pflicht-Check wie verify.
-  # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
-  # (Einladungsmails) mit. Der Ablauf selbst ist scripts/e2e.sh wie lokal.
-  e2e:
+      - name: Prüfungen mit Datenbank (scripts/ci-lokal.sh)
+        run: bash scripts/ci-lokal.sh datenbank
+
+      - name: Auf die Prüfungen ohne Datenbank warten
+        wait: ohne-datenbank
+
+  # War genau dieser Stand schon grün? Verglichen wird der Hash aller Dateien
+  # außer denen, die die Tests nicht sehen (scripts/ci/e2e-merker.mjs,
+  # CONTRIBUTING.md „Merker für e2e“). "actions: read" braucht nur dieser Job,
+  # für den Merker.
+  e2e-noetig:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      noetig: ${{ steps.merker.outputs.noetig }}
+      grund: ${{ steps.merker.outputs.grund }}
+      schluessel: ${{ steps.merker.outputs.schluessel }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Merker suchen
+        id: merker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.base_ref }}
+        run: node scripts/ci/e2e-merker.mjs pruefen
+
+  # End-to-End gegen den lokalen Stack im Runner (T2), auf mehrere Rechner
+  # verteilt: Jeder hat seinen eigenen Stack und lässt einen Teil der Dateien
+  # laufen. Der Pflicht-Check ist der Sammel-Job "e2e" darunter.
+  # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
+  # (Einladungsmails) mit. Der Ablauf selbst ist scripts/e2e.sh wie lokal.
+  # Entfällt nur bei einem klaren "false": Scheitert "e2e-noetig", laufen die Tests.
+  e2e-teil:
+    needs: e2e-noetig
+    if: ${{ !cancelled() && needs.e2e-noetig.outputs.noetig != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OHNE_DIENSTE: studio,imgproxy,logflare,vector,supavisor
+    strategy:
+      fail-fast: false # Ein roter Teil bricht die anderen nicht ab.
+      matrix:
+        # Die Zahl der Teile steht nur hier. Das Konto hat 20 Linux-Rechner: Mit
+        # 8 Teilen laufen zwei PRs zugleich, ohne aufeinander zu warten.
+        teil: [1, 2, 3, 4, 5, 6, 7, 8]
+    # Der Vorlauf bis zum ersten Test zählt auf jedem der Rechner. Deshalb läuft
+    # im Hintergrund, was nicht warten muss: die Images schon neben pnpm, Browser,
+    # Build und Testliste neben dem Start des Stacks. Scheitert etwas davon, wird der
+    # Job rot, sobald ein "wait" darauf wartet; Tests laufen dann keine.
+    steps:
+      - uses: actions/checkout@v7
+
+      # Gleich nach dem Checkout: Was nicht im Schlüssel steckt, dürfen die Tests
+      # nicht sehen. Sonst könnte der Merker für einen anderen Stand gelten.
+      - name: Neutrale Dateien entfernen
+        run: node scripts/ci/e2e-merker.mjs entfernen
+
+      # Der Runner schreibt event.json bei jedem Schritt neu, auch bei denen in einer
+      # Action. Beginnt einer im Hintergrund, während setup-node die Datei liest,
+      # bricht setup-node ab (Lauf 53043173477, https://github.com/actions/runner/pull/4675).
+      # Deshalb beginnt bis dahin nur ein einziger im Hintergrund, und der sofort. Den
+      # Schlüssel gibt es vorher, in Docker lädt die Images erst "Supabase starten".
+      - name: Schlüssel der Supabase-Images
+        id: images
+        uses: ./.github/actions/supabase-images
+        with:
+          nur-nachsehen: 'true'
+
+      - name: Supabase-Images holen
+        id: holen
+        background: true
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.schluessel }}
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -83,33 +160,86 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Dieselben Werte wie lokal. Auch der Schlüssel steht fest: Die CLI gibt jedem
+      # lokalen Stack denselben, er ist öffentlich und kein Geheimnis. So kann der
+      # Build beginnen, bevor der Stack läuft; "Passt der Stack zum Build?"
+      # vergleicht danach. Die Konten stammen aus supabase/seed.sql.
+      - name: apps/web/.env.local erzeugen
+        run: |
+          cat > apps/web/.env.local <<'EOF'
+          NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+          NEXT_PUBLIC_SITE_URL=http://localhost:3000
+          SUPABASE_FUNCTIONS_URL=http://127.0.0.1:54321/functions/v1
+          MAILPIT_URL=http://127.0.0.1:54324
+          DEV_PASSWORD=tcm-lokal-2026
+          EOF
+
+      # Nur die Headless Shell, damit läuft das Projekt "chromium". Die Bibliotheken
+      # bringt der Runner mit. "--with-deps" holte per apt nur noch Schriften, die
+      # kein Test braucht, meist in 10 s, manchmal in über 75 s.
+      - name: Playwright-Browser installieren
+        id: browser
+        background: true
+        run: pnpm --filter @tcm/web exec playwright install --only-shell chromium
+
+      # TCM_BAU=e2e: ohne Typen, Lint und "standalone" (apps/web/next.config.ts).
+      - name: Web bauen
+        id: bau
+        background: true
+        env:
+          TCM_BAU: e2e
+        run: bash scripts/e2e.sh bauen
+
+      # Jeder Rechner teilt dieselbe Liste aller Tests auf und nimmt seinen Teil.
+      - name: Dateien dieses Teils
+        id: liste
+        background: true
+        env:
+          TEIL: ${{ matrix.teil }}/${{ strategy.job-total }}
+        run: |
+          mkdir -p tmp/e2e-teil
+          pnpm --silent --filter @tcm/web exec playwright test --project=chromium --forbid-only --list --reporter=json > tmp/e2e-teil/alle.json \
+            || { cat tmp/e2e-teil/alle.json; exit 1; }
+          node scripts/e2e-teile.mjs liste tmp/e2e-teil/alle.json "$TEIL" > tmp/e2e-teil/dateien.txt
+          cat tmp/e2e-teil/dateien.txt
+
+      - name: Auf die Images warten
+        wait: holen
+
       - name: Supabase starten
         id: supabase
         uses: ./.github/actions/supabase-start
         with:
-          kennung: e2e
-          ausnahmen: studio,imgproxy,logflare,vector,supavisor
+          ausnahmen: ${{ env.OHNE_DIENSTE }}
 
-      # Dieselben Schlüssel wie lokal, nur aus dem Stack im Runner gelesen.
-      # Die Konten stammen aus supabase/seed.sql.
-      - name: apps/web/.env.local erzeugen
+      - name: Auf Build, Browser und Testliste warten
+        wait: [bau, browser, liste]
+
+      # Adresse und Schlüssel stecken fest im Build. Weicht der Stack davon ab,
+      # etwa nach einem Update der CLI, wäre jeder Test aus dem falschen Grund rot.
+      - name: Passt der Stack zum Build?
         run: |
-          eval "$(pnpm exec supabase status -o env | grep -E '^(API_URL|ANON_KEY|INBUCKET_URL|MAILPIT_URL)=')"
-          cat > apps/web/.env.local <<EOF
-          NEXT_PUBLIC_SUPABASE_URL=$API_URL
-          NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY
-          NEXT_PUBLIC_SITE_URL=http://localhost:3000
-          SUPABASE_FUNCTIONS_URL=$API_URL/functions/v1
-          MAILPIT_URL=${MAILPIT_URL:-${INBUCKET_URL:-http://127.0.0.1:54324}}
-          DEV_PASSWORD=tcm-lokal-2026
-          EOF
-          grep -v KEY apps/web/.env.local
+          eval "$(pnpm exec supabase status -o env | grep -E '^(API_URL|ANON_KEY)=' || true)"
+          source apps/web/.env.local
+          if [ "${API_URL:-} ${ANON_KEY:-}" != "$NEXT_PUBLIC_SUPABASE_URL $NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Der Stack hat eine andere Adresse oder einen anderen Schlüssel als der Build. In ci.yml, Schritt „apps/web/.env.local erzeugen“, eintragen, was „pnpm exec supabase status -o env“ zeigt."
+            exit 1
+          fi
+          echo "Ja: $API_URL, derselbe Schlüssel."
 
-      - name: Playwright-Browser installieren
-        run: pnpm --filter @tcm/web exec playwright install --with-deps chromium
+      - name: End-to-End (Server auf Port 3000, Playwright)
+        run: bash scripts/e2e.sh testen --project=chromium --test-list "$PWD/tmp/e2e-teil/dateien.txt"
 
-      - name: End-to-End (Build, Server auf Port 3000, Playwright)
-        run: bash scripts/e2e.sh --project=chromium
+      - name: Ergebnis für den Sammel-Job
+        run: cp apps/web/playwright-report/ergebnis.json tmp/e2e-teil/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-teil-${{ matrix.teil }}
+          path: tmp/e2e-teil/
+          retention-days: 14
+          overwrite: true # sonst scheitert "Re-run all jobs" am alten Ergebnis
 
       - name: Wackelnde Tests melden
         if: always()
@@ -117,29 +247,95 @@ jobs:
 
       - name: Server-Log
         if: failure()
-        run: tail -200 tmp/e2e/web.log tmp/e2e/build.log || true
+        run: |
+          tail -n 200 tmp/e2e/web.log tmp/e2e/build.log || true
+          bash scripts/ci/dienste-log.sh
 
+      # Nur ein Rechner: Alle haben dieselben Images und denselben Schlüssel. Auch
+      # verify nimmt diesen Cache. Klappt das Sichern nicht, bleiben die Tests grün.
       - name: Supabase-Images sichern
-        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && steps.supabase.outputs.treffer != 'true' }}
+        if: ${{ !cancelled() && strategy.job-index == 0 && steps.supabase.outcome == 'success' && steps.images.outputs.treffer != 'true' }}
+        continue-on-error: true
         uses: ./.github/actions/supabase-images-sichern
         with:
-          schluessel: ${{ steps.supabase.outputs.schluessel }}
+          schluessel: ${{ steps.images.outputs.schluessel }}
 
       - name: Bericht und Traces hochladen
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
-          name: e2e-bericht
+          name: e2e-bericht-${{ matrix.teil }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
           retention-days: 14
+          overwrite: true
+
+  # Pflicht-Check. Grün nur, wenn "e2e-noetig" grün ist und dazu entweder jeder
+  # Teil grün ist und jeder Test genau einmal lief, oder wenn die Tests entfallen
+  # sind, weil dieser Stand schon grün war.
+  # Die Bedingung muss bleiben: Ohne sie übergeht GitHub den Job bei einem roten
+  # Vorgänger, und ein übergangener Pflicht-Check gilt als bestanden. Bricht der
+  # ganze Lauf ab, endet der Job als "cancelled", das gilt nicht als bestanden.
+  # Mit "always()" wartete er dann noch auf einen Rechner und hielte so lange den
+  # Lauf des nächsten Pushs auf.
+  # Den Abgleich mit der Liste braucht es zusätzlich: Bekommt ein Teil nie einen
+  # Rechner, kann GitHub für die Matrix trotzdem "success" melden
+  # (https://github.com/orgs/community/discussions/211624).
+  e2e:
+    needs: [e2e-noetig, e2e-teil]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Alle Teile grün, oder dieser Stand schon vorher?
+        env:
+          STAND: ${{ needs.e2e-noetig.result }}/${{ needs.e2e-noetig.outputs.noetig }}/${{ needs.e2e-teil.result }}
+          GRUND: ${{ needs.e2e-noetig.outputs.grund }}
+        run: |
+          case "$STAND" in
+            success/*/success) echo "Alle E2E-Teile sind grün." ;;
+            success/false/skipped) echo "::notice::E2E-Tests übersprungen. $GRUND" ;;
+            *) echo "::error::Nicht alle E2E-Teile sind grün (e2e-noetig/nötig/e2e-teil: $STAND)."; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v7
+        if: needs.e2e-teil.result == 'success'
+
+      - uses: actions/download-artifact@v8
+        if: needs.e2e-teil.result == 'success'
+        with:
+          pattern: e2e-teil-*
+          path: tmp/e2e-teile
+
+      - name: Lief jeder Test genau einmal?
+        id: abgleich
+        if: needs.e2e-teil.result == 'success'
+        run: node scripts/e2e-teile.mjs pruefen tmp/e2e-teile
+
+      # Nur, wenn alle Teile grün sind und kein Test sich selbst übersprungen hat
+      # (test.skip): Abends tut das einer, tagsüber liefe er. Scheitert das
+      # Hochladen, laufen die Tests das nächste Mal eben wieder.
+      - name: Merker schreiben
+        id: merker
+        if: github.event_name == 'pull_request' && needs.e2e-teil.result == 'success' && steps.abgleich.outputs.ausgelassen == '0' && needs.e2e-noetig.outputs.schluessel != ''
+        run: echo "$GITHUB_SHA" > e2e-gruen.txt
+      - uses: actions/upload-artifact@v7
+        if: steps.merker.outcome == 'success'
+        continue-on-error: true
+        with:
+          name: e2e-gruen-${{ needs.e2e-noetig.outputs.schluessel }}
+          path: e2e-gruen.txt
+          retention-days: 1
+          overwrite: true
 
   # Welche nativen Apps berührt der PR? Die Apps binden Dateien von außerhalb
-  # ihres Ordners ein: die Golden Files (Vertrag mit @tcm/core, als
-  # Testressource) und die erzeugten Tokens (als Quelltext). Ändert sich dort
-  # etwas, müssen die nativen Tests ebenfalls laufen.
+  # ihres Ordners ein: die Golden Files und Beispiel-Antworten (Vertrag mit
+  # @tcm/core, als Testressource), die erzeugten Tokens (als Quelltext) und die
+  # Panoramen. Ändert sich dort etwas, müssen die nativen Tests ebenfalls laufen.
+  # Ob die Liste vollständig ist, prüft scripts/ci/native-pfade.test.mjs.
   native-aenderungen:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       android: ${{ steps.pfade.outputs.android }}
@@ -148,21 +344,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none # Pfade vergleichen geht ohne die Inhalte
 
       - name: Geänderte Pfade
         id: pfade
         env:
           ZIEL: origin/${{ github.base_ref }}
         run: |
-          DATEIEN="$(git diff --name-only "$ZIEL"...HEAD)"
-          GEMEINSAM='^(packages/core/golden/|packages/ui/generated/|\.github/workflows/ci\.yml$)'
-          for APP in android ios; do
-            if grep -qE "^apps/$APP/|$GEMEINSAM" <<< "$DATEIEN"; then
-              echo "$APP=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "$APP=false" >> "$GITHUB_OUTPUT"
-            fi
-          done
+          # Bei einer Umbenennung zählen beide Pfade, und Umlaute stehen unverändert da.
+          DATEIEN="$(git -c core.quotePath=false diff --no-renames --name-only "$ZIEL"...HEAD)"
+          GEMEINSAM='^(packages/core/(golden|src/beispiele)/|packages/ui/(generated|assets/panoramen)/|\.github/workflows/ci\.yml$)'
+          ANDROID='^(apps/android/|docs/native/app-api\.json$|scripts/ci/(bei-sperre-wiederholen|maven-spiegel)\.sh$)'
+          IOS='^apps/ios/'
+          betrifft() { if grep -qE "$GEMEINSAM|$1" <<< "$DATEIEN"; then echo true; else echo false; fi; }
+          echo "android=$(betrifft "$ANDROID")" >> "$GITHUB_OUTPUT"
+          echo "ios=$(betrifft "$IOS")" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   # JVM-Tests der Android-App: :kern gegen die Golden Files (JUnit 5), :app mit
@@ -183,38 +379,69 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
-          # Ohne diese Liste sucht setup-java gradle/*.versions.toml nur in der
-          # Wurzel des Repos; ein Update von Robolectric erneuerte den Cache nicht.
-          # In ci.yml und cache-waermen.yml gleich halten, sonst passt der Schlüssel nicht.
-          cache-dependency-path: |
-            apps/android/**/*.gradle*
-            apps/android/gradle/libs.versions.toml
-            apps/android/gradle/wrapper/gradle-wrapper.properties
+
+      # Die Bibliotheken, Gradle selbst und seine fertige Konfiguration. PRs laden
+      # nur; speichern tut allein cache-waermen.yml auf main, denn den Cache eines
+      # PRs (rund 950 MB) sähe kein anderer. Hat der PR eine Gradle-Datei geändert,
+      # nimmt er den letzten Stand von main und lädt nur nach, was darin fehlt.
+      # Pfade und Schlüssel in cache-waermen.yml gleich halten.
+      - name: Gradle-Cache laden
+        id: gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            apps/android/.gradle/configuration-cache
+          key: android-gradle-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/libs.versions.toml', 'apps/android/gradle/wrapper/gradle-wrapper.properties', '.github/workflows/cache-waermen.yml') }}
+          restore-keys: android-gradle-
 
       # gradle.properties verbietet das Nachladen (android.builder.sdkDownload=false),
-      # deshalb hier genau die Pakete aus apps/android/README.md.
+      # deshalb hier genau die Pakete aus apps/android/README.md. Der Runner bringt
+      # sie mit; sdkmanager fragte trotzdem jedes Mal erst den Server (5 bis 9 s).
       - name: Android-SDK-Pakete
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          for PAKET in platform-tools platforms/android-37.0 build-tools/37.0.0; do
+            [ -f "$ANDROID_HOME/$PAKET/package.xml" ] && continue
+            echo "$PAKET fehlt im Runner, sdkmanager lädt."
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+            break
+          done
+
+      # Gradle und der Kotlin-Compiler laufen hier nur kurz. Dafür rechnet sich der
+      # C2-Compiler der JVM nicht: Er kostet mehr Zeit, als er einspielt.
+      # Der Build-Cache bleibt aus: Kotlin übersieht manche Änderung an
+      # inline-Funktionen in :kern, und Gradle nähme für :app die alte Übersetzung.
+      # Auch Testergebnisse kämen daraus, ohne dass ein Test läuft.
+      # In cache-waermen.yml gleich halten, sonst passt die Konfiguration nicht.
+      - name: Gradle für die CI einstellen
+        run: |
+          mkdir -p ~/.gradle
+          KURZ="-Xmx4g -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m"
+          printf '%s\n' "org.gradle.jvmargs=$KURZ -Dfile.encoding=UTF-8" "kotlin.daemon.jvmargs=$KURZ" \
+            "org.gradle.caching=false" >> ~/.gradle/gradle.properties
 
       # Lädt, was die Tests brauchen, darunter die Android-Laufzeit von
-      # Robolectric (app/build.gradle.kts, robolectricLaden). Alles landet im
-      # Gradle-Cache von setup-java; dessen Schlüssel hängt an
-      # gradle/libs.versions.toml, ein Update von Robolectric erneuert ihn.
-      # Ist der Cache warm, genügt --offline. Sonst lädt Gradle aus dem Netz und
+      # Robolectric (app/build.gradle.kts, robolectricLaden). Passt der Cache genau,
+      # genügt --offline. Sonst lädt Gradle, was fehlt, aus dem Netz und
       # wiederholt bei einer Sperre (HTTP 429) mit Wartezeit, ab der ersten
       # Wiederholung über Googles Spiegel von Maven Central (scripts/ci/maven-spiegel.sh).
       - name: Bauen und Abhängigkeiten laden
+        env:
+          TREFFER: ${{ steps.gradle.outputs.cache-hit }}
         run: |
           AUFGABEN=(:app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin)
-          if ./gradlew "${AUFGABEN[@]}" --offline --quiet > /tmp/offline.log 2>&1; then
+          if [ "$TREFFER" = true ] && ./gradlew "${AUFGABEN[@]}" --offline --quiet > /tmp/offline.log 2>&1; then
             echo "Alles aus dem Gradle-Cache, ohne Netz (--offline)."
           else
-            echo "Gradle-Cache unvollständig, lade aus dem Netz:"
-            grep -E "No cached version|Could not resolve" /tmp/offline.log | head -5 || true
+            echo "Der Gradle-Cache passt nicht genau, oder der Bau ohne Netz ist gescheitert. Jetzt mit Netz:"
+            grep -sE "No cached version|Could not resolve" /tmp/offline.log | head -5 || true
+            # Zur Sicherheit ohne die gesicherte Konfiguration. Gradle selbst neu laden,
+            # wenn der Schlüssel nicht passt: Seine Prüfsumme zählt nur beim Herunterladen.
+            rm -rf .gradle/configuration-cache
+            [ "$TREFFER" = true ] || rm -rf ~/.gradle/wrapper
             bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- ./gradlew "${AUFGABEN[@]}" --stacktrace
           fi
           ls -l app/build/robolectric

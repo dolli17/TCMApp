@@ -11,7 +11,7 @@ import { forderungenUebersichtLesen } from "@tcm/core";
 
 import {
   alsListendatum,
-  anmelden,
+  anmelden, anmeldenImFormular,
   freieStunde,
   erwarteKapsel,
   mitspielerWaehlen,
@@ -22,6 +22,7 @@ import {
   waehleUndBuche,
   EINZUG_PERSON,
   aktionenHalten, erfolgIn, gebuchtFertig } from "./hilfen";
+import { sqlLokal } from "./lokale-db";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
 
@@ -119,7 +120,7 @@ test.describe("Anmeldung", () => {
   });
 
   test("nach dem Anmelden erscheint die Startseite", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await expect(page).toHaveURL((u) => u.pathname === "/");
     await expect(page.getByRole("heading", { level: 1, name: /^Hallo, / })).toBeVisible();
     // Ausgedünnte Startseite: der laufende Monat steht im Konto, Neuigkeiten hinter der Glocke.
@@ -134,7 +135,7 @@ test.describe("Anmeldung", () => {
   });
 
   test("Mitglied kann sich anmelden und sieht die Plätze", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await page.goto(`/plan?tag=${tagIn(1)}`);
     await expect(page.getByRole("heading", { level: 1, name: "Plätze", exact: true })).toBeVisible();
     await expect(page.locator(".plan-raster .raster")).toBeVisible();
@@ -145,9 +146,9 @@ test.describe("Anmeldung", () => {
 
 test.describe("Ein Konto pro Browser", () => {
   test("meldet sich in Tab 2 ein anderes Konto an, meldet sich Tab 1 ab", async ({ page, context }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
-    await anmelden(tab2, NUTZER.admin);
+    await anmeldenImFormular(tab2, NUTZER.admin);
 
     await expect(page).toHaveURL(/\/login\?grund=anderes-konto/, { timeout: 10_000 });
     await expect(page.locator("main").getByRole("status")).toContainText("anderes Konto");
@@ -157,7 +158,7 @@ test.describe("Ein Konto pro Browser", () => {
   });
 
   test("meldet sich Tab 2 ab, geht auch Tab 1 zur Anmeldung", async ({ page, context }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
     await tab2.goto("/konto");
     // Die rote Zeile am Ende des Kontos meldet gleich ab (Board KontoStart).
@@ -168,7 +169,7 @@ test.describe("Ein Konto pro Browser", () => {
   });
 
   test("zwei Tabs mit demselben Konto bleiben angemeldet", async ({ page, context }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
     await tab2.goto("/plan");
     await expect(tab2.getByRole("heading", { level: 1, name: "Plätze", exact: true })).toBeVisible();
@@ -180,7 +181,7 @@ test.describe("Ein Konto pro Browser", () => {
 test.describe("Abmelden nach Inaktivität", () => {
   test("nach 30 Minuten ohne Aktivität wird abgemeldet", async ({ page }) => {
     await page.clock.install();
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await page.clock.fastForward("31:00");
 
     await expect(page).toHaveURL(/\/login\?grund=inaktiv/);
@@ -192,7 +193,7 @@ test.describe("Abmelden nach Inaktivität", () => {
 
   test("wer etwas tut, bleibt angemeldet", async ({ page }) => {
     await page.clock.install();
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await page.clock.fastForward("20:00");
     await page.mouse.click(5, 5);
     await page.clock.fastForward("20:00");
@@ -203,7 +204,7 @@ test.describe("Abmelden nach Inaktivität", () => {
 
   test("ein alter Stempel meldet schon beim Seitenaufruf ab", async ({ page, context }) => {
     // Der Rechner war zugeklappt: kein Timer lief, die Middleware muss es merken.
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const herkunft = new URL(page.url()).origin;
     // Erst weg von der App - sonst bemerkt die offene Seite den Stempel selbst
     // und leitet um, bevor die Middleware gefragt wird.
@@ -220,7 +221,7 @@ test.describe("Abmelden nach Inaktivität", () => {
 
   test("der Kiosk bleibt angemeldet", async ({ page }) => {
     await page.clock.install();
-    await anmelden(page, NUTZER.kiosk);
+    await anmeldenImFormular(page, NUTZER.kiosk);
     await expect(page).toHaveURL(/\/kiosk/);
     await page.clock.fastForward("31:00");
 
@@ -443,14 +444,14 @@ test.describe("Berechtigungen", () => {
   });
 
   test("normales Mitglied sieht keine Verwaltungspunkte", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const nav = page.getByRole("navigation", { name: "Hauptmenü" }).first();
     // Seit dem Umbau steht dort ein Eintrag statt fünf.
     await expect(nav.getByRole("link", { name: "Verwaltung" })).toHaveCount(0);
   });
 
   test("wer kein Mitglied ist, sieht auf Start, Plätzen und im Verein den Weg zum Antrag", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
+    await anmeldenImFormular(page, NUTZER.eltern);
     for (const [pfad, text] of [
       ["/", "Plätze buchen und Getränke eintragen können nur Mitglieder."],
       ["/plan", "Plätze buchen können nur Mitglieder."],
@@ -578,7 +579,7 @@ test.describe("Admin-Dashboard", () => {
 
 test.describe("Kiosk", () => {
   test("Kiosk-Gerät landet an der Theke und sieht die Namensliste", async ({ page }) => {
-    await anmelden(page, NUTZER.kiosk);
+    await anmeldenImFormular(page, NUTZER.kiosk);
     await expect(page).toHaveURL(/\/kiosk/);
     await expect(page.getByRole("heading", { name: /Theke/, level: 1 })).toBeVisible();
 
@@ -869,7 +870,8 @@ test.describe("Plätze und Sperrungen", () => {
     const verdraengen = page.getByRole("button", { name: /verdrängen/ });
     await expect(verdraengen).toBeVisible({ timeout: 15_000 });
     await verdraengen.click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
+    // Im Fenster: Unten kann „Der Plan wurde aktualisiert.“ stehen, wenn die Buchung von eben erst jetzt ankommt.
+    await expect(page.locator("dialog.fenster .hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
 
     // Der Tag ist im Plan durchgehend blockiert.
     await page.goto(`/plan?tag=${tag}`);
@@ -1031,6 +1033,12 @@ test.describe("Serien ändern, sperren, Gründe nennen", () => {
  * Sache stehen.
  */
 test.describe("Verwaltung", () => {
+  // Offen gebliebene Forderungen der Einzugstests, auch nach einem roten Versuch: Der nächste Einzug nähme
+  // sie sonst mit, und in knopf-haken-einzug.spec.ts stimmten Anzahl und Summe nicht mehr.
+  test.afterAll(() => sqlLokal(
+    `select private.erlass_von_hand(id, 'ZZTest Aufräumen') from public.forderungen
+      where bezeichnung like 'ZZTest Sonstiges%' and private.forderung_stand(id) in ('offen', 'ruecklaeufer');`, "Forderungen wegräumen"));
+
   test("die Seitenleiste führt in fünf Bereiche, Einstellungen unten", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder");
@@ -1383,9 +1391,6 @@ test.describe("Verwaltung", () => {
     await expect(page).toHaveURL(/\/admin\/finanzen\/einzuege\/neu\?gruppe=fee%7C2026%7C$/);
     await expect(page.getByRole("heading", { name: "Einzug vorbereiten" })).toBeVisible();
     const id = "00000000-0000-0000-0000-000000000000";
-    // Die Seite „Einzug vorbereiten“ schreibt ihre Auswahl noch in die
-    // Adresse; erst danach weiter, sonst bricht der Aufruf ab.
-    await page.waitForLoadState("networkidle");
     await page.goto(`/admin/kasse/lastschriften/${id}`, { waitUntil: "commit" });
     await expect(page).toHaveURL(new RegExp(`/admin/finanzen/einzuege/${id}$`));
   });
@@ -1422,9 +1427,10 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    // „Einzug vorbereiten“ bietet sie als eigene Gruppe an
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    // „Einzug vorbereiten“ bietet sie als eigene Gruppe an. Ohne `art` wären alle Arten gewählt, und offene
+    // Beiträge aus anderen Dateien kämen mit: Der Einzug bräche dann mit der letzten Lastschrift hier nicht ab.
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
 
     // Ein Tag, ein Name, eine Vorschau
     // Für „Sonstiges“ schlägt die Seite keinen Namen vor.
@@ -1463,8 +1469,8 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
@@ -1508,8 +1514,8 @@ test.describe("Verwaltung", () => {
     await fenster.getByRole("button", { name: "Forderung anlegen" }).click();
     await expect(erfolgIn(fenster)).toBeVisible({ timeout: 20_000 });
 
-    await page.goto("/admin/finanzen/einzuege/neu");
-    await page.getByRole("checkbox", { name: /^Sonstiges/ }).first().check();
+    await page.goto("/admin/finanzen/einzuege/neu?art=sonstiges");
+    await expect(page.getByRole("checkbox", { name: /^Sonstiges/ }).first()).toBeChecked();
     const tag = await page.getByLabel("Abbuchungstag").inputValue();
     const abbuchung = tag.split("-").reverse().join(".");
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });

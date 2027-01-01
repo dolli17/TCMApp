@@ -684,7 +684,8 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect(leiste).toBeVisible();
       await expect(leiste).toContainText(/Platz \d+ · \d{2}:\d{2} – \d{2}:\d{2}/);
       await expect(leiste).toContainText(/frei bis \d{2}:\d{2}/);
-      // Die Leiste liegt über der Tab-Leiste, nicht dahinter.
+      // Die Leiste liegt über der Tab-Leiste, nicht dahinter. Beim Einblenden steht sie noch bis zu 12 px tiefer.
+      await leiste.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       const [box, tabs] = await Promise.all([leiste.boundingBox(), page.locator(".schwebeleiste").boundingBox()]);
       expect(box!.y + box!.height).toBeLessThanOrEqual(tabs!.y);
 

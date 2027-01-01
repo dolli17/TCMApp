@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { berlinTime } from "@tcm/core";
 import { anmelden, NUTZER, PERSON_ID, platzId, tagIn } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
+import { axe, ladeGanz } from "./warten";
 
 /**
  * Automatische Prüfung auf Barrierefreiheit (U6).
@@ -18,9 +18,8 @@ import { alsKonto } from "./verwaltung-hilfen";
 const SCHWER = new Set(["critical", "serious"]);
 
 async function pruefe(page: Page, pfad: string) {
-  await page.goto(pfad);
-  await page.waitForLoadState("networkidle");
-  const ergebnis = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  await ladeGanz(page, pfad);
+  const ergebnis = await axe(page).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const schwer = ergebnis.violations
     .filter((v) => SCHWER.has(v.impact ?? ""))
     .map((v) => `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.map((n) => n.target.join(" ")).join("\n  ")}`);
@@ -55,7 +54,7 @@ for (const schema of ["light", "dark"] as const) {
       await page.goto("/konto/ideen");
       await page.getByRole("button", { name: "Idee vorschlagen" }).click();
       await expect(page.getByRole("dialog", { name: "Idee vorschlagen" })).toBeVisible();
-      const ergebnis = await new AxeBuilder({ page }).include("dialog[open]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      const ergebnis = await axe(page).include("dialog[open]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       const schwer = ergebnis.violations.filter((v) => SCHWER.has(v.impact ?? "")).map((v) => `${v.id}: ${v.help}`);
       expect(schwer).toEqual([]);
     });
@@ -93,7 +92,7 @@ for (const schema of ["light", "dark"] as const) {
       await page.goto(`/plan?tag=${tagIn(1)}`);
       await page.getByRole("button", { name: /^Platz \d um \d\d:\d\d wählen$/ }).first().click();
       await expect(page.locator(".wahl-karte input:checked").first()).toBeAttached();
-      const ergebnis = await new AxeBuilder({ page }).include("dialog[open]").withRules(["color-contrast"]).analyze();
+      const ergebnis = await axe(page).include("dialog[open]").withRules(["color-contrast"]).analyze();
       expect(ergebnis.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ")))).toEqual([]);
     });
 
@@ -102,7 +101,7 @@ for (const schema of ["light", "dark"] as const) {
       await page.goto("/admin/finanzen?abschnitt=forderungen");
       await page.locator("tbody .fz-haken input").first().check();
       await expect(page.locator(".fz-stapel")).toBeVisible();
-      const ergebnis = await new AxeBuilder({ page }).include(".fz-stapel").withRules(["color-contrast"]).analyze();
+      const ergebnis = await axe(page).include(".fz-stapel").withRules(["color-contrast"]).analyze();
       expect(ergebnis.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ")))).toEqual([]);
     });
 

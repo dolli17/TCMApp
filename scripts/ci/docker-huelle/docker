@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#
+# Nur für die CI: Reicht jeden Aufruf an docker weiter und ändert vier Dinge.
+#
+# 1. Neue Container prüft Docker in der Startphase öfter. Die Dienste von
+#    Supabase haben eine Gesundheitsprüfung mit 10 s Abstand, von der CLI oder
+#    (Kong) aus ihrem Image, und die CLI wartet, bis alle "gesund" melden. Docker
+#    prüft aber auch das erste Mal erst nach diesen 10 s, so lange wartet die CLI
+#    umsonst. Es bleibt dieselbe Prüfung, sie läuft bis zum ersten Erfolg nur alle
+#    0,5 s. Ein Dienst ohne Prüfung bekommt dadurch keine.
+# 2. Die Ports des Stacks öffnet Docker nur auf 127.0.0.1. Sonst nimmt es alle
+#    Adressen, und der Start scheitert mit "address already in use", wenn eine
+#    Verbindung nach außen zufällig 54322 oder 54324 benutzt. Der Runner von
+#    GitHub hält ständig welche offen.
+# 3. Die Edge Runtime legt ihre beiden Cache-Datenbanken im Speicher an. Als Dateien
+#    öffnet sie jede beim ersten Start einer Function mehrfach zugleich, ersetzt sie
+#    dabei manchmal, und dann stirbt der ganze Container (SIGBUS, Exit-Code 135).
+#    Liegt an den Pfaden ein Ordner, nimmt sie von sich aus den Speicher. Behoben ab
+#    Edge Runtime 1.77.1 (https://github.com/supabase/edge-runtime/issues/746); bringt
+#    die CLI die mit, kann das hier weg.
+# 4. Stirbt die Edge Runtime trotzdem, startet Docker sie neu. Für jeden anderen Dienst
+#    stellt die CLI das selbst ein, für diesen nicht, und dann scheitert bis zum Ende
+#    des Laufs jeder Test mit Einladung oder Antrag.
+#
+# .github/actions/supabase-start stellt diesen Ordner im PATH nach vorn, die CLI
+# ruft docker darüber auf. Täte sie das einmal nicht mehr, bliebe alles wie ohne
+# diese Datei.
+
+case "${1:-} ${2:-}" in
+  create\ *)
+    shift
+    set -- create --health-start-period 60s --health-start-interval 500ms "$@"
+    ;;
+  "run -d")
+    if [[ "${3:-} ${4:-}" == "--name supabase_edge_runtime_"* ]]; then
+      shift 2
+      set -- run -d --restart unless-stopped \
+        --tmpfs /root/.cache/deno/dep_analysis_cache_v2 --tmpfs /root/.cache/deno/node_analysis_cache_v2 "$@"
+    fi
+    ;;
+  "network create")
+    shift 2
+    set -- network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$@"
+    ;;
+esac
+exec /usr/bin/docker "$@"
