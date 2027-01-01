@@ -1,5 +1,8 @@
 -- ===========================================================================
--- Ausfuehrung der gesamten Suite
+-- Ausfuehrung der gesamten Suite mit "supabase test db supabase/tests/*.sql"
+--
+-- "pnpm db:test" braucht diese Datei nicht: scripts/db-test.mjs verteilt die
+-- Funktionen auf mehrere Kopien der Datenbank.
 --
 -- Die Dateien davor definieren ausschliesslich Funktionen - dort steht kein
 -- einziger Testaufruf. Ohne diese Datei laeuft "supabase test db" deshalb ins
@@ -13,9 +16,7 @@
 -- Die Datei heisst 99_, weil pg_prove alphabetisch laeuft: erst definieren,
 -- dann ausfuehren.
 --
--- "pnpm db:test" nennt nur die Dateien dieser Ebene
--- (supabase test db supabase/tests/*.sql); ohne Pfad ginge die CLI auch in
--- Unterordner.
+-- Ohne Pfad ginge die CLI auch in Unterordner.
 -- ===========================================================================
 
 set search_path = extensions, public, tests;

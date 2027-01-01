@@ -6,12 +6,15 @@
 #   - die Docker-Images der Supabase-CLI für verify und e2e
 #     (.github/actions/supabase-images, Schlüssel an der Version der CLI)
 #   - den Gradle-Cache für android, mit der Android-Laufzeit von Robolectric
-#     (Schlüssel von setup-java, hängt an gradle/libs.versions.toml)
+#     (Schlüssel hängt an den Gradle-Dateien, gradle/libs.versions.toml und
+#     dieser Datei)
 # Gibt es den Cache schon, lädt der Lauf nichts davon neu.
 #
-# Läuft, wenn sich auf main etwas ändert, das die Schlüssel ändert, dazu einmal
-# die Woche (GitHub löscht Caches, die sieben Tage niemand nutzt) und von Hand.
-# Braucht keine Secrets und schreibt nur in den Actions-Cache.
+# Läuft, wenn sich auf main etwas ändert, das die Schlüssel ändert, dazu jede
+# Nacht (GitHub löscht Caches, die sieben Tage niemand nutzt, und bei mehr als
+# 10 GB die am längsten unbenutzten) und von Hand.
+# Braucht keine Secrets und schreibt nur in den Actions-Cache. Secrets gehören
+# hier nie hinein: Gradle legt gelesene Umgebungsvariablen mit in den Cache.
 
 name: Cache wärmen
 
@@ -23,12 +26,13 @@ on:
       - pnpm-lock.yaml
       - supabase/config.toml
       - apps/android/**/*.gradle.kts
+      - apps/android/gradle.properties
       - apps/android/gradle/**
       - .github/actions/**
       - .github/workflows/cache-waermen.yml
       - scripts/ci/**
   schedule:
-    - cron: '17 3 * * 1'
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -87,44 +91,79 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Speichert ~/.gradle/caches am Ende des Jobs, wenn es den Schlüssel
-      # noch nicht gibt.
+      # Pfade und Schlüssel wie in ci.yml, sonst passt der Cache dort nicht.
+      # Anders als dort kein älterer Stand: Ein neuer Cache beginnt leer, sonst
+      # sammelten sich darin alte Versionen.
+      - name: Gibt es den Gradle-Cache schon?
+        id: gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            apps/android/.gradle/configuration-cache
+          key: android-gradle-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle.properties', 'apps/android/gradle/libs.versions.toml', 'apps/android/gradle/wrapper/gradle-wrapper.properties', '.github/workflows/cache-waermen.yml') }}
+          lookup-only: true
+
       - uses: actions/setup-java@v5
-        id: java
+        if: steps.gradle.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
-          # Ohne diese Liste sucht setup-java gradle/*.versions.toml nur in der
-          # Wurzel des Repos; ein Update von Robolectric erneuerte den Cache nicht.
-          # In ci.yml und cache-waermen.yml gleich halten, sonst passt der Schlüssel nicht.
-          cache-dependency-path: |
-            apps/android/**/*.gradle*
-            apps/android/gradle/libs.versions.toml
-            apps/android/gradle/wrapper/gradle-wrapper.properties
 
+      # Wie in ci.yml: Schon ein Ordner, den sdkmanager nebenbei anlegt, macht die
+      # fertige Konfiguration dort ungültig.
       - name: Android-SDK-Pakete
-        if: steps.java.outputs.cache-hit != 'true'
+        if: steps.gradle.outputs.cache-hit != 'true'
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          for PAKET in platform-tools platforms/android-37.0 build-tools/37.0.0; do
+            [ -f "$ANDROID_HOME/$PAKET/package.xml" ] && continue
+            echo "$PAKET fehlt im Runner, sdkmanager lädt."
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+            break
+          done
+
+      # Wie in ci.yml: Gradle nimmt seine fertige Konfiguration nur, wenn auch
+      # diese Werte gleich sind.
+      - name: Gradle für die CI einstellen
+        if: steps.gradle.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.gradle
+          KURZ="-Xmx4g -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m"
+          printf '%s\n' "org.gradle.jvmargs=$KURZ -Dfile.encoding=UTF-8" "kotlin.daemon.jvmargs=$KURZ" \
+            "org.gradle.caching=false" >> ~/.gradle/gradle.properties
 
       # Wie in ci.yml, dazu die Tests, damit auch ihre Laufzeit-Abhängigkeiten
       # (testRuntimeOnly) im Cache landen, ebenfalls mit Wiederholung und
       # Spiegel. Ein roter Test verhindert den Cache nicht. Bleibt eine Sperre
       # bis zum letzten Versuch (Exit-Code 75), fehlen Abhängigkeiten: Dann
-      # scheitert der Job, und setup-java speichert keinen lückenhaften Cache.
+      # scheitert der Job, und es wird kein lückenhafter Cache gespeichert.
       - name: Abhängigkeiten laden
-        if: steps.java.outputs.cache-hit != 'true'
+        if: steps.gradle.outputs.cache-hit != 'true'
         run: |
+          AUFGABEN=(:app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin)
           bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- \
-            ./gradlew :app:robolectricLaden :app:compileLokalDebugUnitTestKotlin :kern:compileTestKotlin --stacktrace
+            ./gradlew "${AUFGABEN[@]}" --stacktrace
           ERGEBNIS=0
           bash ../../scripts/ci/bei-sperre-wiederholen.sh maven --aufraeumen "bash ../../scripts/ci/maven-spiegel.sh" -- \
-            ./gradlew test || ERGEBNIS=$?
+            ./gradlew test --stacktrace || ERGEBNIS=$?
           if [ "$ERGEBNIS" -eq 75 ]; then
             exit 1
           elif [ "$ERGEBNIS" -ne 0 ]; then
             echo "::warning::Tests rot; der Gradle-Cache entsteht trotzdem."
           fi
+          # Derselbe Aufruf wie in ci.yml, damit auch seine Konfiguration im Cache liegt.
+          ./gradlew "${AUFGABEN[@]}" --offline --quiet
+          ./gradlew --stop
+
+      - name: Gradle-Cache speichern
+        if: steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            apps/android/.gradle/configuration-cache
+          key: ${{ steps.gradle.outputs.cache-primary-key }}

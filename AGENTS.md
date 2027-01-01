@@ -40,7 +40,7 @@ Skills liegen unter `.agents/skills/` (alle LLMs erkennen sie automatisch). Exte
 - **Test-Latte:** Dauerhafte Tests sind Pflicht für neue DB-Regeln/Migrationen (pgTAP), Core-Geschäftslogik (Vitest/Golden Files) und Verhaltens-Bugfixes (erst Test, dann Fix). Bei reiner Doku, Text-/UI-Feinschliff oder schmalen Aufräum-PRs reicht ein direkter Nachweis (`Tests kept: none`).
 - **Sprache & Oberfläche:** Bezeichner, Kommentare, Commits auf Deutsch; UI-Texte nach `docs/begriffe.md`. Vor UI-Änderungen `docs/design/README.md` lesen (Web: `docs/design/web.md` + `.agents/skills/webdesign/SKILL.md`; neue Bausteine/Entscheidungen im selben PR in `web.md` festhalten).
 - **Apps mitziehen:** Ändert sich eine RPC in `docs/native/app-api.json` (`apps/ios/TCMuckensturm/Daten`, `apps/android/…/daten`), eine Golden-File-Funktion in `packages/core` (`packages/core/golden/` → `Kern/` bzw. `kern/`) oder ein Token (`packages/ui/generated/Tokens.{swift,kt}`), gehören Erzeugtes, iOS und Android in denselben PR (oder offen im PR benennen).
-- **Parallel arbeiten:** Es gibt nur eine lokale Supabase-Instanz. Höchstens eine Aufgabe mit Migrationen/`db:reset`/`db:test`/E2E gleichzeitig (`CONTRIBUTING.md`).
+- **Parallel arbeiten:** Es gibt nur eine lokale Supabase-Instanz. Höchstens eine Aufgabe mit Migrationen/`db:reset`/E2E gleichzeitig (`db:test` liest nur, prüft aber den Stand, der gerade in der Datenbank steht) (`CONTRIBUTING.md`).
 
 ## Kein Linear
 
