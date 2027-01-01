@@ -37,6 +37,18 @@ const SICHERHEITS_HEADER = [
   },
 ];
 
+/**
+ * Der CI-Job "e2e" setzt TCM_BAU=e2e und laesst weg, was seine Tests nicht
+ * brauchen: Typen und Lint prueft "verify" am selben Stand, "standalone" und die
+ * Suche nach dessen Dateien ("Collecting build traces") braucht nur das
+ * Docker-Image. Die Dateien fuer den Browser sind dieselben.
+ */
+const NUR_E2E: NextConfig = {
+  typescript: { ignoreBuildErrors: true },
+  eslint: { ignoreDuringBuilds: true },
+  outputFileTracingExcludes: { "next-server": ["**/*"] },
+};
+
 const config: NextConfig = {
   // @tcm/core und @tcm/ui werden als TypeScript-Quelle eingebunden, nicht als gebaute Pakete.
   transpilePackages: ["@tcm/core", "@tcm/ui"],
@@ -44,7 +56,7 @@ const config: NextConfig = {
   // Fuer das Docker-Image (apps/web/Dockerfile): der Build legt einen
   // eigenstaendigen Server samt der tatsaechlich benoetigten node_modules ab.
   // Die Wurzel ist das Repo, weil @tcm/core und @tcm/ui im Workspace liegen.
-  output: "standalone",
+  ...(process.env.TCM_BAU === "e2e" ? NUR_E2E : { output: "standalone" }),
   outputFileTracingRoot: path.join(__dirname, "../.."),
   reactStrictMode: true,
   poweredByHeader: false,

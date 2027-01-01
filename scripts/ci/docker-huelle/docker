@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#
+# Nur für die CI: Reicht jeden Aufruf an docker weiter und ändert zwei Dinge.
+#
+# 1. Neue Container prüft Docker in der Startphase öfter. Die Dienste von
+#    Supabase haben eine Gesundheitsprüfung mit 10 s Abstand, von der CLI oder
+#    (Kong) aus ihrem Image, und die CLI wartet, bis alle "gesund" melden. Docker
+#    prüft aber auch das erste Mal erst nach diesen 10 s, so lange wartet die CLI
+#    umsonst. Es bleibt dieselbe Prüfung, sie läuft bis zum ersten Erfolg nur alle
+#    0,5 s. Ein Dienst ohne Prüfung bekommt dadurch keine.
+# 2. Die Ports des Stacks öffnet Docker nur auf 127.0.0.1. Sonst nimmt es alle
+#    Adressen, und der Start scheitert mit "address already in use", wenn eine
+#    Verbindung nach außen zufällig 54322 oder 54324 benutzt. Der Runner von
+#    GitHub hält ständig welche offen.
+#
+# .github/actions/supabase-start stellt diesen Ordner im PATH nach vorn, die CLI
+# ruft docker darüber auf. Täte sie das einmal nicht mehr, bliebe alles wie ohne
+# diese Datei.
+
+case "${1:-} ${2:-}" in
+  create\ *)
+    shift
+    set -- create --health-start-period 60s --health-start-interval 500ms "$@"
+    ;;
+  "network create")
+    shift 2
+    set -- network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$@"
+    ;;
+esac
+exec /usr/bin/docker "$@"
