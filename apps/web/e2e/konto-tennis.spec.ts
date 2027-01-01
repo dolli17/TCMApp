@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { LK_FELD_LABEL, LK_TEXT, meinProfilLesen } from "@tcm/core";
 import { anmelden, NUTZER, PASSWORT, erwarteKapsel } from "./hilfen";
+import { axe, ladeGanz } from "./warten";
 
 /**
  * Konto › Tennis: LK und nuLiga-ID nach dem Onboarding
@@ -26,9 +26,9 @@ async function mitgliedClient() {
 
 const SCHWER = new Set(["critical", "serious"]);
 
-async function axePruefen(page: Page) {
-  await page.waitForLoadState("networkidle");
-  const ergebnis = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+async function axePruefen(page: Page, pfad: string) {
+  await ladeGanz(page, pfad);
+  const ergebnis = await axe(page).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const schwer = ergebnis.violations
     .filter((v) => SCHWER.has(v.impact ?? ""))
     .map((v) => `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.map((n) => n.target.join(" ")).join("\n  ")}`);
@@ -90,8 +90,7 @@ test.describe("Konto › Tennis", () => {
 
       test("Unterseite Tennis", async ({ page }) => {
         await anmelden(page, NUTZER.mitglied);
-        await page.goto("/konto/tennis");
-        await axePruefen(page);
+        await axePruefen(page, "/konto/tennis");
       });
     });
   }

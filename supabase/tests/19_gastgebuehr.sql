@@ -498,7 +498,7 @@ begin
   perform tests.lauf();
   select id into v_f2 from public.forderungen where belegung_id = v_datei order by angelegt_am, id limit 1;
   update public.forderungen set faellig_ab = private.heute() + 60 where belegung_id = v_datei and id <> v_f2;
-  v_e2 := tests.einzug(private.fruehester_einzugstag() + 7, array['gastgebuehr']::public.forderungsart[]);
+  v_e2 := tests.einzug(private.naechster_bankarbeitstag(private.fruehester_einzugstag() + 7), array['gastgebuehr']::public.forderungsart[]);
   update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'test/' || v_e2 || '.xml' where id = v_e2;
   return next is(array[private.forderung_stand(v_f1), private.forderung_stand(v_f2)], array['angekuendigt', 'angekuendigt'],
     'Beide Gebühren sind angekündigt');

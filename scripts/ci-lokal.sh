@@ -102,6 +102,10 @@ if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
 fi
 echo "ok"
 
+# --- Gleichzeitige Stränge ----------------------------------------------------
+abschnitt "Gleichzeitige Stränge (scripts/straenge.mjs)"
+node scripts/straenge.test.mjs
+
 # --- Prüfschicht --------------------------------------------------------------
 # Risikoklassen und Ablauf der Prüfung (scripts/pruefung, docs/pruefung.md).
 abschnitt "Prüfschicht (scripts/pruefung)"

@@ -6,11 +6,14 @@ Hier liegen alle Geschäftsregeln: Tabellen mit RLS, RPCs, Edge Functions und pg
 
 ```bash
 pnpm db:start          # lokaler Stack (Docker)
-pnpm db:reset          # Migrationen + seed.sql neu einspielen
+pnpm db:reset          # Migrationen + seed.sql neu einspielen, Grundstand aus der Vorlage
+pnpm db:reset:voll     # dasselbe ohne Vorlage (im Zweifel)
 pnpm db:test           # pgTAP
 pnpm db:types          # packages/core/src/database.types.ts erzeugen
 pnpm test:functions    # Edge Functions unter Deno (ohne Stack)
 ```
+
+`db:reset` behält nichts aus der Datenbank, auch keine Rollen oder Tabellen eines anderen Branches. Der leere Grundstand (Postgres, Auth, Storage, Realtime) liegt als Docker-Volume `supabase_vorlage_<projekt>` bereit und wird bei neuer CLI oder geänderter `config.toml` von selbst neu gebaut (`scripts/db-reset.sh`).
 
 Nach jeder Migration: `pnpm db:reset && pnpm db:types && pnpm --filter @tcm/core build:app-api` und geänderte Dateien einchecken.
 

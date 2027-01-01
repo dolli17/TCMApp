@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { anmelden, NUTZER, PASSWORT, PERSON_ID, testName } from "./hilfen";
-import { alsKonto } from "./verwaltung-hilfen";
+import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
 
 /**
  * Veranstaltungen in der Verwaltung: anlegen, Anmeldungen, Korrektur,
@@ -174,11 +174,11 @@ test.describe("Veranstaltungen verwalten", () => {
   test("Arbeitseinsatz: Teilnahme bestätigen schreibt die Stunden gut, Zurücknehmen nimmt sie weg", async ({ page }) => {
     const titel = testName("Dienst");
     const admin = await alsKonto(NUTZER.admin);
+    const jahr = diesesJahr();
 
     await anmelden(page, NUTZER.admin);
-    const id = await anlegen(page, {
-      art: "Arbeitseinsatz", titel, beginn: inTagen(-1, "09:00"), ende: inTagen(-1, "13:00"), stunden: "3",
-    });
+    // An Neujahr, ohne Ende: an jedem Tag vorbei, und die Stunden zählen für dieses Jahr („gestern“ täte das am 1. Januar nicht).
+    const id = await anlegen(page, { art: "Arbeitseinsatz", titel, beginn: `${jahr}-01-01T00:00`, stunden: "3" });
     await expect(page.getByText("Teilnahme bestätigen").first()).toBeVisible();
 
     const liste = "/admin/veranstaltungen?reiter=vergangen&art=arbeitseinsatz";
@@ -233,7 +233,6 @@ test.describe("Veranstaltungen verwalten", () => {
         .toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("heading", { name: /^Vergangene Einsätze/ })).toBeVisible();
       await expect(page.getByRole("link", { name: new RegExp(titel) })).toHaveAttribute("href", `/verein/veranstaltungen/${id}`);
-      const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
       const geleistet = page.getByRole("region", { name: `Geleistet ${jahr}` });
       await expect(geleistet.locator("li", { hasText: "2 h" }).first()).toBeVisible();
 

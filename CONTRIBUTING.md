@@ -39,6 +39,8 @@ Lokal gibt es die Prüfungen in drei Stufen:
 | `pnpm verify` | zusätzlich pgTAP | lokalen Stack (`pnpm db:start`) |
 | `pnpm verify:ci` | alles, was der CI-Job `verify` prüft | lokalen Stack mit frischem Stand (`pnpm db:reset`) |
 
+In `verify:schnell` laufen Typecheck, Lint und Tests gleichzeitig (`scripts/straenge.mjs`). Jede Ausgabe erscheint am Stück, am Ende stehen alle roten Stränge. `tsc` und ESLint prüfen beim nächsten Mal nur, was sich geändert hat (`*.tsbuildinfo`, `.eslintcache`, beide gitignored); die CI fängt immer ohne diese Dateien an.
+
 `pnpm e2e` ruft `scripts/e2e.sh` auf, Argumente gehen an Playwright weiter (`pnpm e2e --project=chromium`). Das Skript beendet nur den Server, den es in diesem Worktree selbst gestartet hat. Ist Port 3000 anders belegt, bricht es ab; `E2E_PORT_FREIMACHEN=1` beendet den fremden Prozess ausdrücklich. Logs liegen unter `tmp/e2e/`.
 
 **Fremde Dienste:** Die Docker-Images der Supabase-CLI (`verify`, `e2e`) und der Gradle-Cache samt der Android-Laufzeit von Robolectric (`android`) kommen aus dem Actions-Cache. Die Schlüssel hängen an der Version der Supabase-CLI bzw. an `gradle/libs.versions.toml`. Weil die CI nur für PRs läuft und ein PR-Cache nur im eigenen PR gilt, legt `.github/workflows/cache-waermen.yml` die Caches auf `main` an (bei Änderungen an den Versionen, wöchentlich und von Hand). Bei kaltem Cache wiederholt `scripts/ci/bei-sperre-wiederholen.sh` einen Download, der an einer Sperre scheitert (HTTP 429, „Rate exceeded“), mit wachsender Wartezeit; Gradle geht ab der ersten Wiederholung über Googles Spiegel von Maven Central (`scripts/ci/maven-spiegel.sh`). Robolectric lädt zur Testzeit nichts mehr selbst nach (`robolectricLaden` in `apps/android/app/build.gradle.kts`).

@@ -1,4 +1,6 @@
 import com.android.build.api.variant.HostTestBuilder
+import com.sun.management.OperatingSystemMXBean
+import java.lang.management.ManagementFactory
 import java.util.Properties
 
 // Die Compose-App. Varianten, Werte und Signieren: apps/android/README.md.
@@ -213,6 +215,25 @@ tasks.withType<Test>().configureEach {
     inputs.files(robolectricLaden).withPropertyName("robolectricLaufzeit").withNormalizer(ClasspathNormalizer::class.java)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricVerzeichnis.get().asFile.absolutePath)
+
+    // Ohne den C2-Compiler: Bei so kurzen Läufen kostet er mehr Rechenzeit, als er einspielt. Mit C1 allein
+    // hätte die JVM nur 48 MB Code-Cache, und der läuft voll ("Out of space in CodeCache").
+    jvmArgs("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=256m")
+    // Bis zu vier Test-JVMs nebeneinander, nie mehr als Kerne (darauf achtet Gradle selbst, max-workers).
+    // Jede braucht knapp 1 GB. Deshalb höchstens eine je 4 GB Arbeitsspeicher (im Container zählt dessen Grenze)
+    // und unter Linux nur so viele, wie gerade frei ist. Gemessen wird das erst beim Start der Tests, sonst würde
+    // jeder neue Wert den Configuration Cache ungültig machen.
+    maxParallelForks = 4
+    doFirst {
+        val speicher = (ManagementFactory.getOperatingSystemMXBean() as OperatingSystemMXBean).totalMemorySize
+        val meminfo = File("/proc/meminfo")
+        val freiKb = if (meminfo.exists()) {
+            meminfo.readLines().first { it.startsWith("MemAvailable:") }.filter(Char::isDigit).toLong()
+        } else {
+            Long.MAX_VALUE
+        }
+        (this as Test).maxParallelForks = minOf(speicher / 4_000_000_000, freiKb / 1_000_000).coerceIn(1, 4).toInt()
+    }
 }
 
 roborazzi {

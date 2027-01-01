@@ -1,5 +1,6 @@
 package de.tcmuckensturm.app.start
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -242,6 +244,9 @@ class KontowechselTest {
         assertTrue("B beginnt von vorn", compose.zeigt("Erika"))
     }
 
+    /** Fuer Tests ohne Seite. waitForIdle wuerde zwei Sekunden auf eine warten, die nie kommt. */
+    private fun hauptfadenAbarbeiten() = shadowOf(Looper.getMainLooper()).idle()
+
     /** Waehrend die Seiten nach dem Abmelden ausblenden, stehen ihre Modelle noch. */
     @Test
     fun modelleHaltenBisIhrKontoSichAbmeldet() {
@@ -261,13 +266,13 @@ class KontowechselTest {
             bereich.zuSehen = true
             konto.value = null
         }
-        compose.waitForIdle()
+        hauptfadenAbarbeiten()
         assertEquals("blendet aus", 0, beendet)
         compose.runOnUiThread { bereich.zuSehen = false }
         assertEquals("abgemeldet", 1, beendet)
 
         compose.runOnUiThread { konto.value = "b" }
-        compose.waitForIdle()
+        hauptfadenAbarbeiten()
         compose.runOnUiThread {
             modell()
             bereich.zuSehen = true
@@ -275,7 +280,7 @@ class KontowechselTest {
         }
         assertEquals("angemeldet", 1, beendet)
         compose.runOnUiThread { konto.value = "a" }
-        compose.waitForIdle()
+        hauptfadenAbarbeiten()
         assertEquals("gewechselt", 2, beendet)
     }
 
@@ -337,7 +342,7 @@ class KontowechselTest {
             }
             // Wie im Betrieb von einem anderen Faden: Dann raeumt der Hauptfaden ausserhalb jeder Coroutine-Schleife auf.
             thread { konto.value = null }.join()
-            compose.waitForIdle()
+            hauptfadenAbarbeiten()
             assertFalse("wartendes zuerst: $wartendesZuerst", geschrieben)
         }
     }
