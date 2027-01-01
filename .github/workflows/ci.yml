@@ -26,12 +26,13 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      OHNE_DIENSTE: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime
     steps:
+      # Die ganze Geschichte für den Vergleich mit dem Ziel-Branch, aber ohne die
+      # alten Dateiinhalte: 3 statt 270 MB.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Supabase-Images holen
         uses: ./.github/actions/supabase-images
@@ -44,21 +45,33 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Lokaler Supabase-Stack im Runner: Migrationen + seed.sql, dagegen
-      # laufen die pgTAP-Tests. Dienste, die kein Test braucht, bleiben aus.
-      # Die Images kommen aus dem Actions-Cache (.github/actions/supabase-images).
-      - name: Supabase starten
-        uses: ./.github/actions/supabase-start
-        with:
-          ausnahmen: ${{ env.OHNE_DIENSTE }}
-
       # Alle Prüfungen stehen in scripts/ci-lokal.sh - dasselbe Skript läuft
       # lokal mit "pnpm verify:ci". Neue Prüfungen dort ergänzen, nicht hier.
-      - name: Prüfungen (scripts/ci-lokal.sh)
+      # Was keine Datenbank braucht, läuft im Hintergrund, während sie startet.
+      # Ist etwas davon rot, wird der Job beim "wait" unten rot.
+      - name: Prüfungen ohne Datenbank (scripts/ci-lokal.sh)
+        id: ohne-datenbank
+        background: true
         env:
           ZIEL: origin/${{ github.base_ref }}
           QUELLE: ${{ github.head_ref }}
-        run: bash scripts/ci-lokal.sh
+        run: bash scripts/ci-lokal.sh ohne-datenbank
+
+      # Von Supabase nur die Datenbank: Migrationen + seed.sql, dagegen laufen
+      # die pgTAP-Tests. Die übrigen Dienste spricht keine Prüfung an. Die CLI
+      # braucht von gotrue, realtime und storage-api trotzdem die Images, sie
+      # legt damit deren Schemas an, und von postgres-meta für die Typen.
+      - name: Supabase starten
+        uses: ./.github/actions/supabase-start
+        with:
+          ausnahmen: studio,imgproxy,logflare,vector,mailpit,supavisor,edge-runtime,kong,gotrue,realtime,storage-api,postgrest,postgres-meta
+          trotzdem-laden: gotrue,realtime,storage-api,postgres-meta
+
+      - name: Prüfungen mit Datenbank (scripts/ci-lokal.sh)
+        run: bash scripts/ci-lokal.sh datenbank
+
+      - name: Auf die Prüfungen ohne Datenbank warten
+        wait: ohne-datenbank
 
   # End-to-End gegen den lokalen Stack im Runner (T2), auf mehrere Rechner
   # verteilt: Jeder hat seinen eigenen Stack und lässt einen Teil der Dateien
@@ -268,6 +281,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          filter: blob:none # Pfade vergleichen geht ohne die Inhalte
 
       - name: Geänderte Pfade
         id: pfade

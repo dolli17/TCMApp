@@ -4,15 +4,22 @@
 #
 #   pnpm verify:ci
 #
-# .github/workflows/ci.yml ruft genau dieses Skript auf. Was hier steht, ist
-# also die eine Liste dessen, was vor dem Merge grün sein muss - eine neue
-# Prüfung gehört hierher, nicht in die Workflow-Datei.
+# .github/workflows/ci.yml ruft genau dieses Skript auf. Die beiden Listen unten
+# sind also alles, was vor dem Merge grün sein muss - eine neue Prüfung gehört
+# dorthin, nicht in die Workflow-Datei. Die Tests zu scripts/ laufen von selbst
+# mit, wenn sie auf .test.mjs enden.
 #
-# Braucht den lokalen Supabase-Stack (pnpm db:start). Der Stand der lokalen
-# Datenbank muss zu den Migrationen passen, sonst schlägt die Typen-Prüfung
-# fehl: vorher "pnpm db:reset".
+# Alle Prüfungen laufen gleichzeitig (scripts/straenge.mjs), am Ende stehen alle
+# roten. Die CI ruft die Listen einzeln auf: Was keine Datenbank braucht, läuft
+# dort schon, während der Stack noch startet. Einzeln geht auch lokal, etwa
+# "bash scripts/ci-lokal.sh typen". Die Teile: ohne-datenbank, datenbank,
+# zeitstempel, typen, web-bauen, skript-tests.
 #
-# Achtung: Der letzte Schritt baut das Web (next build) und überschreibt
+# Braucht die lokale Datenbank (pnpm db:start). Ihr Stand muss zu den
+# Migrationen passen, sonst schlägt die Typen-Prüfung fehl: vorher
+# "pnpm db:reset".
+#
+# Achtung: Eine der Prüfungen baut das Web (next build) und überschreibt
 # apps/web/.next. Ein "pnpm dev" im selben Worktree vorher beenden.
 #
 # Umgebung (setzt die CI, lokal reichen die Vorgaben):
@@ -28,38 +35,43 @@ cd "$WURZEL"
 # zu Öffnungszeiten.
 export TZ="${TZ:-Europe/Berlin}"
 
-ZIEL="${ZIEL:-origin/main}"
-QUELLE="${QUELLE:-$(git branch --show-current)}"
+# Eine Prüfung darf keine Datei schreiben, die eine andere liest.
+OHNE_DATENBANK=(
+  "bash scripts/ci-lokal.sh zeitstempel"
+  "bash scripts/ci-lokal.sh web-bauen"
+  "pnpm typecheck"
+  "pnpm lint"
+  "pnpm test"
+  "pnpm test:functions" # Edge Functions unter Deno, Deno.serve und fetch sind abgefangen
+  "bash scripts/ci-lokal.sh skript-tests"
+)
+DATENBANK=(
+  "bash scripts/ci-lokal.sh typen"
+  "pnpm db:test"
+)
 
-# In GitHub Actions je Abschnitt eine einklappbare Gruppe, lokal eine Überschrift.
-OFFEN=0
-abschnitt() {
-  if [ -n "${GITHUB_ACTIONS:-}" ]; then
-    [ "$OFFEN" = 1 ] && echo "::endgroup::"
-    echo "::group::$1"
-    OFFEN=1
-  else
-    printf '\n== %s ==\n' "$1"
-  fi
-}
-
-# --- 1. Zeitstempel neuer Migrationen ---------------------------------------
+# --- Zeitstempel neuer Migrationen -------------------------------------------
 # Neue Migrationen müssen jünger sein als alles, was im Ziel-Branch schon
 # liegt - sonst lehnt "supabase db push" sie in Dev/Prod ab, weil sie vor
 # einer bereits eingespielten Migration einsortiert würden. Passiert, wenn
 # zwei Branches parallel Migrationen anlegen.
 # Ausnahme: die Hotfix-Rückführung production -> main. Deren Migrationen
 # laufen schon in Prod und lassen sich nicht mehr umbenennen.
-abschnitt "Zeitstempel neuer Migrationen (gegen $ZIEL)"
-if [ "$QUELLE" = production ]; then
-  echo "Rückführung von production - übersprungen."
-elif ! git rev-parse --verify --quiet "$ZIEL" >/dev/null; then
-  echo "Abbruch: $ZIEL gibt es hier nicht (git fetch origin)." >&2
-  exit 1
-else
+zeitstempel() {
+  ZIEL="${ZIEL:-origin/main}"
+  QUELLE="${QUELLE:-$(git branch --show-current)}"
+  if [ "$QUELLE" = production ]; then
+    echo "Rückführung von production - übersprungen."
+    return
+  fi
+  if ! git rev-parse --verify --quiet "$ZIEL" >/dev/null; then
+    echo "Abbruch: $ZIEL gibt es hier nicht (git fetch origin)." >&2
+    exit 1
+  fi
   LETZTE="$(git ls-tree --name-only "$ZIEL" supabase/migrations/ | sed 's#.*/##' | cut -d_ -f1 | sort | tail -1)"
+  NEUE="$(git diff --name-only --diff-filter=A "$ZIEL"...HEAD -- supabase/migrations/)" # eigene Zeile: scheitert git, bricht das Skript ab
   FEHLER=0
-  for f in $(git diff --name-only --diff-filter=A "$ZIEL"...HEAD -- supabase/migrations/); do
+  for f in $NEUE; do
     V="$(basename "$f" | cut -d_ -f1)"
     if [[ ! "$V" > "$LETZTE" ]]; then
       echo "::error file=$f::$V ist nicht jünger als die neueste Migration in $ZIEL ($LETZTE). Datei mit aktuellem Zeitstempel umbenennen."
@@ -67,66 +79,68 @@ else
     fi
   done
   [ "$FEHLER" = 0 ] || exit 1
-  echo "ok"
-fi
+  echo "ok (gegen $ZIEL)"
+}
 
-# --- 2. Lokaler Stack --------------------------------------------------------
-abschnitt "Lokaler Supabase-Stack"
-# Der Exit-Code von "supabase status" taugt nicht als Signal: sind Dienste
-# bewusst aus (in der CI z. B. Studio), meldet die CLI das je nach Version als
-# Fehler. Entscheidend ist, ob sie Adresse und Schlüssel der API nennt.
-API_URL=""
-ANON_KEY=""
-eval "$(pnpm exec supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY)=' || true)"
-if [ -z "$API_URL" ] || [ -z "$ANON_KEY" ]; then
-  if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
-    echo "Abbruch: der lokale Stack läuft nicht (bash scripts/claude/stack-cloud.sh)." >&2
-  else
-    echo "Abbruch: der lokale Stack läuft nicht (pnpm db:start)." >&2
-  fi
-  exit 1
-fi
-echo "ok ($API_URL)"
-
-# --- 3. database.types.ts passt zu den Migrationen ---------------------------
+# --- database.types.ts passt zu den Migrationen ------------------------------
 # Wer eine Migration anlegt und "pnpm db:types" vergisst, bekäme sonst einen
 # grünen Typecheck gegen veraltete Typen. Die CLI kommt aus dem Lockfile,
 # lokal und in der CI erzeugt also dieselbe Version die Datei.
-abschnitt "database.types.ts passt zu den Migrationen"
-TYPEN="$(mktemp)"
-trap 'rm -f "$TYPEN"' EXIT
-pnpm exec supabase gen types typescript --local > "$TYPEN"
-if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
-  echo "::error file=packages/core/src/database.types.ts::Die Typen passen nicht zu den Migrationen. Lokal 'pnpm db:reset && pnpm db:types' ausführen und die Datei einchecken (danach 'pnpm --filter @tcm/core build:app-api')."
-  exit 1
-fi
-echo "ok"
+typen() {
+  TYPEN="$(mktemp)"
+  trap 'rm -f "$TYPEN"' EXIT
+  # Fehlt der CLI hier ihr Image (kalter Cache in der CI), versucht sie es anders
+  # als bei "supabase start" nur einmal und nur bei einer Registry. Sperrt die,
+  # hilft die zweite.
+  ERZEUGEN=(pnpm exec supabase gen types typescript --local)
+  "${ERZEUGEN[@]}" > "$TYPEN" || SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io "${ERZEUGEN[@]}" > "$TYPEN"
+  if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
+    echo "::error file=packages/core/src/database.types.ts::Die Typen passen nicht zu den Migrationen. Lokal 'pnpm db:reset && pnpm db:types' ausführen und die Datei einchecken (danach 'pnpm --filter @tcm/core build:app-api')."
+    exit 1
+  fi
+  echo "ok"
+}
 
-# --- Gleichzeitige Stränge ----------------------------------------------------
-abschnitt "Gleichzeitige Stränge (scripts/straenge.mjs)"
-node scripts/straenge.test.mjs
+# --- Tests zu scripts/ --------------------------------------------------------
+skript-tests() {
+  [ -n "$(find scripts -name '*.test.mjs')" ] || { echo "Abbruch: keine Tests unter scripts/ gefunden." >&2; exit 1; }
+  # Nach einem roten laufen die übrigen weiter, am Ende ist der Exit-Code trotzdem rot.
+  find scripts -name '*.test.mjs' -print0 |
+    xargs -0 -n 1 sh -c 'echo "-- $1"; node "$1" || { echo "ROT: $1"; exit 1; }' sh
+}
 
-# --- Meldung wackelnder E2E-Tests, Aufteilung auf mehrere Rechner -------------
-abschnitt "E2E in der CI (scripts/e2e-flaky.mjs, scripts/e2e-teile.mjs)"
-node scripts/e2e-flaky.test.mjs
-node scripts/e2e-teile.test.mjs
+# --- Web bauen ----------------------------------------------------------------
+# Der volle Build: Nur er prüft die Typen der Seiten und Routen gegen Next.
+# Adresse und Schlüssel baut er bloß ein, er fragt die API nichts. In der CI
+# läuft keine, dort genügen Platzhalter.
+web-bauen() {
+  NEXT_PUBLIC_SUPABASE_URL="${API_URL:-http://127.0.0.1:54321}" \
+  NEXT_PUBLIC_SUPABASE_ANON_KEY="${ANON_KEY:-platzhalter}" \
+    pnpm --filter @tcm/web build
+}
 
-# --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
-abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"
-node scripts/db-test.test.mjs
-pnpm verify
+# --- Alles auf einmal ----------------------------------------------------------
+alles() {
+  # Der Exit-Code von "supabase status" taugt nicht als Signal: sind Dienste
+  # bewusst aus, meldet die CLI das je nach Version als Fehler. Entscheidend
+  # ist, ob sie die Adresse der Datenbank nennt.
+  DB_URL="" API_URL="" ANON_KEY=""
+  eval "$(pnpm exec supabase status -o env 2>/dev/null | grep -E '^(DB_URL|API_URL|ANON_KEY)=' || true)"
+  if [ -z "$DB_URL" ]; then
+    if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
+      echo "Abbruch: der lokale Stack läuft nicht (bash scripts/claude/stack-cloud.sh)." >&2
+    else
+      echo "Abbruch: der lokale Stack läuft nicht (pnpm db:start)." >&2
+    fi
+    exit 1
+  fi
+  export API_URL ANON_KEY
+  node scripts/straenge.mjs "${OHNE_DATENBANK[@]}" "${DATENBANK[@]}"
+}
 
-# --- 5. Edge Functions --------------------------------------------------------
-# Unter Deno, ohne Stack: Deno.serve und fetch sind abgefangen
-# (supabase/functions/_tests/attrappe.ts).
-abschnitt "Edge Functions (Deno)"
-pnpm test:functions
-
-# --- 6. Web bauen -------------------------------------------------------------
-abschnitt "Web bauen"
-NEXT_PUBLIC_SUPABASE_URL="$API_URL" \
-NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" \
-  pnpm --filter @tcm/web build
-
-[ "$OFFEN" = 1 ] && echo "::endgroup::"
-printf '\nAlles grün.\n'
+case "${1:-alles}" in
+  ohne-datenbank) node scripts/straenge.mjs "${OHNE_DATENBANK[@]}" ;;
+  datenbank) node scripts/straenge.mjs "${DATENBANK[@]}" ;;
+  alles | zeitstempel | typen | web-bauen | skript-tests) "${1:-alles}" ;;
+  *) echo "Unbekannter Teil: $1 (siehe Kopf von scripts/ci-lokal.sh)" >&2; exit 2 ;;
+esac

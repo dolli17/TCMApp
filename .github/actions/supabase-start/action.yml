@@ -11,6 +11,9 @@ inputs:
   ausnahmen:
     description: Dienste, die nicht starten (für "supabase start -x").
     required: true
+  trotzdem-laden:
+    description: Ausgelassene Dienste, deren Images der Job trotzdem braucht.
+    default: ''
 
 runs:
   using: composite
@@ -21,12 +24,13 @@ runs:
       shell: bash
       env:
         AUSNAHMEN: ${{ inputs.ausnahmen }}
+        TROTZDEM: ${{ inputs.trotzdem-laden }}
       run: |
         [ -d "$RUNNER_TEMP/supabase-images" ] || { echo "Kein Cache, die CLI zieht die Images selbst."; exit 0; }
         declare -A LAEDT
         for DATEI in "$RUNNER_TEMP"/supabase-images/*.tar; do
           NAME="$(basename "$DATEI" .tar)"
-          case ",$AUSNAHMEN," in *",$NAME,"*) continue ;; esac
+          case ",$TROTZDEM," in *",$NAME,"*) ;; *) case ",$AUSNAHMEN," in *",$NAME,"*) continue ;; esac ;; esac
           docker load --quiet --input "$DATEI" & LAEDT[$!]="$NAME"
         done
         FEHLER=0
