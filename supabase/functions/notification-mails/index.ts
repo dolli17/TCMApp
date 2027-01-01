@@ -35,15 +35,16 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // Kopie: zwei Vorlagen waeren zwei Wahrheiten, und getestet wuerde die falsche.
 import { betreff, html, postenLesen, text } from "./mailvorlage.ts";
 // Symlink auf packages/core/src/dienstschluessel.ts, dort unter Test.
-import { istDienstschluessel } from "./dienstschluessel.ts";
+import { aufruferToken, istDienstschluessel } from "./dienstschluessel.ts";
+// Symlink auf packages/core/src/funktionsschluessel.ts, dort unter Test.
+import { funktionsschluessel } from "./funktionsschluessel.ts";
 // Symlink auf packages/core/src/versandstapel.ts, dort unter Test.
 import { inStapelnSenden } from "./versandstapel.ts";
 // Symlink auf packages/core/src/brevo.ts, dort unter Test.
 import { beiBrevoSenden, type Mail } from "./brevo.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const { oeffentlich: ANON_KEY, geheim: SERVICE_KEY } = funktionsschluessel((name) => Deno.env.get(name));
 const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY") ?? "";
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "TC Muckensturm <noreply@example.org>";
@@ -86,9 +87,7 @@ Deno.serve(async (req) => {
     return antwort({ ok: false, meldung: "Nur POST." }, 405);
   }
 
-  const kopf = req.headers.get("Authorization") ?? "";
-  const token = kopf.replace(/^Bearer\s+/i, "");
-
+  const token = aufruferToken(req.headers);
   if (!token) {
     return antwort({ ok: false, meldung: "Nicht angemeldet." }, 401);
   }

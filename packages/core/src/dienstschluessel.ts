@@ -7,17 +7,18 @@
  *
  * Zwei Wege führen zu "ja":
  *
- *   1. Das Token ist wörtlich SUPABASE_SERVICE_ROLE_KEY aus der Umgebung der
- *      Function. Verglichen wird zeitkonstant, damit die Antwortzeit nichts
- *      über den Schlüssel verrät.
- *   2. Das Token behauptet die Rolle service_role, und Auth bestätigt das. Den
- *      Weg braucht es, weil Supabase die Schlüssel umstellt (alter
- *      JWT-Schlüssel neben neuen sb_secret_…): dann steht in der Umgebung der
- *      Function ein anderer gültiger Dienstschlüssel als im Vault des
- *      Zeitgebers. Die Rolle allein aus der Nutzlast zu lesen genügt nicht -
- *      die Signatur prüft hier niemand, und auf verify_jwt am Tor verlassen
- *      wir uns nicht (S3). Also prüft Auth die Signatur: die Admin-Schnittstelle
- *      antwortet nur einem echten Dienstschlüssel.
+ *   1. Das Token ist wörtlich der Dienstschlüssel aus der Umgebung der
+ *      Function (funktionsschluessel.ts). Verglichen wird zeitkonstant, damit
+ *      die Antwortzeit nichts über den Schlüssel verrät.
+ *   2. Das Token ist ein anderer sb_secret_… oder behauptet die Rolle
+ *      service_role, und Auth bestätigt das. Den Weg braucht es, weil im Vault
+ *      des Zeitgebers ein anderer gültiger Dienstschlüssel stehen kann als in
+ *      der Umgebung der Function: beim Umstieg noch der alte JWT-Schlüssel,
+ *      danach vielleicht ein eigener sb_secret_… nur für ihn. Die Rolle allein
+ *      aus der Nutzlast zu lesen genügt nicht - die Signatur prüft hier
+ *      niemand, und verify_jwt am Tor ist für diese Functions aus (S3). Also
+ *      prüft Auth: die Admin-Schnittstelle antwortet nur einem echten
+ *      Dienstschlüssel, einem abgeschalteten nicht.
  */
 
 /** Das Nötigste von fetch, damit der Test ohne Netz auskommt. */
@@ -29,9 +30,22 @@ export type Holen = (
 export interface Dienstumgebung {
   /** SUPABASE_URL aus der Umgebung der Function */
   supabaseUrl: string;
-  /** SUPABASE_SERVICE_ROLE_KEY aus der Umgebung der Function */
+  /** Der Dienstschlüssel aus der Umgebung der Function */
   dienstschluessel: string;
   holen: Holen;
+}
+
+/**
+ * Womit weist sich der Aufrufer aus? Ein neuer Dienstschlüssel kommt im Kopf
+ * apikey, denn er ist kein JWT und gehört nicht in Authorization. Alles andere
+ * (Mitglied, alter Dienstschlüssel) steht als Bearer-Token in Authorization;
+ * daneben trägt apikey dann den öffentlichen Schlüssel, und der weist
+ * niemanden aus. Leer heißt: nicht angemeldet.
+ */
+export function aufruferToken(kopf: { get(name: string): string | null }): string {
+  const apikey = kopf.get("apikey") ?? "";
+  if (apikey.startsWith("sb_secret_")) return apikey;
+  return (kopf.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
 }
 
 /** Vergleich ohne frühen Abbruch: die Laufzeit hängt nicht davon ab, wo sich a und b unterscheiden. */

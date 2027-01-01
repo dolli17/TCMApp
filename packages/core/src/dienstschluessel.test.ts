@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { behauptetDienstrolle, gleichZeitkonstant, istDienstschluessel, type Holen } from "./dienstschluessel";
+import {
+  aufruferToken,
+  behauptetDienstrolle,
+  gleichZeitkonstant,
+  istDienstschluessel,
+  type Holen,
+} from "./dienstschluessel";
 
 /** Ein JWT mit beliebiger Nutzlast und falscher Signatur - so baut es jeder selbst. */
 function token(nutzlast: Record<string, unknown>): string {
@@ -28,6 +34,25 @@ describe("behauptetDienstrolle", () => {
     expect(behauptetDienstrolle(token({ role: "authenticated" }))).toBe(false);
     expect(behauptetDienstrolle("sb_secret_abc")).toBe(false);
     expect(behauptetDienstrolle("a.%%%.c")).toBe(false);
+  });
+});
+
+describe("aufruferToken", () => {
+  const aus = (kopf: Record<string, string>) => aufruferToken(new Headers(kopf));
+
+  it("ein sb_secret_… im apikey-Kopf geht vor", () => {
+    expect(aus({ apikey: "sb_secret_a" })).toBe("sb_secret_a");
+    expect(aus({ apikey: "sb_secret_a", Authorization: "Bearer nutzer" })).toBe("sb_secret_a");
+  });
+
+  it("sonst das Token aus Authorization", () => {
+    expect(aus({ apikey: "sb_publishable_a", Authorization: "Bearer nutzer" })).toBe("nutzer");
+    expect(aus({ Authorization: "bearer  nutzer" })).toBe("nutzer");
+  });
+
+  it("der öffentliche Schlüssel allein weist niemanden aus", () => {
+    expect(aus({ apikey: "sb_publishable_a" })).toBe("");
+    expect(aus({})).toBe("");
   });
 });
 

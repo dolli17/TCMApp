@@ -49,10 +49,10 @@ import {
   thekePasswortPruefen,
 } from "./anmeldedienst.ts";
 import { beiBrevoSenden } from "./brevo.ts";
+import { funktionsschluessel } from "./funktionsschluessel.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const { oeffentlich: ANON_KEY, geheim: SERVICE_KEY } = funktionsschluessel((name) => Deno.env.get(name));
 const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
 // Derselbe Versandweg wie notification-mails: Auth verschickt beim Ändern der
 // Adresse durch die Verwaltung selbst keinen Hinweis (adminUserUpdate).

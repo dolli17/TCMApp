@@ -18,10 +18,10 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 ### 1. Supabase-Projekt `tcm-prod` aufsetzen
 - [ ] Pro-Org „TC Muckensturm“ anlegen, Projekt in `eu-central-1` (Frankfurt), starkes DB-Passwort im Passwortmanager.
 - [ ] Schema per `supabase db push` (über Deploy-Workflow bzw. Initial-Setup) einspielen – **kein** `db reset`, **kein** `seed.sql`.
-- [ ] Nur neue API-Keys (`sb_publishable_…` / `sb_secret_…`) verwenden, Legacy-JWT-Keys deaktivieren.
+- [ ] Nur neue API-Keys (`sb_publishable_…` / `sb_secret_…`) verwenden, Legacy-JWT-Keys deaktivieren. Die Edge Functions lesen die neuen Schlüssel von selbst (`SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS` setzt Supabase), von Hand einzutragen sind sie nur in Web, Apps und Vault.
 - [ ] **Vault-Einträge anlegen:**
   - `iban_encryption_key` – **zwingend zusätzlich im Passwortmanager sichern** (ohne ihn sind IBANs aus Backups nicht lesbar).
-  - `funktionen_url` und `dienst_schluessel` für die `pg_cron`-Zeitgeber von `notification-mails` und `notification-pushes`.
+  - `funktionen_url` (`https://<ref>.supabase.co/functions/v1`) und `dienst_schluessel` (der `sb_secret_…`-Schlüssel) für die `pg_cron`-Zeitgeber von `notification-mails` und `notification-pushes`. Fehlt einer, geht still nichts hinaus.
 - [ ] **Auth im Dashboard konfigurieren:**
   - „Allow new users to sign up“ **ausschalten** (nur `[auth] enable_signup = false`, **nicht** den Provider „Email“ und nicht `[auth.email] enable_signup` abschalten, sonst sind alle Passwort-Logins gesperrt!). Gegenprobe: `POST /auth/v1/signup` muss `signup_disabled` liefern.
   - Leaked-Password-Schutz einschalten (Pro).
@@ -69,6 +69,7 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 Im lokalen Stack fehlen die Vault-Einträge, daher ruft `pg_cron` die Versand-Functions nicht auf. Manuell auslösen (ohne `BREVO_API_KEY`/`PUSH_AKTIV=true` im Trockenlauf):
 
 ```bash
-curl -X POST http://127.0.0.1:54321/functions/v1/notification-mails -H "Authorization: Bearer $SERVICE_ROLE_KEY"
-curl -X POST http://127.0.0.1:54321/functions/v1/notification-pushes -H "Authorization: Bearer $SERVICE_ROLE_KEY"
+eval "$(pnpm exec supabase status -o env | grep '^SECRET_KEY=')"
+curl -X POST http://127.0.0.1:54321/functions/v1/notification-mails -H "apikey: $SECRET_KEY"
+curl -X POST http://127.0.0.1:54321/functions/v1/notification-pushes -H "apikey: $SECRET_KEY"
 ```
