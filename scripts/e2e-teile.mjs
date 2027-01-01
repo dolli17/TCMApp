@@ -10,7 +10,7 @@
 // alle.json und ergebnis.json. Playwrights --shard teilt nach der Zahl der Tests statt nach Dauer, der längste Teil
 // bräuchte damit bei 8 Rechnern ein Drittel länger.
 
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
@@ -116,6 +116,8 @@ function haupt([befehl, pfad, teil]) {
       + "scripts/e2e-dauern.json auffrischen, siehe CONTRIBUTING.md.");
   }
   for (const f of [...ausgelassen, ...fehler]) sage(f);
+  // Ohne diese Zahl, oder wenn sie nicht 0 ist, schreibt ci.yml keinen Merker für diesen Stand.
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `ausgelassen=${ausgelassen.length}\n`);
   if (ausgelassen.length) sage(`::warning::${ausgelassen.length} Tests haben sich selbst übersprungen (test.skip).`);
   if (fehler.length) {
     sage(`::error::Nicht jeder E2E-Test lief genau einmal und bestand: ${fehler.length} Befunde, der erste: ${fehler[0]}. `

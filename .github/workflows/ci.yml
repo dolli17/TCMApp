@@ -3,15 +3,19 @@
 # Die Jobnamen "verify", "e2e" und "release-check" sind in den Rulesets als
 # Pflicht-Checks eingetragen - beim Umbenennen dort mitändern.
 # "android" und "ios" laufen nur, wenn der PR die jeweilige App berührt.
+# Die E2E-Tests ("e2e-teil") entfallen, wenn genau dieser Stand schon grün war.
+# nachtlauf.yml ruft diese Datei jede Nacht für main auf, dann laufen "verify"
+# und die E2E-Tests voll.
 
 name: CI
 
 on:
   pull_request:
     branches: [main, production]
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: true
 
 permissions:
@@ -53,7 +57,7 @@ jobs:
         id: ohne-datenbank
         background: true
         env:
-          ZIEL: origin/${{ github.base_ref }}
+          ZIEL: origin/${{ github.base_ref || 'main' }}
           QUELLE: ${{ github.head_ref }}
         run: bash scripts/ci-lokal.sh ohne-datenbank
 
@@ -73,12 +77,40 @@ jobs:
       - name: Auf die Prüfungen ohne Datenbank warten
         wait: ohne-datenbank
 
+  # War genau dieser Stand schon grün? Verglichen wird der Hash aller Dateien
+  # außer denen, die die Tests nicht sehen (scripts/ci/e2e-merker.mjs,
+  # CONTRIBUTING.md „Merker für e2e“). "actions: read" braucht nur dieser Job,
+  # für den Merker.
+  e2e-noetig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      noetig: ${{ steps.merker.outputs.noetig }}
+      grund: ${{ steps.merker.outputs.grund }}
+      schluessel: ${{ steps.merker.outputs.schluessel }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Merker suchen
+        id: merker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EREIGNIS: ${{ github.event_name }}
+          BASIS: ${{ github.base_ref }}
+        run: node scripts/ci/e2e-merker.mjs pruefen
+
   # End-to-End gegen den lokalen Stack im Runner (T2), auf mehrere Rechner
   # verteilt: Jeder hat seinen eigenen Stack und lässt einen Teil der Dateien
   # laufen. Der Pflicht-Check ist der Sammel-Job "e2e" darunter.
   # Anders als in verify laufen hier Edge Runtime (member-login) und Mailpit
   # (Einladungsmails) mit. Der Ablauf selbst ist scripts/e2e.sh wie lokal.
+  # Entfällt nur bei einem klaren "false": Scheitert "e2e-noetig", laufen die Tests.
   e2e-teil:
+    needs: e2e-noetig
+    if: ${{ !cancelled() && needs.e2e-noetig.outputs.noetig != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -95,6 +127,11 @@ jobs:
     # Job rot, sobald ein "wait" darauf wartet; Tests laufen dann keine.
     steps:
       - uses: actions/checkout@v7
+
+      # Gleich nach dem Checkout: Was nicht im Schlüssel steckt, dürfen die Tests
+      # nicht sehen. Sonst könnte der Merker für einen anderen Stand gelten.
+      - name: Neutrale Dateien entfernen
+        run: node scripts/ci/e2e-merker.mjs entfernen
 
       # Der Runner schreibt event.json bei jedem Schritt neu, auch bei denen in einer
       # Action. Beginnt einer im Hintergrund, während setup-node die Datei liest,
@@ -234,9 +271,11 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # Pflicht-Check. Grün nur, wenn jeder Teil grün ist und jeder Test genau einmal
-  # lief. Die Bedingung muss bleiben: Ohne sie übergeht GitHub den Job bei einem
-  # roten Teil, und ein übergangener Pflicht-Check gilt als bestanden. Bricht der
+  # Pflicht-Check. Grün nur, wenn "e2e-noetig" grün ist und dazu entweder jeder
+  # Teil grün ist und jeder Test genau einmal lief, oder wenn die Tests entfallen
+  # sind, weil dieser Stand schon grün war.
+  # Die Bedingung muss bleiben: Ohne sie übergeht GitHub den Job bei einem roten
+  # Vorgänger, und ein übergangener Pflicht-Check gilt als bestanden. Bricht der
   # ganze Lauf ab, endet der Job als "cancelled", das gilt nicht als bestanden.
   # Mit "always()" wartete er dann noch auf einen Rechner und hielte so lange den
   # Lauf des nächsten Pushs auf.
@@ -244,35 +283,59 @@ jobs:
   # Rechner, kann GitHub für die Matrix trotzdem "success" melden
   # (https://github.com/orgs/community/discussions/211624).
   e2e:
-    needs: e2e-teil
+    needs: [e2e-noetig, e2e-teil]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Alle Teile grün?
+      - name: Alle Teile grün, oder dieser Stand schon vorher?
         env:
-          ERGEBNIS: ${{ needs.e2e-teil.result }}
+          STAND: ${{ needs.e2e-noetig.result }}/${{ needs.e2e-noetig.outputs.noetig }}/${{ needs.e2e-teil.result }}
+          GRUND: ${{ needs.e2e-noetig.outputs.grund }}
         run: |
-          if [ "$ERGEBNIS" != success ]; then
-            echo "::error::Nicht alle E2E-Teile sind grün (e2e-teil: $ERGEBNIS)."
-            exit 1
-          fi
+          case "$STAND" in
+            success/*/success) echo "Alle E2E-Teile sind grün." ;;
+            success/false/skipped) echo "::notice::E2E-Tests übersprungen. $GRUND" ;;
+            *) echo "::error::Nicht alle E2E-Teile sind grün (e2e-noetig/nötig/e2e-teil: $STAND)."; exit 1 ;;
+          esac
 
       - uses: actions/checkout@v7
+        if: needs.e2e-teil.result == 'success'
 
       - uses: actions/download-artifact@v8
+        if: needs.e2e-teil.result == 'success'
         with:
           pattern: e2e-teil-*
           path: tmp/e2e-teile
 
       - name: Lief jeder Test genau einmal?
+        id: abgleich
+        if: needs.e2e-teil.result == 'success'
         run: node scripts/e2e-teile.mjs pruefen tmp/e2e-teile
+
+      # Nur, wenn alle Teile grün sind und kein Test sich selbst übersprungen hat
+      # (test.skip): Abends tut das einer, tagsüber liefe er. Scheitert das
+      # Hochladen, laufen die Tests das nächste Mal eben wieder.
+      - name: Merker schreiben
+        id: merker
+        if: github.event_name == 'pull_request' && needs.e2e-teil.result == 'success' && steps.abgleich.outputs.ausgelassen == '0' && needs.e2e-noetig.outputs.schluessel != ''
+        run: echo "$GITHUB_SHA" > e2e-gruen.txt
+      - uses: actions/upload-artifact@v7
+        if: steps.merker.outcome == 'success'
+        continue-on-error: true
+        with:
+          name: e2e-gruen-${{ needs.e2e-noetig.outputs.schluessel }}
+          path: e2e-gruen.txt
+          retention-days: 1
+          overwrite: true
 
   # Welche nativen Apps berührt der PR? Die Apps binden Dateien von außerhalb
   # ihres Ordners ein: die Golden Files und Beispiel-Antworten (Vertrag mit
   # @tcm/core, als Testressource), die erzeugten Tokens (als Quelltext) und die
   # Panoramen. Ändert sich dort etwas, müssen die nativen Tests ebenfalls laufen.
+  # Ob die Liste vollständig ist, prüft scripts/ci/native-pfade.test.mjs.
   native-aenderungen:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       android: ${{ steps.pfade.outputs.android }}
@@ -288,15 +351,14 @@ jobs:
         env:
           ZIEL: origin/${{ github.base_ref }}
         run: |
-          DATEIEN="$(git diff --name-only "$ZIEL"...HEAD)"
+          # Bei einer Umbenennung zählen beide Pfade, und Umlaute stehen unverändert da.
+          DATEIEN="$(git -c core.quotePath=false diff --no-renames --name-only "$ZIEL"...HEAD)"
           GEMEINSAM='^(packages/core/(golden|src/beispiele)/|packages/ui/(generated|assets/panoramen)/|\.github/workflows/ci\.yml$)'
-          for APP in android ios; do
-            if grep -qE "^apps/$APP/|$GEMEINSAM" <<< "$DATEIEN"; then
-              echo "$APP=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "$APP=false" >> "$GITHUB_OUTPUT"
-            fi
-          done
+          ANDROID='^(apps/android/|docs/native/app-api\.json$|scripts/ci/(bei-sperre-wiederholen|maven-spiegel)\.sh$)'
+          IOS='^apps/ios/'
+          betrifft() { if grep -qE "$GEMEINSAM|$1" <<< "$DATEIEN"; then echo true; else echo false; fi; }
+          echo "android=$(betrifft "$ANDROID")" >> "$GITHUB_OUTPUT"
+          echo "ios=$(betrifft "$IOS")" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
   # JVM-Tests der Android-App: :kern gegen die Golden Files (JUnit 5), :app mit
