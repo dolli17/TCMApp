@@ -75,7 +75,9 @@ export async function entscheide({ ereignis, basis, versuch, schluessel, teile, 
     // nicht vom Artefakt: Startet jemand nur "e2e" neu, entsteht ein frisches Artefakt, ohne dass die Tests noch einmal liefen.
     const { jobs } = await hole(`actions/runs/${id}/jobs?per_page=100`);
     const tests = jobs.filter((j) => /^e2e-teil \(\d+\)$/.test(j.name));
-    const frisch = tests.length === teile && tests.every((j) => j.conclusion === "success" && Date.parse(j.completed_at) > seit);
+    // Jünger als der Merker dürfen die Tests auch nicht sein: Dann lief der Lauf noch einmal und legte selbst keinen ab.
+    const bis = Date.parse(merker.created_at);
+    const frisch = tests.length === teile && tests.every((j) => j.conclusion === "success" && Date.parse(j.completed_at) > seit && Date.parse(j.completed_at) < bis);
     if (!frisch || !jobs.some((j) => j.name === "e2e" && j.conclusion === "success")) continue;
     return { noetig: false, grund: `Derselbe Stand war schon grün: ${lauf.html_url}`, warnung };
   }

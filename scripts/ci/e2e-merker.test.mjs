@@ -28,7 +28,7 @@ assert.ok(zahlDerTeile(readFileSync(CI, "utf8")) > 1, "ci.yml nennt die Teile");
 const JETZT = Date.parse("2026-12-31T12:00:00Z");
 const vor = (stunden) => (Number.isNaN(stunden) ? undefined : new Date(JETZT - stunden * 3_600_000).toISOString());
 const NAME = merkerName("abc");
-const merker = (rest = {}) => ({ name: NAME, expired: false, workflow_run: { id: 7, repository_id: 1, head_repository_id: 1 }, ...rest });
+const merker = (rest = {}) => ({ name: NAME, expired: false, created_at: vor(0), workflow_run: { id: 7, repository_id: 1, head_repository_id: 1 }, ...rest });
 const FEHLER = Symbol("Fehler");
 /** Jobs des Laufs, aus dem der Merker stammt: die Teile der Tests und der Pflicht-Check. */
 const jobs = (stunden, { tests = "success", check = "success", teile = ["e2e-teil (1)", "e2e-teil (2)"] } = {}) => [
@@ -63,6 +63,8 @@ const FAELLE = [
   ["Tests vor 25 h, auch wenn nur e2e gerade neu lief", { jobs: jobs(25) }, true],
   ["Tests ohne Zeit", { jobs: jobs(NaN) }, true],
   ["der zweite Merker gilt", { artifacts: [merker({ expired: true }), merker()] }, false],
+  ["der Lauf lief danach noch einmal und legte keinen Merker ab", { artifacts: [merker({ created_at: vor(3) })] }, true],
+  ["Merker ohne Zeit", { artifacts: [merker({ created_at: undefined })] }, true],
   ["aus einem anderen Workflow", { path: ".github/workflows/mess.yml" }, true],
   ["e2e dort später rot", { jobs: jobs(2, { check: "failure" }) }, true],
   ["e2e dort läuft wieder", { jobs: jobs(2, { check: null }) }, true],
