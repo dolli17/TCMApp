@@ -4,7 +4,7 @@
 
 | Branch | Umgebung | Supabase | Web | Deploy |
 |---|---|---|---|---|
-| — | lokal | `supabase start` | localhost:3000 | — |
+| — | lokal | `pnpm db:start` | localhost:3000 | — |
 | `main` | **Dev** (Abnahme mit den Testern) | Dev-Projekt | Dev-Container | automatisch bei jedem Merge |
 | `production` | **Prod** (der Verein) | Prod-Projekt (Pro) | Prod-Container | bei Merge, **nach Freigabe** |
 
@@ -26,8 +26,8 @@ Ein eigenes Staging gibt es bewusst nicht: Dev mit den Testern ist die Abnahme, 
 
 Die CI (`.github/workflows/ci.yml`) läuft bei jedem PR auf `main` oder `production`:
 
-- **`verify`** führt `scripts/ci-lokal.sh` aus – dasselbe Skript läuft lokal mit `pnpm verify:ci`. Es prüft zuerst, ob neue Migrationen jünger sind als die neueste im Ziel-Branch (siehe „Parallel arbeiten“), und ob `packages/core/src/database.types.ts` zu den Migrationen passt (sonst lokal `pnpm db:reset && pnpm db:types`). Dann führt es `pnpm verify` aus (Typecheck, Lint, Vitest, pgTAP gegen einen lokalen Supabase-Stack), danach `pnpm test:functions` (Deno-Tests der Edge Functions, ohne Stack) und baut das Web mit `next build`. Neue Prüfungen gehören in das Skript, nicht in die Workflow-Datei.
-- **`e2e`** lässt Playwright (Chromium) gegen einen eigenen lokalen Stack im Runner laufen, mit Edge Runtime und Mailpit. Der Ablauf ist `scripts/e2e.sh` wie lokal (`pnpm e2e`).
+- **`verify`** führt `scripts/ci-lokal.sh` aus – dasselbe Skript läuft lokal mit `pnpm verify:ci`. Es prüft, ob neue Migrationen jünger sind als die neueste im Ziel-Branch (siehe „Parallel arbeiten“) und ob `packages/core/src/database.types.ts` zu den Migrationen passt (sonst lokal `pnpm db:reset && pnpm db:types`), dazu alles aus `pnpm verify` (Typecheck, Lint, Vitest, pgTAP), `pnpm test:functions` (Deno-Tests der Edge Functions), die Tests zu `scripts/` und den Web-Build (`next build`). Alles läuft gleichzeitig, am Ende stehen alle roten Prüfungen. In der CI läuft, was keine Datenbank braucht, schon während sie startet; von Supabase startet dort nur die Datenbank. Neue Prüfungen gehören in die Listen im Skript, nicht in die Workflow-Datei, und dürfen keine Datei schreiben, die eine andere liest.
+- **`e2e`** lässt Playwright (Chromium) gegen einen eigenen lokalen Stack im Runner laufen, mit Edge Runtime und Mailpit. Der Ablauf ist `scripts/e2e.sh` wie lokal (`pnpm e2e`). In der CI verteilen sich die Dateien auf acht Rechner (`e2e-teil`), jeder mit eigenem Stack; `scripts/e2e-teile.mjs` teilt sie nach gemessener Dauer auf (`scripts/e2e-dauern.json`). Build und Browser laufen dort neben dem Start des Stacks (`scripts/e2e.sh bauen`, danach `testen`), und der Build lässt Typen, Lint und `standalone` weg (`TCM_BAU=e2e`), denn die prüft `verify`. Der Pflicht-Check `e2e` sammelt die Ergebnisse und ist nur grün, wenn alle Teile grün sind und jeder Test genau einmal lief. Ein Test darf sich deshalb nie darauf verlassen, was eine andere Datei vorher angelegt hat.
 - **`android`** (`./gradlew test`) und **`ios`** (`xcodebuild test`, Unit-Tests im Simulator, macOS-Runner) laufen nur, wenn der PR `apps/android` bzw. `apps/ios`, die Golden Files (`packages/core/golden`), die Beispiel-Antworten (`packages/core/src/beispiele`), die erzeugten Tokens (`packages/ui/generated`), die Panoramen (`packages/ui/assets/panoramen`) oder `ci.yml` selbst ändert. Die UI-Tests der iOS-App brauchen den lokalen Stack und laufen weiter nur lokal.
 - **`release-check`** läuft nur bei PRs nach `production`. Er prüft zwei Dinge: Die Quelle ist `main` oder `hotfix/*`, und den Tag `v<version>` gibt es noch nicht.
 
@@ -39,13 +39,25 @@ Lokal gibt es die Prüfungen in drei Stufen:
 | `pnpm verify` | zusätzlich pgTAP | lokalen Stack (`pnpm db:start`) |
 | `pnpm verify:ci` | alles, was der CI-Job `verify` prüft | lokalen Stack mit frischem Stand (`pnpm db:reset`) |
 
+In `verify:schnell` laufen Typecheck, Lint und Tests gleichzeitig (`scripts/straenge.mjs`). Jede Ausgabe erscheint am Stück, am Ende stehen alle roten Stränge. `tsc` und ESLint prüfen beim nächsten Mal nur, was sich geändert hat (`*.tsbuildinfo`, `.eslintcache`, beide gitignored); die CI fängt immer ohne diese Dateien an.
+
 `pnpm e2e` ruft `scripts/e2e.sh` auf, Argumente gehen an Playwright weiter (`pnpm e2e --project=chromium`). Das Skript beendet nur den Server, den es in diesem Worktree selbst gestartet hat. Ist Port 3000 anders belegt, bricht es ab; `E2E_PORT_FREIMACHEN=1` beendet den fremden Prozess ausdrücklich. Logs liegen unter `tmp/e2e/`.
 
-**Fremde Dienste:** Die Docker-Images der Supabase-CLI (`verify`, `e2e`), der Gradle-Cache samt der Android-Laufzeit von Robolectric (`android`) und die Quellen der Swift-Pakete (`ios`) kommen aus dem Actions-Cache. Die Schlüssel hängen an der Version der Supabase-CLI, an `gradle/libs.versions.toml` bzw. an `apps/ios/Package.resolved`. Weil die CI nur für PRs läuft und ein PR-Cache nur im eigenen PR gilt, legt `.github/workflows/cache-waermen.yml` die Caches auf `main` an (bei Änderungen an den Versionen, wöchentlich und von Hand). Bei kaltem Cache wiederholt `scripts/ci/bei-sperre-wiederholen.sh` einen Download, der an einer Sperre scheitert (HTTP 429, „Rate exceeded“), mit wachsender Wartezeit; Gradle geht ab der ersten Wiederholung über Googles Spiegel von Maven Central (`scripts/ci/maven-spiegel.sh`). Robolectric lädt zur Testzeit nichts mehr selbst nach (`robolectricLaden` in `apps/android/app/build.gradle.kts`).
+Eine neue Spec-Datei braucht keinen Eintrag, sie landet von selbst auf einem der Rechner. Meldet `e2e` „Die Teile sind ungleich lang“, die Dauern aus einem grünen Lauf übernehmen und einchecken:
+
+```bash
+rm -rf tmp/e2e-teile
+gh run download <lauf-id> --pattern 'e2e-teil-*' --dir tmp/e2e-teile
+node scripts/e2e-teile.mjs dauern tmp/e2e-teile
+```
+
+Wird ein Test nur in der CI rot, liegen Bericht und Trace beim Lauf unter `e2e-bericht-<teil>`. Welche Dateien davor liefen, steht im Schritt „Dateien dieses Teils“.
+
+**Fremde Dienste:** Die Docker-Images der Supabase-CLI (ein gemeinsamer Satz für `verify` und `e2e`), der Gradle-Cache samt der Android-Laufzeit von Robolectric (`android`) und die Quellen der Swift-Pakete (`ios`) kommen aus dem Actions-Cache. Die Schlüssel hängen an der Version der Supabase-CLI, an den Gradle-Dateien (`gradle/libs.versions.toml` u. a.) bzw. an `apps/ios/Package.resolved`. Weil die CI nur für PRs läuft und ein PR-Cache nur im eigenen PR gilt, legt `.github/workflows/cache-waermen.yml` die Caches auf `main` an (bei Änderungen an den Versionen, jede Nacht und von Hand). Bei kaltem Cache wiederholt `scripts/ci/bei-sperre-wiederholen.sh` einen Download, der an einer Sperre scheitert (HTTP 429, „Rate exceeded“), mit wachsender Wartezeit; Gradle geht ab der ersten Wiederholung über Googles Spiegel von Maven Central (`scripts/ci/maven-spiegel.sh`). Robolectric lädt zur Testzeit nichts mehr selbst nach (`robolectricLaden` in `apps/android/app/build.gradle.kts`).
 
 `verify` und `e2e` sind Pflicht-Checks, `android` und `ios` (noch) nicht: Ein roter Lauf dort ist sichtbar, sperrt den Merge aber nicht.
 
-Nach der grünen CI prüft Claude den PR (`docs/pruefung.md`, Check `pruefung`, Pflicht-Check im Ruleset) und sperrt nur bei echten blockierenden Befunden (keine Pfad-Sperren). Sobald `verify`, `e2e` und `pruefung` grün sind, kann der PR per Squash-Merge nach `main` gemergt werden (auf `full send` direkt durch den Agenten, sonst manuell oder per Auto-Merge).
+Sobald `verify` und `e2e` grün sind, kann der PR per Squash-Merge nach `main` gemergt werden (auf `full send` direkt durch den Agenten, sonst manuell oder per Auto-Merge).
 
 Nur gegen den lokalen Stack, nie gegen Dev oder Prod: `apps/web/playwright.config.ts` bricht vor dem ersten Test ab, wenn `NEXT_PUBLIC_SUPABASE_URL`, `E2E_BASE_URL` oder `SUPABASE_FUNCTIONS_URL` nicht auf `127.0.0.1`/`localhost` zeigen. Werte kommen aus `apps/web/.env.local`, exportierte Shell-Variablen haben aber Vorrang. `scripts/e2e.sh` (Build, Server neu starten, Playwright) lädt deshalb nur `apps/web/.env.local`, nie die Root-`.env`, und bricht ebenfalls ab, wenn die URL nicht lokal ist oder der Stack nicht antwortet.
 
@@ -62,7 +74,7 @@ Die Env-Dateien (`.env`, `apps/web/.env.local`) sind gitignored. Ein neuer Workt
 
 Worauf es dabei ankommt:
 
-- **Die lokale Supabase gibt es nur einmal** für alle Worktrees (Ports 54321–54327). `db reset`, pgTAP und E2E in einem Worktree stören jeden anderen, der gerade die Datenbank nutzt. Branches mit eigenen Migrationen überschreiben sich gegenseitig den lokalen Stand. Faustregel: **höchstens ein Feature mit Migrationen gleichzeitig**. UI, Web, Doku und Tests laufen gut daneben. Die vollständige Prüfung macht ohnehin die CI, mit frischer Datenbank pro PR.
+- **Die lokale Supabase gibt es nur einmal** für alle Worktrees (Ports 54321–54327). `db reset` und E2E in einem Worktree stören jeden anderen, der gerade die Datenbank nutzt. `pnpm db:test` stört niemanden, es arbeitet auf Kopien, prüft aber den Stand, der gerade in der Datenbank steht. Branches mit eigenen Migrationen überschreiben sich gegenseitig den lokalen Stand. Faustregel: **höchstens ein Feature mit Migrationen gleichzeitig**. UI, Web, Doku und Tests laufen gut daneben. Die vollständige Prüfung macht ohnehin die CI, mit frischer Datenbank pro PR.
 - **Zeitstempel von Migrationen:** Eine neue Migration muss jünger sein als die neueste schon gemergte. Sonst lehnt `supabase db push` sie in Dev oder Prod ab, weil sie vor einer bereits eingespielten Migration läge. Die CI prüft das. Schlägt die Prüfung fehl, die Datei vor dem Merge mit aktuellem Zeitstempel umbenennen (`date -u +%Y%m%d%H%M%S`).
 - **Ports:** Web (3000) gibt es nur einmal. Für einen zweiten Server einen eigenen Port nehmen: `pnpm dev -- -p 3001`.
 - **Konfliktträchtige Dateien:** `pnpm-lock.yaml` und `packages/core/src/database.types.ts`. Neue Pakete und Typ-Generierung möglichst nicht in mehreren Branches gleichzeitig.
@@ -115,7 +127,7 @@ Ein Hotfix möglichst **ohne Migration**. Braucht er doch eine und liegen auf `m
 ### GitHub (Repo `dolli17/TCMApp`)
 
 - **Merge-Optionen:** Squash und Merge-Commit an, Rebase aus. Squash-Titel aus dem PR-Titel. Head-Branches nach dem Merge automatisch löschen. „Allow auto-merge“ an.
-- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) sowie `pruefung` (Quelle App `tcm-pruefer`) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
+- **Ruleset `main`:** PR Pflicht (0 Approvals), Status-Checks `verify` und `e2e` (Quelle GitHub Actions) Pflicht, erlaubte Merge-Arten Squash und Merge (Merge nur für Hotfix-Rückführungen), kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset `production`:** PR Pflicht, Checks `verify`, `e2e` und `release-check` Pflicht, nur Merge-Commit, kein Force-Push, kein Löschen, kein Bypass.
 - **Ruleset Tags `v*`:** Löschen und Ändern verboten.
 - **Environment `dev`:** Deploy-Branches `main` und Tags `v*`.

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, gebuchtFertig, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
+import { anmelden, anmeldenImFormular, gebuchtFertig, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
+import { uebernommen } from "./warten";
 
 /**
  * Knöpfe tauchen beim Drücken ein und neigen sich zur Maus
@@ -35,7 +36,7 @@ const gleich = (a: Kasten, b: Kasten) =>
 
 const anmeldeKnopf = async (page: Page) => {
   await page.goto("/login");
-  await page.waitForLoadState("networkidle"); // die Zuhörer hängen
+  await uebernommen(page); // die Zuhörer hängen
   const knopf = page.getByRole("button", { name: "Anmelden" });
   await klicksZaehlen(knopf);
   return knopf;
@@ -110,8 +111,8 @@ test.describe("Knöpfe: Trefferfläche", () => {
   });
 
   test("die Zahl an der Glocke ragt über den Kreis und trifft auch gedrückt überall", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
-    await page.waitForLoadState("networkidle");
+    await anmeldenImFormular(page, NUTZER.mitglied);
+    await uebernommen(page);
     const glocke = page.locator(".seitenkopf .glocke");
     await klicksZaehlen(glocke);
     for (const text of ["3", "9+"]) {
@@ -297,7 +298,7 @@ test("Knöpfe: Tauscht der Klick die Aufschrift, zeigt der neue Knopf nicht den 
   // Ebenso geprüft: Sperrungen (sperrungen.spec.ts) und Beitragslauf (kasse-geld.spec.ts).
   await anmelden(page, NUTZER.admin);
   await page.goto("/admin/finanzen?abschnitt=forderungen&stand=offen");
-  await page.waitForLoadState("networkidle");
+  await uebernommen(page);
   await page.locator("tbody .fz-haken input").first().check();
   const leiste = page.getByRole("region", { name: "Auswahl" });
   for (const mit of ["Maus", "Finger"] as const) {

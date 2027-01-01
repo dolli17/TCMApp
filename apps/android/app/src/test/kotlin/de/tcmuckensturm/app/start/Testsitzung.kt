@@ -2,12 +2,14 @@ package de.tcmuckensturm.app.start
 
 import android.os.Looper
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.daten.Serverattrappe
 import de.tcmuckensturm.app.daten.client
 import de.tcmuckensturm.app.push.PushZentrale
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,9 +22,9 @@ import org.robolectric.Shadows.shadowOf
  * Serverattrappe. Erst im Test anlegen (braucht die Anwendung von Robolectric)
  * und am Ende schliessen.
  */
-class Testsitzung(push: PushZentrale? = null) {
+class Testsitzung(push: PushZentrale? = null, faden: CoroutineDispatcher = Dispatchers.Default) {
     val server = Serverattrappe()
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val scope = CoroutineScope(SupervisorJob() + faden)
     val client = server.client()
     val sitzung = Sitzung(Serverattrappe.UMGEBUNG, client, scope, push = push).also { it.starten() }
 
@@ -54,6 +56,14 @@ fun ComposeTestRule.bis(worauf: String, bedingung: () -> Boolean) {
     } catch (e: ComposeTimeoutException) {
         throw AssertionError("Nicht eingetreten: $worauf", e)
     }
+}
+
+/**
+ * Dasselbe wie waitForIdle, auch wenn die App im Hintergrund ist. waitForIdle wartet dort jedes Mal zwei Sekunden auf
+ * eine sichtbare Seite und haelt dabei den Hauptfaden an, auf dem sie erscheinen muesste. Hier ist es eine halbe.
+ */
+fun ComposeTestRule.ruhe() {
+    onAllNodes(isRoot()).fetchSemanticsNodes(atLeastOneRootRequired = false)
 }
 
 /** Steht der Text (als ganzer Text eines Elements) gerade auf dem Bildschirm? */

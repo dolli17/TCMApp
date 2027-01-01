@@ -137,7 +137,7 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 -- Pflichtpunkt 12: Austritt
 -- ---------------------------------------------------------------------------
-create or replace function tests.test_austritt()
+create or replace function tests.test_austritte_lauf()
 returns setof text language plpgsql as $f$
 declare a record; v_m uuid;
 begin

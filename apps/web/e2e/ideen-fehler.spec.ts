@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER } from "./hilfen";
+import { anmelden, anmeldenImFormular, NUTZER } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
 
@@ -231,7 +231,7 @@ test.describe("Ideen & Fehler", () => {
   test("ohne Verbindung springt die Kapsel zurück und der Toast sagt es", async ({ page }) => {
     const fehler: string[] = [];
     page.on("pageerror", (e) => fehler.push(e.message));
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied); // auch dabei kein Fehler
     await page.goto("/konto/ideen?sortierung=neu");
     const herz = karte(page, FREMDE_IDEE).getByRole("button", { name: /^Herz für/ });
     const vorher = await herz.getAttribute("aria-pressed");
