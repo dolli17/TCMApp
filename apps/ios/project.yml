@@ -10,6 +10,9 @@ options:
   defaultConfig: Lokal
   createIntermediateGroups: true
   generateEmptyDirectories: false
+  # Feste Versionen aller Pakete, auch der mittelbaren: Das .xcodeproj ist
+  # erzeugt, deshalb liegt Package.resolved daneben (README.md, Pakete).
+  postGenCommand: mkdir -p TCMuckensturm.xcodeproj/project.xcworkspace/xcshareddata/swiftpm && cp Package.resolved TCMuckensturm.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 
 configs:
   Lokal: debug

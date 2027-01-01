@@ -7,6 +7,7 @@
 #     (.github/actions/supabase-start, Schlüssel an der Version der CLI)
 #   - den Gradle-Cache für android, mit der Android-Laufzeit von Robolectric
 #     (Schlüssel von setup-java, hängt an gradle/libs.versions.toml)
+#   - die Quellen der Swift-Pakete für ios (Schlüssel an apps/ios/Package.resolved)
 # Gibt es den Cache schon, endet der Lauf nach dem Nachsehen.
 #
 # Läuft, wenn sich auf main etwas ändert, das die Schlüssel ändert, dazu einmal
@@ -24,6 +25,7 @@ on:
       - supabase/config.toml
       - apps/android/**/*.gradle.kts
       - apps/android/gradle/**
+      - apps/ios/Package.resolved
       - .github/actions/**
       - .github/workflows/cache-waermen.yml
       - scripts/ci/**
@@ -145,3 +147,30 @@ jobs:
           elif [ "$ERGEBNIS" -ne 0 ]; then
             echo "::warning::Tests rot; der Gradle-Cache entsteht trotzdem."
           fi
+
+  # Schlüssel und Pfad wie im Job ios von ci.yml, sonst findet der PR keinen Cache.
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v7
+
+      # Speichert den Ordner am Ende des Jobs, wenn es den Schlüssel noch nicht gibt.
+      - uses: actions/cache@v6
+        id: pakete
+        with:
+          path: apps/ios/build/Pakete
+          key: ios-pakete-${{ hashFiles('apps/ios/Package.resolved') }}
+
+      - name: Paketquellen laden
+        if: steps.pakete.outputs.cache-hit != 'true'
+        run: |
+          scripts/ci-xcodegen.sh
+          cp Konfiguration/Lokal.geheim.xcconfig.example Konfiguration/Lokal.geheim.xcconfig
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          xcodebuild -resolvePackageDependencies -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
+            -derivedDataPath build/DerivedData \
+            -clonedSourcePackagesDirPath build/Pakete -onlyUsePackageVersionsFromResolvedFile
