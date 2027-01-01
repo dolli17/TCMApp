@@ -805,7 +805,7 @@ begin
   select * into v_s from public.serien where id = p_serie;
   update public.serien set gueltig_ab = private.heute() where id = p_serie;
   insert into public.belegungen (platz_id, zeit, sorte, belegungsart_id, serie_id, titel)
-  values (v_s.platz_id, tstzrange(tests.slot(0, 0), tests.slot(0, 0) + interval '23 hours 59 minutes', '[)'), 'sperrung',
+  values (v_s.platz_id, tstzrange(tests.slot(0, 0), (private.heute() + time '23:59') at time zone 'Europe/Berlin', '[)'), 'sperrung',
           v_s.belegungsart_id, p_serie, v_s.titel)
   returning id into v_id;
   return v_id;
