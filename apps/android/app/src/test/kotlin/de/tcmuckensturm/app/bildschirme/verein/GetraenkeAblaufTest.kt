@@ -45,6 +45,7 @@ import de.tcmuckensturm.app.daten.GetraenkeQuelle
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Schreibergebnis
+import de.tcmuckensturm.app.start.ruhe
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Hell
 import de.tcmuckensturm.kern.Geld
@@ -194,13 +195,13 @@ class GetraenkeAblaufTest {
     /** Fuer die Fristen im Modell; die Compose-Uhr steht dabei. */
     private fun vergehen(millis: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
-        compose.waitForIdle()
+        compose.ruhe()
         warte(500)
     }
 
     private fun Datenbank.antworte(r: Schreibergebnis<String>) {
         compose.runOnUiThread { assertTrue("wartet niemand auf diese Antwort", antworten.last().complete(r)) }
-        compose.waitForIdle()
+        compose.ruhe()
         warte(64)
     }
 

@@ -30,10 +30,14 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,7 +59,8 @@ import org.robolectric.annotation.GraphicsMode
 class StartAnsichtTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val test by lazy { Testsitzung() }
+    private var faden: CoroutineDispatcher = Dispatchers.Default
+    private val test by lazy { Testsitzung(faden = faden) }
 
     @After
     fun schliessen() = test.schliessen()
@@ -345,6 +350,25 @@ class StartAnsichtTest {
         compose.bis("Anmelden ist wieder frei") { test.sitzung.ziel.value == StartZiel.Anmelden && anmeldenIstFrei() }
     }
 
+    /** Dasselbe gleich danach, und die Sitzung kommt und geht, bevor die Weiche sie ueberhaupt bemerkt. */
+    @Test
+    fun abmeldungVonDerWeicheUnbemerkt() = Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { einFaden ->
+        faden = einFaden
+        test.anmeldungGelingt()
+        zeige()
+        compose.bis("Anmeldung steht") { compose.zeigt("Willkommen zurück auf dem Platz.") && test.sitzung.anmeldungBereit.value }
+        val tor = CountDownLatch(1)
+        einFaden.executor.execute { tor.await() }
+        try {
+            anmelden()
+            compose.bis("angemeldet") { !test.sitzung.anmeldungBereit.value }
+            runBlocking { test.client.auth.clearSession() }
+            compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
+        } finally {
+            tor.countDown()
+        }
+    }
+
     @Test
     fun offenesOnboarding() {
         test.anmeldungGelingt("""{"zugang":true,"mitglied":false,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
@@ -414,6 +438,7 @@ class StartAnsichtTest {
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         compose.bisText(PasswortTexte.GESPEICHERT)
         compose.bis("Tabs") { tabDa("Start") }
+        compose.mainClock.advanceTimeBy(4_000) // So lange steht sie da (SnackbarDuration.Short).
         compose.bis("die Meldung geht wieder") { !compose.zeigt(PasswortTexte.GESPEICHERT) }
     }
 

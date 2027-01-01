@@ -18,7 +18,7 @@
     "build:css": "tsx scripts/build-css.ts",
     "build:bilder": "node scripts/build-bilder.mjs",
     "build:native": "tsx scripts/build-native.ts",
-    "test": "pnpm build:css && vitest run",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
