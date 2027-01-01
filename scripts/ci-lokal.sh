@@ -113,6 +113,7 @@ node scripts/e2e-teile.test.mjs
 
 # --- 4. Typecheck, Lint, Vitest, pgTAP ---------------------------------------
 abschnitt "pnpm verify (Typecheck, Lint, Vitest, pgTAP)"
+node scripts/db-test.test.mjs
 pnpm verify
 
 # --- 5. Edge Functions --------------------------------------------------------
