@@ -24,7 +24,7 @@ import {
   aktionenHalten, erfolgIn, gebuchtFertig } from "./hilfen";
 import { sqlLokal } from "./lokale-db";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
-import { alsKonto } from "./verwaltung-hilfen";
+import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
 
 /*
  * Feste Termine (T3): jeder Buchungstest hat seinen eigenen Platz und Tag im
@@ -1149,12 +1149,13 @@ test.describe("Verwaltung", () => {
     // Seit dem Umbau entstehen die Beiträge von selbst im nächtlichen Lauf
     // (BeitragslaufKarte); für ein künftiges Jahr nennt die Karte den Stichtag
     // und die Vorschau, statt einen Knopf zum Erzeugen anzubieten.
-    await page.goto("/admin/finanzen?abschnitt=beitraege&jahr=2029");
+    const jahr = diesesJahr() + 2;
+    await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${jahr}`);
 
     await expect(page.getByRole("heading", { name: "Stand der Beiträge" })).toBeVisible();
     await expect(
       page.locator("section.karte", { hasText: "Stand der Beiträge" }),
-    ).toContainText(/Die Beiträge für 2029 entstehen von selbst in der Nacht zum 01\.01\.2029\. Nach heutigem Stand sind das \d+ Forderungen/);
+    ).toContainText(new RegExp(`Die Beiträge für ${jahr} entstehen von selbst in der Nacht zum 01\\.01\\.${jahr}\\. Nach heutigem Stand sind das \\d+ Forderungen`));
   });
 
   test("ein Einzug lässt keinen Abbuchungstag vor Ablauf der Frist zu", async ({ page }) => {

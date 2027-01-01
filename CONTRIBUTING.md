@@ -39,6 +39,8 @@ Lokal gibt es die Prüfungen in drei Stufen:
 | `pnpm verify` | zusätzlich pgTAP | lokalen Stack (`pnpm db:start`) |
 | `pnpm verify:ci` | alles, was der CI-Job `verify` prüft | lokalen Stack mit frischem Stand (`pnpm db:reset`) |
 
+In `verify:schnell` laufen Typecheck, Lint und Tests gleichzeitig (`scripts/straenge.mjs`). Jede Ausgabe erscheint am Stück, am Ende stehen alle roten Stränge. `tsc` und ESLint prüfen beim nächsten Mal nur, was sich geändert hat (`*.tsbuildinfo`, `.eslintcache`, beide gitignored); die CI fängt immer ohne diese Dateien an.
+
 `pnpm e2e` ruft `scripts/e2e.sh` auf, Argumente gehen an Playwright weiter (`pnpm e2e --project=chromium`). Das Skript beendet nur den Server, den es in diesem Worktree selbst gestartet hat. Ist Port 3000 anders belegt, bricht es ab; `E2E_PORT_FREIMACHEN=1` beendet den fremden Prozess ausdrücklich. Logs liegen unter `tmp/e2e/`.
 
 Eine neue Spec-Datei braucht keinen Eintrag, sie landet von selbst auf einem der Rechner. Meldet `e2e` „Die Teile sind ungleich lang“, die Dauern aus einem grünen Lauf übernehmen und einchecken:
