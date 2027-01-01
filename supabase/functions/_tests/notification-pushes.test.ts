@@ -201,10 +201,9 @@ Deno.test("Zeitgeber: kein getUser, kein ich()", async () => {
 });
 
 Deno.test("geratener sb_secret_… im apikey-Kopf: 401, nichts wird abgeholt", async () => {
-  const router = vorgaben([])
-    .route("GET", "/auth/v1/admin/users", () => authFehler("nein", 401))
-    .route("GET", "/auth/v1/user", () => authFehler("invalid JWT", 401, "bad_jwt"));
+  const router = vorgaben([]).route("GET", "/auth/v1/admin/users", () => authFehler("nein", 401));
   assertEquals((await rufe(router, ALLES, { token: null, apikey: "sb_secret_geraten" })).status, 401);
+  assertEquals(router.an("/auth/v1/user"), []);
   assertEquals(router.an("/rest/v1/rpc/pushes_abholen"), []);
 });
 

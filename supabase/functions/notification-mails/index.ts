@@ -35,7 +35,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // Kopie: zwei Vorlagen waeren zwei Wahrheiten, und getestet wuerde die falsche.
 import { betreff, html, postenLesen, text } from "./mailvorlage.ts";
 // Symlink auf packages/core/src/dienstschluessel.ts, dort unter Test.
-import { aufruferToken, istDienstschluessel } from "./dienstschluessel.ts";
+import { aufruferToken, istDienstschluessel, istNeuerSchluessel } from "./dienstschluessel.ts";
 // Symlink auf packages/core/src/funktionsschluessel.ts, dort unter Test.
 import { funktionsschluessel } from "./funktionsschluessel.ts";
 // Symlink auf packages/core/src/versandstapel.ts, dort unter Test.
@@ -102,6 +102,9 @@ Deno.serve(async (req) => {
   });
 
   if (!istZeitgeber) {
+    // Ein Dienstschlüssel, den Auth nicht kennt, ist auch keine Person.
+    if (istNeuerSchluessel(token)) return antwort({ ok: false, meldung: "Nicht angemeldet." }, 401);
+
     const alsAufrufer = createClient(SUPABASE_URL, ANON_KEY, {
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false },

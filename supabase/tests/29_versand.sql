@@ -371,10 +371,10 @@ begin
   return next is((select headers ->> 'apikey' from net.http_request_queue where id = v_id),
     null, 'und nur dort');
 
-  perform vault.update_secret((select id from vault.secrets where name = 'dienst_schluessel'), 'sb_secret_erfunden');
+  perform vault.update_secret((select id from vault.secrets where name = 'dienst_schluessel'), E' sb_secret_erfunden\n');
   v_id := private.versand_anstossen('notification-pushes');
   return next is((select headers ->> 'apikey' from net.http_request_queue where id = v_id),
-    'sb_secret_erfunden', 'Ein neuer Schlüssel geht im Kopf apikey');
+    'sb_secret_erfunden', 'Ein neuer Schlüssel geht im Kopf apikey, ohne Leerraum vom Einfügen');
   return next is((select headers ->> 'Authorization' from net.http_request_queue where id = v_id),
     null, 'und nicht als Token: er ist keins');
   return next ok(not has_function_privilege('authenticated', 'private.versand_anstossen(text)', 'execute'),

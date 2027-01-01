@@ -18,7 +18,7 @@
  *      aus der Nutzlast zu lesen genügt nicht - die Signatur prüft hier
  *      niemand, und verify_jwt am Tor ist für diese Functions aus (S3). Also
  *      prüft Auth: die Admin-Schnittstelle antwortet nur einem echten
- *      Dienstschlüssel, einem abgeschalteten nicht.
+ *      Dienstschlüssel.
  */
 
 /** Das Nötigste von fetch, damit der Test ohne Netz auskommt. */
@@ -35,6 +35,11 @@ export interface Dienstumgebung {
   holen: Holen;
 }
 
+/** Sieht das nach einem neuen Dienstschlüssel aus? Ungeprüft - nur die Form. */
+export function istNeuerSchluessel(token: string): boolean {
+  return token.startsWith("sb_secret_");
+}
+
 /**
  * Womit weist sich der Aufrufer aus? Ein neuer Dienstschlüssel kommt im Kopf
  * apikey, denn er ist kein JWT und gehört nicht in Authorization. Alles andere
@@ -44,7 +49,7 @@ export interface Dienstumgebung {
  */
 export function aufruferToken(kopf: { get(name: string): string | null }): string {
   const apikey = kopf.get("apikey") ?? "";
-  if (apikey.startsWith("sb_secret_")) return apikey;
+  if (istNeuerSchluessel(apikey)) return apikey;
   return (kopf.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
 }
 
@@ -76,14 +81,16 @@ export async function istDienstschluessel(token: string, umgebung: Dienstumgebun
   if (umgebung.dienstschluessel && gleichZeitkonstant(token, umgebung.dienstschluessel)) return true;
 
   // Ein Mitglieds-Token geht gar nicht erst zu Auth, das prüft die Function
-  // danach über getUser() und am_i_admin. Ein neuer sb_secret_… ist kein JWT,
-  // also gibt es nichts zu behaupten - auch ihn prüft Auth.
-  if (!token.startsWith("sb_secret_") && !behauptetDienstrolle(token)) return false;
+  // danach über getUser() und ich(). Ein neuer sb_secret_… ist kein JWT, also
+  // gibt es nichts zu behaupten - auch ihn prüft Auth, und er geht nur im Kopf
+  // apikey mit.
+  const neu = istNeuerSchluessel(token);
+  if (!neu && !behauptetDienstrolle(token)) return false;
 
   try {
     const antwort = await umgebung.holen(
       `${umgebung.supabaseUrl.replace(/\/$/, "")}/auth/v1/admin/users?page=1&per_page=1`,
-      { method: "GET", headers: { apikey: token, Authorization: `Bearer ${token}` } },
+      { method: "GET", headers: { apikey: token, ...(neu ? {} : { Authorization: `Bearer ${token}` }) } },
     );
     return antwort.ok;
   } catch {

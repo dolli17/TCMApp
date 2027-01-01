@@ -81,6 +81,8 @@ describe("istDienstschluessel", () => {
   it("ein neuer sb_secret_…: entscheidet Auth", async () => {
     const holen = vi.fn<Holen>().mockResolvedValue({ ok: true });
     expect(await istDienstschluessel("sb_secret_neu", umgebung(holen))).toBe(true);
+    // Kein JWT, also nicht in Authorization.
+    expect(holen.mock.calls[0]![1].headers).toEqual({ apikey: "sb_secret_neu" });
     holen.mockResolvedValue({ ok: false });
     expect(await istDienstschluessel("sb_secret_geraten", umgebung(holen))).toBe(false);
   });

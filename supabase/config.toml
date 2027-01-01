@@ -456,9 +456,10 @@ enabled = true
 # ---------------------------------------------------------------------------
 # Login-Verwaltung
 #
-# verify_jwt lehnt Aufrufe ohne gueltiges Token schon am Tor ab. Die Funktion
-# prueft danach trotzdem selbst, ob der Aufrufer Administrator ist - ein
-# gueltiges Token hat schliesslich jedes Mitglied.
+# Hier ruft nur eine angemeldete Person, immer mit ihrem Token. verify_jwt
+# lehnt ein ungueltiges schon am Tor ab. Die Funktion prueft danach trotzdem
+# selbst, wer es ist und ob er volle Rechte hat: Ein gueltiges Token hat jedes
+# Mitglied, und einen blossen API-Schluessel laesst das Tor auch durch.
 # ---------------------------------------------------------------------------
 [functions.member-login]
 verify_jwt = true

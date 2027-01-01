@@ -18,10 +18,11 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 ### 1. Supabase-Projekt `tcm-prod` aufsetzen
 - [ ] Pro-Org „TC Muckensturm“ anlegen, Projekt in `eu-central-1` (Frankfurt), starkes DB-Passwort im Passwortmanager.
 - [ ] Schema per `supabase db push` (über Deploy-Workflow bzw. Initial-Setup) einspielen – **kein** `db reset`, **kein** `seed.sql`.
-- [ ] Nur neue API-Keys (`sb_publishable_…` / `sb_secret_…`) verwenden, Legacy-JWT-Keys deaktivieren. Die Edge Functions lesen die neuen Schlüssel von selbst (`SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS` setzt Supabase), von Hand einzutragen sind sie nur in Web, Apps und Vault.
+- [ ] Nur neue API-Keys (`sb_publishable_…` / `sb_secret_…`) verwenden, Legacy-JWT-Keys deaktivieren. Die Edge Functions lesen die neuen Schlüssel von selbst (`SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS` setzt Supabase), von Hand kommt `sb_publishable_…` in Web und Apps, `sb_secret_…` in den Vault.
 - [ ] **Vault-Einträge anlegen:**
   - `iban_encryption_key` – **zwingend zusätzlich im Passwortmanager sichern** (ohne ihn sind IBANs aus Backups nicht lesbar).
-  - `funktionen_url` (`https://<ref>.supabase.co/functions/v1`) und `dienst_schluessel` (der `sb_secret_…`-Schlüssel) für die `pg_cron`-Zeitgeber von `notification-mails` und `notification-pushes`. Fehlt einer, geht still nichts hinaus.
+  - `funktionen_url` (`https://<ref>.supabase.co/functions/v1`) und `dienst_schluessel` (der `sb_secret_…`-Schlüssel) für die `pg_cron`-Zeitgeber von `notification-mails` und `notification-pushes`.
+  - Gegenprobe nach ein paar Minuten: `select status_code, content from net._http_response order by created desc limit 5` muss 200 zeigen. Fehlt ein Eintrag oder ist der Schlüssel falsch, geht **still** nichts hinaus.
 - [ ] **Auth im Dashboard konfigurieren:**
   - „Allow new users to sign up“ **ausschalten** (nur `[auth] enable_signup = false`, **nicht** den Provider „Email“ und nicht `[auth.email] enable_signup` abschalten, sonst sind alle Passwort-Logins gesperrt!). Gegenprobe: `POST /auth/v1/signup` muss `signup_disabled` liefern.
   - Leaked-Password-Schutz einschalten (Pro).
@@ -64,6 +65,15 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 - [ ] Zweite App „TCM Dev“ (`de.tcmuckensturm.app.dev`) in App Store Connect anlegen; Prod-App neu gegen Prod bauen und über TestFlight/App Store ausrollen.
 - [ ] Nach Umstellung von Dev **und** Prod auf `token_hash`-Mailvorlagen (+24 h) den alten `#access_token`-Fragment-Zweig aus Web, iOS und Android entfernen.
 - [ ] Vereinsdaten in Prod übernehmen, Rauchtest mit einem Vorstandskonto, danach Mitglieder einladen.
+
+## Dev auf die neuen Schlüssel umstellen
+Dev läuft mit den alten Schlüsseln weiter, bis sie abgeschaltet werden. Reihenfolge einhalten, sonst bleiben Mails und Pushes still aus:
+
+1. Migration `20270101224500_versand_neuer_schluessel` und die Edge Functions sind deployt (macht der Merge nach `main`).
+2. Im Vault den Wert von `dienst_schluessel` durch den `sb_secret_…`-Schlüssel ersetzen.
+3. Gegenprobe über `net._http_response` wie oben.
+4. In der `.env` des Web-Servers muss `NEXT_PUBLIC_SUPABASE_ANON_KEY` der `sb_publishable_…`-Schlüssel sein (sonst ersetzen und Web neu deployen).
+5. Erst danach die alten Schlüssel im Dashboard abschalten (lässt sich dort rückgängig machen).
 
 ## Hinweis: Versand lokal testen
 Im lokalen Stack fehlen die Vault-Einträge, daher ruft `pg_cron` die Versand-Functions nicht auf. Manuell auslösen (ohne `BREVO_API_KEY`/`PUSH_AKTIV=true` im Trockenlauf):

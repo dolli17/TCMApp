@@ -199,11 +199,10 @@ Deno.test("anderer sb_secret-Schlüssel: Auth bestätigt ihn über die Admin-Sch
   assertEquals((await rufe(router, { token: null, apikey: geheim })).status, 200);
   assertEquals(router.an("/auth/v1/user"), []);
 
-  // Lehnt Auth ab, ist es ein gewöhnliches Token - und das kennt getUser nicht.
-  const abgelehnt = vorgaben()
-    .route("GET", "/auth/v1/admin/users", () => authFehler("nein", 401))
-    .route("GET", "/auth/v1/user", () => authFehler("invalid JWT", 401, "bad_jwt"));
-  assertEquals((await rufe(abgelehnt, { token: null, apikey: "sb_secret_falsch" })).status, 401);
+  // Lehnt Auth ab, ist Schluss - auch wenn daneben ein gültiges Token steht.
+  const abgelehnt = vorgaben().route("GET", "/auth/v1/admin/users", () => authFehler("nein", 401));
+  assertEquals((await rufe(abgelehnt, { apikey: "sb_secret_falsch" })).status, 401);
+  assertEquals(abgelehnt.an("/auth/v1/user"), []);
   assertEquals(abgelehnt.an("/rest/v1/rpc/mails_abholen"), []);
 });
 

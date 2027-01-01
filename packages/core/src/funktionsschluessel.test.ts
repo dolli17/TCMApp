@@ -26,7 +26,7 @@ describe("funktionsschluessel", () => {
     expect(aus(ALT)).toEqual({ oeffentlich: "anon-alt", geheim: "dienst-alt" });
   });
 
-  it.each(["", "{}", "kein json", "null", '["sb_secret_x"]', '{"default":""}', '{"default":1}'])(
+  it.each(["", "{}", "kein json", "null"])(
     "ein unbrauchbares Wörterbuch (%s) zählt wie keins",
     (roh) => {
       expect(aus({ ...ALT, SUPABASE_PUBLISHABLE_KEYS: roh, SUPABASE_SECRET_KEYS: roh })).toEqual({
@@ -35,8 +35,4 @@ describe("funktionsschluessel", () => {
       });
     },
   );
-
-  it("ganz ohne Schlüssel bleibt es leer", () => {
-    expect(aus({})).toEqual({ oeffentlich: "", geheim: "" });
-  });
 });

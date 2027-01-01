@@ -28,9 +28,13 @@ declare
   v_url       text;
   v_schluessel text;
 begin
-  select s.decrypted_secret into v_url from vault.decrypted_secrets s where s.name = 'funktionen_url';
-  select s.decrypted_secret into v_schluessel from vault.decrypted_secrets s where s.name = 'dienst_schluessel';
-  if nullif(btrim(coalesce(v_url, '')), '') is null or nullif(btrim(coalesce(v_schluessel, '')), '') is null then
+  -- Von Hand eingetragen: Leerraum am Rand machte aus einem neuen Schlüssel
+  -- sonst ein Token.
+  select btrim(s.decrypted_secret, E' \t\r\n') into v_url
+    from vault.decrypted_secrets s where s.name = 'funktionen_url';
+  select btrim(s.decrypted_secret, E' \t\r\n') into v_schluessel
+    from vault.decrypted_secrets s where s.name = 'dienst_schluessel';
+  if coalesce(v_url, '') = '' or coalesce(v_schluessel, '') = '' then
     return null;
   end if;
 
