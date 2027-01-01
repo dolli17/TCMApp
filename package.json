@@ -8,9 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "db:start": "supabase start",
+    "db:start": "PATH=\"$PWD/scripts/docker-huelle:$PATH\" supabase start",
     "db:stop": "supabase stop",
-    "db:reset": "supabase db reset",
+    "db:reset": "bash scripts/db-reset.sh",
+    "db:reset:voll": "bash scripts/db-reset.sh --voll",
     "db:types": "supabase gen types typescript --local > packages/core/src/database.types.ts",
     "db:test": "supabase test db supabase/tests/*.sql",
     "test": "pnpm -r --no-sort --no-bail --aggregate-output --reporter=append-only --config.shell-emulator=true test",

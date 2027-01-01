@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@tcm/core";
-import { PASSWORT, erfolgIn } from "./hilfen";
+import { NUTZER, PASSWORT, erfolgIn } from "./hilfen";
 
 /**
  * Rüstzeug für die Abläufe der Verwaltung (kasse-geld, mitglieder-verwaltung,
@@ -122,8 +122,16 @@ export async function mitgliedLoeschen(page: Page, adresse: string, nachname: st
   }
 }
 
-/** Früher: archivieren und anonymisieren. Heute dasselbe wie mitgliedLoeschen. */
-export const mitgliedBeenden = mitgliedLoeschen;
+/**
+ * Hinter sich aufräumen, wo der Weg über die Oberfläche (mitgliedLoeschen) nicht geprüft wird: dieselben RPCs, die deren
+ * Server-Aktionen rufen. Lehnt die Datenbank ab (Beginn erst heute, Arbeitsdienst offen), bleibt die Person stehen.
+ */
+export async function mitgliedWegraeumen(adresse: string): Promise<void> {
+  const person = /[0-9a-f-]{36}/.exec(adresse)![0], admin = await alsKonto(NUTZER.admin);
+  const { data } = await admin.from("mitgliedschaften").select("id").eq("person_id", person).is("ende", null);
+  for (const { id } of data ?? []) await admin.rpc("mitgliedschaft_beenden", { p_id: id, p_ende: gestern() });
+  await admin.rpc("konto_loeschen_verwaltung", { p_person_id: person });
+}
 
 /** Eine Forderung von Hand anlegen (Kasse › Forderungen › Forderung anlegen). */
 export async function forderungAnlegen(

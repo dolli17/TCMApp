@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { aktionenHalten, anmelden, NUTZER, PASSWORT, testName } from "./hilfen";
 import { istLokalerStack, sqlLokal, sqlWert } from "./lokale-db";
-import { alsKonto, blatt, diesesJahr, mitgliedLoeschen, zeileIn } from "./verwaltung-hilfen";
+import { alsKonto, blatt, diesesJahr, mitgliedWegraeumen, zeileIn } from "./verwaltung-hilfen";
 
 /**
  * Was die Datenbank schon konnte, die Verwaltung aber nirgends anbot
@@ -94,7 +94,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(fehler).toHaveCount(0);
     await page.unrouteAll({ behavior: "wait" });
 
-    await mitgliedLoeschen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("die Sperre eines Mandats aufheben", async ({ page }) => {
@@ -119,7 +119,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(karte.getByRole("button", { name: "Sperre aufheben" })).toHaveCount(0);
     await expect(karte.getByRole("button", { name: "Widerrufen" })).toBeVisible();
 
-    await mitgliedLoeschen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("eine Beitragsgemeinschaft bilden und auflösen", async ({ page }) => {
@@ -227,7 +227,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await detail.getByLabel("Grund").fill("Test");
     await detail.getByRole("button", { name: "Übernehmen" }).click();
     await expect(detail.locator(".fz-detail-kopf")).toContainText("Storniert");
-    await mitgliedLoeschen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("den Anteil im Eintrittsjahr setzen und wieder entfernen", async ({ page }) => {

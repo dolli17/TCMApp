@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { anmelden, NUTZER, PASSWORT, PERSON_ID, testName } from "./hilfen";
 import { antragsLink, warteAufMails } from "./mailpit";
-import { gefahrenzone, mitgliedAnlegen, mitgliedLoeschen } from "./verwaltung-hilfen";
+import { gefahrenzone, mitgliedAnlegen, mitgliedLoeschen, mitgliedWegraeumen } from "./verwaltung-hilfen";
 
 /**
  * Abläufe der Mitgliederverwaltung, die mitglieder.spec nicht abdeckt: ein
@@ -35,7 +35,7 @@ test.describe("Person: Bank, Zugang und Konto löschen", () => {
     await expect(karte).not.toContainText("3704 0044");
     await expect(karte.locator(".liste-gruppe .hinweis-rechts.gruen")).toBeVisible();
 
-    await mitgliedLoeschen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Zugang sperren und die Sperre wieder aufheben", async ({ page }) => {
@@ -60,7 +60,7 @@ test.describe("Person: Bank, Zugang und Konto löschen", () => {
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
     await expect(karte.getByRole("button", { name: "Zugang sperren" })).toBeVisible({ timeout: 20_000 });
 
-    await mitgliedLoeschen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Konto löschen: erst mit getipptem Nachnamen, und nicht bei laufender Mitgliedschaft", async ({ page }) => {
