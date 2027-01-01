@@ -83,9 +83,10 @@ export async function gefahrenzone(page: Page, adresse: string): Promise<Locator
   return zone;
 }
 
-/** Gestern in Berliner Zeit, ISO. */
+/** Gestern in Berliner Zeit, ISO: ein Kalendertag, denn 24 Stunden vor dem späten Abend der Zeitumstellung ist noch derselbe Tag. */
 function gestern(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(Date.now() - 864e5));
+  const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+  return new Date(Date.parse(heute) - 864e5).toISOString().slice(0, 10);
 }
 
 /**
@@ -105,13 +106,17 @@ export async function mitgliedLoeschen(page: Page, adresse: string, nachname: st
       await karte.getByLabel("Austritt zum").fill(gestern());
       const beenden = karte.getByRole("button", { name: /^Zum .* beenden$/ });
       await beenden.click();
-      await expect(beenden).toHaveCount(0, { timeout: 20_000 });
+      // Nach dem Austritt ist der Knopf weg. Lehnt die Datenbank ab (Eintritt erst heute), bleibt er, und der Grund steht da.
+      const abgelehnt = karte.locator(".hinweis.fehler");
+      await expect.poll(async () => await beenden.count() === 0 || await abgelehnt.isVisible(), { timeout: 20_000, intervals: [50] }).toBe(true);
+      if (await abgelehnt.isVisible()) return;
     }
     const zone = await gefahrenzone(page, adresse);
     await zone.getByRole("button", { name: /^Konto löschen/ }).click();
     await zone.getByLabel(/Nachnamen tippen/).fill(nachname);
     await zone.getByRole("button", { name: "Endgültig löschen" }).click();
-    await expect(zone.getByRole("heading")).toHaveText("Konto gelöscht", { timeout: 30_000 });
+    // Oder die Datenbank sagt, was dagegen spricht (Forderung offen, Arbeitsdienst nicht abgerechnet): Dann bleibt die Person.
+    await expect(zone.getByRole("heading", { name: "Konto gelöscht" }).or(zone.getByRole("alert"))).toBeVisible({ timeout: 30_000 });
   } catch {
     // siehe oben
   }

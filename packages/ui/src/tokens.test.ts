@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { tokensCss } from "../scripts/css-tokens";
 import {
   abstand,
   alsCssName,
@@ -45,6 +46,10 @@ describe("tokens.css stimmt mit tokens.ts überein", () => {
   // TypeScript-Objekt. Laufen die auseinander, zeigen beide Apps
   // unterschiedliche Farben - und niemand merkt es, bis jemand die Screenshots
   // nebeneinanderlegt.
+
+  it("die eingecheckte Datei ist aktuell", () => {
+    expect(css, "pnpm --filter @tcm/ui build:css").toBe(tokensCss);
+  });
 
   it("helles Theme deckt sich", () => {
     const ausCss = werteAus(":root");
