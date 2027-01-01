@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, gebuchtFertig, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
+import { anmelden, anmeldenImFormular, gebuchtFertig, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
 import { uebernommen } from "./warten";
 
 /**
@@ -111,7 +111,7 @@ test.describe("Knöpfe: Trefferfläche", () => {
   });
 
   test("die Zahl an der Glocke ragt über den Kreis und trifft auch gedrückt überall", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await uebernommen(page);
     const glocke = page.locator(".seitenkopf .glocke");
     await klicksZaehlen(glocke);

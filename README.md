@@ -29,7 +29,7 @@ apps/android     Kotlin/Compose – Android-App + Widgets
 packages/core    Geschäftslogik, Zod-Schemas, database.types.ts, Golden Files
 packages/ui      Design-Tokens (CSS für Web, Swift/Kotlin für die Apps), Logo
 supabase/        Migrationen, RLS-Policies, RPCs, Edge Functions, pgTAP-Tests
-docs/            Begriffe, Design-System, App-API-Vertrag, PR-Prüfung, Go-Live
+docs/            Begriffe, Design-System, App-API-Vertrag, Go-Live
 ```
 
 ### Drei tragende Regeln

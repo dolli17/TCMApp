@@ -11,7 +11,7 @@ import { forderungenUebersichtLesen } from "@tcm/core";
 
 import {
   alsListendatum,
-  anmelden,
+  anmelden, anmeldenImFormular,
   freieStunde,
   erwarteKapsel,
   mitspielerWaehlen,
@@ -120,7 +120,7 @@ test.describe("Anmeldung", () => {
   });
 
   test("nach dem Anmelden erscheint die Startseite", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await expect(page).toHaveURL((u) => u.pathname === "/");
     await expect(page.getByRole("heading", { level: 1, name: /^Hallo, / })).toBeVisible();
     // Ausgedünnte Startseite: der laufende Monat steht im Konto, Neuigkeiten hinter der Glocke.
@@ -135,7 +135,7 @@ test.describe("Anmeldung", () => {
   });
 
   test("Mitglied kann sich anmelden und sieht die Plätze", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await page.goto(`/plan?tag=${tagIn(1)}`);
     await expect(page.getByRole("heading", { level: 1, name: "Plätze", exact: true })).toBeVisible();
     await expect(page.locator(".plan-raster .raster")).toBeVisible();
@@ -146,9 +146,9 @@ test.describe("Anmeldung", () => {
 
 test.describe("Ein Konto pro Browser", () => {
   test("meldet sich in Tab 2 ein anderes Konto an, meldet sich Tab 1 ab", async ({ page, context }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
-    await anmelden(tab2, NUTZER.admin);
+    await anmeldenImFormular(tab2, NUTZER.admin);
 
     await expect(page).toHaveURL(/\/login\?grund=anderes-konto/, { timeout: 10_000 });
     await expect(page.locator("main").getByRole("status")).toContainText("anderes Konto");
@@ -158,7 +158,7 @@ test.describe("Ein Konto pro Browser", () => {
   });
 
   test("meldet sich Tab 2 ab, geht auch Tab 1 zur Anmeldung", async ({ page, context }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
     await tab2.goto("/konto");
     // Die rote Zeile am Ende des Kontos meldet gleich ab (Board KontoStart).
@@ -169,7 +169,7 @@ test.describe("Ein Konto pro Browser", () => {
   });
 
   test("zwei Tabs mit demselben Konto bleiben angemeldet", async ({ page, context }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const tab2 = await context.newPage();
     await tab2.goto("/plan");
     await expect(tab2.getByRole("heading", { level: 1, name: "Plätze", exact: true })).toBeVisible();
@@ -181,7 +181,7 @@ test.describe("Ein Konto pro Browser", () => {
 test.describe("Abmelden nach Inaktivität", () => {
   test("nach 30 Minuten ohne Aktivität wird abgemeldet", async ({ page }) => {
     await page.clock.install();
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await page.clock.fastForward("31:00");
 
     await expect(page).toHaveURL(/\/login\?grund=inaktiv/);
@@ -193,7 +193,7 @@ test.describe("Abmelden nach Inaktivität", () => {
 
   test("wer etwas tut, bleibt angemeldet", async ({ page }) => {
     await page.clock.install();
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     await page.clock.fastForward("20:00");
     await page.mouse.click(5, 5);
     await page.clock.fastForward("20:00");
@@ -204,7 +204,7 @@ test.describe("Abmelden nach Inaktivität", () => {
 
   test("ein alter Stempel meldet schon beim Seitenaufruf ab", async ({ page, context }) => {
     // Der Rechner war zugeklappt: kein Timer lief, die Middleware muss es merken.
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const herkunft = new URL(page.url()).origin;
     // Erst weg von der App - sonst bemerkt die offene Seite den Stempel selbst
     // und leitet um, bevor die Middleware gefragt wird.
@@ -221,7 +221,7 @@ test.describe("Abmelden nach Inaktivität", () => {
 
   test("der Kiosk bleibt angemeldet", async ({ page }) => {
     await page.clock.install();
-    await anmelden(page, NUTZER.kiosk);
+    await anmeldenImFormular(page, NUTZER.kiosk);
     await expect(page).toHaveURL(/\/kiosk/);
     await page.clock.fastForward("31:00");
 
@@ -444,14 +444,14 @@ test.describe("Berechtigungen", () => {
   });
 
   test("normales Mitglied sieht keine Verwaltungspunkte", async ({ page }) => {
-    await anmelden(page, NUTZER.mitglied);
+    await anmeldenImFormular(page, NUTZER.mitglied);
     const nav = page.getByRole("navigation", { name: "Hauptmenü" }).first();
     // Seit dem Umbau steht dort ein Eintrag statt fünf.
     await expect(nav.getByRole("link", { name: "Verwaltung" })).toHaveCount(0);
   });
 
   test("wer kein Mitglied ist, sieht auf Start, Plätzen und im Verein den Weg zum Antrag", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
+    await anmeldenImFormular(page, NUTZER.eltern);
     for (const [pfad, text] of [
       ["/", "Plätze buchen und Getränke eintragen können nur Mitglieder."],
       ["/plan", "Plätze buchen können nur Mitglieder."],
@@ -579,7 +579,7 @@ test.describe("Admin-Dashboard", () => {
 
 test.describe("Kiosk", () => {
   test("Kiosk-Gerät landet an der Theke und sieht die Namensliste", async ({ page }) => {
-    await anmelden(page, NUTZER.kiosk);
+    await anmeldenImFormular(page, NUTZER.kiosk);
     await expect(page).toHaveURL(/\/kiosk/);
     await expect(page.getByRole("heading", { name: /Theke/, level: 1 })).toBeVisible();
 
@@ -870,7 +870,8 @@ test.describe("Plätze und Sperrungen", () => {
     const verdraengen = page.getByRole("button", { name: /verdrängen/ });
     await expect(verdraengen).toBeVisible({ timeout: 15_000 });
     await verdraengen.click();
-    await expect(page.locator(".hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
+    // Im Fenster: Unten kann „Der Plan wurde aktualisiert.“ stehen, wenn die Buchung von eben erst jetzt ankommt.
+    await expect(page.locator("dialog.fenster .hinweis.erfolg")).toContainText("gesperrt", { timeout: 15_000 });
 
     // Der Tag ist im Plan durchgehend blockiert.
     await page.goto(`/plan?tag=${tag}`);

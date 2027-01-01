@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
+import { anmeldenImFormular, NUTZER, PERSON_ID } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 
 /**
@@ -33,7 +33,7 @@ test.describe("Kein Zugang mehr", () => {
   test.afterAll(() => zuruecknehmen());
 
   test("wer gesperrt ist, sieht nach der Anmeldung den Hinweis und ist abgemeldet", async ({ page }) => {
-    await anmelden(page, NUTZER.gesperrt);
+    await anmeldenImFormular(page, NUTZER.gesperrt);
 
     await expect(page).toHaveURL(/\/kein-zugang\?grund=gesperrt$/);
     await expect(page.getByRole("heading", { name: "Kein Zugang mehr" })).toBeVisible();
@@ -49,7 +49,7 @@ test.describe("Kein Zugang mehr", () => {
   });
 
   test("wer ausgetreten ist, behält den Zugang, sieht aber keine Plätze", async ({ page }) => {
-    await anmelden(page, NUTZER.ausgetreten);
+    await anmeldenImFormular(page, NUTZER.ausgetreten);
     await expect(page).not.toHaveURL(/kein-zugang/);
     const menue = page.getByRole("navigation", { name: "Hauptmenü" }).first();
     await expect(menue.getByRole("link", { name: "Konto" })).toBeVisible();
@@ -57,7 +57,7 @@ test.describe("Kein Zugang mehr", () => {
   });
 
   test("eine bestehende Sitzung endet beim nächsten Seitenaufruf", async ({ page }) => {
-    await anmelden(page, NUTZER.ausgetreten);
+    await anmeldenImFormular(page, NUTZER.ausgetreten);
     await expect(page).not.toHaveURL(/kein-zugang/);
 
     sqlLokal(

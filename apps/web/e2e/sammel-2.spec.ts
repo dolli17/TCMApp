@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, erfolgIn, hakenHalten, NUTZER, PERSON_ID } from "./hilfen";
+import { anmelden, anmeldenImFormular, erfolgIn, hakenHalten, NUTZER, PERSON_ID } from "./hilfen";
 import { formatCents, formatCentsZahl } from "@tcm/core";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { zeileIn } from "./verwaltung-hilfen";
@@ -442,7 +442,7 @@ test.describe("W10 Mandat", () => {
 
     test("das Onboarding sagt, dass die Lastschrift noch nicht eingerichtet ist", async ({ page }) => {
       expect(vorher).not.toBe("");
-      await anmelden(page, NUTZER.neu);
+      await anmeldenImFormular(page, NUTZER.neu);
       await expect(page).toHaveURL(/\/onboarding/);
       await page.getByLabel("Mobil").fill("0170 1234567");
       await page.getByRole("button", { name: "Daten bestätigen" }).click();

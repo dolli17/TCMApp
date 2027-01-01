@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { anmelden, NUTZER, PERSON_ID, testName, erfolgIn, hakenHalten, erwarteKapsel } from "./hilfen";
 import { antragsLink, leerePostfach, mailLink, mailsAn, warteAufMails } from "./mailpit";
-import { mitgliedLoeschen, testEmail } from "./verwaltung-hilfen";
+import { mitgliedLoeschen, mitgliedWegraeumen, testEmail } from "./verwaltung-hilfen";
 
 /**
  * Mitgliederverwaltung von der Liste bis zum Löschen des Kontos.
@@ -116,11 +116,6 @@ async function passwortSetzen(page: Page, passwort: string) {
   await page.getByLabel("Noch einmal").fill(passwort);
   await page.getByRole("button", { name: "Passwort speichern" }).click();
   await expect(page.getByText("Passwort gespeichert")).toBeVisible({ timeout: 20_000 });
-}
-
-/** Räumt ein Testmitglied wieder ab: Austritt zu gestern, dann Konto löschen. */
-async function aufraeumen(page: Page, adresse: string, nachname: string) {
-  await mitgliedLoeschen(page, adresse.split("?")[0]!, nachname);
 }
 
 test.describe("Mitgliederverwaltung", () => {
@@ -319,7 +314,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
     await expect(page.locator("table.liste tbody")).toContainText("0170 1234567");
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedLoeschen(page, adresse.split("?")[0]!, nachname);
     await page.goto("/admin/mitglieder?filter=alle&q=" + encodeURIComponent(nachname));
     await expect(page.locator('.liste-gruppe[aria-label="Mitglieder"] li')).toHaveCount(0);
   });
@@ -338,7 +333,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.reload();
     await expect(sport.getByLabel("Spielberechtigung")).toHaveValue("zweitverein");
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("ohne E-Mail entsteht die Person ohne Zugang", async ({ page }) => {
@@ -354,7 +349,7 @@ test.describe("Mitgliederverwaltung", () => {
 
     await expect(page.locator("section#zugang .statusmarke")).toHaveText("kein Zugang");
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("ein neues Mitglied hat sofort einen Zugang, volle Rechte gehen nur mit Rückfrage", async ({ page }) => {
@@ -386,7 +381,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Platzwart").uncheck();
     await expect(erfolgIn(karte)).toContainText("Platzwart entzogen");
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Austritt eintragen und das Ende wieder aufheben", async ({ page }) => {
@@ -413,7 +408,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.reload();
     await expect(karte.getByRole("button", { name: "Austritt eintragen" })).toBeVisible();
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("bei laufender Mitgliedschaft sagt Konto löschen, was dagegen spricht", async ({ page }) => {
@@ -622,7 +617,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`${adresse.split("?")[0]}?teil=protokoll`);
     await expect(page.locator("table.liste tbody")).toContainText("Merkmal");
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Einladung: genau eine Mail, ihr Link führt über das Passwort ins Onboarding (T7)", async ({ page }) => {
@@ -659,8 +654,7 @@ test.describe("Mitgliederverwaltung", () => {
       timeout: 20_000,
     });
 
-    await anmelden(page, NUTZER.admin);
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
 
@@ -701,7 +695,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Wirklich widerrufen" }).click();
     await expect(erfolgIn(karte)).toContainText("Mandat widerrufen");
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Beitragsart zuordnen, einen Wechsel planen und wieder entfernen", async ({ page }) => {
@@ -752,7 +746,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Geplanten Wechsel entfernen" }).click();
     await expect(erfolgIn(karte)).toContainText("entfernt");
 
-    await aufraeumen(await page.context().newPage(), adresse, nachname); // dort hält niemand den Haken an
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Anlegen mit Adresse lädt ein; sperren und entsperren geht in der Karte Zugang", async ({ page }) => {
@@ -774,7 +768,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
     await expect(karte.getByRole("button", { name: "Zugang sperren" })).toBeVisible({ timeout: 20_000 });
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Selbstregistrierung ist aus, Anlegen durch die Verwaltung geht weiter (S1)", async ({ page }) => {
@@ -795,7 +789,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.goto(`${adresse.split("?")[0]}?teil=zugang`);
     await expect(page.locator('section[aria-label="Zugang"]')).toContainText(email);
 
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Einladung erneut senden: neuer Link, der alte verfällt, der neue führt ins Onboarding", async ({
@@ -827,8 +821,7 @@ test.describe("Mitgliederverwaltung", () => {
     await passwortSetzen(page, "Einladung-2026!");
     await page.waitForURL(/\/onboarding/, { timeout: 20_000 });
 
-    await anmelden(page, NUTZER.admin);
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   test("Passwort vergessen: Mail, Link, neues Passwort, Anmeldung nur noch damit (T7)", async ({ page }) => {
@@ -882,8 +875,7 @@ test.describe("Mitgliederverwaltung", () => {
       timeout: 20_000,
     });
 
-    await anmelden(page, NUTZER.admin);
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
 
@@ -980,7 +972,7 @@ test.describe("Mitgliederverwaltung", () => {
 
     // Der Beginn ist heute: das Konto lässt sich erst nach dem Austritt löschen.
     // Aufräumen versucht es; bleibt die Person, stört sie keinen Lauf.
-    await aufraeumen(page, adresse, nachname);
+    await mitgliedWegraeumen(adresse);
   });
 
   // TCM-128: Ein Antrag gilt für eine Person. Bei Minderjährigen gehören

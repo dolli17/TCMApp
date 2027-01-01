@@ -106,12 +106,6 @@ echo "ok"
 abschnitt "Gleichzeitige Stränge (scripts/straenge.mjs)"
 node scripts/straenge.test.mjs
 
-# --- Prüfschicht --------------------------------------------------------------
-# Risikoklassen und Ablauf der Prüfung (scripts/pruefung, docs/pruefung.md).
-abschnitt "Prüfschicht (scripts/pruefung)"
-node scripts/pruefung/risiko.test.mjs
-node scripts/pruefung/ablauf.test.mjs
-
 # --- Meldung wackelnder E2E-Tests, Aufteilung auf mehrere Rechner -------------
 abschnitt "E2E in der CI (scripts/e2e-flaky.mjs, scripts/e2e-teile.mjs)"
 node scripts/e2e-flaky.test.mjs

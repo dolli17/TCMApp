@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { anmelden, NUTZER, platzId, testName } from "./hilfen";
-import { alsKonto, mitgliedAnlegen, mitgliedBeenden } from "./verwaltung-hilfen";
+import { alsKonto, mitgliedAnlegen, mitgliedWegraeumen } from "./verwaltung-hilfen";
 
 /**
  * Kleine Fehler der Oberfläche aus TCM-90: Uhrzeit in Safari nicht wählbar,
@@ -92,7 +92,7 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
       expect(await kontrast(notiz)).toBeGreaterThanOrEqual(4.5);
     } finally {
       // Mit Notiz hat das Mitglied eine Geschichte: beenden statt löschen.
-      await mitgliedBeenden(page, adresse, nachname);
+      await mitgliedWegraeumen(adresse);
     }
   });
 
