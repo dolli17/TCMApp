@@ -54,6 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.start.ruhe
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Hell
 import kotlin.math.abs
@@ -174,7 +175,7 @@ class BlattTest {
 
     private fun antworte(stand: Knopfstand = geschafft()) {
         compose.runOnUiThread { antworten.last().complete(stand) }
-        compose.waitForIdle()
+        compose.ruhe()
     }
 
     private fun tippe(text: String) {

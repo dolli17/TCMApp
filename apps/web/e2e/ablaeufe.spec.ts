@@ -23,7 +23,7 @@ import {
   EINZUG_PERSON,
   aktionenHalten, erfolgIn, gebuchtFertig } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
-import { alsKonto } from "./verwaltung-hilfen";
+import { alsKonto, diesesJahr } from "./verwaltung-hilfen";
 
 /*
  * Feste Termine (T3): jeder Buchungstest hat seinen eigenen Platz und Tag im
@@ -1143,12 +1143,13 @@ test.describe("Verwaltung", () => {
     // Seit dem Umbau entstehen die Beiträge von selbst im nächtlichen Lauf
     // (BeitragslaufKarte); für ein künftiges Jahr nennt die Karte den Stichtag
     // und die Vorschau, statt einen Knopf zum Erzeugen anzubieten.
-    await page.goto("/admin/finanzen?abschnitt=beitraege&jahr=2029");
+    const jahr = diesesJahr() + 2;
+    await page.goto(`/admin/finanzen?abschnitt=beitraege&jahr=${jahr}`);
 
     await expect(page.getByRole("heading", { name: "Stand der Beiträge" })).toBeVisible();
     await expect(
       page.locator("section.karte", { hasText: "Stand der Beiträge" }),
-    ).toContainText(/Die Beiträge für 2029 entstehen von selbst in der Nacht zum 01\.01\.2029\. Nach heutigem Stand sind das \d+ Forderungen/);
+    ).toContainText(new RegExp(`Die Beiträge für ${jahr} entstehen von selbst in der Nacht zum 01\\.01\\.${jahr}\\. Nach heutigem Stand sind das \\d+ Forderungen`));
   });
 
   test("ein Einzug lässt keinen Abbuchungstag vor Ablauf der Frist zu", async ({ page }) => {
@@ -1383,9 +1384,6 @@ test.describe("Verwaltung", () => {
     await expect(page).toHaveURL(/\/admin\/finanzen\/einzuege\/neu\?gruppe=fee%7C2026%7C$/);
     await expect(page.getByRole("heading", { name: "Einzug vorbereiten" })).toBeVisible();
     const id = "00000000-0000-0000-0000-000000000000";
-    // Die Seite „Einzug vorbereiten“ schreibt ihre Auswahl noch in die
-    // Adresse; erst danach weiter, sonst bricht der Aufruf ab.
-    await page.waitForLoadState("networkidle");
     await page.goto(`/admin/kasse/lastschriften/${id}`, { waitUntil: "commit" });
     await expect(page).toHaveURL(new RegExp(`/admin/finanzen/einzuege/${id}$`));
   });
