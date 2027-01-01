@@ -92,8 +92,8 @@ typen() {
   # Fehlt der CLI hier ihr Image (kalter Cache in der CI), versucht sie es anders
   # als bei "supabase start" nur einmal und nur bei einer Registry. Sperrt die,
   # hilft die zweite.
-  ERZEUGEN="pnpm exec supabase gen types typescript --local"
-  $ERZEUGEN > "$TYPEN" || SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io $ERZEUGEN > "$TYPEN"
+  ERZEUGEN=(pnpm exec supabase gen types typescript --local)
+  "${ERZEUGEN[@]}" > "$TYPEN" || SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io "${ERZEUGEN[@]}" > "$TYPEN"
   if ! diff -u packages/core/src/database.types.ts "$TYPEN"; then
     echo "::error file=packages/core/src/database.types.ts::Die Typen passen nicht zu den Migrationen. Lokal 'pnpm db:reset && pnpm db:types' ausführen und die Datei einchecken (danach 'pnpm --filter @tcm/core build:app-api')."
     exit 1
@@ -104,7 +104,9 @@ typen() {
 # --- Tests zu scripts/ --------------------------------------------------------
 skript-tests() {
   [ -n "$(find scripts -name '*.test.mjs')" ] || { echo "Abbruch: keine Tests unter scripts/ gefunden." >&2; exit 1; }
-  find scripts -name '*.test.mjs' -print0 | xargs -0 -n 1 -P 4 node
+  # Nach einem roten laufen die übrigen weiter, am Ende ist der Exit-Code trotzdem rot.
+  find scripts -name '*.test.mjs' -print0 |
+    xargs -0 -n 1 sh -c 'echo "-- $1"; node "$1" || { echo "ROT: $1"; exit 1; }' sh
 }
 
 # --- Web bauen ----------------------------------------------------------------
