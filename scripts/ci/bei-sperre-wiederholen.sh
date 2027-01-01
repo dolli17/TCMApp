@@ -38,7 +38,8 @@ case "$art" in
   # Bei Plugins verschweigt Gradle den HTTP-Status und meldet nur "was not found
   # in any of the following sources" (Lauf 49133861446, kalter Cache, Plugin
   # vorhanden). Ein Tippfehler im Plugin kostet damit drei Wartezeiten.
-  maven) muster='status code (429|5[0-9][0-9])|Too Many Requests|Connection (reset|refused|timed out)|Read timed out|SocketTimeoutException|UnknownHostException|Remote host terminated|Failed to fetch maven artifact|was not found in any of the following sources' ;;
+  # Lädt der Wrapper Gradle selbst, heißt es "HTTP response code: 503".
+  maven) muster='(status|response) code:? (429|5[0-9][0-9])|Too Many Requests|Connection (reset|refused|timed out)|Read timed out|SocketTimeoutException|UnknownHostException|Remote host terminated|Failed to fetch maven artifact|was not found in any of the following sources' ;;
   docker) muster='Rate exceeded|toomanyrequests|TOOMANYREQUESTS|Too Many Requests|status(: | code )429|i/o timeout|TLS handshake timeout|connection reset by peer|unexpected EOF|net/http: request canceled' ;;
   *) fehler "Unbekannte Art '$art'. Erlaubt: maven, docker" ;;
 esac
