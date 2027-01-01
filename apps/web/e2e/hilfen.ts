@@ -242,7 +242,7 @@ export async function hakenHalten(page: Page) {
   });
   const anzahl = () => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.length);
   return {
-    steht: () => expect.poll(anzahl, { timeout: 15_000 }).toBeGreaterThan(0),
+    steht: () => expect.poll(anzahl, { timeout: 15_000, intervals: [20] }).toBeGreaterThan(0),
     /** 0: Bis jetzt kam seit dem letzten `weiter` keiner. */
     anzahl,
     /** Bringt sie ans Ende und wartet, bis es auch der Knopf erfahren hat. */
@@ -265,12 +265,12 @@ export async function aktionenHalten(page: Page) {
     offen.push(route);
   });
   const naechste = async () => {
-    await expect.poll(() => offen.length).toBeGreaterThan(0);
+    await expect.poll(() => offen.length, { intervals: [20] }).toBeGreaterThan(0);
     return offen.shift()!;
   };
   return {
     anzahl: () => gesamt,
-    unterwegs: () => expect.poll(() => offen.length).toBeGreaterThan(0),
+    unterwegs: () => expect.poll(() => offen.length, { intervals: [20] }).toBeGreaterThan(0),
     /** Antwort und neu geladene Seite kommen zusammen an, auf Wunsch mit einem anderen Satz. */
     async antworte(statt?: [alt: string, neu: string]) {
       const route = await naechste(), response = await route.fetch();
