@@ -90,4 +90,4 @@ Im Kern und in der Datenbank heißt beides zusammen `rueckmeldung`; das Wort kom
 
 Namen und Erklärungen der Einstellungen stehen in der Tabelle `einstellungen` (`bezeichnung`, `beschreibung`); wer eine Einstellung per Migration anlegt, schreibt sie dort nach diesen Begriffen. `packages/core/src/einstellungen.ts` legt nur Reihenfolge und Gruppen der Seite fest (`EINSTELLUNGS_GRUPPEN`). Die Oberfläche zeigt nie den Schlüssel (`buchung.vorlauf_tage`). Beträge gibt man in Euro ein, auch wenn der Schlüssel auf `_cent` endet.
 
-<!-- Messung Merker für e2e, erster Lauf. Wird nicht gemergt. -->
+<!-- Messung Merker für e2e, zweiter Lauf. Wird nicht gemergt. -->
