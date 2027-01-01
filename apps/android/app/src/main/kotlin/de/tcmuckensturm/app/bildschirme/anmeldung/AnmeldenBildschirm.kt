@@ -41,7 +41,6 @@ import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.StartZiel
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 
 @Composable
 fun AnmeldenBildschirm() {
@@ -55,7 +54,7 @@ fun AnmeldenBildschirm() {
     // bleibt: von "Kein Zugang" sofort zurueck, oder die Sitzung ist gleich wieder beendet.
     LaunchedEffect(vorgang, vorgang.stand) {
         if (vorgang.stand == Knopfstand.Erfolg) {
-            sitzung.anmeldungBereit.first { it }
+            sitzung.bleibtBeiDerAnmeldung()
             vorgang.freigeben()
         }
     }

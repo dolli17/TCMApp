@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Muss "e2e" für diesen Stand laufen, oder war genau dieser Stand schon grün?
-// (.github/workflows/ci.yml, Job "e2e-noetig"; docs/pruefung.md, „Merker für e2e“)
+// (.github/workflows/ci.yml, Job "e2e-noetig"; CONTRIBUTING.md, „Merker für e2e“)
 //
 //   node scripts/ci/e2e-merker.mjs pruefen     schreibt schluessel, noetig und grund nach $GITHUB_OUTPUT
 //   node scripts/ci/e2e-merker.mjs entfernen   löscht vor den Tests, was nicht im Schlüssel steckt

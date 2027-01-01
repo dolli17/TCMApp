@@ -1,7 +1,7 @@
 # Lässt die Pflicht-Prüfungen jede Nacht voll auf main laufen, ohne Merker.
 #
 # In PRs entfallen die E2E-Tests, wenn genau dieser Stand schon grün war
-# (docs/pruefung.md, „Merker für e2e“). Wacklige Tests und Änderungen von außen
+# (CONTRIBUTING.md, „Merker für e2e“). Wacklige Tests und Änderungen von außen
 # (Rechner von GitHub, Datum, fremde Pakete) fallen dadurch seltener auf; das
 # holt dieser Lauf nach. Ist er rot, zählen ältere grüne Läufe nicht mehr, und
 # die CI von PRs nach main zeigt eine Warnung mit dem Link. Das Konto, das den

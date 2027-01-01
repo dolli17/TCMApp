@@ -13,6 +13,7 @@ const neutral = ["apps/ios/a.swift", "apps/ios/neu.swift", "apps/android/b.kt", 
 const zaehlt = [
   "apps/web/x.ts", "apps/web/docs/bild.png", "apps/neu/x.ts", "package.json", "pnpm-lock.yaml", "packages/core/src/a.ts", "packages/core/golden/a.json",
   "packages/ui/generated/Tokens.kt", "supabase/seed.sql", "supabase/config.toml", "supabase/AGENTS.md", "supabase/tests/a.sql", "scripts/e2e.sh",
+  "scripts/e2e-teile.mjs", "scripts/e2e-dauern.json", "scripts/ci/docker-huelle/docker", ".github/actions/supabase-start/action.yml",
   "scripts/ci/e2e-merker.mjs", ".github/workflows/ci.yml", ".env.example", "neu.txt", "apps/ios-web/x", "docs2/x", "web/docs/x",
 ];
 for (const pfad of neutral) assert.equal(stand({ ...basis, [pfad]: "2" }), stand(basis), `${pfad} ist neutral`);

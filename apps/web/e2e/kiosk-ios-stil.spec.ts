@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT } from "./hilfen";
+import { anmeldenImFormular, NUTZER, PASSWORT } from "./hilfen";
+import { axe } from "./warten";
 
 /**
  * Kiosk im neuen Design (TCM-45; docs/design/ios-stil.md, „Nur im Web“).
@@ -36,7 +36,7 @@ function px(laenge: number): number {
 }
 
 async function kioskOeffnen(page: Page) {
-  await anmelden(page, NUTZER.kiosk);
+  await anmeldenImFormular(page, NUTZER.kiosk);
   await expect(page).toHaveURL(/\/kiosk/);
   await expect(page.locator(".kiosk")).toBeVisible();
 }
@@ -303,7 +303,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
     await page.locator(".kiosk-kacheln .kachel-knopf").first().click();
 
-    const ergebnis = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    const ergebnis = await axe(page).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     const schwer = ergebnis.violations
       .filter((v) => v.impact === "critical" || v.impact === "serious")
       .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);

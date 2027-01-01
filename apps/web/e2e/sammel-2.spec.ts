@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, erfolgIn, hakenHalten, NUTZER, PERSON_ID } from "./hilfen";
+import { anmelden, anmeldenImFormular, erfolgIn, hakenHalten, NUTZER, PERSON_ID } from "./hilfen";
 import { formatCents, formatCentsZahl } from "@tcm/core";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { zeileIn } from "./verwaltung-hilfen";
@@ -90,6 +90,9 @@ test.describe("W1 Wieder aufnehmen", () => {
 // ---------------------------------------------------------------------------
 
 test.describe("W3 Ohne Mandat", () => {
+  // onboarding.spec.ts führt Nora bis zum Mandat, danach fehlte sie hier.
+  test.beforeEach(onboardingZuruecksetzen);
+
   test("die Kachel zählt und filtert wie die Datenbank, auch Gesperrte und Personen im Onboarding", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/mitglieder");
@@ -103,7 +106,8 @@ test.describe("W3 Ohne Mandat", () => {
     // Im Seed: Clara ohne Mandat, Gerd gesperrt, Nora im Onboarding. Anna hat ein Mandat.
     await expect(liste).toContainText("Cross");
     await expect(liste).toContainText("Gesperrt");
-    await expect(liste).toContainText("Neu");
+    // Genau: „Neu“ steht auch in „Neue ZZTest…“ aus mitglieder.spec.ts.
+    await expect(liste.getByText("Nora Neu", { exact: true })).toBeVisible();
     await expect(liste).not.toContainText("Aufschlag");
     await expect(page.locator(".tabellenfuss")).toContainText(new RegExp(`^${zahl} Personen ·`));
   });
@@ -438,7 +442,7 @@ test.describe("W10 Mandat", () => {
 
     test("das Onboarding sagt, dass die Lastschrift noch nicht eingerichtet ist", async ({ page }) => {
       expect(vorher).not.toBe("");
-      await anmelden(page, NUTZER.neu);
+      await anmeldenImFormular(page, NUTZER.neu);
       await expect(page).toHaveURL(/\/onboarding/);
       await page.getByLabel("Mobil").fill("0170 1234567");
       await page.getByRole("button", { name: "Daten bestätigen" }).click();

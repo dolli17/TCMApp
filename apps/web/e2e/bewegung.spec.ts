@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, erwarteKapsel, NUTZER, oeffneFreieStunde, PASSWORT, PERSON_ID, tagIn } from "./hilfen";
+import { anmelden, erwarteKapsel, NUTZER, oeffneFreieStunde, PASSWORT, PERSON_ID, platzId, tagIn } from "./hilfen";
+import { sqlLokal } from "./lokale-db";
 
 /**
  * Bewegung und Rückmeldung (Pakete 1 und 2):
@@ -40,6 +41,10 @@ const spur = (page: Page) => page.evaluate(() => (window as unknown as { spur: s
 test.describe("Bewegung und Rückmeldung", () => {
   test.skip(!NUTZER.admin || !NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
   test.use({ viewport: { width: 1280, height: 900 } });
+  // Die Buchung vom letzten Test: Sie überschneidet sich mit der um 12:30 in ablaeufe.spec.ts.
+  test.afterAll(() => sqlLokal(
+    `delete from public.belegungen where sorte = 'buchung' and platz_id = '${platzId(8)}'
+        and lower(zeit) = timestamp '${tagIn(5)} 13:00' at time zone 'Europe/Berlin';`, "Buchung wegräumen"));
 
   test("Seitenwechsel: Ladebalken läuft und füllt sich, die Seite blendet ein", async ({ page }) => {
     await aufzeichnen(page);

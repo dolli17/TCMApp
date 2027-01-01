@@ -37,6 +37,18 @@ const SICHERHEITS_HEADER = [
   },
 ];
 
+/**
+ * Der CI-Job "e2e" setzt TCM_BAU=e2e und laesst weg, was seine Tests nicht
+ * brauchen: Typen und Lint prueft "verify" am selben Stand, "standalone" und die
+ * Suche nach dessen Dateien ("Collecting build traces") braucht nur das
+ * Docker-Image. Die Dateien fuer den Browser sind dieselben.
+ */
+const NUR_E2E: NextConfig = {
+  typescript: { ignoreBuildErrors: true },
+  eslint: { ignoreDuringBuilds: true },
+  outputFileTracingExcludes: { "next-server": ["**/*"] },
+};
+
 const config: NextConfig = {
   // @tcm/core und @tcm/ui werden als TypeScript-Quelle eingebunden, nicht als gebaute Pakete.
   transpilePackages: ["@tcm/core", "@tcm/ui"],
@@ -44,10 +56,17 @@ const config: NextConfig = {
   // Fuer das Docker-Image (apps/web/Dockerfile): der Build legt einen
   // eigenstaendigen Server samt der tatsaechlich benoetigten node_modules ab.
   // Die Wurzel ist das Repo, weil @tcm/core und @tcm/ui im Workspace liegen.
-  output: "standalone",
+  ...(process.env.TCM_BAU === "e2e" ? NUR_E2E : { output: "standalone" }),
   outputFileTracingRoot: path.join(__dirname, "../.."),
   reactStrictMode: true,
   poweredByHeader: false,
+
+  // Bilder gehen fertig hinaus, die Umrechnung unter /_next/image ist aus. In
+  // Next 15 beantwortet der Server ein Bild nie mehr, wenn sein erster Aufruf
+  // abbricht (vercel/next.js#96538, behoben erst in 16.4): Jede Seite mit dem
+  // Logo lüde dann endlos, bis zum Neustart. Gebraucht wurde sie nur für die
+  // beiden Logos (11 und 48 KB).
+  images: { unoptimized: true },
 
   async headers() {
     return [{ source: "/:path*", headers: SICHERHEITS_HEADER }];
