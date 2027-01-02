@@ -79,12 +79,14 @@ Nach dem ersten Deploy, einmalig:
    ```
 
 3. In der App anmelden. Das Onboarding entfällt vorerst: Es verlangt ein SEPA-Mandat, und das geht erst mit den Gläubigerdaten.
-4. In der Verwaltung Gläubigerdaten und Rechtstexte eintragen (siehe oben), in der eigenen Mitgliederakte Mitgliedsnummer und Beitragsart.
-5. Das Onboarding für dieses Konto wieder öffnen. Nach dem nächsten Laden der App fragt es Stammdaten, Zustimmung und Mandat ab wie bei jedem Mitglied, die vollen Rechte bleiben:
+4. In der Verwaltung unter „Einstellungen“ Gläubigerdaten, Rechtstexte und die echten Preise („Beiträge & Preise“) eintragen. Erst danach in der eigenen Mitgliederakte Mitgliedsnummer („Stammdaten“) und Beitragsart („Beitrag“): In der Nacht darauf entsteht daraus die Forderung für das laufende Jahr.
+5. Erst wenn Schritt 4 fertig ist, das Onboarding für dieses Konto wieder öffnen. Zurück kommt der eigene Name; kommt keine Zeile, stimmt die Adresse nicht.
 
    ```sql
-   update public.personen set onboarding_abgeschlossen_am = null where email = 'name@example.com';
+   update public.personen set onboarding_abgeschlossen_am = null where email = 'name@example.com' returning vorname, nachname;
    ```
+
+   Die App zeigt dann nur noch das Onboarding und fragt Stammdaten, Zustimmung und Mandat ab wie bei jedem Mitglied. Danach ist alles wie vorher, die vollen Rechte bleiben.
 
 Sobald jemand volle Rechte hat, lehnt die Funktion ab. Alle weiteren Personen und Rollen laufen über die Verwaltung.
 
