@@ -477,9 +477,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: XcodeGen
-        run: |
-          command -v xcodegen > /dev/null || brew install xcodegen
-          xcodegen --version
+        run: scripts/ci-xcodegen.sh
 
       # Kein Stack im Runner: die Vorlage mit Platzhalter-Schlüssel reicht, kein
       # Unit-Test spricht mit Supabase (WidgetTests überspringt den einen, der es täte).
@@ -488,34 +486,75 @@ jobs:
           cp Konfiguration/Lokal.geheim.xcconfig.example Konfiguration/Lokal.geheim.xcconfig
           xcodegen generate
 
+      # Schlüssel und Pfad wie in cache-waermen.yml, sonst passt der Cache nicht.
+      - name: Paketquellen aus dem Cache
+        uses: actions/cache@v6
+        with:
+          path: apps/ios/build/Pakete
+          key: ios-pakete-${{ hashFiles('apps/ios/Package.resolved') }}
+
+      # Fest statt „der letzte in der Liste“: Gerät und iOS-Version ändern sich
+      # dann nur hier und nicht mit einem neuen Image des Runners.
       - name: Simulator wählen
-        id: simulator
         run: |
           xcodebuild -version
-          UDID="$(xcrun simctl list devices available -j \
-            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')"
-          if [ -z "$UDID" ] || [ "$UDID" = null ]; then
-            echo "::error::Kein iPhone-Simulator im Runner gefunden."
-            xcrun simctl list devices available
-            exit 1
-          fi
-          xcrun simctl list devices available | grep "$UDID"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          UDID="$(scripts/ci-simulator.sh "iPhone 16e" 26.2)"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
 
-      - name: Tests (xcodebuild test)
-        env:
-          UDID: ${{ steps.simulator.outputs.udid }}
+      # Der Simulator startet erst nach dem Bau: Gleichzeitig nehmen sie sich die
+      # drei Kerne weg, und der erste Test kommt Minuten später (gemessen).
+      # Ohne die Einstellungen am Ende baut Xcode die Pakete mit Optimierung, weil
+      # sie die Konfiguration „Lokal“ nicht kennen, und schreibt einen Index für
+      # den Editor. Den optimierten Build prüft scripts/test-optimiert.sh.
+      - name: App und Tests bauen
+        timeout-minutes: 15
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild test -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
+          ERGEBNIS=0
+          xcodebuild build-for-testing -project TCMuckensturm.xcodeproj -scheme TCMuckensturm \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build/DerivedData \
-            -resultBundlePath build/Tests.xcresult \
+            -clonedSourcePackagesDirPath build/Pakete -onlyUsePackageVersionsFromResolvedFile \
             -skipPackagePluginValidation -skipMacroValidation \
-            | tee build/xcodebuild.log | grep -E "^(Test (Suite|Case)|\*\*|.*(error|warning: unable|Executed).*)" || true
-          tail -5 build/xcodebuild.log
-          grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+            SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=singlefile GCC_OPTIMIZATION_LEVEL=0 \
+            COMPILER_INDEX_STORE_ENABLE=NO 2>&1 \
+            | tee build/bau.log | { grep -E "^(\*\*|.*error:.*)" || true; } || ERGEBNIS=$?
+          tail -5 build/bau.log
+          exit "$ERGEBNIS"
+
+      # Die Schleife im Hintergrund meldet, wie lange der Simulator bis zum ersten
+      # Test braucht. Hängt er, endet der Schritt nach zehn Minuten mit einem
+      # klaren Fehler. Zeitlimits haben Bau und Tests selbst, nicht nur der Job:
+      # Nur dann lädt der letzte Schritt das Protokoll hoch.
+      - name: Tests
+        timeout-minutes: 40
+        env:
+          NSUnbufferedIO: 'YES'
+        run: |
+          set -o pipefail
+          (
+            for _ in $(seq 120); do
+              sleep 5
+              if grep -q "^Test Case" build/tests.log 2> /dev/null; then
+                echo "Simulator bis zum ersten Test: $SECONDS s"
+                exit
+              fi
+            done
+            echo "::error::Nach zehn Minuten hat kein Test begonnen. Hängt der Simulator? Siehe apps/ios/scripts/ci-simulator.sh."
+            pkill -9 -x xcodebuild
+          ) &
+          WAECHTER=$!
+          trap 'kill "$WAECHTER" 2> /dev/null || true' EXIT
+          ERGEBNIS=0
+          xcodebuild test-without-building -xctestrun build/DerivedData/Build/Products/*.xctestrun \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -resultBundlePath build/Tests.xcresult 2>&1 \
+            | tee build/tests.log | { grep -E "^(Test (Suite|Case)|\*\*|.*(error|warning: unable|Executed).*)" || true; } || ERGEBNIS=$?
+          tail -5 build/tests.log
+          [ "$ERGEBNIS" -eq 0 ]
+          # Ein Lauf ganz ohne Tests endet bei xcodebuild ebenfalls mit Erfolg.
+          grep -qE "Executed [1-9][0-9]* tests?, with" build/tests.log
 
       - name: Log und Ergebnis hochladen
         if: failure()
@@ -523,7 +562,7 @@ jobs:
         with:
           name: ios-testergebnis
           path: |
-            apps/ios/build/xcodebuild.log
+            apps/ios/build/*.log
             apps/ios/build/Tests.xcresult
           retention-days: 14
 
