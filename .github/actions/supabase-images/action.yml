@@ -34,6 +34,17 @@ outputs:
 runs:
   using: composite
   steps:
+    # Die Ports des Stacks liegen in dem Bereich, aus dem Linux jeder Verbindung
+    # einen freien Port gibt. Trifft es einen davon, startet der Dienst nicht, auch
+    # noch eine Minute nach dem Ende der Verbindung: "address already in use" (Job
+    # 164820583920). Steht hier, weil diese Action in jedem Job mit Stack gleich nach
+    # dem Checkout läuft.
+    - name: Ports des Stacks freihalten
+      shell: bash
+      run: |
+        SCHON="$(cat /proc/sys/net/ipv4/ip_local_reserved_ports)"
+        sudo sysctl -w "net.ipv4.ip_local_reserved_ports=${SCHON:+$SCHON,}54320-54329"
+
     # Lässt ein Job einen Dienst weniger aus als bisher (OHNE_DIENSTE), fehlt dessen
     # Image im Cache. Dann "zstd" im Schlüssel ändern, damit ein neuer entsteht.
     - name: Schlüssel des Image-Caches
