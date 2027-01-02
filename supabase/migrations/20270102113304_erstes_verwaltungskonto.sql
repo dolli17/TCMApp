@@ -8,8 +8,7 @@
 -- Gläubiger-ID des Vereins eingetragen hat.
 --
 -- Die Funktion läuft nur von Hand im SQL-Editor (docs/goLive.md, „Erstes
--- Konto mit vollen Rechten“). Sie hilft auch, wenn später niemand mehr volle
--- Rechte ausüben kann.
+-- Konto mit vollen Rechten“).
 --
 -- Abwärtskompatibel: nur eine neue Funktion, kein Client darf sie aufrufen.
 -- ===========================================================================
@@ -19,9 +18,10 @@
  * gibt die Id der Person zurück. Das Konto muss es in auth.users schon geben,
  * bestätigt: Sonst bekäme nach einem Tippfehler ein Fremder die Rechte.
  *
- * Gibt es zur Adresse schon eine Person, gilt sie, sonst entsteht eine neue.
- * Ebenso die Mitgliedschaft: Ohne laufende wirkt keine Rolle
- * (private.hat_rolle). Das Onboarding gilt als abgeschlossen.
+ * Gibt es zur Adresse schon eine Person, gilt sie, wie sie ist. Sonst
+ * entsteht sie mit einer Mitgliedschaft ab p_beginn: Ohne laufende wirkt
+ * keine Rolle (private.hat_rolle), und die Verwaltung zeigt den Beginn nur
+ * an. Das Onboarding gilt als abgeschlossen.
  *
  * Lehnt ab, sobald jemand volle Rechte ausüben kann.
  */
@@ -29,6 +29,7 @@ create function private.erstes_verwaltungskonto(
   p_email    text,
   p_vorname  text,
   p_nachname text,
+  p_beginn   date,
   p_rolle    public.rolle
 )
 returns uuid
@@ -63,11 +64,9 @@ begin
     insert into public.personen (vorname, nachname, email)
     values (btrim(p_vorname), btrim(p_nachname), v_email)
     returning id into v_person;
-  end if;
 
-  if private.mitgliedschaft_am(v_person) is null then
     insert into public.mitgliedschaften (person_id, nummer, beginn)
-    values (v_person, private.naechste_mitgliedsnummer(), private.heute());
+    values (v_person, private.naechste_mitgliedsnummer(), p_beginn);
   end if;
 
   perform public.anmeldung_verknuepfen(v_person, v_konto);
@@ -78,10 +77,9 @@ begin
      set onboarding_abgeschlossen_am = coalesce(onboarding_abgeschlossen_am, now())
    where id = v_person;
 
-  -- Etwa bei einer gesperrten Person: Dann lieber nichts als ein Konto, das
-  -- nur so aussieht.
+  -- Lieber nichts als ein Konto, das nur so aussieht.
   if private.aktive_admins_ohne(null) = 0 then
-    raise exception 'Diese Person kann keine vollen Rechte ausüben. Ist sie gesperrt?'
+    raise exception 'Diese Person hätte keine vollen Rechte. Ihre Mitgliedschaft muss heute laufen, und sie darf nicht gesperrt sein.'
       using errcode = 'check_violation';
   end if;
 
@@ -89,5 +87,5 @@ begin
 end;
 $$;
 
-revoke execute on function private.erstes_verwaltungskonto(text, text, text, public.rolle)
+revoke execute on function private.erstes_verwaltungskonto(text, text, text, date, public.rolle)
   from public, anon, authenticated, service_role;

@@ -32,7 +32,7 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 - [ ] **Sicherheit:** Das Schema `net` darf **niemals** unter `api.schemas` freigegeben werden (dort liegt kurzzeitig der Dienstschlüssel in `net.http_request_queue`).
 - [ ] **Erstes Konto mit vollen Rechten** anlegen (Anleitung unten). Vorher kommt niemand in die Verwaltung.
 - [ ] **SEPA-Gläubigerdaten eintragen** (vor der ersten Einladung an Mitglieder): „Verwaltung › Einstellungen › Lastschrift & Bank“. Ohne Gläubiger-ID lässt sich kein Mandat erteilen, und jedes Mitglied bliebe im Onboarding hängen.
-- [ ] **Kiosk-Gerät anlegen.**
+- [ ] **Thekengerät anlegen.**
 - [ ] **Rechtstexte anlegen** (vor der ersten Einladung an Mitglieder): Satzung, Beitragsordnung und Datenschutz unter „Verwaltung › Einstellungen › Rechtstexte“. Ohne sie zeigen `/satzung` und `/beitragsordnung` eine 404, `/datenschutz` nur einen Entwurf mit Lücken, und das Onboarding fragt nach keiner Zustimmung.
 - [ ] **Backups & Rechtliches:** Pro-Tagesbackups aktivieren + zusätzlichen verschlüsselten `pg_dump` (30 Tage) einrichten und Wiederherstellung inkl. IBAN-Entschlüsselung einmal testen. AV-Verträge (DPA) mit Supabase und Brevo abschließen.
 
@@ -72,13 +72,19 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 Nach dem ersten Deploy, einmalig:
 
 1. Supabase → „Authentication“ → „Users“ → „Add user“ → „Create new user“: E-Mail-Adresse und ein starkes Passwort eingeben, „Auto Confirm User“ anlassen.
-2. Im SQL-Editor ausführen, mit derselben Adresse und dem echten Namen. Die Rolle ist `vorstand` oder `app_admin`, beide haben volle Rechte:
+2. Im SQL-Editor ausführen, mit derselben Adresse, dem echten Namen und dem echten Eintrittsdatum (Jahr-Monat-Tag; die Verwaltung kann es später nicht ändern). Die Rolle ist `vorstand` oder `app_admin`, beide haben volle Rechte:
 
    ```sql
-   select private.erstes_verwaltungskonto('name@example.com', 'Vorname', 'Nachname', 'vorstand');
+   select private.erstes_verwaltungskonto('name@example.com', 'Vorname', 'Nachname', '2015-04-01', 'vorstand');
    ```
 
-3. In der App anmelden. Das Onboarding entfällt für dieses Konto, weil das SEPA-Mandat darin erst mit den Gläubigerdaten geht. Nachholen: Gläubigerdaten eintragen, dann im eigenen Konto Stammdaten und Mandat, in der Verwaltung Mitgliedsnummer, Beginn und Beitragsart.
+3. In der App anmelden. Das Onboarding entfällt vorerst: Es verlangt ein SEPA-Mandat, und das geht erst mit den Gläubigerdaten.
+4. In der Verwaltung Gläubigerdaten und Rechtstexte eintragen (siehe oben), in der eigenen Mitgliederakte Mitgliedsnummer und Beitragsart.
+5. Das Onboarding für dieses Konto wieder öffnen. Nach dem nächsten Laden der App fragt es Stammdaten, Zustimmung und Mandat ab wie bei jedem Mitglied, die vollen Rechte bleiben:
+
+   ```sql
+   update public.personen set onboarding_abgeschlossen_am = null where email = 'name@example.com';
+   ```
 
 Sobald jemand volle Rechte hat, lehnt die Funktion ab. Alle weiteren Personen und Rollen laufen über die Verwaltung.
 
