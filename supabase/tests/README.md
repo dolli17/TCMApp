@@ -16,7 +16,7 @@ Einzeln: `pnpm db:test 26_theke` (Datei) oder `pnpm db:test test_austritt` (Funk
 
 ## Aufbau & Regeln
 
-- Die Dateien `01_…sql` bis `36_…sql` definieren ausschließlich Testfunktionen `tests.test_…` sowie Bereichs-Helfer im Schema `tests`.
+- Die Dateien `01_…sql` bis `37_…sql` definieren ausschließlich Testfunktionen `tests.test_…` sowie Bereichs-Helfer im Schema `tests`.
 - Jede Funktion wird nach ihrem Lauf zurückgerollt. Welche Kopie sie ausführt und was davor lief, ist offen; `pnpm db:test --zufall` würfelt die Reihenfolge.
 - **Jeder Name nur einmal**, auch über Dateien hinweg: `create or replace` überschriebe die erste Funktion stumm. `pnpm db:test` bricht dann ab.
 - Rot ist ein Lauf auch, wenn eine Funktion fehlt oder weniger Prüfungen ausgibt, als `return next` in ihr stehen (etwa weil eine Schleife leer blieb).

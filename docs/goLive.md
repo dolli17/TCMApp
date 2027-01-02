@@ -1,12 +1,12 @@
 # Go-Live-Checkliste (Dev & Prod)
 
-Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.234.135` (`dev.tennisclub-muckensturm.de`, Supabase Free `xvjqqjiweogtfpfgeoqz`). **Prod** ist noch nicht angelegt. Deploy- und Release-Ablauf stehen in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.234.135` (`dev.tennisclub-muckensturm.de`, Supabase Free `xvjqqjiweogtfpfgeoqz`). **Prod** ist angelegt (Supabase, GitHub-Environment, Server), aber noch leer: Es gab keinen Release. Deploy- und Release-Ablauf stehen in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
 ## Umgebungen im Überblick
 
 | | Lokal | Dev | Prod |
 |---|---|---|---|
-| Supabase | `pnpm db:start` | `xvjqqjiweogtfpfgeoqz` (Free) | neues Projekt (Pro, Frankfurt `eu-central-1`) |
+| Supabase | `pnpm db:start` | `xvjqqjiweogtfpfgeoqz` (Free) | `fudlacdxypdzyzedbtsy` (Frankfurt `eu-central-1`, vor dem Start auf Pro) |
 | Daten | `seed.sql` | synthetische Testdaten | echte Vereinsdaten, **nie Seed** |
 | Web | `localhost:3000` | `dev.tennisclub-muckensturm.de` (`/docker/tcm-web-dev`) | `app.tennisclub-muckensturm.de` (`/docker/tcm-web-prod`) |
 | iOS | `de.tcmuckensturm.app.lokal` | `de.tcmuckensturm.app.dev` („TCM Dev“) | `de.tcmuckensturm.app` („TC Muckensturm“) |
@@ -20,7 +20,7 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 - [ ] Schema per `supabase db push` (über Deploy-Workflow bzw. Initial-Setup) einspielen – **kein** `db reset`, **kein** `seed.sql`.
 - [ ] Nur neue API-Keys (`sb_publishable_…` / `sb_secret_…`) verwenden, Legacy-JWT-Keys deaktivieren. Die Edge Functions lesen die neuen Schlüssel von selbst (`SUPABASE_SECRET_KEYS`, `SUPABASE_PUBLISHABLE_KEYS` setzt Supabase), von Hand kommt `sb_publishable_…` in Web und Apps, `sb_secret_…` in den Vault.
 - [ ] **Vault-Einträge anlegen:**
-  - `iban_encryption_key` – **zwingend zusätzlich im Passwortmanager sichern** (ohne ihn sind IBANs aus Backups nicht lesbar).
+  - `iban_schluessel` legt die Migration beim ersten Deploy selbst an, **nicht von Hand anlegen oder ändern**. Danach **zwingend im Passwortmanager sichern** (ohne ihn sind IBANs aus Backups nicht lesbar): `select decrypted_secret from vault.decrypted_secrets where name = 'iban_schluessel';`
   - `funktionen_url` (`https://<ref>.supabase.co/functions/v1`) und `dienst_schluessel` (der `sb_secret_…`-Schlüssel) für die `pg_cron`-Zeitgeber von `notification-mails` und `notification-pushes`.
   - Sobald die Edge Functions deployt sind: Gegenprobe „Versand prüfen“ (unten). Fehlt ein Eintrag oder ist der Schlüssel falsch, geht **still** nichts hinaus.
 - [ ] **Auth im Dashboard konfigurieren:**
@@ -30,7 +30,9 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
   - E-Mail-Vorlagen („Invite user“, „Reset password“) aus `supabase/templates/einladung.html` und `passwort.html` (`token_hash`) hinterlegen.
   - **Rate-Limits prüfen:** Lokale Werte in `supabase/config.toml` sind für E2E stark gelockert und dürfen **nicht** nach Dev/Prod gepusht werden (Vorgaben: `sign_in_sign_ups` 30, `token_verifications` 30, `token_refresh` 150, `email_sent` 30/h).
 - [ ] **Sicherheit:** Das Schema `net` darf **niemals** unter `api.schemas` freigegeben werden (dort liegt kurzzeitig der Dienstschlüssel in `net.http_request_queue`).
-- [ ] **Vereins-Stammdaten einrichten:** SEPA-Gläubigerdaten, erstes Vorstandskonto einladen, Kiosk-Gerät anlegen.
+- [ ] **Erstes Konto mit vollen Rechten** anlegen (Anleitung unten). Vorher kommt niemand in die Verwaltung.
+- [ ] **SEPA-Gläubigerdaten eintragen** (vor der ersten Einladung an Mitglieder): „Verwaltung › Einstellungen › Lastschrift & Bank“. Ohne Gläubiger-ID lässt sich kein Mandat erteilen, und jedes Mitglied bliebe im Onboarding hängen.
+- [ ] **Kiosk-Gerät anlegen.**
 - [ ] **Rechtstexte anlegen** (vor der ersten Einladung an Mitglieder): Satzung, Beitragsordnung und Datenschutz unter „Verwaltung › Einstellungen › Rechtstexte“. Ohne sie zeigen `/satzung` und `/beitragsordnung` eine 404, `/datenschutz` nur einen Entwurf mit Lücken, und das Onboarding fragt nach keiner Zustimmung.
 - [ ] **Backups & Rechtliches:** Pro-Tagesbackups aktivieren + zusätzlichen verschlüsselten `pg_dump` (30 Tage) einrichten und Wiederherstellung inkl. IBAN-Entschlüsselung einmal testen. AV-Verträge (DPA) mit Supabase und Brevo abschließen.
 
@@ -65,6 +67,20 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
 - [ ] Zweite App „TCM Dev“ (`de.tcmuckensturm.app.dev`) in App Store Connect anlegen; Prod-App neu gegen Prod bauen und über TestFlight/App Store ausrollen.
 - [ ] Nach Umstellung von Dev **und** Prod auf `token_hash`-Mailvorlagen (+24 h) den alten `#access_token`-Fragment-Zweig aus Web, iOS und Android entfernen.
 - [ ] Vereinsdaten in Prod übernehmen, Rauchtest mit einem Vorstandskonto, danach Mitglieder einladen.
+
+## Erstes Konto mit vollen Rechten (Prod)
+Nach dem ersten Deploy, einmalig:
+
+1. Supabase → „Authentication“ → „Users“ → „Add user“ → „Create new user“: E-Mail-Adresse und ein starkes Passwort eingeben, „Auto Confirm User“ anlassen.
+2. Im SQL-Editor ausführen, mit derselben Adresse und dem echten Namen. Die Rolle ist `vorstand` oder `app_admin`, beide haben volle Rechte:
+
+   ```sql
+   select private.erstes_verwaltungskonto('name@example.com', 'Vorname', 'Nachname', 'vorstand');
+   ```
+
+3. In der App anmelden. Das Onboarding entfällt für dieses Konto, weil das SEPA-Mandat darin erst mit den Gläubigerdaten geht. Nachholen: Gläubigerdaten eintragen, dann im eigenen Konto Stammdaten und Mandat, in der Verwaltung Mitgliedsnummer, Beginn und Beitragsart.
+
+Sobald jemand volle Rechte hat, lehnt die Funktion ab. Alle weiteren Personen und Rollen laufen über die Verwaltung.
 
 ## Dev auf die neuen Schlüssel umstellen
 Dev läuft mit den alten Schlüsseln weiter, bis sie abgeschaltet werden. Reihenfolge einhalten, sonst bleiben Mails und Pushes still aus:
