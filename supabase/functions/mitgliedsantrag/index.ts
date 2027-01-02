@@ -36,9 +36,11 @@ import {
 } from "./antragsmail.ts";
 // Symlink auf packages/core/src/brevo.ts, dort unter Test.
 import { beiBrevoSenden, type Mail } from "./brevo.ts";
+// Symlink auf packages/core/src/funktionsschluessel.ts, dort unter Test.
+import { funktionsschluessel } from "./funktionsschluessel.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const { geheim: SERVICE_KEY } = funktionsschluessel((name) => Deno.env.get(name));
 const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY") ?? "";
 const MAILPIT_URL = (Deno.env.get("MAILPIT_URL") ?? "").replace(/\/$/, "");

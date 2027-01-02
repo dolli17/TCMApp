@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { behauptetDienstrolle, gleichZeitkonstant, istDienstschluessel, type Holen } from "./dienstschluessel";
+import {
+  aufruferToken,
+  behauptetDienstrolle,
+  gleichZeitkonstant,
+  istDienstschluessel,
+  type Holen,
+} from "./dienstschluessel";
 
 /** Ein JWT mit beliebiger Nutzlast und falscher Signatur - so baut es jeder selbst. */
 function token(nutzlast: Record<string, unknown>): string {
@@ -31,6 +37,25 @@ describe("behauptetDienstrolle", () => {
   });
 });
 
+describe("aufruferToken", () => {
+  const aus = (kopf: Record<string, string>) => aufruferToken(new Headers(kopf));
+
+  it("ein sb_secret_… im apikey-Kopf geht vor", () => {
+    expect(aus({ apikey: "sb_secret_a" })).toBe("sb_secret_a");
+    expect(aus({ apikey: "sb_secret_a", Authorization: "Bearer nutzer" })).toBe("sb_secret_a");
+  });
+
+  it("sonst das Token aus Authorization", () => {
+    expect(aus({ apikey: "sb_publishable_a", Authorization: "Bearer nutzer" })).toBe("nutzer");
+    expect(aus({ Authorization: "bearer  nutzer" })).toBe("nutzer");
+  });
+
+  it("der öffentliche Schlüssel allein weist niemanden aus", () => {
+    expect(aus({ apikey: "sb_publishable_a" })).toBe("");
+    expect(aus({})).toBe("");
+  });
+});
+
 describe("istDienstschluessel", () => {
   it("der Schlüssel aus der Umgebung gilt, ohne Auth zu fragen", async () => {
     const holen = vi.fn<Holen>();
@@ -56,6 +81,8 @@ describe("istDienstschluessel", () => {
   it("ein neuer sb_secret_…: entscheidet Auth", async () => {
     const holen = vi.fn<Holen>().mockResolvedValue({ ok: true });
     expect(await istDienstschluessel("sb_secret_neu", umgebung(holen))).toBe(true);
+    // Kein JWT, also nicht in Authorization.
+    expect(holen.mock.calls[0]![1].headers).toEqual({ apikey: "sb_secret_neu" });
     holen.mockResolvedValue({ ok: false });
     expect(await istDienstschluessel("sb_secret_geraten", umgebung(holen))).toBe(false);
   });

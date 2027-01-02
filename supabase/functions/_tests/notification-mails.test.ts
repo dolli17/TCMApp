@@ -17,8 +17,10 @@ import {
   authFehler,
   benutzer,
   DIENST,
+  DIENST_ALT,
   ladeFunction,
   lies,
+  NUR_ALTE_SCHLUESSEL,
   NUTZER,
   pgFehler,
   Router,
@@ -80,14 +82,20 @@ function vorgaben(abzuholen: unknown[] = [empfaenger(1)]): Router {
 
 async function rufe(
   router: Router,
-  { token = NUTZER, methode = "POST", brevo = "" }: { token?: string | null; methode?: string; brevo?: string } = {},
+  { token = NUTZER, apikey = null, methode = "POST", brevo = "", umgebung = {} }: {
+    token?: string | null;
+    apikey?: string | null;
+    methode?: string;
+    brevo?: string;
+    umgebung?: Record<string, string>;
+  } = {},
 ) {
-  const handler = await ladeFunction(MODUL, router, brevo ? { BREVO_API_KEY: brevo } : {});
+  const handler = await ladeFunction(MODUL, router, { ...umgebung, ...(brevo ? { BREVO_API_KEY: brevo } : {}) });
   // Der Trockenlauf meldet sich per console.warn; im Test nur Rauschen.
   const warn = console.warn;
   console.warn = () => {};
   try {
-    return await lies(await handler(anfrage({}, { token, methode })));
+    return await lies(await handler(anfrage({}, { token, apikey, methode })));
   } finally {
     console.warn = warn;
   }
@@ -145,27 +153,56 @@ Deno.test("Person mit vollen Rechten stößt an: abgeholt wird mit dem Service-S
   assertEquals(router.an("/auth/v1/user")[0].schluessel, ANON);
 });
 
-Deno.test("Zeitgeber mit dem Dienstschlüssel: kein getUser, kein ich()", async () => {
+Deno.test("Zeitgeber mit dem Dienstschlüssel im apikey-Kopf: kein getUser, kein ich()", async () => {
   const router = vorgaben();
-  const r = await rufe(router, { token: `Bearer ${DIENST}` });
+  const r = await rufe(router, { token: null, apikey: DIENST });
   assertEquals(r.status, 200);
   assertEquals(router.an("/auth/v1/user"), []);
+  assertEquals(router.an("/auth/v1/admin/users"), []);
   assertEquals(router.an("/rest/v1/rpc/ich"), []);
+  assertEquals(router.an("/rest/v1/rpc/mails_abholen")[0].schluessel, DIENST);
 });
 
-Deno.test("neuer sb_secret-Schlüssel: Auth bestätigt ihn über die Admin-Schnittstelle", async () => {
-  const geheim = "sb_secret_neu";
+Deno.test("öffentlicher Schlüssel im apikey-Kopf: es zählt das Token des Aufrufers", async () => {
+  const router = vorgaben();
+  assertEquals((await rufe(router, { apikey: ANON })).status, 200);
+  assertEquals(router.an("/rest/v1/rpc/ich")[0].authorization, NUTZER);
+
+  // Allein weist er niemanden aus; er steckt in jeder App.
+  const ohneToken = vorgaben();
+  assertEquals((await rufe(ohneToken, { token: null, apikey: ANON })).status, 401);
+  assertEquals(ohneToken.aufrufe, []);
+});
+
+Deno.test("Übergang: im Vault steht noch der alte Schlüssel, die Function hat den neuen", async () => {
+  const alt = `kopf.${btoa(JSON.stringify({ role: "service_role" }))}.signatur`;
+  const router = vorgaben().route("GET", "/auth/v1/admin/users", (a) =>
+    a.schluessel === alt ? { json: { users: [] } } : authFehler("nein", 401)
+  );
+  assertEquals((await rufe(router, { token: `Bearer ${alt}` })).status, 200);
+  assertEquals(router.an("/auth/v1/user"), []);
+  assertEquals(router.an("/rest/v1/rpc/mails_abholen")[0].schluessel, DIENST);
+});
+
+Deno.test("Stack ohne neue Schlüssel: die alten gelten weiter", async () => {
+  const router = vorgaben();
+  const r = await rufe(router, { token: `Bearer ${DIENST_ALT}`, umgebung: NUR_ALTE_SCHLUESSEL });
+  assertEquals(r.status, 200);
+  assertEquals(router.an("/rest/v1/rpc/mails_abholen")[0].schluessel, DIENST_ALT);
+});
+
+Deno.test("anderer sb_secret-Schlüssel: Auth bestätigt ihn über die Admin-Schnittstelle", async () => {
+  const geheim = "sb_secret_zeitgeber";
   const router = vorgaben().route("GET", "/auth/v1/admin/users", (a) =>
     a.schluessel === geheim ? { json: { users: [] } } : authFehler("nein", 401)
   );
-  assertEquals((await rufe(router, { token: `Bearer ${geheim}` })).status, 200);
+  assertEquals((await rufe(router, { token: null, apikey: geheim })).status, 200);
   assertEquals(router.an("/auth/v1/user"), []);
 
-  // Lehnt Auth ab, ist es ein gewöhnliches Token - und das kennt getUser nicht.
-  const abgelehnt = vorgaben()
-    .route("GET", "/auth/v1/admin/users", () => authFehler("nein", 401))
-    .route("GET", "/auth/v1/user", () => authFehler("invalid JWT", 401, "bad_jwt"));
-  assertEquals((await rufe(abgelehnt, { token: "Bearer sb_secret_falsch" })).status, 401);
+  // Lehnt Auth ab, ist Schluss - auch wenn daneben ein gültiges Token steht.
+  const abgelehnt = vorgaben().route("GET", "/auth/v1/admin/users", () => authFehler("nein", 401));
+  assertEquals((await rufe(abgelehnt, { apikey: "sb_secret_falsch" })).status, 401);
+  assertEquals(abgelehnt.an("/auth/v1/user"), []);
   assertEquals(abgelehnt.an("/rest/v1/rpc/mails_abholen"), []);
 });
 
@@ -347,7 +384,7 @@ Deno.test("Attrappe: ruft die Function einen unbekannten Namen, scheitert der Au
   assertEquals(router.unbekannt, ["release_notification_mails"]);
   let danach: unknown = null;
   try {
-    await handler(anfrage({}, { token: `Bearer ${DIENST}` }));
+    await handler(anfrage({}, { token: null, apikey: DIENST }));
   } catch (e) {
     danach = e;
   }

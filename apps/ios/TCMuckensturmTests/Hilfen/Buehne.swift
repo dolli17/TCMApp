@@ -201,6 +201,8 @@ final class Buehne {
         func sammle(_ objekt: NSObject, tiefe: Int) {
             // Raeder haben tausende Zeilen: ein Durchlauf dauerte laenger als jede Wartefrist.
             if objekt is UIPickerView || objekt is UIDatePicker { return }
+            // Das Bild im Ladekreis bekommt von iOS manchmal einen Text vom Bildschirm, etwa den eines Knopfs.
+            if let bild = objekt as? UIImageView, bild.superview is UIActivityIndicatorView { return }
             guard tiefe < 60, gesehen.insert(ObjectIdentifier(objekt)).inserted else { return }
             let label = objekt.accessibilityLabel ?? ""
             let wert = objekt.accessibilityValue ?? ""

@@ -701,6 +701,8 @@ final class HakenTests: BildschirmTestfall {
             await buehne.atme(0.1)
             neu.leave()
             await buehne.atme(1.5)
+            // Steht der Rechner kurz still, ist die Pause um, bevor die Seite weg ist.
+            await buehne.ruhe(5)
             XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
             XCTAssertEqual(zustand.pfad, [])
             XCTAssertTrue(buehne.enthaelt("Nora Brandt"), "Nachgesehen ist.")

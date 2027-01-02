@@ -18,8 +18,14 @@
  */
 
 export const URL_ = "http://supabase.test";
-export const ANON = "anon-schluessel";
-export const DIENST = "dienst-schluessel";
+/** Die neuen Schlüssel, wie Supabase sie in SUPABASE_PUBLISHABLE_KEYS und SUPABASE_SECRET_KEYS setzt. */
+export const ANON = "sb_publishable_test";
+export const DIENST = "sb_secret_test";
+/** Die alten. In der Cloud stehen sie bis zur Abschaltung daneben; benutzen darf sie keine Function mehr. */
+export const ANON_ALT = "anon-schluessel";
+export const DIENST_ALT = "dienst-schluessel";
+/** Umgebung eines Stacks, der die neuen Schlüssel noch nicht setzt. */
+export const NUR_ALTE_SCHLUESSEL = { SUPABASE_PUBLISHABLE_KEYS: "", SUPABASE_SECRET_KEYS: "" };
 /** Das Token eines angemeldeten Mitglieds, wie es das Web mitschickt. */
 export const NUTZER = "Bearer nutzer-token";
 
@@ -210,8 +216,10 @@ export async function ladeFunction(
 ): Promise<Handler> {
   const env = {
     SUPABASE_URL: URL_,
-    SUPABASE_ANON_KEY: ANON,
-    SUPABASE_SERVICE_ROLE_KEY: DIENST,
+    SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: ANON }),
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: DIENST }),
+    SUPABASE_ANON_KEY: ANON_ALT,
+    SUPABASE_SERVICE_ROLE_KEY: DIENST_ALT,
     SITE_URL: "https://tcm.test",
     ...umgebung,
   };
@@ -263,10 +271,15 @@ export async function ladeFunction(
 /** Eine POST-Anfrage an die Function. */
 export function anfrage(
   koerper: unknown,
-  { token = NUTZER, methode = "POST" }: { token?: string | null; methode?: string } = {},
+  { token = NUTZER, apikey = null, methode = "POST" }: {
+    token?: string | null;
+    apikey?: string | null;
+    methode?: string;
+  } = {},
 ): Request {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (token) headers.set("Authorization", token);
+  if (apikey) headers.set("apikey", apikey);
   return new Request("http://function.test/", {
     method: methode,
     headers,

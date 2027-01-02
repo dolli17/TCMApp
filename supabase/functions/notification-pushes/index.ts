@@ -29,7 +29,9 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { pushDaten, pushMeldung, pushPostenLesen } from "./pushvorlage.ts";
 // Symlink auf packages/core/src/dienstschluessel.ts, dort unter Test.
-import { istDienstschluessel } from "./dienstschluessel.ts";
+import { aufruferToken, istDienstschluessel, istNeuerSchluessel } from "./dienstschluessel.ts";
+// Symlink auf packages/core/src/funktionsschluessel.ts, dort unter Test.
+import { funktionsschluessel } from "./funktionsschluessel.ts";
 import { Apns, apnsKonfiguration } from "./apns.ts";
 import { Fcm, fcmKonfiguration } from "./fcm.ts";
 import {
@@ -42,8 +44,7 @@ import {
 } from "./zustellung.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const { oeffentlich: ANON_KEY, geheim: SERVICE_KEY } = funktionsschluessel((name) => Deno.env.get(name));
 /** Abschaltbar, damit ein Trockenlauf ohne APNs- und FCM-Zugang möglich bleibt. */
 const PUSH_AKTIV = (Deno.env.get("PUSH_AKTIV") ?? "").toLowerCase() === "true";
 
@@ -111,9 +112,7 @@ Deno.serve(async (req) => {
     return antwort({ ok: false, meldung: "Nur POST." }, 405);
   }
 
-  const kopf = req.headers.get("Authorization") ?? "";
-  const token = kopf.replace(/^Bearer\s+/i, "");
-
+  const token = aufruferToken(req.headers);
   if (!token) {
     return antwort({ ok: false, meldung: "Nicht angemeldet." }, 401);
   }
@@ -128,6 +127,9 @@ Deno.serve(async (req) => {
   });
 
   if (!istZeitgeber) {
+    // Ein Dienstschlüssel, den Auth nicht kennt, ist auch keine Person.
+    if (istNeuerSchluessel(token)) return antwort({ ok: false, meldung: "Nicht angemeldet." }, 401);
+
     const alsAufrufer = createClient(SUPABASE_URL, ANON_KEY, {
       global: { headers: { Authorization: `Bearer ${token}` } },
       auth: { persistSession: false },
