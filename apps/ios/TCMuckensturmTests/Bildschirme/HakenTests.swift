@@ -46,6 +46,14 @@ final class HakenTests: BildschirmTestfall {
 
     // MARK: Konto als Seite
 
+    /// Die Seite im Konto, auf der der Test beginnt.
+    private func oeffne(_ pfad: [KontoZiel], zeigt texte: [String], line: UInt = #line) async {
+        await buehne.ohneBewegung {
+            zustand.pfad = pfad
+            await buehne.erwarte(texte, line: line)
+        }
+    }
+
     /// "Meine Daten" im echten Konto. Die Datenbank merkt sich das Telefon.
     private func meineDaten(_ a: Attrappe, tabs: TabWahl? = nil, notfall: Any = "0711 1") async {
         // Im Beispiel fehlt zum Notfallkontakt die Nummer; damit liesse sich nichts speichern.
@@ -57,10 +65,8 @@ final class HakenTests: BildschirmTestfall {
         }
         let konto = KontoBildschirm().environment(zustand).environment(a.sitzung())
         if let tabs { buehne.zeige(ZweiTabs(wahl: tabs, konto: konto)) } else { buehne.zeige(konto) }
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.blatt(.daten)]
-        await buehne.warteAuf(["Speichern"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.blatt(.daten)], zeigt: ["Speichern"])
         let da = await buehne.tippeText("0711 123", feld: "Telefon")
         XCTAssertTrue(da)
     }
@@ -124,12 +130,14 @@ final class HakenTests: BildschirmTestfall {
             XCTAssertTrue(buehne.tippe("Speichern"))
             await tabs.zu(1, buehne)
             await tabs.zu(0, buehne)
+            await buehne.atme(1)
             XCTAssertTrue(buehne.enthaelt("Speichern"))
             XCTAssertFalse(frei("Speichern"), "Die Anfrage laeuft noch.")
             await tabs.zu(1, buehne)
             await buehne.warte(hoechstens: 10) { self.haptik.count == (klappt ? 1 : 2) }
             await uhr.vor(220)
             await tabs.zu(0, buehne)
+            await buehne.atme(1)
             XCTAssertEqual(zustand.pfad, klappt ? [] : [.blatt(.daten)])
             XCTAssertTrue(buehne.enthaelt(klappt ? "Gespeichert." : "Das geht nicht."), "\(buehne.texte())")
             XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
@@ -148,11 +156,13 @@ final class HakenTests: BildschirmTestfall {
         ) { Text("Seite") }.beimSeitenwechsel { [unowned self] geht, _ in
             if geht, gezeigt.isEmpty { Task { self.gezeigt.append(vorgang.gescheitert(lauf, nein, dahinter: true)) } }
         }))
-        await buehne.atme(0.5)
+        await buehne.ruhe(0.5)
         await tabs.zu(1, buehne)
+        await buehne.atme(1)
         XCTAssertEqual(gezeigt, [true])
         XCTAssertEqual(angesagt, [])
         await tabs.zu(0, buehne)
+        await buehne.atme(1)
         XCTAssertTrue(buehne.enthaelt(nein.text), "\(buehne.texte())")
         XCTAssertEqual(angesagt, [nein.text])
         XCTAssertEqual(haptik, [.error])
@@ -167,6 +177,7 @@ final class HakenTests: BildschirmTestfall {
         await tabs.zu(1, buehne)
         XCTAssertEqual(zustand.pfad, [])
         await tabs.zu(0, buehne)
+        await buehne.atme(1)
         XCTAssertTrue(buehne.enthaelt("Gespeichert."), "\(buehne.texte())")
         XCTAssertEqual(angesagt, ["Gespeichert."])
         XCTAssertEqual(haptik, [.success])
@@ -188,8 +199,8 @@ final class HakenTests: BildschirmTestfall {
             XCTAssertEqual(buehne.enthaelt("Gespeichert."), imKreis, "\(buehne.texte())")
 
             zustand.pfad = [.blatt(.daten)]
-            await buehne.warteAuf(["Speichern"])
-            await buehne.atme(0.6)
+            await buehne.erwarte(["Speichern"])
+            await buehne.ruhe(0.6)
             await uhr.vor(580)
             XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
             XCTAssertTrue(frei("Speichern"))
@@ -207,9 +218,9 @@ final class HakenTests: BildschirmTestfall {
             a.setze("person_aendern", klappt ? .spaeter("", status: 204, nach: 2) : .spaeter(#"{"code":"P0001","message":"Das geht nicht."}"#, status: 400, nach: 2))
             XCTAssertTrue(buehne.tippe("Speichern"))
             zustand.pfad = []
-            await buehne.atme(0.7)
+            await buehne.ruhe(0.7)
             zustand.pfad = [.blatt(.daten)]
-            await buehne.warteAuf(["Speichern"])
+            await buehne.erwarte(["Speichern"])
             let da = await buehne.warte { self.buehne.enthaelt(klappt ? "Gespeichert." : "Das geht nicht.") }
             XCTAssertTrue(da, "\(buehne.texte())")
             await uhr.vor(580)
@@ -246,27 +257,25 @@ final class HakenTests: BildschirmTestfall {
             })
             zustand.pfad = []
             buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-            await buehne.warteAuf(["Noah Brandt"])
-            zustand.pfad = [.blatt(.notfall)]
-            await buehne.warteAuf(["Verhältnis"])
-            await buehne.atme(0.6)
+            await buehne.erwarte(["Noah Brandt"])
+            await oeffne([.blatt(.notfall)], zeigt: ["Verhältnis"])
             a.setze("person_aendern", .netzfehler(.timedOut))
             await buehne.tippeText("x", feld: "Verhältnis")
             await sende("Speichern", "person_aendern", a)
             await bisZumGrund()
             buehne.aktivesFeld?.deleteBackward()
-            await buehne.atme()
+            await buehne.ruhe()
             if mitName {
                 await buehne.tippeText("a", feld: "Name")
-                await buehne.atme()
+                await buehne.ruhe()
                 a.setze("person_aendern", .fehler("P0001", "Das geht nicht."))
                 await sende("Speichern", "person_aendern", a)
                 await bisZumGrund()
             } else {
                 XCTAssertTrue(buehne.tippe("Zurück"))
-                await buehne.atme(0.6)
+                await buehne.ruhe(0.6)
                 XCTAssertTrue(buehne.tippeImDialog("Weiter bearbeiten"), "Die Korrektur ist noch nicht gespeichert.")
-                await buehne.atme(0.6)
+                await buehne.ruhe(0.6)
             }
             a.setze("person_aendern", .leer)
             await sende("Speichern", "person_aendern", a)
@@ -283,18 +292,16 @@ final class HakenTests: BildschirmTestfall {
     func testTennisZurueckgestelltNachFehlenderAntwort() async {
         let a = Attrappe()
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.blatt(.tennis)]
-        await buehne.warteAuf([TennisLogik.nuligaLabel])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.blatt(.tennis)], zeigt: [TennisLogik.nuligaLabel])
         a.setze("person_aendern", .netzfehler(.timedOut))
         await buehne.tippeText("7", feld: TennisLogik.nuligaLabel)
         await sende("Speichern", "person_aendern", a)
         await bisZumGrund()
         buehne.aktivesFeld?.deleteBackward()
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(buehne.tippe("Zurück"))
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippeImDialog("Weiter bearbeiten"), "Die Korrektur ist noch nicht gespeichert.")
     }
 
@@ -321,7 +328,7 @@ final class HakenTests: BildschirmTestfall {
             XCTAssertEqual(knoepfe(), ["Zurück"], "\(blatt)")
         }
         zustand.pfad = []
-        await buehne.atme(0.7)
+        await buehne.ruhe(0.7)
         zustand.pfad = [.blatt(.notfall)]
         a.setze("mein_profil", .sobald(neu, Beispiel.objekt("mein_profil") { ($0["notfall_name"], $0["notfall_telefon"]) = ("Bea", "0711 1") }))
         antwort.leave()
@@ -354,18 +361,17 @@ final class HakenTests: BildschirmTestfall {
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["notfall_name"], $0["notfall_telefon"]) = ("Bea", "0711 1") })
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
+        let da = await buehne.warte { self.buehne.knoten().map(\.wert).contains("Bea") }
+        XCTAssertTrue(da, "\(buehne.texte())")
         XCTAssertTrue(frei("Speichern"), "\(buehne.texte())")
-        XCTAssertTrue(buehne.knoten().map(\.wert).contains("Bea"))
 
         a.setze("merkmal_setzen", .netzfehler(.timedOut))
         a.setze("meine_merkmale", json: merkmale([:]))
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("meine_merkmale", .haengt)
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
         await buehne.atme(0.6)
@@ -373,7 +379,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
-        XCTAssertTrue(buehne.enthaelt(KontoLogik.freitextOhneAntwort), "\(buehne.texte())")
+        await buehne.erwarte([KontoLogik.freitextOhneAntwort])
         XCTAssertTrue(frei("Sichern"))
     }
 
@@ -386,9 +392,9 @@ final class HakenTests: BildschirmTestfall {
         a.setze("person_aendern", .sobald(antwort, "", status: 204))
         await sende("Speichern", "person_aendern", a)
         zustand.pfad = []
-        await buehne.atme(0.7)
+        await buehne.ruhe(0.7)
         zustand.pfad = [.blatt(.notfall)]
-        await buehne.atme(0.7)
+        await buehne.ruhe(0.7)
         a.setze("mein_profil", .fehler("P0001", "Das geht nicht."))
         antwort.leave()
         let fehlt = await buehne.warteAuf(["Das geht nicht."])
@@ -403,6 +409,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["notfall_telefon"], $0["mobil"]) = ("0711 1", "0170 99") })
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
+        await buehne.warte { self.buehne.knoten().map(\.wert).contains("0170 99") }
         XCTAssertTrue(Set(buehne.knoten().map(\.wert)).isSuperset(of: ["0711 123", "0170 99"]), "\(buehne.knoten().map(\.wert))")
         a.setze("person_aendern", .leer)
         await sende("Speichern", "person_aendern", a)
@@ -418,16 +425,14 @@ final class HakenTests: BildschirmTestfall {
             for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
         })
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.blatt(.notfall)]
-        await buehne.warteAuf(["Verhältnis"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.blatt(.notfall)], zeigt: ["Verhältnis"])
         await buehne.tippeText("B", feld: "Name")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(buehne.tippe("Speichern"))
-        await buehne.atme()
+        await buehne.ruhe()
         buehne.aktivesFeld?.deleteBackward()
-        await buehne.atme()
+        await buehne.ruhe()
         await bisZumGrund()
         XCTAssertFalse(buehne.enthaelt(Profil.notfallPaarText), "\(buehne.texte())")
         XCTAssertEqual(haptik, [.error])
@@ -435,9 +440,9 @@ final class HakenTests: BildschirmTestfall {
         // Erst fehlt die Nummer, dann ist der Name zu lang und wird im roten Kreis kuerzer.
         for text in ["B", String(repeating: "x", count: 100)] {
             await buehne.tippeText(text, feld: "Name")
-            await buehne.atme()
+            await buehne.ruhe()
             XCTAssertTrue(buehne.tippe("Speichern"))
-            await buehne.atme()
+            await buehne.ruhe()
             if text == "B" {
                 await uhr.ablauf(220)
                 let paar = await buehne.warteAuf([Profil.notfallPaarText])
@@ -445,18 +450,18 @@ final class HakenTests: BildschirmTestfall {
             }
         }
         buehne.aktivesFeld?.deleteBackward()
-        await buehne.atme()
+        await buehne.ruhe()
         await bisZumGrund()
         XCTAssertFalse(buehne.enthaelt("Höchstens 100 Zeichen."), "\(buehne.texte())")
 
         await buehne.tippeText("x", feld: "Name")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(buehne.tippe("Speichern"))
         await uhr.ablauf(220)
         let fehlt = await buehne.warteAuf(["Höchstens 100 Zeichen."])
         XCTAssertEqual(fehlt, [])
         await buehne.tippeText("0711 1", feld: "Telefon")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(buehne.enthaelt("Höchstens 100 Zeichen."), "\(buehne.texte())")
     }
 
@@ -468,6 +473,7 @@ final class HakenTests: BildschirmTestfall {
         let bisher = a.aufrufe("mein_profil").count
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
+        await buehne.atme(1)
         XCTAssertGreaterThan(a.aufrufe("mein_profil").count, bisher)
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("0711 123"), "\(buehne.texte())")
 
@@ -482,7 +488,7 @@ final class HakenTests: BildschirmTestfall {
         await tabs.zu(0, buehne)
         await buehne.rolle()
         XCTAssertTrue(buehne.tippe(Kuendigung.zuruecknehmen), "\(buehne.texte())")
-        await buehne.atme(1)
+        await buehne.ruhe(1)
         antwort.leave()
         await buehne.atme(1)
         XCTAssertFalse(buehne.enthaelt(Kuendigung.absenden), "\(buehne.texte())")
@@ -539,7 +545,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertFalse(buehne.knoten().map(\.wert).contains("DE89370400440532013000"))
         haengeAn(buehne.bild(), name: "haken-mandat-inzwischen")
         XCTAssertTrue(buehne.tippe("Zurück"))
-        await buehne.atme(0.8)
+        await buehne.ruhe(0.8)
         XCTAssertEqual(zustand.pfad, [], "Nichts mehr zu verwerfen.")
         zustand.pfad = [.blatt(.bank)]
         let fehlt = await buehne.warteAuf(["TCM-2026-00006"])
@@ -555,14 +561,12 @@ final class HakenTests: BildschirmTestfall {
         zustand.pfad = []
         let konto = KontoBildschirm().environment(zustand).environment(a.sitzung())
         if let tabs { buehne.zeige(ZweiTabs(wahl: tabs, konto: konto)) } else { buehne.zeige(konto) }
-        await buehne.warteAuf([Mandatregeln.hinzufuegen])
+        await buehne.erwarte([Mandatregeln.hinzufuegen])
         await trageMandatEin()
     }
 
     private func trageMandatEin(_ iban: String = "DE89370400440532013000", _ inhaber: String = "Eva Beispiel") async {
-        zustand.pfad = [.blatt(.mandat)]
-        await buehne.warteAuf(["IBAN"])
-        await buehne.atme(0.6)
+        await oeffne([.blatt(.mandat)], zeigt: ["IBAN"])
         for (text, feld) in [(iban, "IBAN"), (inhaber, "Kontoinhaber")] {
             let getippt = await buehne.tippeText(text, feld: feld)
             XCTAssertTrue(getippt, "Kein Cursor in \(feld)")
@@ -619,7 +623,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.enthaelt("Neuer Mandatstext"))
         XCTAssertFalse(frei(Mandatregeln.hinzufuegen))
         XCTAssertTrue(buehne.tippe(zustimmung))
-        await buehne.atme()
+        await buehne.ruhe()
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
     }
@@ -653,7 +657,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
         a.setze("mandat_vorschau", .json("<html>Wartung</html>"))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
+        await buehne.erwarte(["Noah Brandt"])
         zustand.pfad = [.blatt(.bank)]
         let fehlt = await buehne.warteAuf([KontoLogik.mandatFehlt, DbFehler.allgemeinerFehlerText, "Noch einmal"])
         XCTAssertEqual(fehlt, [])
@@ -666,7 +670,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat").replacingOccurrences(of: #""stand": "aktiv""#, with: #""stand": "gesperrt""#))
         a.setze("mandat_vorschau", .json("<html>Wartung</html>"))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
+        await buehne.erwarte(["Noah Brandt"])
         zustand.pfad = [.blatt(.bank)]
         let fehlt = await buehne.warteAuf([Mandatregeln.gesperrt])
         XCTAssertEqual(fehlt, [])
@@ -688,7 +692,7 @@ final class HakenTests: BildschirmTestfall {
             XCTAssertEqual(a.aufrufe("mein_mandat").count, geladen + 1)
             if verworfen {
                 XCTAssertTrue(buehne.tippe("Zurück"))
-                await buehne.atme(0.6)
+                await buehne.ruhe(0.6)
                 XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
             } else {
                 // Wie ein Tipp auf den Tab, der schon vorn ist: Dabei fragt niemand nach.
@@ -697,6 +701,8 @@ final class HakenTests: BildschirmTestfall {
             await buehne.atme(0.1)
             neu.leave()
             await buehne.atme(1.5)
+            // Steht der Rechner kurz still, ist die Pause um, bevor die Seite weg ist.
+            await buehne.ruhe(5)
             XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
             XCTAssertEqual(zustand.pfad, [])
             XCTAssertTrue(buehne.enthaelt("Nora Brandt"), "Nachgesehen ist.")
@@ -711,7 +717,7 @@ final class HakenTests: BildschirmTestfall {
         try await mandatOhneAntwort(a)
         a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat"))
         XCTAssertTrue(buehne.tippe("Zurück"))
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
         // Sonst landet der Text im alten Formular, das gerade hinausgleitet.
         let weg = await buehne.warte { !self.buehne.enthaelt("IBAN") }
@@ -735,7 +741,7 @@ final class HakenTests: BildschirmTestfall {
         await bisZumGrund()
         XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
         XCTAssertTrue(buehne.tippe("Zurück"))
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
         let weg = await buehne.warte { !self.buehne.enthaelt("IBAN") }
         XCTAssertTrue(weg)
@@ -770,7 +776,7 @@ final class HakenTests: BildschirmTestfall {
         haengeAn(buehne.bild(), name: "haken-mandat-aufgetaucht")
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
         XCTAssertTrue(buehne.tippe(zustimmung))
-        await buehne.atme()
+        await buehne.ruhe()
         await sende(Mandatregeln.wechseln, "mandat_erteilen", a)
         await bisZumWechsel()
         XCTAssertEqual(zustand.pfad, [])
@@ -812,14 +818,14 @@ final class HakenTests: BildschirmTestfall {
         let a = Attrappe()
         gekuendigt(a)
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
+        await buehne.erwarte(["Noah Brandt"])
         await buehne.rolle()
         XCTAssertTrue(buehne.tippe(Kuendigung.zuruecknehmen))
-        await buehne.atme(1)
+        await buehne.ruhe(1)
         a.setze("kuendigung_zuruecknehmen", .netzfehler(.networkConnectionLost))
         a.setze("mein_profil", .netzfehler(.networkConnectionLost))
         XCTAssertTrue(buehne.tippe(Kuendigung.zuruecknehmen))
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippeImDialog(Kuendigung.zuruecknehmenBestaetigen))
         await bisZumGrund()
         XCTAssertTrue(buehne.enthaelt(KontoLogik.zuruecknehmenOhneAntwort), "\(buehne.texte())")
@@ -837,17 +843,15 @@ final class HakenTests: BildschirmTestfall {
         let a = Attrappe()
         gekuendigt(a)
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.blatt(.daten)]
-        await buehne.warteAuf(["Speichern"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.blatt(.daten)], zeigt: ["Speichern"])
         await buehne.tippeText("0711 123", feld: "Telefon")
         let antwort = DispatchGroup()
         antwort.enter()
         a.setze("person_aendern", .sobald(antwort, "", status: 204))
         await sende("Speichern", "person_aendern", a)
         zustand.pfad = []
-        await buehne.atme(0.7)
+        await buehne.ruhe(0.7)
         await buehne.rolle()
         XCTAssertTrue(buehne.tippe(Kuendigung.zuruecknehmen), "\(buehne.texte())")
         await buehne.atme(1)
@@ -875,13 +879,13 @@ final class HakenTests: BildschirmTestfall {
 
     private func kuendige(_ a: Attrappe) async {
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
+        await buehne.erwarte(["Noah Brandt"])
         await buehne.rolle()
         XCTAssertTrue(buehne.tippe(Kuendigung.titel))
-        await buehne.warteAuf([Kuendigung.absenden])
-        await buehne.atme(0.6)
+        await buehne.erwarte([Kuendigung.absenden])
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippe(Kuendigung.absenden))
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippeImDialog(Kuendigung.bestaetigen))
         let gesendet = await buehne.warte { a.aufrufe("kuendigen").count == 1 }
         XCTAssertTrue(gesendet)
@@ -897,13 +901,13 @@ final class HakenTests: BildschirmTestfall {
             art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {},
             gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } }
         ).environment(sitzung), schrift: .accessibility5)
-        await buehne.warteAuf([Kuendigung.absenden])
+        await buehne.erwarte([Kuendigung.absenden])
         await buehne.rolle()
         XCTAssertTrue(buehne.tippe(Kuendigung.absenden))
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippeImDialog(Kuendigung.bestaetigen))
         await buehne.warte { a.aufrufe("kuendigen").count == 1 }
-        await buehne.atme(0.4)
+        await buehne.ruhe(0.4)
         await bisZumWechsel()
         let oben = buehne.knoten().first { $0.label.contains(Kuendigung.eingereicht) }?.objekt.accessibilityFrame.minY ?? -1
         XCTAssertTrue((0..<Buehne.groesse.height).contains(oben), "\(oben)")
@@ -920,11 +924,11 @@ final class HakenTests: BildschirmTestfall {
             art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {},
             gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } }
         ).environment(sitzung))
-        await buehne.warteAuf([KontoLoeschen.absenden, "Nachname"])
+        await buehne.erwarte([KontoLoeschen.absenden, "Nachname"])
         await buehne.tippeText("Brandt", feld: "Nachname")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(buehne.tippe(KontoLoeschen.absenden))
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.enthaelt(KontoLoeschen.bestaetigungFrage), "\(buehne.texte())")
     }
 
@@ -979,14 +983,12 @@ final class HakenTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("meine_merkmale", json: merkmale(["allergien": "Birke", "beruf": "Koch"]))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         func werte() -> [String] { buehne.knoten().map(\.wert) }
         await buehne.tippeText(" und Hasel", feld: "Allergien")
         await buehne.tippeText("in", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(werte().contains("Birke und Hasel"), "\(werte())")
 
         // Das Nachladen dauert: Bis dahin darf der alte Wert nicht aufblitzen.
@@ -1015,12 +1017,10 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         a.setze("merkmal_setzen", .fehler("P0001", "Das ist zu lang."))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
         let fehlt = await buehne.warteAuf(["Das ist zu lang."])
         XCTAssertEqual(fehlt, [])
@@ -1032,7 +1032,7 @@ final class HakenTests: BildschirmTestfall {
         // Inzwischen korrigiert: Die Absage gilt einem Text, der nicht mehr dasteht.
         a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Viel zu lang."}"#, status: 400, nach: 0.8))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
-        await buehne.atme()
+        await buehne.ruhe()
         await buehne.tippeText("nen", feld: "Beruf")
         let wiederFrei = await buehne.warte { buehne.knoten().contains { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) } }
         XCTAssertTrue(wiederFrei)
@@ -1043,7 +1043,7 @@ final class HakenTests: BildschirmTestfall {
         a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Immer noch zu lang."}"#, status: 400, nach: 1.5))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
         zustand.pfad = [.einstellungen]
-        await buehne.warteAuf(["Immer noch zu lang."])
+        await buehne.erwarte(["Immer noch zu lang."])
         XCTAssertEqual(angesagt, ["Das ist zu lang.", "Immer noch zu lang."])
         XCTAssertEqual(haptik, [.error, .error])
     }
@@ -1054,13 +1054,11 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         a.setze("merkmal_setzen", .fehler("P0001", "Das ist zu lang."))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         func sichere(_ text: String, _ feld: String) async {
             await buehne.tippeText(text, feld: feld)
-            await buehne.atme()
+            await buehne.ruhe()
             XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
         }
         await sichere("Köchin", "Beruf")
@@ -1091,17 +1089,15 @@ final class HakenTests: BildschirmTestfall {
             a.setze("meine_merkmale", json: merkmale(["allergien": "Birke"]))
             a.setze("merkmal_setzen", antwort)
             buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-            await buehne.warteAuf(["Noah Brandt"])
-            zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-            await buehne.warteAuf(["Allergien", "Beruf"])
-            await buehne.atme(0.6)
+            await buehne.erwarte(["Noah Brandt"])
+            await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
             await buehne.tippeText(" und Hasel", feld: "Allergien")
-            await buehne.atme()
+            await buehne.ruhe()
             let neu = DispatchGroup()
             neu.enter()
             a.setze("meine_merkmale", .sobald(neu, merkmale(["allergien": "Birke und Hasel"])))
             XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
-            await buehne.atme(0.6)
+            await buehne.ruhe(0.6)
             zustand.pfad = [.einstellungen]
             let zurueck = await buehne.warte { !self.buehne.enthaelt("Allergien") }
             XCTAssertTrue(zurueck, "\(buehne.texte())")
@@ -1121,12 +1117,10 @@ final class HakenTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("meine_merkmale", json: merkmale([:]))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin ", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("merkmal_setzen", .netzfehler(.timedOut))
         a.setze("meine_merkmale", json: merkmale(["beruf": "Köchin"]))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
@@ -1139,7 +1133,7 @@ final class HakenTests: BildschirmTestfall {
 
         // Schon zurueck, und auch das Nachladen scheitert: Den Eintrag, zu dem der Grund schickt, gibt es weiter.
         await buehne.tippeText("nen", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("meine_merkmale", .netzfehler(.timedOut))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
         zustand.pfad = [.einstellungen]
@@ -1153,12 +1147,10 @@ final class HakenTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("meine_merkmale", json: merkmale([:]))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin\u{A0} ", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("merkmal_setzen", .netzfehler(.timedOut))
         a.setze("meine_merkmale", json: merkmale(["beruf": "Köchin\u{A0}"]))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
@@ -1175,20 +1167,18 @@ final class HakenTests: BildschirmTestfall {
         antwort.enter()
         a.setze("merkmal_setzen", .sobald(antwort, "", status: 204))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Birke", feld: "Allergien")
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("meine_merkmale", json: merkmale(["allergien": "Birke", "beruf": "Köchin"]))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
-        await buehne.atme()
+        await buehne.ruhe()
         await buehne.tippeText("s", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("Kochs"))
         buehne.aktivesFeld?.deleteBackward()
-        await buehne.atme()
+        await buehne.ruhe()
         antwort.leave()
         let da = await buehne.warte { self.buehne.knoten().map(\.wert).contains("Köchin") }
         XCTAssertTrue(da, "\(buehne.texte())")
@@ -1203,16 +1193,15 @@ final class HakenTests: BildschirmTestfall {
         antwort.enter()
         a.setze("merkmal_setzen", .sobald(antwort, #"{"code":"P0001","message":"Das ist zu lang."}"#, status: 400))
         buehne.zeige(ZweiTabs(wahl: tabs, konto: KontoBildschirm().environment(zustand).environment(a.sitzung())))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
         a.setze("meine_merkmale", .fehler("P0001", "Das geht nicht."))
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
+        await buehne.erwarte(["Noch einmal"])
         a.setze("meine_merkmale", json: merkmale([:]))
         XCTAssertTrue(buehne.tippe("Noch einmal"), "\(buehne.texte())")
         let wiederDa = await buehne.warteAuf(["Beruf"])
@@ -1232,15 +1221,14 @@ final class HakenTests: BildschirmTestfall {
         a.setze("meine_merkmale", json: merkmale([:]))
         a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Das ist zu lang."}"#, status: 400, nach: 1))
         buehne.zeige(ZweiTabs(wahl: tabs, konto: KontoBildschirm().environment(zustand).environment(a.sitzung())))
-        await buehne.warteAuf(["Noah Brandt"])
-        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-        await buehne.warteAuf(["Allergien", "Beruf"])
-        await buehne.atme(0.6)
+        await buehne.erwarte(["Noah Brandt"])
+        await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
         await buehne.tippeText("Köchin", feld: "Beruf")
-        await buehne.atme()
+        await buehne.ruhe()
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
         await tabs.zu(1, buehne)
         await tabs.zu(0, buehne)
+        await buehne.atme(1)
         XCTAssertEqual(buehne.knoten().filter { $0.label.contains("Das ist zu lang.") }.count, 1, "\(buehne.texte())")
         XCTAssertEqual(angesagt, ["Das ist zu lang."])
         XCTAssertEqual(haptik, [.error])
@@ -1258,18 +1246,16 @@ final class HakenTests: BildschirmTestfall {
             a.setze("meine_merkmale", json: merkmale([:]))
             a.setze("merkmal_setzen", .sobald(antwort, text, status: status))
             buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
-            await buehne.warteAuf(["Noah Brandt"])
-            zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
-            await buehne.warteAuf(["Allergien", "Beruf"])
-            await buehne.atme(0.6)
+            await buehne.erwarte(["Noah Brandt"])
+            await oeffne([.einstellungen, .blatt(.einwilligungen)], zeigt: ["Allergien", "Beruf"])
             await buehne.tippeText("Köchin", feld: "Beruf")
-            await buehne.atme()
+            await buehne.ruhe()
             XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
             let gesendet = await buehne.warte { a.aufrufe("merkmal_setzen").count == 1 }
             XCTAssertTrue(gesendet)
             if zurueck {
                 zustand.pfad = [.einstellungen]
-                await buehne.atme(1)
+                await buehne.ruhe(1)
                 zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
             }
             await buehne.atme(1)
@@ -1294,12 +1280,12 @@ final class HakenTests: BildschirmTestfall {
 
     private func schreibeIdee(_ a: Attrappe) async {
         buehne.zeige(NavigationStack { IdeenBildschirm() }.environment(a.sitzung()))
-        await buehne.warteAuf([IdeenLogik.vorschlagen])
+        await buehne.erwarte([IdeenLogik.vorschlagen])
         XCTAssertTrue(buehne.tippe(IdeenLogik.vorschlagen))
-        await buehne.warteAuf(["Idee senden"])
-        await buehne.atme(0.8)
+        await buehne.erwarte(["Idee senden"])
+        await buehne.ruhe(0.8)
         await buehne.tippeText("Flutlicht", feld: "Titel")
-        await buehne.atme()
+        await buehne.ruhe()
     }
 
     /// Der Grund schickt zu den Ideen: Er kommt erst, wenn dort der neue Stand steht.
@@ -1323,9 +1309,9 @@ final class HakenTests: BildschirmTestfall {
     func testFehlerMeldenOhneAntwortUndGleichNochEinmal() async {
         let a = Attrappe()
         buehne.zeige(RueckmeldungBlatt(art: .fehler) { _ in }.environment(a.sitzung()))
-        await buehne.warteAuf(["Fehler senden"])
+        await buehne.erwarte(["Fehler senden"])
         await buehne.tippeText("Knopf klemmt", feld: "Titel")
-        await buehne.atme()
+        await buehne.ruhe()
         a.setze("rueckmeldung_anlegen", .spaeter("<html>Bad gateway</html>", status: 502, nach: 0))
         await sende("Fehler senden", "rueckmeldung_anlegen", a)
         await uhr.bis(220)
@@ -1333,7 +1319,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertFalse(buehne.knoten().contains { $0.label == "Titel" && $0.merkmale.contains(.notEnabled) }, "Eingaben sind frei.")
         buehne.tippe("Fehler senden")
         await uhr.ablauf(220)
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.enthaelt(IdeenLogik.ohneAntwort(.fehler)), "\(buehne.texte())")
         buehne.tippe("Fehler senden")
         await buehne.atme(0.4)
@@ -1416,7 +1402,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [])
         for szene in [ScenePhase.inactive, .active] {
             lage.szene = szene
-            await buehne.atme()
+            await buehne.ruhe()
         }
         await bisZumWechsel()
         XCTAssertNil(sitzung.passwort)
@@ -1429,10 +1415,10 @@ final class HakenTests: BildschirmTestfall {
         sitzung.starten()
         buehne.zeige(ansicht.environment(sitzung))
         XCTAssertTrue(sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=neu&type=recovery")!))
-        await buehne.warteAuf(["Passwort festlegen", "Passwort wiederholen"])
-        await buehne.atme(0.5)
+        await buehne.erwarte(["Passwort festlegen", "Passwort wiederholen"])
+        await buehne.ruhe(0.5)
         buehne.tippeText("geheim123")
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
         nachDemTipp()
         await buehne.warte { a.anfragen.contains { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" } }
@@ -1460,7 +1446,9 @@ private final class TabWahl {
     /// Der Wechsel blendet; vorher ist die alte Seite noch da.
     func zu(_ neu: Int, _ buehne: Buehne) async {
         tab = neu
-        await buehne.atme(1.5)
+        // Was die Seite beim Erscheinen laedt, muss erst losgehen.
+        await buehne.atme(0.2)
+        await buehne.ruhe(1.3)
     }
 }
 

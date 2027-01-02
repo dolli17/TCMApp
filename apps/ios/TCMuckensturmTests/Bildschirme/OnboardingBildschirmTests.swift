@@ -143,7 +143,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             })
             // So viel laesst die Tastatur auf dem kleinen Geraet.
             buehne.zeige(assistent(a).frame(width: 375, height: 364))
-            await buehne.warteAuf(["Weiter"])
+            await buehne.erwarte(["Weiter"])
             func lage(_ text: String) -> CGRect { buehne.knoten().last { $0.label == text }?.objekt.accessibilityFrame ?? .null }
             XCTAssertGreaterThan(lage(feld).maxY, lage("Weiter").minY, "\(feld) ist schon zu sehen")
             XCTAssertTrue(buehne.tippe("Weiter"))

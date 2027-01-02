@@ -149,7 +149,7 @@ final class VereinBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(b.tippe("Anmelden"))
             let fehlt = await b.warteAuf(["Wer kommt", "Bemerkung (freiwillig)", "Schließen"])
             XCTAssertEqual(fehlt, [])
-            await b.atme(0.6)
+            await b.ruhe(0.6)
         }) {
             detail("e0000000-0000-4000-8000-000000000002", a)
         }

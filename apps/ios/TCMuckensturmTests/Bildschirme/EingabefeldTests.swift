@@ -87,8 +87,7 @@ final class EingabefeldTests: BildschirmTestfall {
         XCTAssertEqual(stand.text.count, 254)
         buehne.zeige(ScrollView { Probe(stand: stand, gesperrt: true) }, schrift: .accessibility5)
         await buehne.atme(0.3)
-        func suche(_ v: UIView) -> UITextView? { v as? UITextView ?? v.subviews.lazy.compactMap(suche).first }
-        guard let feld = suche(buehne.fenster) else { return XCTFail("Kein mehrzeiliges Feld") }
+        guard let feld = Buehne.erste(in: buehne.fenster, { $0 as? UITextView }) else { return XCTFail("Kein mehrzeiliges Feld") }
         XCTAssertGreaterThan(feld.bounds.height, 20 * 50)
         XCTAssertLessThanOrEqual(feld.contentSize.height, feld.bounds.height + 1)
     }

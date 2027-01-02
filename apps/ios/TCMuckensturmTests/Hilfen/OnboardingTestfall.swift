@@ -30,7 +30,7 @@ class OnboardingTestfall: BildschirmTestfall {
         var da = false
         for _ in 1...20 where !da {
             da = await buehne.tippeText(text, feld: feld)
-            if !da { await buehne.atme() }
+            if !da { await buehne.ruhe() }
         }
         XCTAssertTrue(da, feld, line: line)
     }

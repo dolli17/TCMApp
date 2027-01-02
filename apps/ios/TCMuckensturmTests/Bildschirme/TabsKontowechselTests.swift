@@ -189,17 +189,18 @@ final class TabsKontowechselTests: BildschirmTestfall {
     func testBuchen() async {
         let platz5 = "490cb577-0a76-47a6-b9b9-e18d320b8fbe"
         await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1), platzId: platz5, minute: 600))), sieht: "Platz 5 buchen")
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         XCTAssertTrue(buehne.tippe("Gast hinzufügen", genau: false))
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         await bleibtBeiNoah("buchung_anlegen", await tippe("Platz 5 buchen", haelt: "buchung_anlegen", Self.kennung))
     }
 
     func testMitspielen() async {
         await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Doppel sucht noch 2 Mitspieler")
-        XCTAssertTrue(buehne.tippe("Doppel sucht noch 2 Mitspieler", genau: false))
-        await erreicht("Mitspielen") { self.buehne.enthaelt("Mitspielen") }
-        await buehne.atme(0.6)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe("Doppel sucht noch 2 Mitspieler", genau: false))
+            await erreicht("Mitspielen") { self.buehne.enthaelt("Mitspielen") }
+        }
         await bleibtBeiNoah("buchung_mitspielen", await tippe("Mitspielen", haelt: "buchung_mitspielen", ""))
     }
 
@@ -212,13 +213,14 @@ final class TabsKontowechselTests: BildschirmTestfall {
     func testMitspielerUndSucheSpeichern() async {
         a.setze("tagesplan", PlaetzeTestfall.doppel())
         await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Platz 5, 10:00")
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe("Platz 5, 10:00", genau: false))
-        await erreicht("Karte") { self.buehne.enthaelt("Bearbeiten") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.3)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe("Platz 5, 10:00", genau: false))
+            await erreicht("Karte") { self.buehne.enthaelt("Bearbeiten") }
+        }
         for knopf in ["Bearbeiten", "Gast · 10,00", "Mitspieler gesucht"] {
             XCTAssertTrue(buehne.tippe(knopf, genau: false), "\(knopf) fehlt in \(buehne.texte())")
-            await buehne.atme(0.6)
+            await buehne.ruhe(0.6)
         }
         await bleibtBeiNoah("buchung_mitspieler_setzen", await tippe("Fertig", haelt: "buchung_mitspieler_setzen", ""))
     }
@@ -226,10 +228,11 @@ final class TabsKontowechselTests: BildschirmTestfall {
     func testStornieren() async {
         a.setze("tagesplan", PlaetzeTestfall.plan())
         await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1)))), sieht: "Platz 1, 10:00")
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe("Platz 1, 10:00", genau: false))
-        await erreicht("Karte") { self.buehne.enthaelt("Dein Spiel") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.3)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe("Platz 1, 10:00", genau: false))
+            await erreicht("Karte") { self.buehne.enthaelt("Dein Spiel") }
+        }
         await rolleZu("Buchung stornieren")
         await bleibtBeiNoah(
             "buchung_stornieren", await tippe("Buchung stornieren", dialog: "Buchung stornieren", haelt: "buchung_stornieren", "")
@@ -241,11 +244,12 @@ final class TabsKontowechselTests: BildschirmTestfall {
     func testSperren() async {
         let platz5 = PlaetzeTestfall.platz5
         await noah(.plaetze(.plan(Platzwunsch(tag: Beispiel.tag(1), platzId: platz5, minute: 600))), sieht: "Platz 5 buchen", platzrechte: true)
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         await rolleZu("Stattdessen sperren")
-        XCTAssertTrue(buehne.tippe("Stattdessen sperren", genau: false))
-        await erreicht("Platz sperren") { self.buehne.enthaelt("Grund der Sperrung") }
-        await buehne.atme(0.6)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe("Stattdessen sperren", genau: false))
+            await erreicht("Platz sperren") { self.buehne.enthaelt("Grund der Sperrung") }
+        }
         await bleibtBeiNoah("sperrung_anlegen", await tippe("Sperren", haelt: "sperrung_anlegen", Self.gesperrt))
     }
 
@@ -253,19 +257,20 @@ final class TabsKontowechselTests: BildschirmTestfall {
 
     private func verwaltung(_ oeffnet: String) async {
         await noah(.tab(.verwaltung), sieht: "Platz 9", platzrechte: true)
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
         XCTAssertTrue(buehne.tippe("Serien"))
         await erreicht(oeffnet) { self.buehne.enthaelt(oeffnet) }
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe(oeffnet, genau: false))
-        await erreicht("Blatt") { self.buehne.enthaelt("Schließen") }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.3)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe(oeffnet, genau: false))
+            await erreicht("Blatt") { self.buehne.enthaelt("Schließen") }
+        }
     }
 
     private func titel(_ text: String) async {
         let geschrieben = await buehne.tippeText(text, feld: "Titel")
         XCTAssertTrue(geschrieben)
-        await buehne.atme(0.3)
+        await buehne.ruhe(0.3)
     }
 
     /// Alles andere, was Vorstand und Platzwart hier senden, direkt am Modell.

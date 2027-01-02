@@ -13,7 +13,7 @@ import XCTest
  * Accessibility-Baum, den auch VoiceOver sieht. Ohne Bildvergleich: die
  * Schrift- und Kantenglaettung des CI-Simulators ist nicht in der Hand.
  *
- * Die Bilder haengen am Testergebnis; mit TEST_RUNNER_TCM_SCREENSHOTS=<ordner>
+ * Die Bilder haengen am Ergebnis roter Tests; mit TEST_RUNNER_TCM_SCREENSHOTS=<ordner>
  * landen sie zusaetzlich als PNG dort.
  */
 @MainActor
@@ -38,7 +38,8 @@ final class Buehne {
         return true
     }()
 
-    init() async throws {
+    /// `tempo`: So viel schneller laufen Bewegungen der Ebenen, etwa das Gleiten eines Blatts. Die Reihenfolge bleibt.
+    init(tempo: Float = 1) async throws {
         XCTAssertTrue(Self.accessibilityAn, "Accessibility liess sich nicht einschalten - Texte sind dann nicht auffindbar.")
         var szene: UIWindowScene?
         for _ in 0..<100 {
@@ -48,6 +49,7 @@ final class Buehne {
         }
         fenster = UIWindow(windowScene: try XCTUnwrap(szene, "Die Test-App hat keine Szene."))
         fenster.frame = CGRect(origin: .zero, size: Self.groesse)
+        fenster.layer.speed = tempo
     }
 
     /// Setzt die Ansicht ins Fenster. `schrift`: etwa .accessibility2 fuer grosse Schrift.
@@ -62,6 +64,15 @@ final class Buehne {
         fenster.isHidden = false
         fenster.makeKeyAndVisible()
         fenster.layoutIfNeeded()
+    }
+
+    /// Fuer den Weg dahin, wo der Test erst beginnt: Blaetter und Seiten stehen gleich da, statt hereinzugleiten.
+    func ohneBewegung(_ weg: () async -> Void) async {
+        let vorher = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(false)
+        await weg()
+        await ruhe(0.6)
+        UIView.setAnimationsEnabled(vorher)
     }
 
     /// Fenster leeren; laufende Aufgaben der Ansicht enden damit.
@@ -110,7 +121,64 @@ final class Buehne {
         return fehlt
     }
 
-    /// Ein paar Durchlaeufe der Hauptschleife - fuer Zustaende, die sich nicht aendern sollen.
+    /// Wie `warteAuf`; fehlt am Ende etwas, ist der Test rot.
+    func erwarte(_ texte: [String], hoechstens sekunden: Double = 6, file: StaticString = #filePath, line: UInt = #line) async {
+        let fehlt = await warteAuf(texte, hoechstens: sekunden)
+        XCTAssertEqual(fehlt, [], "in \(self.texte())", file: file, line: line)
+    }
+
+    /**
+     * Wartet, bis der Bildschirm steht, laengstens `sekunden` - vor dem naechsten Handgriff, etwa nach dem Oeffnen eines
+     * Blatts. Er steht, wenn vier Durchlaeufe lang kein Uebergang und keine Animation laeuft, keine Antwort unterwegs ist und
+     * sich keine Ebene aendert.
+     *
+     * Dass etwas ausbleibt, zeigt das nicht: Was die App erst spaeter tut, kaeme nach der Ruhe. Dafuer gibt es `atme`.
+     */
+    func ruhe(_ sekunden: Double = 0.15) async {
+        let ende = Date().addingTimeInterval(sekunden)
+        var zuletzt: Int?
+        var gleich = 0
+        while gleich < 3, Date() < ende {
+            try? await Task.sleep(for: .milliseconds(16))
+            fenster.layoutIfNeeded()
+            let jetzt = Netzlauf.laeuft ? nil : abdruck()
+            gleich = jetzt != nil && jetzt == zuletzt ? gleich + 1 : 0
+            zuletzt = jetzt
+        }
+    }
+
+    /// Lage und Inhalt aller Ebenen. nil, solange sich etwas bewegt.
+    private func abdruck() -> Int? {
+        func wechselt(_ c: UIViewController) -> Bool {
+            c.isBeingPresented || c.isBeingDismissed || c.transitionCoordinator != nil || c.children.contains(where: wechselt)
+        }
+        var controller = fenster.rootViewController
+        while let c = controller {
+            if wechselt(c) { return nil }
+            controller = c.presentedViewController
+        }
+        var werte = Hasher()
+        func steht(_ ebene: CALayer) -> Bool {
+            // Was endlos laeuft (Ladekreis, Cursor), haelt niemanden auf.
+            let bewegt = (ebene.animationKeys() ?? []).compactMap(ebene.animation(forKey:)).contains {
+                max($0.duration, $0.repeatDuration) < 60 && $0.repeatCount < 60
+            }
+            if bewegt { return false }
+            let (ort, masse, form) = (ebene.position, ebene.bounds, ebene.affineTransform())
+            for zahl in [ort.x, ort.y, masse.minX, masse.minY, masse.width, masse.height, form.a, form.b, form.d, form.tx, form.ty] {
+                werte.combine(zahl)
+            }
+            werte.combine(ebene.opacity)
+            werte.combine(ebene.isHidden)
+            werte.combine(ebene.contents.map { ObjectIdentifier($0 as AnyObject) })
+            let unter = ebene.sublayers ?? []
+            werte.combine(unter.count)
+            return unter.allSatisfy(steht)
+        }
+        return steht(fenster.layer) ? werte.finalize() : nil
+    }
+
+    /// Eine feste Pause: fuer das, was sich nicht aendern soll, und fuer Bewegungen nach der Uhr.
     func atme(_ sekunden: Double = 0.15) async {
         try? await Task.sleep(for: .seconds(sekunden))
         fenster.layoutIfNeeded()
@@ -133,6 +201,8 @@ final class Buehne {
         func sammle(_ objekt: NSObject, tiefe: Int) {
             // Raeder haben tausende Zeilen: ein Durchlauf dauerte laenger als jede Wartefrist.
             if objekt is UIPickerView || objekt is UIDatePicker { return }
+            // Das Bild im Ladekreis bekommt von iOS manchmal einen Text vom Bildschirm, etwa den eines Knopfs.
+            if let bild = objekt as? UIImageView, bild.superview is UIActivityIndicatorView { return }
             guard tiefe < 60, gesehen.insert(ObjectIdentifier(objekt)).inserted else { return }
             let label = objekt.accessibilityLabel ?? ""
             let wert = objekt.accessibilityValue ?? ""
@@ -203,13 +273,17 @@ final class Buehne {
         suche(fenster)
     }
 
+    /// Der erste Treffer unter `v`, von oben gesucht. Nicht mit `subviews.lazy.compactMap(…).first`: Das wertet den Treffer
+    /// auf jeder Ebene noch einmal aus. In einem Tab dauerte ein Feld so 12 Sekunden.
+    static func erste<T>(in v: UIView, _ passt: (UIView) -> T?) -> T? {
+        if let treffer = passt(v) { return treffer }
+        for unter in v.subviews { if let treffer = erste(in: unter, passt) { return treffer } }
+        return nil
+    }
+
     /// Das Eingabefeld, in dem gerade der Cursor steht.
     var aktivesFeld: (UIView & UITextInput)? {
-        func suche(_ v: UIView) -> (UIView & UITextInput)? {
-            if v.isFirstResponder, let feld = v as? (UIView & UITextInput) { return feld }
-            return v.subviews.lazy.compactMap(suche).first
-        }
-        return suche(fenster)
+        Self.erste(in: fenster) { $0.isFirstResponder ? $0 as? (UIView & UITextInput) : nil }
     }
 
     /// Schreibt in das Eingabefeld, das VoiceOver mit diesem Namen vorliest. false, wenn es keins gibt oder es den Cursor
@@ -218,20 +292,17 @@ final class Buehne {
     func tippeText(_ text: String, feld name: String) async -> Bool {
         func feld() -> (UIView & UITextInput)? {
             let rahmen = knoten().filter { $0.label == name }.map(\.objekt.accessibilityFrame)
-            func suche(_ v: UIView) -> (UIView & UITextInput)? {
-                if let feld = v as? (UIView & UITextInput) {
-                    let mitte = feld.convert(CGPoint(x: feld.bounds.midX, y: feld.bounds.midY), to: nil)
-                    if rahmen.contains(where: { $0.contains(mitte) }) { return feld }
-                }
-                return v.subviews.lazy.compactMap(suche).first
+            return Self.erste(in: fenster) { v in
+                guard let feld = v as? (UIView & UITextInput) else { return nil }
+                let mitte = feld.convert(CGPoint(x: feld.bounds.midX, y: feld.bounds.midY), to: nil)
+                return rahmen.contains { $0.contains(mitte) } ? feld : nil
             }
-            return suche(fenster)
         }
         let ende = Date().addingTimeInterval(20)
         repeat {
             guard let ziel = feld() else { return false }
             let nimmtAn = ziel.isFirstResponder || ziel.becomeFirstResponder()
-            await atme()
+            await ruhe()
             if nimmtAn, let aktiv = aktivesFeld, aktiv === feld() {
                 aktiv.insertText(text)
                 return true
@@ -256,13 +327,12 @@ final class Buehne {
 
     /// Waehlt im offenen Kalender einen Tag, wie der Finger.
     func stelleWaehler(auf datum: Date) {
-        func suche(_ v: UIView) -> UIDatePicker? {
-            if let p = v as? UIDatePicker, p.datePickerStyle == .inline || p.datePickerStyle == .wheels { return p }
-            return v.subviews.lazy.compactMap(suche).first
+        func waehler(_ v: UIView) -> UIDatePicker? {
+            (v as? UIDatePicker).flatMap { $0.datePickerStyle == .inline || $0.datePickerStyle == .wheels ? $0 : nil }
         }
         var controller = fenster.rootViewController
         while let c = controller {
-            if let v = c.viewIfLoaded, let p = suche(v) {
+            if let v = c.viewIfLoaded, let p = Self.erste(in: v, waehler) {
                 p.date = datum
                 p.sendActions(for: .valueChanged)
             }
@@ -274,13 +344,17 @@ final class Buehne {
     func rolle(ansEnde: Bool = true) async {
         func rollen(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(rollen) }
         guard let liste = rollen(fenster).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
-        // Mehrmals: beim Rollen legt die Liste neue Zeilen an und waechst.
-        for _ in 0..<(ansEnde ? 5 : 1) {
-            let y = ansEnde
+        func ziel() -> CGFloat {
+            ansEnde
                 ? max(0, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom)
                 : -liste.adjustedContentInset.top
+        }
+        // Mehrmals: beim Rollen legt die Liste neue Zeilen an und waechst.
+        for _ in 0..<5 {
+            let y = ziel()
             liste.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-            await atme()
+            await ruhe()
+            if y == ziel() { return }
         }
     }
 
@@ -330,11 +404,13 @@ struct Bildwerte {
 @MainActor
 class BildschirmTestfall: XCTestCase {
     private(set) var buehne: Buehne!
+    /// Klassen, in denen es auf das Gleiten selbst nicht ankommt, lassen es schneller laufen.
+    var tempo: Float { 1 }
 
     override func setUp() async throws {
         try await super.setUp()
         continueAfterFailure = true
-        buehne = try await Buehne()
+        buehne = try await Buehne(tempo: tempo)
         // Reste frueherer Laeufe: der Reiter im Verein und das Erscheinungsbild sollen nichts faerben.
         UserDefaults.standard.removeObject(forKey: VereinZustand.reiterSchluessel)
         UserDefaults.standard.removeObject(forKey: Erscheinungsbild.schluessel)
@@ -362,6 +438,17 @@ class BildschirmTestfall: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // Bei gruenen Tests wirft Xcode die Bilder wieder weg, und ein PNG zu rechnen kostet auf der CI so viel wie das Bild.
+        if let lauf = testRun, lauf.totalFailureCount > 0 {
+            for (name, bild) in bilder {
+                guard let png = bild.pngData() else { continue }
+                let anhang = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+                anhang.name = name
+                add(anhang)
+            }
+        }
+        // XCTest behaelt jeden Test bis zum Ende des Laufs.
+        bilder = []
         buehne.raeumeAb()
         buehne = nil
         try await super.tearDown()
@@ -381,7 +468,7 @@ class BildschirmTestfall: XCTestCase {
         var y = -liste.adjustedContentInset.top
         for _ in 0..<40 {
             liste.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-            await buehne.atme()
+            await buehne.ruhe()
             let lage = buehne.knoten().last { $0.label.contains(text) }?.objekt.accessibilityFrame
             if let lage, lage.midY < liste.convert(liste.bounds, to: nil).maxY - 40 { return }
             y = min(y + 160, max(y, liste.contentSize.height - liste.bounds.height + liste.adjustedContentInset.bottom))
@@ -438,13 +525,13 @@ class BildschirmTestfall: XCTestCase {
         }
     }
 
+    private var bilder: [(name: String, bild: UIImage)] = []
+
+    /// Das Bild haengt am Testergebnis, wenn der Test scheitert.
     func haengeAn(_ bild: UIImage, name: String) {
-        guard let png = bild.pngData() else { return }
-        let anhang = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
-        anhang.name = name
-        add(anhang)
+        bilder.append((name, bild))
         if let ordner = ProcessInfo.processInfo.environment["TCM_SCREENSHOTS"] {
-            try? png.write(to: URL(fileURLWithPath: ordner).appendingPathComponent("\(name).png"))
+            try? bild.pngData()?.write(to: URL(fileURLWithPath: ordner).appendingPathComponent("\(name).png"))
         }
     }
 }

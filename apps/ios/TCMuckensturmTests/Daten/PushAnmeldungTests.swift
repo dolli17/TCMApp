@@ -892,9 +892,14 @@ final class PushNavigationTests: BildschirmTestfall {
         // Kaltstart: das Tippen kam, bevor die Tabs stehen.
         if kaltstart { PushZentrale.shared.geoeffnet(daten) }
         buehne.zeige(HauptTabs().environment(a.sitzung()))
-        _ = await buehne.warteAuf(["Hallo, Noah"])
-        if !kaltstart { PushZentrale.shared.geoeffnet(daten) }
-        let fehlt = await buehne.warteAuf(erwartet)
+        if !kaltstart {
+            await buehne.erwarte(["Hallo, Noah"], file: datei, line: zeile)
+            PushZentrale.shared.geoeffnet(daten)
+        }
+        var fehlt = await buehne.warteAuf(erwartet)
+        // Es bleibt auch da, wenn der Start zu Ende ist.
+        await buehne.atme(0.6)
+        if fehlt.isEmpty { fehlt = await buehne.warteAuf(erwartet, hoechstens: 0) }
         XCTAssertEqual(fehlt, [], "in \(buehne.texte())", file: datei, line: zeile)
         XCTAssertNil(PushZentrale.shared.offenesZiel, "Jedes Ziel wird nur einmal geoeffnet", file: datei, line: zeile)
         haengeAn(buehne.bild(), name: "push-\(daten["ziel"] ?? daten["art"] ?? "")".replacingOccurrences(of: "/", with: "-"))

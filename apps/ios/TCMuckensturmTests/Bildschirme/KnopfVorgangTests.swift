@@ -730,7 +730,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("/auth/v1/recover", .netzfehler(.timedOut))
         buehne.zeige(PasswortVergessenBildschirm(email: "mitglied@tcm.local") {}.environment(a.sitzung(.keine)))
-        await buehne.warteAuf(["Link anfordern"])
+        await buehne.erwarte(["Link anfordern"])
         await buehne.atme(0.3)
         let (knopf, feld) = (try lage("Link anfordern"), try lage("E-Mail"))
         XCTAssertTrue(buehne.tippe("Link anfordern"))
@@ -748,12 +748,12 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("/auth/v1/token", .authFehler("invalid_credentials", "Invalid login credentials", status: 400))
         buehne.zeige(AnmeldenBildschirm().environment(a.sitzung(.keine)))
-        await buehne.warteAuf(["Anmelden", "Antrag stellen"])
+        await buehne.erwarte(["Anmelden", "Antrag stellen"])
         await buehne.atme(0.3)
         let fest = ["E-Mail", "Passwort", "Passwort vergessen?", "Anmelden"]
         let vorher = try fest.map(lage), folgt = try lage("Antrag stellen")
         XCTAssertTrue(buehne.tippe("Anmelden"))
-        await buehne.warteAuf([Anmeldefehler.anmeldedatenFalsch])
+        await buehne.erwarte([Anmeldefehler.anmeldedatenFalsch])
         await buehne.atme(0.5)
         XCTAssertEqual(try fest.map(lage), vorher)
         let grund = try lage(Anmeldefehler.anmeldedatenFalsch)
@@ -767,7 +767,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("/auth/v1/user", .netzfehler(.timedOut))
         buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(a.sitzung()), schrift: .accessibility5)
-        await buehne.warteAuf(["Passwort festlegen"])
+        await buehne.erwarte(["Passwort festlegen"])
         buehne.tippeText("geheim123")
         // Im Testfenster rollt nichts hinter der Tastatur hervor; ob sie da ist, haengt am Simulator.
         buehne.fenster.endEditing(true)
@@ -930,7 +930,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("/auth/v1/recover", .spaeter("{}", nach: 0.5))
         buehne.zeige(PasswortVergessenBildschirm(email: "mitglied@tcm.local") {}.environment(a.sitzung(.keine)))
-        await buehne.warteAuf(["Link anfordern"])
+        await buehne.erwarte(["Link anfordern"])
         XCTAssertTrue(buehne.tippe("Link anfordern"))
         buehne.tippeText("x")
         let fehlt = await buehne.warteAuf([PasswortTexte.postfachTitel])
@@ -944,7 +944,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("/auth/v1/token", .spaeter(#"{"code":"invalid_credentials","message":"Invalid login credentials"}"#, status: 400, nach: 0.6))
         buehne.zeige(AnmeldenBildschirm().environment(a.sitzung(.keine)))
-        await buehne.warteAuf(["Anmelden"])
+        await buehne.erwarte(["Anmelden"])
         await buehne.atme(0.3)
         for runde in 1...2 {
             let knopf = try lage("Anmelden")
@@ -968,7 +968,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let a = Attrappe()
         a.setzeFuerAlle { _ in .netzfehler(.timedOut) }
         buehne.zeige(AnmeldenBildschirm().environment(a.sitzung(.keine)))
-        await buehne.warteAuf(["Anmelden"])
+        await buehne.erwarte(["Anmelden"])
         XCTAssertTrue(buehne.tippe("Anmelden"))
         var fehlt = await buehne.warteAuf([Anmeldefehler.verbindung, "Erneut versuchen"])
         XCTAssertEqual(fehlt, [])
@@ -980,7 +980,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         a.setzeFuerAlle { _ in .netzfehler(.timedOut) }
 
         buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(a.sitzung()))
-        await buehne.warteAuf(["Passwort festlegen"])
+        await buehne.erwarte(["Passwort festlegen"])
         buehne.tippeText("geheim123")
         await buehne.atme(0.3)
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
@@ -1000,7 +1000,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         ] as [(Attrappe.Antwort, String)] {
             a.setze("/auth/v1/recover", antwort)
             buehne.zeige(PasswortVergessenBildschirm(email: "mitglied@tcm.local") {}.environment(a.sitzung(.keine)))
-            await buehne.warteAuf(["Link anfordern"])
+            await buehne.erwarte(["Link anfordern"])
             XCTAssertTrue(buehne.tippe("Link anfordern"))
             let fehlt = await buehne.warteAuf([erwartet])
             XCTAssertEqual(fehlt, [], "\(antwort)")
@@ -1011,7 +1011,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
     /// "Zu kurz" haengt nicht an der Wiederholung: Wer sie noch im roten Kreis aendert, sieht den Grund trotzdem.
     func testZuKurzBleibtBeiGeaenderterWiederholung() async throws {
         buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(Attrappe().sitzung()))
-        await buehne.warteAuf(["Passwort festlegen"])
+        await buehne.erwarte(["Passwort festlegen"])
         buehne.tippeText("kurz")
         await buehne.atme(0.3)
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
@@ -1048,8 +1048,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
     }
 
     private func rollflaeche() throws -> UIScrollView {
-        func suche(_ v: UIView) -> UIScrollView? { v as? UIScrollView ?? v.subviews.lazy.compactMap(suche).first }
-        return try XCTUnwrap(suche(buehne.fenster))
+        try XCTUnwrap(Buehne.erste(in: buehne.fenster) { $0 as? UIScrollView })
     }
 
     /// Rotanteil links und rechts im Knopf und ueber dem Text in der Mitte.

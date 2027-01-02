@@ -562,7 +562,10 @@ final class OnboardingMandatTests: OnboardingTestfall {
         await ausgefuellt()
         stand(mandat: false, text: "")
         XCTAssertTrue(buehne.tippe(Self.knopf))
-        await bisZumGrund(uhr)
+        // Das Formular ist dann weg und mit ihm der rote Kreis, auf den `bisZumGrund` wartet.
+        await buehne.erwarte([OnboardingLogik.mandatFehlt])
+        for ms in [220, 320, 400] { await uhr.vor(ms) }
+        await buehne.atme(0.5)
         XCTAssertEqual(buehne.texte().filter { $0.contains(OnboardingLogik.mandatFehlt) }.count, 1, "\(buehne.texte())")
         XCTAssertFalse(frei("Weiter"))
         XCTAssertEqual(mandate, 0)

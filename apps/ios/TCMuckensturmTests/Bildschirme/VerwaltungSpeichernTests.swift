@@ -88,16 +88,17 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         buehne.fenster.traitOverrides.preferredContentSizeCategory = .large
         buehne.zeige(VerwaltungBildschirm(start: start).environment(zugang).environment(a.sitzung()))
         await sieht(eintrag, line: line)
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
-        await erreicht("Blatt", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.3)
+        await buehne.ohneBewegung {
+            XCTAssertTrue(buehne.tippe(eintrag, genau: false), line: line)
+            await erreicht("Blatt", line: line) { self.buehne.knoten().contains { $0.label == "Schließen" } }
+        }
     }
 
     private func schreibe(_ text: String, _ feld: String, line: UInt = #line) async {
         let geschrieben = await buehne.tippeText(text, feld: feld)
         XCTAssertTrue(geschrieben, "\(buehne.texte())", line: line)
-        await buehne.atme(0.2)
+        await buehne.ruhe(0.2)
     }
 
     private func sende(_ weg: Weg, line: UInt = #line) async {
@@ -183,7 +184,7 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         await blattZu()
         XCTAssertTrue(buehne.tippe("Serie anlegen"))
         await erreicht("Blatt") { self.blattOffen }
-        await buehne.atme(0.6)
+        await buehne.ruhe(0.6)
         gruppe.leave()
         await sieht(Self.aendern.offenDahinter)
         a.setze("serie_vorschau", Self.termine(frei: 1))
@@ -209,7 +210,7 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
                 if gross {
                     // Am Fenster: Ein Blatt uebernimmt die Schriftgroesse der Ansicht darunter nicht.
                     buehne.fenster.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
-                    await buehne.atme(0.5)
+                    await buehne.ruhe(0.5)
                     if weg.name == "anlegen" { await sende("Vorschau", "serie_vorschau") }
                     await gelesen(weg.knopf)
                 }
@@ -226,7 +227,7 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
                     XCTAssertLessThan(beginn ?? .infinity, Buehne.groesse.height - 200, weg.rpc)
                     let blatt = rolle(buehne.fenster.rootViewController?.presentedViewController?.view)
                     blatt?.setContentOffset(CGPoint(x: 0, y: blatt!.contentSize.height - blatt!.bounds.height + blatt!.adjustedContentInset.bottom), animated: false)
-                    await buehne.atme(0.3)
+                    await buehne.ruhe(0.3)
                     let ende = buehne.knoten().last { $0.label == weg.offen }?.objekt.accessibilityFrame.maxY
                     XCTAssertLessThanOrEqual(ende ?? .infinity, Buehne.groesse.height, weg.rpc)
                 } else {
@@ -343,10 +344,10 @@ final class VerwaltungSpeichernTests: PlaetzeTestfall {
         XCTAssertTrue(buehne.tippe("Läuft bis", genau: false), line: line)
         await erreicht("Wähler", line: line) { self.buehne.hatWaehler }
         buehne.stelleWaehler(auf: Zeit.berlinTime(day: iso, minutes: 720))
-        await buehne.atme(0.2)
+        await buehne.ruhe(0.2)
         XCTAssertTrue(buehne.tippe("Fertig"), line: line)
         await erreicht("Wähler zu", line: line) { !self.buehne.hatWaehler }
-        await buehne.atme(0.4)
+        await buehne.ruhe(0.4)
     }
 
     private var enden: [String?] { a.aufrufe("serie_aendern").map { $0.werte["p_gueltig_bis"] as? String } }
